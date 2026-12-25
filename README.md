@@ -155,8 +155,7 @@ ai-industry-saas/
 ├── alembic/                      # Alembic 环境与初始控制面迁移 0001
 ├── tests/                        # 249 项测试（契约、引擎、流程、API、MOLD E2E）
 ├── docs/                         # 方案 / 行业包 / 详细功能设计
-├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/，与 site/ 分开）
-├── site/                         # 中英双语静态项目站点
+├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
 ├── Dockerfile / docker-compose.yml
 ├── requirements.txt / requirements-dev.txt / pyproject.toml
 ├── .env.example / .gitignore
@@ -343,6 +342,6 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 本项目代码与文档以 [Apache-2.0](LICENSE) 许可开源。
 
-- `app/`、`packs/`、`docs/`、`site/`、`tests/`、`alembic/` 等仓库内容均遵循 Apache-2.0（除非文件另有说明）。
-- 第三方依赖遵循各自许可证；引入的 three.js 许可证见 `site/assets/js/THREE-LICENSE.txt`。
-- 项目宠物「垒垒」图集（`assets/pet/` 与 `site/assets/img/{zh,en}/pet/`）为本项目原创绘制，随项目一同开源。
+- `app/`、`packs/`、`docs/`、`tests/`、`alembic/` 等仓库内容均遵循 Apache-2.0（除非文件另有说明）。
+- 第三方依赖遵循各自许可证。
+- 项目宠物「垒垒」图集（`assets/pet/`）为本项目原创绘制，随项目一同开源。

@@ -155,8 +155,7 @@ ai-industry-saas/
 ├── alembic/                      # Alembic environment and initial control-plane migration 0001
 ├── tests/                        # 249 tests (contract, engine, flow, API, MOLD E2E)
 ├── docs/                         # Blueprint / industry packs / detailed design
-├── assets/pet/                   # Independent project pet assets (zh/ and en/, separate from site/)
-├── site/                         # Bilingual static project site
+├── assets/pet/                   # Independent project pet assets (zh/ and en/)
 ├── Dockerfile / docker-compose.yml
 ├── requirements.txt / requirements-dev.txt / pyproject.toml
 ├── .env.example / .gitignore
@@ -343,6 +342,6 @@ Twelve expressions (`assets/pet/zh/expressions/*.svg`, English version under `as
 
 This project's code and documentation are open-sourced under [Apache-2.0](LICENSE).
 
-- Repository contents such as `app/`, `packs/`, `docs/`, `site/`, `tests/` and `alembic/` are licensed under Apache-2.0 unless otherwise noted.
-- Third-party dependencies follow their respective licenses; the bundled three.js license is at `site/assets/js/THREE-LICENSE.txt`.
-- The project pet "Leilei" asset set (`assets/pet/` and `site/assets/img/{zh,en}/pet/`) is original artwork for this project and is open-sourced with the project.
+- Repository contents such as `app/`, `packs/`, `docs/`, `tests/` and `alembic/` are licensed under Apache-2.0 unless otherwise noted.
+- Third-party dependencies follow their respective licenses.
+- The project pet "Leilei" asset set (`assets/pet/`) is original artwork for this project and is open-sourced with the project.

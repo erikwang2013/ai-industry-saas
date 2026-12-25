@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://package.erik.xyz/ai-industry-saas/sitemap.xml
