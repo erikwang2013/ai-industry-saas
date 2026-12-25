@@ -162,7 +162,7 @@ ai-industry-saas/
 │   │   ├── runner.py             # AgentRunner（工具循环/schema 校验/B13）
 │   │   └── qa.py                 # QAService（qa_roles/引用校验/无依据拒答）
 │   └── console_templates/        # Jinja2 页面（Console + 托管表单/看板/问答页）
-├── packs/MOLD/                   # 模具行业包（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
+├── packs/mold/                   # 模具行业包（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
 │   ├── manifest.yaml             # 包标识、版本、主对象、平台能力声明、入口
 │   ├── entities.yaml / states.yaml / roles.yaml / forms.yaml
 │   ├── automations.yaml / agents.yaml / dashboards.yaml
@@ -212,8 +212,8 @@ docker compose up --build
 
 1. **校验并发布行业包**（以 MOLD 为例）：
    ```bash
-   .venv/bin/python -m app.cli pack validate packs/MOLD
-   .venv/bin/python -m app.cli pack publish packs/MOLD
+   .venv/bin/python -m app.cli pack validate packs/mold
+   .venv/bin/python -m app.cli pack publish packs/mold
    ```
 2. **创建租户**（平台可选 `dingtalk` / `wecom` / `feishu`；响应中的 `data.id` 即后续 `<TENANT_ID>`）：
    ```bash
@@ -262,8 +262,8 @@ docker compose up --build
   - 健康与指标：`GET /healthz`、`GET /metrics`
 - **CLI**：
   ```bash
-  .venv/bin/python -m app.cli pack validate packs/MOLD
-  .venv/bin/python -m app.cli pack publish packs/MOLD
+  .venv/bin/python -m app.cli pack validate packs/mold
+  .venv/bin/python -m app.cli pack publish packs/mold
   .venv/bin/python -m app.cli pack health <tenant_id>
   .venv/bin/python -m app.cli tenant list
   ```

@@ -23,7 +23,7 @@ from app.flow.state_machine import StateMachine
 from app.pack.installer import PackEngine
 from app.pack.registry import PackRegistryService
 
-MOLD_DIR = Path(__file__).resolve().parents[1] / "packs" / "MOLD"
+MOLD_DIR = Path(__file__).resolve().parents[1] / "packs" / "mold"
 
 
 @pytest.fixture
