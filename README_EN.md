@@ -8,7 +8,7 @@
 
 ## Introduction
 
-This project is a **collaborative management blueprint for multiple industries**, containing the overall blueprint, development-grade detailed design and development task plan, built on a **Universal Base + Industry Packs** architecture:
+This project is a **collaborative management blueprint for multiple industries**, containing the overall blueprint and development-grade detailed design, built on a **Universal Base + Industry Packs** architecture:
 
 - **Universal Base**: tenants and organizations, roles and permissions, audit, notifications, approvals, Agent tool gateway and runtime, pack engine, universal tables B1-B20, admin Console, plus **admin industry onboarding** and **controlled industry switch/upgrade**.
 - **Industry Packs**: declaratively define the industry's main object, tables, state machine flows, roles, forms, automations, Agents, dashboards, dictionaries/coding and poka-yoke rules. A tenant chooses an industry once during onboarding; the system previews, validates and applies it automatically. Later industry switches or pack upgrades follow controlled flows (freeze → snapshot/archive → install → verify → activate → audit).
@@ -99,24 +99,6 @@ Seven initial industry packs, each independently enabled:
 
 More industries can be added via the pack spec (hardware, packaging, medical devices, apparel, etc.).
 
-## Project Phase Plan
-
-| Phase | Goal | Suggested Window |
-|-------|------|------------------|
-| P0 | Scope, platform PoC and meta-model/pack spec v1 (7-pack baseline) | Weeks 1-3 |
-| P1 | Universal base (B1-B20) and pack engine (IP1-IP12), DingTalk reference implementation | Weeks 2-6 |
-| P2 | Pack flow framework (forms/automations/notifications/approvals) + full Mold reference pack | Weeks 4-9 |
-| P3 | Tool gateway S1-S10, Agent runtime, dashboards & AI Q&A framework | Weeks 7-11 |
-| P4 | Admin industry onboarding (INIT1-INIT9) and controlled switch/upgrade (SW1-SW10) | Weeks 8-12 |
-| P5 | Remaining 6 industry pack definitions and first-platform rollout | Weeks 10-16 |
-| P6 | Feishu adapter and 7 packs on Feishu | Weeks 11-17 (parallel) |
-| P7 | WeCom adapter and 7 packs on WeCom | Weeks 12-18 (parallel) |
-| P8 | Multi-platform integration, security and acceptance | Weeks 17-22 |
-
-Total duration about **22 weeks (11 bi-weekly sprints; recommended 20-24 weeks)**; refined effort about **315 person-days** (about **300-340 person-days** including 15% buffer), recommended 7-8 person team. Scope can be trimmed if only one platform or some packs are enabled (single platform saves about 25-35%).
-
-> Current implementation progress: **v2.2.0 (P0-P3 core + API versioning)**, see [`docs/实现进度.md`](docs/实现进度.md).
-
 ## Project Directory
 
 ```text
@@ -172,7 +154,7 @@ ai-industry-saas/
 │   └── README.md                 # MOLD pack notes and conventions
 ├── alembic/                      # Alembic environment and initial control-plane migration 0001
 ├── tests/                        # 249 tests (contract, engine, flow, API, MOLD E2E)
-├── docs/                         # Blueprint / detailed design / dev task plan / implementation progress
+├── docs/                         # Blueprint / industry packs / detailed design
 ├── assets/pet/                   # Independent project pet assets (zh/ and en/, separate from site/)
 ├── site/                         # Bilingual static project site
 ├── Dockerfile / docker-compose.yml
@@ -273,7 +255,7 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 - Environment variables are listed in [`.env.example`](.env.example): `DATABASE_URL`, `SECRET_KEY`, `CONFIRM_TOKEN_TTL_SECONDS`, platform credential references, `ADAPTER_MODE`, `LLM_PROVIDER`, etc.
 - `ADAPTER_MODE=memory` (default): local in-memory adapter for development/testing/demo; tenant data is namespace-isolated.
 - `ADAPTER_MODE=dingtalk`: DingTalk reference adapter (real open-platform API endpoints and signing must be verified against the P0 capability matrix); Feishu/WeCom adapters are placeholders (P6/P7).
-- Capability boundaries and remaining gaps: see [`docs/实现进度.md`](docs/实现进度.md); this milestone is P0-P3 core; real platform sandbox, real LLM channels and P4-P8 remain for later iterations.
+- Current implementation covers P0-P3 core capabilities; real platform sandbox and real LLM channels are not yet integrated.
 
 ## Project Pet · Leilei
 
@@ -298,8 +280,6 @@ Twelve expressions (`assets/pet/zh/expressions/*.svg`, English version under `as
   - [`02-行业包引擎与选行业切换.md`](docs/详细功能设计/02-行业包引擎与选行业切换.md): manifest spec, pack registry/validation/publish, industry onboarding, same-pack upgrade, controlled switch, overrides
   - [`03-流程表单通知审批与工具网关.md`](docs/详细功能设计/03-流程表单通知审批与工具网关.md): forms and write gate, state machine, automations, notifications, approvals, tool gateway S1-S10, hosted pages and Console API
   - [`04-Agent看板安全测试与7个行业包配置开发.md`](docs/详细功能设计/04-Agent看板安全测试与7个行业包配置开发.md): Agent runtime, dashboards & queries, security & compliance, testing & acceptance, 7-pack configuration
-- [`docs/开发任务规划.md`](docs/开发任务规划.md): phased task list (0.5-5 person-day granularity), dependencies, milestones, 22-week/11-sprint schedule, role allocation, effort summary and acceptance gates
-- [`docs/实现进度.md`](docs/实现进度.md): v2.2.0 implementation progress (P0-P3 core modules, task ID mapping, local run & tests, known gaps)
 - Related repository: [`../ai-industry`](../ai-industry) (self-hosted edition: Laravel + Filament + Vue3 H5 + PostgreSQL)
 
 ## License
