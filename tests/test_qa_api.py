@@ -11,7 +11,7 @@ from app.config import Settings
 from app.hosted_forms import issue_form_token
 from app.main import create_app
 
-MOLD_DIR = Path(__file__).resolve().parents[1] / "packs" / "MOLD"
+MOLD_DIR = Path(__file__).resolve().parents[1] / "packs" / "mold"
 
 
 def _settings(tmp_path):

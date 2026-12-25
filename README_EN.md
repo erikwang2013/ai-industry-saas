@@ -144,7 +144,7 @@ ai-industry-saas/
 │   │   ├── runner.py             # AgentRunner (tool loop/schema validation/B13)
 │   │   └── qa.py                 # QAService (qa_roles/citation validation/no-evidence refusal)
 │   └── console_templates/        # Jinja2 pages (Console + hosted form/dashboard/Q&A pages)
-├── packs/MOLD/                   # Mold industry pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke rules)
+├── packs/mold/                   # Mold industry pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke rules)
 │   ├── manifest.yaml             # Pack ID, version, main object, platform capability declarations, entrypoints
 │   ├── entities.yaml / states.yaml / roles.yaml / forms.yaml
 │   ├── automations.yaml / agents.yaml / dashboards.yaml
@@ -194,8 +194,8 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 
 1. **Validate and publish an industry pack** (MOLD as example):
    ```bash
-   .venv/bin/python -m app.cli pack validate packs/MOLD
-   .venv/bin/python -m app.cli pack publish packs/MOLD
+   .venv/bin/python -m app.cli pack validate packs/mold
+   .venv/bin/python -m app.cli pack publish packs/mold
    ```
 2. **Create a tenant** (platform can be `dingtalk` / `wecom` / `feishu`; `data.id` in the response is the `<TENANT_ID>` below):
    ```bash
@@ -244,8 +244,8 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
   - Health and metrics: `GET /healthz`, `GET /metrics`
 - **CLI**:
   ```bash
-  .venv/bin/python -m app.cli pack validate packs/MOLD
-  .venv/bin/python -m app.cli pack publish packs/MOLD
+  .venv/bin/python -m app.cli pack validate packs/mold
+  .venv/bin/python -m app.cli pack publish packs/mold
   .venv/bin/python -m app.cli pack health <tenant_id>
   .venv/bin/python -m app.cli tenant list
   ```
