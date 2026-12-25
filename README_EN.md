@@ -1,10 +1,10 @@
+[中文](README.md) | [English](README_EN.md)
+
 # Universal Collaborative Management AI Agent Workflow — Universal Base + Industry Packs (Multi-platform)
 
 > Same architecture on DingTalk / WeCom / Feishu; pick an industry in the admin console and it applies that industry's tables, flows, roles, forms, automations, Agents and dashboards
 >
 > Project site: <https://package.erik.xyz/ai-industry-saas/> (Chinese & English · project pet · search · image zoom)
->
-> [中文](README.md) | **English**
 
 ## Introduction
 

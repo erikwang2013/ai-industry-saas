@@ -1,10 +1,10 @@
+[中文](README.md) | [English](README_EN.md)
+
 # 通用协同管理 AI Agent 工作流 — 通用底座 + 行业包（多平台版）
 
 > 钉钉 / 企业微信 / 飞书 三平台同构；后台选行业，自动套用该行业的表结构、流程、角色、表单、自动化、Agent 与看板
 >
 > 项目站点：<https://package.erik.xyz/ai-industry-saas/>（中英双语 · 项目宠物 · 搜索 · 图片放大）
->
-> 语言：[中文](README.md) · [English](README_EN.md)
 
 ## 简介
 
