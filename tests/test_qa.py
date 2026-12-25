@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from app.agents.providers import LLMError, MockProvider
-from app.agents.qa import NO_EVIDENCE_ANSWER, QAService, sanitize_output
-from app.agents.tools import READ_TOOLS, WRITE_TOOLS
+from app.v1.agents.providers import LLMError, MockProvider
+from app.v1.agents.qa import NO_EVIDENCE_ANSWER, QAService, sanitize_output
+from app.v1.agents.tools import READ_TOOLS, WRITE_TOOLS
 from app.errors import AppError, ErrorCode
 from test_tools import OUTPUT_SCHEMA, audit_rows, build_env, list_rows
 

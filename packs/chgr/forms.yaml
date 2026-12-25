@@ -1,0 +1,261 @@
+forms:
+  - key: F1
+    name: 客户订单登记表单
+    entity: sales_order
+    roles: [R2]
+    requires_server_validation: true
+    fields: [order_no, customer, external_po_no, order_date, delivery_date, product_model, product_type, quantity, spec_summary, unit_price, amount, sales_owner, order_attachment, ai_summary]
+    required: [order_no, customer, external_po_no, order_date, delivery_date, product_model, product_type, quantity, sales_owner]
+
+  - key: F2
+    name: 规格评审表单 + 会签卡片
+    entity: spec_review
+    action: submit_spec_review
+    roles: [R3, R4, R14, R5]
+    requires_server_validation: true
+    fields: [review_no, batch_no, order_no, input_voltage_range, input_frequency, output_voltage, output_current, rated_power, output_interface, fast_charge_protocol, efficiency_grade, safety_standard, cert_ref, flame_retardant_grade, key_component_scheme, signers, review_conclusion, rectification_conditions, review_date, attachment, ai_risk_summary, record_status]
+    required: [review_no, batch_no, order_no, input_voltage_range, output_voltage, output_current, rated_power, output_interface, fast_charge_protocol, efficiency_grade, safety_standard, flame_retardant_grade, key_component_scheme, attachment]
+
+  - key: F3
+    name: BOM 编制/版本表单
+    entity: charger_bom
+    roles: [R3]
+    requires_server_validation: true
+    fields: [bom_version, batch_no, product_model, material_code, material_name, material_category, spec_model, safety_critical, unit_usage, loss_rate, supplier, substitute_material, version_status, effective_time, compiler, reviewer, approver, attachment]
+    required: [bom_version, product_model, material_code, material_name, material_category, spec_model, safety_critical, unit_usage, loss_rate, supplier, compiler]
+
+  - key: F4
+    name: 采购拆单视图
+    entity: purchase_order
+    roles: [R5]
+    requires_server_validation: true
+    fields: [po_no, batch_no, order_no, material_category, material_code, buyer, supplier, quantity, unit, plan_delivery, arrival_status, record_status]
+    required: [batch_no, material_category, quantity]
+
+  - key: F5
+    name: 采购下单表单 / 我的采购视图
+    entity: purchase_order
+    roles: [R6]
+    requires_server_validation: true
+    fields: [po_no, batch_no, order_no, material_category, material_code, supplier, buyer, quantity, unit, order_date, plan_delivery, supplier_delivery_confirm, attachment]
+    required: [po_no, supplier, quantity, unit, order_date, plan_delivery]
+
+  - key: F6
+    name: 收货与扫码上架表单
+    entity: material_lot
+    roles: [R8]
+    requires_server_validation: true
+    fields: [material_lot_no, material_code, material_name, safety_critical, supplier, purchase_order, arrival_date, arrival_qty, supplier_production_date, expiry_date, inspection_status, delivery_note_attachment, notes]
+    required: [material_lot_no, material_code, supplier, purchase_order, arrival_date, arrival_qty]
+
+  - key: F7
+    name: IQC 来料检验表单
+    entity: iqc_inspection
+    roles: [R7]
+    requires_server_validation: true
+    fields: [inspection_no, purchase_order, material_lot_no, material_code, arrival_qty, sample_qty, inspection_standard, inspection_items, inspection_result, defect_qty, defect_rate, defect_desc, disposition, inspector, inspection_date, report_attachment, recheck_record]
+    required: [inspection_no, purchase_order, material_lot_no, material_code, arrival_qty, sample_qty, inspection_items, inspection_result, inspector, inspection_date]
+
+  - key: F8
+    name: 排产与批次下达表单
+    entity: production_task
+    action: release_batch
+    roles: [R9]
+    requires_server_validation: true
+    fields: [task_no, batch_no, process_code, resource_code, plan_qty, owner, plan_start, plan_finish, status, notes]
+    required: [task_no, batch_no, process_code, resource_code, plan_qty, owner, plan_start, plan_finish]
+
+  - key: F9
+    name: 工序任务卡片
+    entity: production_task
+    roles: [R10, R9]
+    requires_server_validation: true
+    fields: [task_no, batch_no, process_code, resource_code, completed_qty, defect_qty, actual_start, actual_finish, status, overdue_reason, notes]
+    required: [task_no, batch_no, process_code, resource_code, status]
+
+  - key: F10
+    name: 批次领料/扫码投料表单
+    entity: batch_material_usage
+    roles: [R10, R8]
+    requires_server_validation: true
+    fields: [picking_no, batch_no, material_lot_no, material_code, issued_qty, returned_qty, issued_at, process_task, picker, scan_result, safety_critical, notes]
+    required: [picking_no, batch_no, material_lot_no, material_code, issued_qty, issued_at, picker, scan_result]
+
+  - key: F11
+    name: 老化入炉/出炉表单
+    entity: aging_test_record
+    action: start_aging
+    roles: [R11]
+    requires_server_validation: true
+    fields: [aging_no, batch_no, aging_room, rack_position, equipment_no, test_qty, start_time, end_time, plan_duration, set_temperature, load_condition, tester, unload_confirmer, data_attachment]
+    required: [aging_no, batch_no, aging_room, rack_position, test_qty, start_time, plan_duration, set_temperature, load_condition, tester]
+
+  - key: F12
+    name: 老化测试记录表单
+    entity: aging_test_record
+    roles: [R11]
+    requires_server_validation: true
+    fields: [aging_no, batch_no, sample_qty, actual_temp_range, humidity, defect_qty, test_result, end_time, unload_confirmer, data_attachment, rework_no]
+    required: [aging_no, batch_no, end_time, test_result, unload_confirmer]
+
+  - key: F13
+    name: 安规测试记录表单
+    entity: safety_test_record
+    action: submit_safety_test
+    roles: [R12, R4]
+    requires_server_validation: true
+    fields: [test_no, batch_no, test_type, equipment_no, calibration_valid_until, test_condition, standard_limit, measured_min, measured_max, measured_avg, test_qty, defect_qty, verdict, tester, test_time, report_attachment, retest_ref, notes]
+    required: [test_no, batch_no, test_type, equipment_no, calibration_valid_until, test_condition, standard_limit, test_qty, verdict, tester, test_time, report_attachment]
+
+  - key: F14
+    name: 测试设备校准点检表单
+    entity: production_resource
+    roles: [R12, R4]
+    requires_server_validation: true
+    fields: [resource_code, resource_type, calibration_valid_until, next_calibration_date, last_check_time, check_result, checker, status]
+    required: [resource_code, resource_type, calibration_valid_until, last_check_time, check_result, checker, status]
+
+  - key: F15
+    name: QC 抽检表单
+    entity: qc_inspection
+    roles: [R13, R14]
+    requires_server_validation: true
+    fields: [qc_no, batch_no, stage, inspection_standard, lot_size, sample_size, major_defect_qty, minor_defect_qty, ac_re_basis, verdict, defect_desc, disposition, disposition_approver, approval_ref, inspector, inspection_date, photo_attachment, rework_no]
+    required: [qc_no, batch_no, stage, inspection_standard, lot_size, sample_size, major_defect_qty, minor_defect_qty, verdict, inspector, inspection_date]
+
+  - key: F16
+    name: 外协发出/接回表单
+    entity: outsourcing_record
+    roles: [R15, R14]
+    requires_server_validation: true
+    fields: [outsource_no, batch_no, outsource_type, supplier, content, outsource_qty, issue_date, plan_finish, actual_return_date, returned_qty, inspection_result, abnormal_note, owner, record_status, attachment]
+    required: [outsource_no, batch_no, outsource_type, supplier, content, outsource_qty, issue_date, plan_finish, owner]
+
+  - key: F17
+    name: 计划外变更申请 + 审批卡片
+    entity: unplanned_change
+    roles: [R1, R2, R3, R5, R6, R9, R14, R16]
+    requires_server_validation: true
+    fields: [change_no, change_type, related_object, batch_no, reason, before_value, after_value, impact_assessment, initiator, approver, approval_status, approval_ref, ai_impact_summary, attachment, effective_time]
+    required: [change_no, change_type, related_object, reason, initiator, attachment]
+
+  - key: F18
+    name: 认证证书登记与有效期维护表单
+    entity: certification_record
+    roles: [R4]
+    requires_server_validation: true
+    fields: [cert_no, cert_standard, cert_type, product_model, applicable_batch, issuer, issue_date, valid_until, status, test_report, surveillance_audit_date, cert_engineer, attachment, notes]
+    required: [cert_no, cert_standard, cert_type, product_model, issuer, issue_date, valid_until, status, cert_engineer, attachment]
+
+  - key: F19
+    name: 包装出货表单
+    entity: packing_shipment
+    action: release_shipment
+    roles: [R8, R2]
+    requires_server_validation: true
+    fields: [shipment_no, batch_no, shipment_qty, packing_method, accessory_check, accessory_missing_note, box_qty, units_per_box, carton_label_no, shipment_date, logistics_no, customer, sign_status, sign_time, qc_ref, cert_snapshot, release_approver, record_status, attachment]
+    required: [shipment_no, batch_no, shipment_qty, packing_method, accessory_check, box_qty, units_per_box, carton_label_no, shipment_date, customer, qc_ref, cert_snapshot, release_approver, attachment]
+
+  - key: F20
+    name: 返工处理表单
+    entity: rework_record
+    roles: [R9, R13, R14, R11]
+    requires_server_validation: true
+    fields: [rework_no, batch_no, rework_source, rework_reason, rework_qty, rework_content, rework_start, rework_end, operator, retest_items, retest_result, scrap_qty, initial_responsibility, approver, status, rework_hours, attachment]
+    required: [rework_no, batch_no, rework_source, rework_reason, rework_qty, rework_content, operator, retest_items, approver]
+
+  - key: F21
+    name: 客诉登记与召回处置表单
+    entity: complaint_recall
+    roles: [R14, R4, R1, R2]
+    requires_server_validation: true
+    fields: [complaint_no, batch_no, shipment_no, customer, complaint_type, severity, description, affected_qty, investigation_scope, trace_list_attachment, recall_status, disposition, responsibility_ref, ai_trace_summary, close_confirmer, close_time, attachment]
+    required: [complaint_no, batch_no, customer, complaint_type, severity, description, affected_qty, recall_status, disposition]
+
+  - key: F22
+    name: 责任判定确认表单
+    entity: responsibility_record
+    roles: [R14, R1]
+    requires_server_validation: true
+    fields: [resp_no, related_object, batch_no, responsibility_type, responsible_party_type, responsible_party, basis, attachment, judge, confirm_status, confirm_time, confirmer, reviewer, change_ref, rework_ref]
+    required: [resp_no, related_object, responsibility_type, responsible_party_type, responsible_party, basis, attachment, judge]
+
+  - key: F23
+    name: 主数据维护页
+    entity: base_partner_master
+    roles: [R16]
+    requires_server_validation: true
+    fields: [code, name, partner_type, category, contact, contact_info, enabled, cooperation_stats]
+    required: [code, name, partner_type, category]
+
+  - key: F24
+    name: 通知规则与模板配置页
+    entity: charger_notification_rule
+    roles: [R16]
+    requires_server_validation: true
+    fields: [rule_code, trigger_node, receiver_roles, receiver_users, channels, enabled, template_code, quiet_hours, digest_strategy, advance_days, threshold, escalate_roles, escalate_hours, need_receipt, fallback_channel, channel_alert]
+    required: [rule_code, trigger_node, receiver_roles, channels, template_code]
+
+  - key: F25
+    name: 归档解冻、重开与更正
+    entity: charger_batch
+    roles: [R16]
+    requires_server_validation: true
+    fields: [batch_no, status, frozen, freeze_record, notes, batch_owner]
+    required: [batch_no, notes]
+
+  - key: F26
+    name: 初始化导入工具
+    entity: charger_batch
+    roles: [R16]
+    requires_server_validation: true
+    fields: [batch_no, order_no, customer, product_model, product_type, rated_power, interface_type, certification_standards, plan_quantity, batch_owner, status, notes]
+    required: [batch_no, order_no, customer, product_model, product_type, rated_power, interface_type, certification_standards, plan_quantity, batch_owner]
+
+  - key: F27
+    name: 系统参数、编码规则与审批路由配置页
+    entity: base_sys_config
+    roles: [R16]
+    requires_server_validation: true
+    fields: [scope, config_type, param_key, param_value, description, version, updated_by]
+    required: [scope, config_type, param_key, param_value]
+
+  - key: F28
+    name: 个人通知偏好设置
+    entity: base_notification_preference
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18]
+    requires_server_validation: true
+    fields: [user, rule_node, subscribed, quiet_hours, preferred_channel, fallback_channel, mandatory_locked]
+    required: [user, rule_node]
+
+  - key: F29
+    name: 数据请求与销毁处理页
+    entity: base_data_request
+    roles: [R16, R1]
+    requires_server_validation: true
+    fields: [request_type, target_object, applicant, process_steps, approver, completed_time, deletion_proof, result]
+    required: [request_type, target_object, applicant, approver]
+
+  - key: F30
+    name: 归档导出与到期清理
+    entity: charger_batch
+    roles: [R16, R1]
+    requires_server_validation: true
+    fields: [batch_no, status, frozen, batch_owner, customer, notes]
+    required: [batch_no]
+
+  - key: F31
+    name: 站内消息中心（自建版）
+    entity: base_notification_outbox
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18]
+    requires_server_validation: false
+    fields: [recipient, template_code, content, status, scheduled_at, sent_at, read_status, read_at, object_ref]
+    required: [recipient]
+
+  - key: F32
+    name: 个人中心与账号安全（自建版）
+    entity: charger_batch
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18]
+    requires_server_validation: true
+    fields: [batch_no, batch_owner, status, frozen, notes]
+    required: [batch_no]

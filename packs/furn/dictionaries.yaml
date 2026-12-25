@@ -1,0 +1,272 @@
+dictionaries:
+  - code: order_status
+    label: 订单主状态
+    items: [{code: 待量尺, label: 待量尺}, {code: 待设计, label: 待设计}, {code: 待客户确认, label: 待客户确认}, {code: 待拆单, label: 待拆单}, {code: 待审核, label: 待审核}, {code: 采购中, label: 采购中}, {code: 待生产, label: 待生产}, {code: 生产中, label: 生产中}, {code: 待包装, label: 待包装}, {code: 待安装, label: 待安装}, {code: 待验收, label: 待验收}, {code: 已完成, label: 已完成}, {code: 已暂停, label: 已暂停}, {code: 已终止, label: 已终止}]
+
+  - code: order_type
+    label: 订单类型
+    items: [{code: 定制, label: 定制}, {code: 工程, label: 工程}, {code: 成品, label: 成品}, {code: 样品, label: 样品}]
+
+  - code: product_category
+    label: 产品类别
+    items: [{code: 板式, label: 板式}, {code: 实木, label: 实木}, {code: 软体, label: 软体}, {code: 混合, label: 混合}]
+
+  - code: measure_type
+    label: 量尺类型
+    items: [{code: 初尺, label: 初尺}, {code: 复尺, label: 复尺}]
+
+  - code: site_abnormal
+    label: 现场异常标记
+    items: [{code: 墙体不直, label: 墙体不直}, {code: 水电点位, label: 水电点位}, {code: 电梯尺寸, label: 电梯尺寸}, {code: 地面不平, label: 地面不平}, {code: 无异常, label: 无异常}]
+
+  - code: design_confirm_status
+    label: 设计确认状态
+    items: [{code: 待确认, label: 待确认}, {code: 已确认, label: 已确认}, {code: 已驳回, label: 已驳回}, {code: 无需确认, label: 无需确认}]
+
+  - code: split_review_status
+    label: 拆单审核状态
+    items: [{code: 待提交, label: 待提交}, {code: 待审核, label: 待审核}, {code: 已通过, label: 已通过}, {code: 已驳回, label: 已驳回}]
+
+  - code: panel_name
+    label: 板件名称
+    items: [{code: 侧板, label: 侧板}, {code: 顶板, label: 顶板}, {code: 底板, label: 底板}, {code: 层板, label: 层板}, {code: 背板, label: 背板}, {code: 门板, label: 门板}, {code: 抽面, label: 抽面}, {code: 抽屉底板, label: 抽屉底板}, {code: 见光板, label: 见光板}, {code: 踢脚线, label: 踢脚线}, {code: 顶线, label: 顶线}, {code: 异形板, label: 异形板}]
+
+  - code: material_type
+    label: 材质
+    items: [{code: 颗粒板, label: 颗粒板}, {code: 多层板, label: 多层板}, {code: 中纤板, label: 中纤板}, {code: 实木, label: 实木}, {code: 禾香板, label: 禾香板}, {code: 欧松板, label: 欧松板}]
+
+  - code: edge_banding_type
+    label: 封边类型
+    items: [{code: 四边, label: 四边}, {code: 单边, label: 单边}, {code: 双边, label: 双边}, {code: 无, label: 无}]
+
+  - code: process_type
+    label: 工艺类型
+    items: [{code: 开槽, label: 开槽}, {code: 打孔, label: 打孔}, {code: 铣型, label: 铣型}, {code: 造型, label: 造型}, {code: 吸塑, label: 吸塑}, {code: 烤漆, label: 烤漆}, {code: 实木雕刻, label: 实木雕刻}, {code: 无, label: 无}]
+
+  - code: outsourcing_type
+    label: 外协类型
+    items: [{code: 烤漆, label: 烤漆}, {code: 玻璃, label: 玻璃}, {code: 石材, label: 石材}, {code: 软包, label: 软包}, {code: 吸塑, label: 吸塑}, {code: 金属件, label: 金属件}, {code: 雕刻, label: 雕刻}, {code: 其他, label: 其他}]
+
+  - code: outsourcing_status
+    label: 外协状态
+    items: [{code: 待发出, label: 待发出}, {code: 已发出, label: 已发出}, {code: 加工中, label: 加工中}, {code: 已返回, label: 已返回}, {code: 质检中, label: 质检中}, {code: 已完成, label: 已完成}, {code: 已取消, label: 已取消}, {code: 已作废, label: 已作废}]
+
+  - code: purchase_category
+    label: 采购分类
+    items: [{code: 板材, label: 板材}, {code: 封边条, label: 封边条}, {code: 五金, label: 五金}, {code: 油漆, label: 油漆}, {code: 面料, label: 面料}, {code: 海绵, label: 海绵}, {code: 包材, label: 包材}, {code: 石材, label: 石材}, {code: 玻璃, label: 玻璃}]
+
+  - code: arrival_status
+    label: 到货状态
+    items: [{code: 未到, label: 未到}, {code: 部分到货, label: 部分到货}, {code: 已到齐, label: 已到齐}, {code: 已取消, label: 已取消}]
+
+  - code: iqc_result
+    label: 来料检验结果
+    items: [{code: 合格, label: 合格}, {code: 不合格, label: 不合格}, {code: 让步接收, label: 让步接收}, {code: 待检, label: 待检}]
+
+  - code: color_compare_result
+    label: 色号比对结果
+    items: [{code: 一致, label: 一致}, {code: 偏差可接受, label: 偏差可接受}, {code: 不符, label: 不符}]
+
+  - code: iqc_defect_handling
+    label: 来料不良处理
+    items: [{code: 退货, label: 退货}, {code: 换货, label: 换货}, {code: 让步接收, label: 让步接收}, {code: 挑选使用, label: 挑选使用}]
+
+  - code: process_segment
+    label: 工序段
+    items: [{code: 开料, label: 开料}, {code: 封边, label: 封边}, {code: 打孔, label: 打孔}, {code: 砂光, label: 砂光}, {code: 涂装, label: 涂装}, {code: 组装, label: 组装}, {code: 软包, label: 软包}, {code: 包装, label: 包装}]
+
+  - code: production_task_status
+    label: 生产任务状态
+    items: [{code: 待开始, label: 待开始}, {code: 进行中, label: 进行中}, {code: 已完成, label: 已完成}, {code: 暂停, label: 暂停}, {code: 取消, label: 取消}]
+
+  - code: qc_type
+    label: 质检类型
+    items: [{code: 过程检验, label: 过程检验}, {code: 成品检验, label: 成品检验}, {code: 出厂检验, label: 出厂检验}]
+
+  - code: qc_result
+    label: 质检结果
+    items: [{code: 合格, label: 合格}, {code: 不合格, label: 不合格}, {code: 让步接收, label: 让步接收}, {code: 待返工, label: 待返工}]
+
+  - code: defect_type
+    label: 不良类型
+    items: [{code: 尺寸超差, label: 尺寸超差}, {code: 封边开胶, label: 封边开胶}, {code: 色差, label: 色差}, {code: 划伤, label: 划伤}, {code: 漆面缺陷, label: 漆面缺陷}, {code: 结构错位, label: 结构错位}, {code: 五金缺失, label: 五金缺失}, {code: 面料污渍, label: 面料污渍}, {code: 其他, label: 其他}]
+
+  - code: qc_disposition
+    label: 质检处置
+    items: [{code: 返工, label: 返工}, {code: 补件, label: 补件}, {code: 报废, label: 报废}, {code: 让步接收, label: 让步接收}]
+
+  - code: logistics_method
+    label: 物流方式
+    items: [{code: 自送, label: 自送}, {code: 专线, label: 专线}, {code: 快递, label: 快递}, {code: 客户自提, label: 客户自提}]
+
+  - code: delivery_status
+    label: 配送状态
+    items: [{code: 待发货, label: 待发货}, {code: 已发货, label: 已发货}, {code: 运输中, label: 运输中}, {code: 已送达, label: 已送达}, {code: 签收异常, label: 签收异常}]
+
+  - code: install_type
+    label: 安装类型
+    items: [{code: 首次安装, label: 首次安装}, {code: 复装, label: 复装}, {code: 整改复验, label: 整改复验}]
+
+  - code: acceptance_status
+    label: 验收状态
+    items: [{code: 待验收, label: 待验收}, {code: 验收通过, label: 验收通过}, {code: 整改中, label: 整改中}, {code: 验收不通过, label: 验收不通过}]
+
+  - code: change_type
+    label: 变更类型
+    items: [{code: 订单变更, label: 订单变更}, {code: 尺寸变更, label: 尺寸变更}, {code: 色号变更, label: 色号变更}, {code: 加急, label: 加急}, {code: 暂停, label: 暂停}, {code: 终止, label: 终止}, {code: 取消, label: 取消}, {code: 补件, label: 补件}, {code: 返工, label: 返工}, {code: 更正, label: 更正}]
+
+  - code: change_approval_status
+    label: 变更审批状态
+    items: [{code: 待审批, label: 待审批}, {code: 已通过, label: 已通过}, {code: 已驳回, label: 已驳回}, {code: 已撤回, label: 已撤回}]
+
+  - code: rework_type
+    label: 返工补件类型
+    items: [{code: 返工, label: 返工}, {code: 补件, label: 补件}, {code: 更换, label: 更换}]
+
+  - code: rework_source
+    label: 返工补件来源
+    items: [{code: 来料, label: 来料}, {code: 过程, label: 过程}, {code: 成品, label: 成品}, {code: 安装, label: 安装}, {code: 售后, label: 售后}, {code: 外协, label: 外协}]
+
+  - code: rework_status
+    label: 返工补件状态
+    items: [{code: 待处理, label: 待处理}, {code: 处理中, label: 处理中}, {code: 待复检, label: 待复检}, {code: 已完成, label: 已完成}, {code: 已取消, label: 已取消}]
+
+  - code: cost_bearer
+    label: 费用承担
+    items: [{code: 公司, label: 公司}, {code: 供应商, label: 供应商}, {code: 外协, label: 外协}, {code: 安装方, label: 安装方}, {code: 客户, label: 客户}]
+
+  - code: hardware_source
+    label: 五金来源
+    items: [{code: 随单采购, label: 随单采购}, {code: 自备库存, label: 自备库存}, {code: 客户自备, label: 客户自备}]
+
+  - code: responsibility_type
+    label: 责任类型
+    items: [{code: 设计, label: 设计}, {code: 拆单, label: 拆单}, {code: 采购, label: 采购}, {code: 来料, label: 来料}, {code: 生产, label: 生产}, {code: 外协, label: 外协}, {code: 安装, label: 安装}, {code: 物流, label: 物流}, {code: 客户, label: 客户}, {code: 其他, label: 其他}]
+
+  - code: responsibility_party_type
+    label: 责任方类型
+    items: [{code: 部门, label: 部门}, {code: 个人, label: 个人}, {code: 供应商, label: 供应商}, {code: 安装班组, label: 安装班组}, {code: 客户, label: 客户}]
+
+  - code: responsibility_confirm_status
+    label: 责任判定确认状态
+    items: [{code: 待确认, label: 待确认}, {code: 已确认, label: 已确认}, {code: 有异议, label: 有异议}]
+
+  - code: delivery_change_business_type
+    label: 交期变更业务类型
+    items: [{code: 订单, label: 订单}, {code: 采购, label: 采购}, {code: 外协, label: 外协}, {code: 安装, label: 安装}]
+
+  - code: material_category
+    label: 物料类型
+    items: [{code: 板材, label: 板材}, {code: 封边条, label: 封边条}, {code: 五金, label: 五金}, {code: 油漆, label: 油漆}, {code: 面料, label: 面料}, {code: 海绵, label: 海绵}, {code: 包材, label: 包材}, {code: 石材, label: 石材}, {code: 玻璃, label: 玻璃}]
+
+  - code: equipment_type
+    label: 设备类型
+    items: [{code: 电子开料锯, label: 电子开料锯}, {code: 数控开料, label: 数控开料}, {code: 加工中心, label: 加工中心}, {code: 封边机, label: 封边机}, {code: 排钻, label: 排钻}, {code: 打孔机, label: 打孔机}, {code: 砂光机, label: 砂光机}, {code: 喷漆线, label: 喷漆线}, {code: 组装工位, label: 组装工位}, {code: 软包工位, label: 软包工位}, {code: 包装工位, label: 包装工位}]
+
+  - code: equipment_status
+    label: 设备状态
+    items: [{code: 可用, label: 可用}, {code: 占用, label: 占用}, {code: 维修, label: 维修}, {code: 停用, label: 停用}]
+
+  - code: maintenance_status
+    label: 设备维护状态
+    items: [{code: 正常, label: 正常}, {code: 待维护, label: 待维护}, {code: 维护中, label: 维护中}]
+
+  - code: record_status
+    label: 记录状态
+    items: [{code: 有效, label: 有效}, {code: 取消, label: 取消}, {code: 作废, label: 作废}]
+
+  - code: record_status_active
+    label: 记录状态（有效/作废）
+    items: [{code: 有效, label: 有效}, {code: 作废, label: 作废}]
+
+  - code: design_record_status
+    label: 设计拆单记录状态
+    items: [{code: 有效, label: 有效}, {code: 已被新版本替代, label: 已被新版本替代}, {code: 作废, label: 作废}]
+
+  - code: notification_channel
+    label: 通知通道
+    items: [{code: 钉钉, label: 钉钉}, {code: 企业微信, label: 企业微信}, {code: 飞书, label: 飞书}, {code: 站内, label: 站内}, {code: 邮件, label: 邮件}, {code: 短信, label: 短信}]
+
+  - code: digest_strategy
+    label: 通知汇总策略
+    items: [{code: 实时, label: 实时}, {code: 每日汇总, label: 每日汇总}]
+
+  - code: partner_type
+    label: 伙伴类型
+    items: [{code: 供应商, label: 供应商}, {code: 客户, label: 客户}, {code: 合作方, label: 合作方}]
+
+  - code: partner_category
+    label: 伙伴类别
+    items: [{code: 板材, label: 板材}, {code: 封边条, label: 封边条}, {code: 五金, label: 五金}, {code: 油漆, label: 油漆}, {code: 面料, label: 面料}, {code: 海绵, label: 海绵}, {code: 包材, label: 包材}, {code: 石材, label: 石材}, {code: 玻璃, label: 玻璃}, {code: 外协烤漆, label: 外协烤漆}, {code: 外协玻璃, label: 外协玻璃}, {code: 外协石材, label: 外协石材}, {code: 外协软包, label: 外协软包}, {code: 物流, label: 物流}, {code: 经销商, label: 经销商}, {code: 门店, label: 门店}, {code: 其他, label: 其他}]
+
+  - code: day_type
+    label: 日期类型
+    items: [{code: 工作日, label: 工作日}, {code: 节假日, label: 节假日}, {code: 休息日, label: 休息日}]
+
+  - code: approval_business_type
+    label: 审批业务类型
+    items: [{code: 计划外变更, label: 计划外变更}, {code: 交期变更, label: 交期变更}, {code: 责任判定, label: 责任判定}, {code: 让步接收, label: 让步接收}, {code: 数据销毁, label: 数据销毁}, {code: 其他, label: 其他}]
+
+  - code: approval_action
+    label: 审批动作
+    items: [{code: 同意, label: 同意}, {code: 驳回, label: 驳回}, {code: 转交, label: 转交}, {code: 撤回, label: 撤回}, {code: 超时提醒, label: 超时提醒}]
+
+  - code: sys_config_scope
+    label: 参数作用域
+    items: [{code: 租户, label: 租户}, {code: 行业包, label: 行业包}]
+
+  - code: sys_config_type
+    label: 参数类型
+    items: [{code: 编码规则, label: 编码规则}, {code: 审批路由, label: 审批路由}, {code: 阈值, label: 阈值}, {code: 留存期限, label: 留存期限}, {code: 通知默认, label: 通知默认}, {code: 枚举字典, label: 枚举字典}, {code: 其他, label: 其他}]
+
+  - code: data_request_type
+    label: 数据请求类型
+    items: [{code: 数据主体访问, label: 数据主体访问}, {code: 数据主体更正, label: 数据主体更正}, {code: 数据主体删除, label: 数据主体删除}, {code: 退租删除, label: 退租删除}, {code: 到期清理, label: 到期清理}]
+
+  - code: data_request_result
+    label: 数据请求结果
+    items: [{code: 待处理, label: 待处理}, {code: 处理中, label: 处理中}, {code: 已完成, label: 已完成}, {code: 已驳回, label: 已驳回}]
+
+  - code: agent_trigger_type
+    label: Agent 触发方式
+    items: [{code: 定时, label: 定时}, {code: 事件, label: 事件}, {code: 问答, label: 问答}]
+
+  - code: agent_report_type
+    label: Agent 报告类型
+    items: [{code: 日报, label: 日报}, {code: 周报, label: 周报}, {code: 拆单建议, label: 拆单建议}, {code: 约谈摘要, label: 约谈摘要}, {code: 复盘报告, label: 复盘报告}, {code: 摘要, label: 摘要}, {code: 问答, label: 问答}, {code: 风险清单, label: 风险清单}]
+
+  - code: agent_status
+    label: Agent 运行状态
+    items: [{code: 运行中, label: 运行中}, {code: 成功, label: 成功}, {code: 失败, label: 失败}, {code: schema_failed, label: schema_failed}]
+
+  - code: agent_feedback
+    label: Agent 人工反馈
+    items: [{code: 采纳, label: 采纳}, {code: 驳回, label: 驳回}, {code: 修正, label: 修正}]
+
+  - code: platform
+    label: 平台标识
+    items: [{code: 钉钉, label: 钉钉}, {code: 企业微信, label: 企业微信}, {code: 飞书, label: 飞书}, {code: 自建, label: 自建}]
+
+  - code: actor_type
+    label: 操作来源
+    items: [{code: 人工, label: 人工}, {code: 自动化, label: 自动化}, {code: AI Agent, label: AI Agent}]
+
+  - code: operation_result
+    label: 操作结果
+    items: [{code: 成功, label: 成功}, {code: 拒绝, label: 拒绝}, {code: 失败, label: 失败}]
+
+  - code: process_route
+    label: 工艺流程路线
+    items:
+      - {code: PR1, label: 板式柜体标准路线：开料→封边→打孔→砂光→组装→包装}
+      - {code: PR2, label: 板式柜体简配路线（无封边/免漆）：开料→打孔→组装→包装}
+      - {code: PR3, label: 实木家具路线：开料→砂光→榫卯加工/雕刻→涂装（底漆→打磨→面漆）→组装→包装}
+      - {code: PR4, label: 烤漆门板路线（含外协）：开料→打孔/铣型→砂光→外协烤漆（发出→返回质检）→组装→包装}
+      - {code: PR5, label: 吸塑门板路线：开料→铣型/开槽→打孔→外协/车间吸塑→组装→包装}
+      - {code: PR6, label: 软体沙发路线：木架开料组装→海绵裁切/粘接→面料开裁缝纫→扪工组装→成品检验→包装}
+      - {code: PR7, label: 软体床/床垫路线：木架→弹簧/海绵→围边/面料→扪工→包装}
+      - {code: PR8, label: 橱柜（含石材台面）路线：柜体开料→封边→打孔→组装→外协石材台面（下单→加工→返回）→试装→包装}
+      - {code: PR9, label: 玻璃门/铝框门路线（含外协）：板件开料→封边→打孔→外协玻璃/铝框（发出→返回）→组装→包装}
+      - {code: PR10, label: 异形板件路线：开料→异形雕铣→封边（异形封边）→打孔→砂光→组装→包装}
+      - {code: PR11, label: 工程单/批量路线：批量开料→批量封边→批量打孔→砂光→外协（烤漆/石材/软包按需）→批量组装→分楼栋/房间分拣→包装}
+      - {code: PR12, label: 补件快速路线：按原单同色号同批次开料→封边（按原工艺）→打孔→砂光/涂装（按原工艺）→质检→包装配送}

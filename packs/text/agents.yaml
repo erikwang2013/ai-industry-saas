@@ -1,0 +1,308 @@
+agents:
+  - key: G1
+    name: 订单总控 Agent
+    triggers: [schedule, qa]
+    qa_roles: [R1, R16]
+    read_entities: [fabric_master, process_design, sample_record, material_purchase, production_schedule, weaving_record, outsourcing_record, inspection_record, packing_inbound, shipment_settlement, base_partner_master, base_work_calendar]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        risks:
+          type: array
+          items:
+            type: object
+            properties:
+              fabric_no: {type: string}
+              order_no: {type: string}
+              reason: {type: string}
+              level: {type: string, enum: [高, 中, 低]}
+            required: [fabric_no, reason]
+            additionalProperties: false
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              fabric_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G1.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+    description: 每日 08:30 汇总在制布号全流程进度与交期风险，支持 R1/R16 问答；可写 D1 ai_summary 与发通知。
+
+  - key: G2
+    name: 工艺打样 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [process_design, sample_record, dyeing_recipe, fabric_master]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              fabric_no: {type: string}
+              round: {type: integer}
+              reason: {type: string}
+            required: [fabric_no, reason]
+            additionalProperties: false
+        round_anomalies: {type: string}
+        similar_cases:
+          type: array
+          items:
+            type: object
+            properties:
+              fabric_no: {type: string}
+              summary: {type: string}
+            required: [fabric_no, summary]
+            additionalProperties: false
+        follow_up_suggestions:
+          type: array
+          items: {type: string}
+      required: [reminders]
+      additionalProperties: false
+    prompt_file: prompts/G2.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+    description: 打样确认超时催办、打样轮次异常与配方相似案例提示；只发通知不写业务字段。
+
+  - key: G3
+    name: 原料采购齐套 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [material_purchase, material_receipt, fabric_master, base_partner_master, textile_delivery_change]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        kitting_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              fabric_no: {type: string}
+              purchase_no: {type: string}
+              reason: {type: string}
+            required: [fabric_no, reason]
+            additionalProperties: false
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              purchase_no: {type: string}
+              supplier: {type: string}
+              reason: {type: string}
+            required: [purchase_no, reason]
+            additionalProperties: false
+        supplier_suggestions:
+          type: array
+          items:
+            type: object
+            properties:
+              supplier: {type: string}
+              suggestion: {type: string}
+            required: [supplier, suggestion]
+            additionalProperties: false
+      required: [summary, kitting_risks]
+      additionalProperties: false
+    prompt_file: prompts/G3.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+    description: 每日扫描采购交期、到货与齐套风险，给出催办与供应商建议并发通知。
+
+  - key: G4
+    name: 织造产能 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [production_schedule, weaving_record, textile_equipment, base_work_calendar, textile_process_dict, outsourcing_record]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        machine_load:
+          type: array
+          items:
+            type: object
+            properties:
+              machine_no: {type: string}
+              load_hours: {type: number}
+              available_hours: {type: number}
+            required: [machine_no]
+            additionalProperties: false
+        schedule_conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              fabric_no: {type: string}
+              machine_no: {type: string}
+              reason: {type: string}
+            required: [fabric_no, reason]
+            additionalProperties: false
+        output_deviation: {type: string}
+        delivery_impact_suggestions:
+          type: array
+          items: {type: string}
+      required: [summary, schedule_conflicts]
+      additionalProperties: false
+    prompt_file: prompts/G4.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+    description: 排程机台负荷与冲突、产量偏差、交期影响与自产/外发建议。
+
+  - key: G5
+    name: 外发染整跟踪 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [outsourcing_record, dyeing_record, dye_lot_roll, fabric_master, base_partner_master]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        advance_reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              outsource_no: {type: string}
+              fabric_no: {type: string}
+              days_left: {type: integer}
+            required: [outsource_no, fabric_no]
+            additionalProperties: false
+        overdue_alerts:
+          type: array
+          items:
+            type: object
+            properties:
+              outsource_no: {type: string}
+              fabric_no: {type: string}
+              overdue_days: {type: integer}
+              reason: {type: string}
+            required: [outsource_no, fabric_no]
+            additionalProperties: false
+        loss_color_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              outsource_no: {type: string}
+              reason: {type: string}
+            required: [outsource_no, reason]
+            additionalProperties: false
+        return_exception_summary: {type: string}
+      required: [overdue_alerts]
+      additionalProperties: false
+    prompt_file: prompts/G5.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+    description: 外发临期/超期提醒、损耗率与对色异常风险、回厂异常汇总。
+
+  - key: G6
+    name: 质检质量 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [inspection_record, physical_test_record, unplanned_change, dye_lot_roll, fabric_master]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        quality_trend: {type: string}
+        defect_distribution:
+          type: array
+          items:
+            type: object
+            properties:
+              defect_type: {type: string}
+              count: {type: integer}
+            required: [defect_type]
+            additionalProperties: false
+        grade_rate: {type: number}
+        rework_concession_suggestions:
+          type: array
+          items: {type: string}
+        physical_test_alerts:
+          type: array
+          items:
+            type: object
+            properties:
+              fabric_no: {type: string}
+              test_item: {type: string}
+              reason: {type: string}
+            required: [fabric_no, reason]
+            additionalProperties: false
+      required: [quality_trend, grade_rate]
+      additionalProperties: false
+    prompt_file: prompts/G6.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+    description: 四分制趋势、疵点分布、物理测试不合格与返工/让步接收建议。
+
+  - key: G7
+    name: 计划外变更 Agent
+    triggers: [event]
+    qa_roles: []
+    read_entities: [unplanned_change, production_schedule, material_purchase, outsourcing_record, inspection_record, fabric_master]
+    write_tools: [update_ai_impact_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        impact_scope: {type: string}
+        approval_summary: {type: string}
+        delivery_impact: {type: string}
+        cause_category: {type: string}
+        affected_fabrics:
+          type: array
+          items: {type: string}
+      required: [impact_scope, approval_summary, delivery_impact]
+      additionalProperties: false
+    prompt_file: prompts/G7.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+    description: 计划外变更提交时生成影响范围/审批摘要/交期影响/原因分类，写 D14 ai_impact_summary 并发审批卡片通知。
+
+  - key: G8
+    name: 交付对账复盘 Agent
+    triggers: [event]
+    qa_roles: []
+    read_entities: [fabric_master, process_design, sample_record, material_purchase, material_receipt, production_schedule, weaving_record, outsourcing_record, dyeing_record, inspection_record, physical_test_record, packing_inbound, shipment_settlement, unplanned_change, textile_responsibility_record]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        close_report: {type: string}
+        elapsed_stats:
+          type: object
+          properties:
+            total_days: {type: number}
+            process_days: {type: number}
+            procurement_days: {type: number}
+            weaving_days: {type: number}
+            dyeing_days: {type: number}
+            inspection_days: {type: number}
+          additionalProperties: false
+        exception_count: {type: integer}
+        rework_count: {type: integer}
+        loss_summary: {type: string}
+        settlement_diff_summary: {type: string}
+        retro_suggestions:
+          type: array
+          items: {type: string}
+      required: [close_report, elapsed_stats]
+      additionalProperties: false
+    prompt_file: prompts/G8.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+    description: 布号结案时输出交付周期、异常/返工次数、损耗与对账差异复盘及改进建议。

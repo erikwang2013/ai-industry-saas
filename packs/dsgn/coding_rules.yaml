@@ -1,0 +1,99 @@
+coding_rules:
+  - key: project_no
+    name: 项目号
+    entity: design_project
+    field: project_no
+    prefix: "DS-{yyyy}-{type_code}"
+    type_codes: {品牌设计: BR, 平面设计: GR, 工业设计: ID, 空间设计: SP, UI设计: UI}
+    seq_length: 4
+    reset: year
+    description: 按 9.1 项目号规则生成；项目类型码由项目类型自动带出，生成后只读不可手改。
+
+  - key: lead_no
+    name: 线索号
+    entity: design_lead
+    field: lead_no
+    prefix: "LD-{yyyyMM}"
+    seq_length: 4
+    reset: month
+    description: 候选线索登记时自动生成，服务层/自动化查重。
+
+  - key: contract_no
+    name: 合同编号
+    entity: design_contract
+    field: contract_no
+    prefix: "HT-{yyyy}"
+    seq_length: 4
+    reset: year
+    description: 内部合同编号；外部合同号单独手录并做格式+唯一校验。
+
+  - key: quote_no
+    name: 报价单号
+    entity: design_lead
+    field: quote_no
+    prefix: "QT-{yyyyMM}"
+    seq_length: 3
+    reset: month
+    description: 提案/报价单提交时生成。
+
+  - key: outsourcing_no
+    name: 外包单号
+    entity: outsourcing_task
+    field: outsource_no
+    prefix: "WB-{yyyyMM}"
+    seq_length: 3
+    reset: month
+    description: 外包任务登记时生成，W 为外包拼音首字母。
+
+  - key: change_no
+    name: 变更单号
+    entity: scope_change
+    field: change_no
+    prefix: "BG-{yyyyMM}"
+    seq_length: 3
+    reset: month
+    description: 范围变更申请提交时生成。
+
+  - key: after_sale_no
+    name: 售后单号
+    entity: after_sale_request
+    field: after_sale_no
+    prefix: "SH-{yyyyMM}"
+    seq_length: 3
+    reset: month
+    description: 售后修改受理时生成。
+
+  - key: delivery_no
+    name: 交付单号
+    entity: delivery_acceptance
+    field: delivery_no
+    prefix: "JF-{yyyy}"
+    seq_length: 4
+    reset: year
+    description: 交付单生成时自动编号。
+
+  - key: version_no
+    name: 设计版本号
+    entity: design_version
+    field: version_no
+    format: "V{major}.{minor}"
+    reset: project
+    description: 项目内主/次版本自动递增（如 V1.0、V1.1、V2.0），项目+版本号唯一。
+
+  - key: partner_no
+    name: 客户/供应商编码
+    entity: base_partner_master
+    field: code
+    prefixes: {客户: "KH-", 供应商: "GYS-"}
+    seq_length: 5
+    reset: none
+    description: 客户 KH-流水、供应商 GYS-流水，种子样例保留语义编码。
+
+  - key: service_code
+    name: 服务项编码
+    entity: design_service_dict
+    field: service_code
+    prefix: "SV-"
+    seq_length: 3
+    reset: none
+    description: 默认顺序码（SV-001…），允许语义示例码（如 SV-LOGO、SV-VI-BASE）；被引用后不可改码。

@@ -1,0 +1,122 @@
+expected_counts:
+  tables: 35
+  roles: 17
+  forms: 30
+  automations: 26
+  agents: 9
+  dashboards: 10
+  poka_yoke: 28
+  dictionaries: 68
+  coding_rules: 17
+  fields: 497
+
+required_entities:
+  - work_order
+  - npi_trial
+  - bom_version
+  - bom_item
+  - purchase_order
+  - incoming_inspection
+  - production_task
+  - ipqc_fqc_record
+  - reliability_test
+  - ecn_change
+  - outsourcing_record
+  - shipment_record
+  - sn_master
+  - sn_station_log
+  - rma_repair
+  - unplanned_change
+  - material_master
+  - product_master
+  - base_partner_master
+  - cons_process_dict
+  - production_line
+  - defect_code_dict
+  - aql_standard
+  - cons_notification_rule
+  - cons_delivery_change
+  - cons_responsibility_record
+  - base_operation_log
+  - base_approval_record
+  - base_notification_outbox
+  - base_agent_run
+  - base_notification_preference
+  - base_sys_config
+  - base_work_calendar
+  - base_data_request
+  - cons_pack_override
+
+required_roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17]
+required_forms: [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, F25, F26, F27, F28, F29, F30]
+required_automations: [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26]
+required_agents: [G1, G2, G3, G4, G5, G6, G7, G8, G9]
+required_dashboards: [DB1, DB2, DB3, DB4, DB5, DB6, DB7, DB8, DB9, DB10]
+required_poka_yoke: [PY1, PY2, PY3, PY4, PY5, PY6, PY7, PY8, PY9, PY10, PY11, PY12, PY13, PY14, PY15, PY16, PY17, PY18, PY19, PY20, PY21, PY22, PY23, PY24, PY25, PY26, PY27, PY28]
+
+assertions:
+  - id: CONS-A01
+    type: entity_field
+    entity: work_order
+    field: work_order_no
+    required: true
+    unique: true
+
+  - id: CONS-A02
+    type: entity_field
+    entity: work_order
+    field: status
+    options: [待立项, 待备料, 备料中, 待生产, 生产中, 待出货, 已出货, 已完成, 返工中, 已暂停, 已终止]
+
+  - id: CONS-A03
+    type: state_initial
+    entity: work_order
+    initial_state: 待立项
+
+  - id: CONS-A04
+    type: state_transition
+    entity: work_order
+    from: 待立项
+    to: 待备料
+    action: approve_work_order
+    roles: [R2, R3]
+
+  - id: CONS-A05
+    type: state_transition
+    entity: work_order
+    from: 备料中
+    to: 待生产
+    action: material_ready
+    roles: [R2, R9]
+    guard: has_current_bom
+
+  - id: CONS-A06
+    type: form_validation
+    form: F1
+    entity: work_order
+    requires_server_validation: true
+    required_contains: order_attachment
+
+  - id: CONS-A07
+    type: form_action
+    form: F2
+    entity: work_order
+    action: approve_work_order
+    roles: [R2, R3]
+
+  - id: CONS-A08
+    type: form_action
+    form: F19
+    entity: shipment_record
+    action: confirm_shipment
+    roles: [R13, R4]
+
+  - id: CONS-A09
+    type: agent_write_tools
+    agent: G1
+    allowed: [update_ai_summary, create_outbox_notification]
+
+  - id: CONS-A10
+    type: agent_qa_roles
+    agent: G1
+    qa_roles: [R1, R2]

@@ -1,0 +1,53 @@
+entity: charger_batch
+main_object: batch_no
+initial_state: 待评审
+states:
+  - {key: 待评审, label: 待评审, terminal: false}
+  - {key: 评审中, label: 评审中, terminal: false}
+  - {key: 采购中, label: 采购中, terminal: false}
+  - {key: 待生产, label: 待生产, terminal: false}
+  - {key: 生产中, label: 生产中, terminal: false}
+  - {key: 待老化, label: 待老化, terminal: false}
+  - {key: 老化中, label: 老化中, terminal: false}
+  - {key: 待安规, label: 待安规, terminal: false}
+  - {key: 安规测试中, label: 安规测试中, terminal: false}
+  - {key: 待QC, label: 待QC, terminal: false}
+  - {key: 待出货, label: 待出货, terminal: false}
+  - {key: 已出货, label: 已出货, terminal: false}
+  - {key: 已完成, label: 已完成, terminal: false}
+  - {key: 返工中, label: 返工中, terminal: false}
+  - {key: 已暂停, label: 已暂停, terminal: false}
+  - {key: 已终止, label: 已终止, terminal: true}
+guards:
+  has_cert_scope: "len(certification_standards) > 0"
+  positive_plan_qty: "plan_quantity > 0"
+transitions:
+  - {from: 待评审, to: 评审中, action: submit_spec_review, label: 提交规格评审, roles: [R3, R2]}
+  - {from: 评审中, to: 采购中, action: approve_spec_review, label: 规格评审通过, roles: [R3, R4, R14]}
+  - {from: 评审中, to: 待评审, action: reject_spec_review, label: 规格评审驳回, roles: [R3, R4, R14]}
+  - {from: 采购中, to: 待生产, action: ready_for_production, label: 齐套待生产, roles: [R5, R8]}
+  - {from: 待生产, to: 生产中, action: release_batch, label: 批次下达, roles: [R9], guard: has_cert_scope}
+  - {from: 生产中, to: 待老化, action: production_complete, label: 生产完工待老化, roles: [R10, R9]}
+  - {from: 待老化, to: 老化中, action: start_aging, label: 老化开始, roles: [R11]}
+  - {from: 老化中, to: 待安规, action: aging_pass, label: 老化合格, roles: [R11]}
+  - {from: 老化中, to: 返工中, action: aging_fail_rework, label: 老化不合格返工, roles: [R11, R14]}
+  - {from: 待安规, to: 安规测试中, action: submit_safety_test, label: 提交安规测试, roles: [R12]}
+  - {from: 安规测试中, to: 待QC, action: safety_pass, label: 安规合格, roles: [R12, R4]}
+  - {from: 安规测试中, to: 返工中, action: safety_fail_rework, label: 安规不合格返工, roles: [R12, R14]}
+  - {from: 待QC, to: 待出货, action: qc_pass, label: QC 抽检合格, roles: [R13, R14]}
+  - {from: 待QC, to: 返工中, action: qc_fail_rework, label: QC 不合格返工, roles: [R13, R14]}
+  - {from: 待出货, to: 已出货, action: release_shipment, label: 出货放行, roles: [R8, R14], guard: positive_plan_qty}
+  - {from: 已出货, to: 已完成, action: customer_sign, label: 客户签收, roles: [R2, R8]}
+  - {from: 已出货, to: 返工中, action: complaint_rework, label: 客诉返工, roles: [R14]}
+  - {from: 返工中, to: 待老化, action: rework_retest_aging, label: 返工后复测老化, roles: [R11, R14]}
+  - {from: 返工中, to: 待安规, action: rework_retest_safety, label: 返工后复测安规, roles: [R12, R14]}
+  - {from: 返工中, to: 待QC, action: rework_retest_qc, label: 返工后复测 QC, roles: [R13, R14]}
+  - {from: 采购中, to: 已暂停, action: suspend_purchasing, label: 采购中暂停, roles: [R9, R1]}
+  - {from: 待生产, to: 已暂停, action: suspend_waiting_prod, label: 待生产暂停, roles: [R9, R1]}
+  - {from: 生产中, to: 已暂停, action: suspend_production, label: 生产中暂停, roles: [R9, R1]}
+  - {from: 待评审, to: 已终止, action: terminate_on_review, label: 评审前终止, roles: [R1, R9]}
+  - {from: 采购中, to: 已终止, action: terminate_purchasing, label: 采购中终止, roles: [R1, R9]}
+  - {from: 生产中, to: 已终止, action: terminate_production, label: 生产中终止, roles: [R1, R9]}
+  - {from: 返工中, to: 已终止, action: scrap_batch, label: 批次报废终止, roles: [R14, R1]}
+  - {from: 已暂停, to: 待评审, action: resume_batch, label: 恢复批次, roles: [R16, R9, R1]}
+  - {from: 已完成, to: 待评审, action: reopen_batch, label: 重开批次, roles: [R16]}

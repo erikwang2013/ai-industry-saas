@@ -1,0 +1,70 @@
+dictionaries:
+  - {code: work_order_type, label: 工单类型, items: [{code: NPI 试产, label: NPI 试产}, {code: 量产, label: 量产}, {code: 返工, label: 返工}]}
+  - {code: npi_stage, label: NPI 阶段, items: [{code: EVT, label: EVT}, {code: DVT, label: DVT}, {code: PVT, label: PVT}, {code: MP, label: 量产 MP}]}
+  - {code: work_order_status, label: 工单主状态, items: [{code: 待立项, label: 待立项}, {code: 待备料, label: 待备料}, {code: 备料中, label: 备料中}, {code: 待生产, label: 待生产}, {code: 生产中, label: 生产中}, {code: 待出货, label: 待出货}, {code: 已出货, label: 已出货}, {code: 已完成, label: 已完成}, {code: 返工中, label: 返工中}, {code: 已暂停, label: 已暂停}, {code: 已终止, label: 已终止}]}
+  - {code: priority, label: 优先级, items: [{code: 普通, label: 普通}, {code: 加急, label: 加急}, {code: 插单, label: 插单}]}
+  - {code: npi_review_conclusion, label: NPI 关口评审结论, items: [{code: 通过, label: 通过}, {code: 有条件通过, label: 有条件通过}, {code: 不通过, label: 不通过}, {code: 待评审, label: 待评审}]}
+  - {code: record_status, label: 记录状态, items: [{code: 有效, label: 有效}, {code: 取消, label: 取消}, {code: 作废, label: 作废}]}
+  - {code: bom_version_status, label: BOM 版本状态, items: [{code: 草稿, label: 草稿}, {code: 待审批, label: 待审批}, {code: 生效, label: 生效}, {code: 失效, label: 失效}, {code: 冻结, label: 冻结}]}
+  - {code: purchase_category, label: 采购分类/物料分类, items: [{code: IC, label: IC}, {code: PCB, label: PCB}, {code: 结构件, label: 结构件}, {code: 包材, label: 包材}, {code: 辅料, label: 辅料}, {code: 电子料, label: 电子料}]}
+  - {code: arrival_status, label: 到货状态, items: [{code: 未到, label: 未到}, {code: 部分到货, label: 部分到货}, {code: 已到齐, label: 已到齐}, {code: 超交, label: 超交}]}
+  - {code: inspection_result, label: 检验结果, items: [{code: 合格, label: 合格}, {code: 不合格, label: 不合格}, {code: 让步接收, label: 让步接收}, {code: 待检, label: 待检}]}
+  - {code: nonconforming_handling, label: 不合格处理, items: [{code: 退货, label: 退货}, {code: 特采, label: 特采}, {code: 挑选, label: 挑选}, {code: 返工, label: 返工}, {code: 报废, label: 报废}, {code: 待定, label: 待定}]}
+  - {code: process_type, label: 工序类型, items: [{code: SMT, label: SMT}, {code: 插件, label: 插件}, {code: DIP, label: DIP}, {code: 组装, label: 组装}, {code: 测试, label: 测试}, {code: 老化, label: 老化}, {code: 包装, label: 包装}, {code: 外协, label: 外协}]}
+  - {code: shift, label: 班次, items: [{code: 白班, label: 白班}, {code: 夜班, label: 夜班}]}
+  - {code: first_article_status, label: 首件状态, items: [{code: 未提交, label: 未提交}, {code: 待确认, label: 待确认}, {code: 已确认, label: 已确认}, {code: 不通过, label: 不通过}]}
+  - {code: qc_type, label: 质检类型, items: [{code: 首件, label: 首件}, {code: 巡检IPQC, label: 巡检 IPQC}, {code: 成品FQC, label: 成品 FQC}, {code: 出货OQC, label: 出货 OQC}]}
+  - {code: qc_judgment, label: 过程与成品检验判定, items: [{code: 合格, label: 合格}, {code: 不合格, label: 不合格}, {code: 返工, label: 返工}, {code: 让步接收, label: 让步接收}, {code: 隔离, label: 隔离}]}
+  - {code: reliability_test_type, label: 老化/可靠性测试类型, items: [{code: 老化, label: 老化}, {code: 高低温, label: 高低温}, {code: 跌落, label: 跌落}, {code: 振动, label: 振动}, {code: ESD, label: ESD}, {code: 盐雾, label: 盐雾}, {code: 气密, label: 气密}, {code: 功能, label: 功能}]}
+  - {code: reliability_result, label: 可靠性测试结果, items: [{code: 通过, label: 通过}, {code: 失败, label: 失败}, {code: 复测, label: 复测}, {code: 待测, label: 待测}]}
+  - {code: ecn_change_type, label: ECN 变更类型, items: [{code: 设计变更, label: 设计变更}, {code: 物料替代, label: 物料替代}, {code: 工艺变更, label: 工艺变更}, {code: 程序变更, label: 程序变更}, {code: 检验标准变更, label: 检验标准变更}, {code: 客户变更, label: 客户变更}, {code: 紧急变更, label: 紧急变更}]}
+  - {code: ecn_approval_status, label: ECN 审批状态, items: [{code: 草稿, label: 草稿}, {code: 待审批, label: 待审批}, {code: 已通过, label: 已通过}, {code: 已驳回, label: 已驳回}, {code: 已生效, label: 已生效}, {code: 已取消, label: 已取消}]}
+  - {code: ecn_exec_method, label: ECN 执行方式, items: [{code: 立即切换, label: 立即切换}, {code: 自然切换, label: 自然切换}, {code: 返工切换, label: 返工切换}, {code: 隔离, label: 隔离}]}
+  - {code: outsourcing_type, label: 外协类型, items: [{code: 贴片, label: 贴片}, {code: 注塑, label: 注塑}, {code: 喷涂, label: 喷涂}, {code: 组装, label: 组装}, {code: 其他, label: 其他}]}
+  - {code: outsourcing_inspection_result, label: 外协回厂检验结果, items: [{code: 合格, label: 合格}, {code: 部分合格, label: 部分合格}, {code: 不合格, label: 不合格}, {code: 待检, label: 待检}]}
+  - {code: sign_status, label: 签收状态, items: [{code: 待签收, label: 待签收}, {code: 已签收, label: 已签收}, {code: 部分签收, label: 部分签收}, {code: 拒收, label: 拒收}]}
+  - {code: sn_status, label: SN 状态, items: [{code: 在制, label: 在制}, {code: 良品, label: 良品}, {code: 不良, label: 不良}, {code: 返修中, label: 返修中}, {code: 报废, label: 报废}, {code: 已出货, label: 已出货}, {code: 已退回, label: 已退回}]}
+  - {code: station_test_result, label: 工位测试结果, items: [{code: 通过, label: 通过}, {code: 失败, label: 失败}, {code: 跳过, label: 跳过}]}
+  - {code: station_status, label: 过站记录状态, items: [{code: 有效, label: 有效}, {code: 作废, label: 作废}]}
+  - {code: rma_judgment, label: RMA 判定, items: [{code: 维修, label: 维修}, {code: 换机, label: 换机}, {code: 报废, label: 报废}, {code: 误判, label: 误判}]}
+  - {code: rma_status, label: RMA 状态, items: [{code: 待接收, label: 待接收}, {code: 检测中, label: 检测中}, {code: 维修中, label: 维修中}, {code: 复测中, label: 复测中}, {code: 待返还, label: 待返还}, {code: 已完成, label: 已完成}, {code: 已取消, label: 已取消}]}
+  - {code: unplanned_change_type, label: 计划外变更类型, items: [{code: 工单暂停, label: 工单暂停}, {code: 工单终止, label: 工单终止}, {code: 计划改期, label: 计划改期}, {code: 订单取消, label: 订单取消}, {code: 返工指令, label: 返工指令}, {code: 外协转自产, label: 外协转自产}, {code: 更正, label: 更正}]}
+  - {code: change_approval_status, label: 计划外变更审批状态, items: [{code: 待审批, label: 待审批}, {code: 审批中, label: 审批中}, {code: 已通过, label: 已通过}, {code: 已驳回, label: 已驳回}, {code: 已撤回, label: 已撤回}, {code: 已生效, label: 已生效}, {code: 已取消, label: 已取消}]}
+  - {code: product_category, label: 产品品类, items: [{code: TWS耳机, label: TWS 耳机}, {code: 智能手环, label: 智能手环}, {code: 蓝牙音箱, label: 蓝牙音箱}, {code: 配件, label: 配件}]}
+  - {code: product_lifecycle, label: 产品生命周期, items: [{code: 试产, label: 试产}, {code: 量产, label: 量产}, {code: 停产, label: 停产}]}
+  - {code: partner_type, label: 伙伴类型, items: [{code: 供应商, label: 供应商}, {code: 客户, label: 客户}]}
+  - {code: partner_category, label: 伙伴类别, items: [{code: IC代理, label: IC 代理}, {code: PCB, label: PCB}, {code: 结构件, label: 结构件}, {code: 包材, label: 包材}, {code: 辅料, label: 辅料}, {code: 电子料, label: 电子料}, {code: 外协贴片, label: 外协贴片}, {code: 外协注塑, label: 外协注塑}, {code: 外协喷涂, label: 外协喷涂}, {code: 外协组装, label: 外协组装}, {code: 客户, label: 客户}]}
+  - {code: inspection_point, label: 检验点, items: [{code: 首件, label: 首件}, {code: IPQC, label: IPQC}, {code: FQC, label: FQC}, {code: OQC, label: OQC}, {code: 全测, label: 全测}, {code: 炉温曲线监控, label: 炉温曲线监控}, {code: 无, label: 无}]}
+  - {code: line_type, label: 产线类型, items: [{code: SMT, label: SMT}, {code: 插件, label: 插件}, {code: 组装, label: 组装}, {code: 测试, label: 测试}, {code: 老化房, label: 老化房}, {code: 包装, label: 包装}]}
+  - {code: line_status, label: 产线状态, items: [{code: 可用, label: 可用}, {code: 维护中, label: 维护中}, {code: 停用, label: 停用}]}
+  - {code: defect_category, label: 缺陷类别, items: [{code: 来料, label: 来料}, {code: 制程, label: 制程}, {code: 测试, label: 测试}, {code: 外观, label: 外观}, {code: 功能, label: 功能}, {code: 包装, label: 包装}]}
+  - {code: defect_severity, label: 缺陷严重度, items: [{code: 致命, label: 致命}, {code: 严重, label: 严重}, {code: 轻微, label: 轻微}]}
+  - {code: defect_responsibility, label: 责任归属, items: [{code: 供应商, label: 供应商}, {code: 制程, label: 制程}, {code: 设计, label: 设计}, {code: 运输, label: 运输}, {code: 客户, label: 客户}, {code: 待定, label: 待定}]}
+  - {code: aql_category, label: AQL 检验类别, items: [{code: IQC, label: IQC}, {code: IPQC, label: IPQC}, {code: FQC, label: FQC}, {code: OQC, label: OQC}]}
+  - {code: digest_strategy, label: 通知汇总策略, items: [{code: 实时, label: 实时}, {code: 每日汇总, label: 每日汇总}]}
+  - {code: delivery_change_business_type, label: 交期变更业务类型, items: [{code: 采购单, label: 采购单}, {code: 外协单, label: 外协单}, {code: 工单出货, label: 工单出货}]}
+  - {code: approval_status, label: 交期变更审批状态, items: [{code: 待审批, label: 待审批}, {code: 审批中, label: 审批中}, {code: 已通过, label: 已通过}, {code: 已驳回, label: 已驳回}, {code: 已撤回, label: 已撤回}]}
+  - {code: responsibility_type, label: 责任类型, items: [{code: 来料, label: 来料}, {code: 制程, label: 制程}, {code: 设计, label: 设计}, {code: 设备, label: 设备}, {code: 运输, label: 运输}, {code: 客户, label: 客户}, {code: 其他, label: 其他}]}
+  - {code: responsible_party_type, label: 责任方类型, items: [{code: 供应商, label: 供应商}, {code: 部门, label: 部门}, {code: 个人, label: 个人}, {code: 客户, label: 客户}]}
+  - {code: confirm_status, label: 责任确认状态, items: [{code: 待确认, label: 待确认}, {code: 已确认, label: 已确认}, {code: 已复核, label: 已复核}, {code: 已驳回, label: 已驳回}]}
+  - {code: platform, label: 平台标识, items: [{code: 钉钉, label: 钉钉}, {code: 企业微信, label: 企业微信}, {code: 飞书, label: 飞书}, {code: 自建, label: 自建}]}
+  - {code: actor_type, label: 操作来源, items: [{code: 人工, label: 人工}, {code: 自动化, label: 自动化}, {code: "AI Agent", label: "AI Agent"}]}
+  - {code: log_result, label: 操作结果, items: [{code: 成功, label: 成功}, {code: 拒绝, label: 拒绝}, {code: 失败, label: 失败}]}
+  - {code: approval_business_type, label: 审批业务类型, items: [{code: ECN, label: ECN}, {code: 特采, label: 特采}, {code: 计划外变更, label: 计划外变更}, {code: 交期变更, label: 交期变更}, {code: 让步接收, label: 让步接收}, {code: 返工指令, label: 返工指令}, {code: 其他, label: 其他}]}
+  - {code: approval_action, label: 审批动作, items: [{code: 同意, label: 同意}, {code: 驳回, label: 驳回}, {code: 转交, label: 转交}, {code: 撤回, label: 撤回}]}
+  - {code: notify_channel, label: 通知通道, items: [{code: 钉钉, label: 钉钉}, {code: 企业微信, label: 企业微信}, {code: 飞书, label: 飞书}, {code: 站内, label: 站内}, {code: 邮件, label: 邮件}, {code: 短信, label: 短信}]}
+  - {code: outbox_status, label: 通知状态, items: [{code: 待发, label: 待发}, {code: 已发, label: 已发}, {code: 送达, label: 送达}, {code: 失败, label: 失败}]}
+  - {code: read_status, label: 阅读状态, items: [{code: 未读, label: 未读}, {code: 已读, label: 已读}]}
+  - {code: agent_trigger_type, label: Agent 触发方式, items: [{code: 定时, label: 定时}, {code: 事件, label: 事件}, {code: 问答, label: 问答}]}
+  - {code: agent_report_type, label: Agent 报告类型, items: [{code: 日报, label: 日报}, {code: 周报, label: 周报}, {code: 试产摘要, label: 试产摘要}, {code: 质量报告, label: 质量报告}, {code: ECN影响报告, label: ECN 影响报告}, {code: 复盘报告, label: 复盘报告}, {code: 问答, label: 问答}]}
+  - {code: agent_run_status, label: Agent 运行状态, items: [{code: 运行中, label: 运行中}, {code: 成功, label: 成功}, {code: 失败, label: 失败}, {code: schema_failed, label: schema 校验失败}]}
+  - {code: agent_feedback, label: Agent 人工反馈, items: [{code: 采纳, label: 采纳}, {code: 驳回, label: 驳回}, {code: 修正, label: 修正}]}
+  - {code: config_scope, label: 配置范围, items: [{code: 租户, label: 租户}, {code: 行业包, label: 行业包}]}
+  - {code: config_type, label: 配置类型, items: [{code: 编码规则, label: 编码规则}, {code: 审批路由, label: 审批路由}, {code: 阈值默认, label: 阈值默认}, {code: 留存期限, label: 留存期限}, {code: 通知默认, label: 通知默认}, {code: 附件限制, label: 附件限制}, {code: 枚举字典, label: 枚举字典}, {code: 其他, label: 其他}]}
+  - {code: day_type, label: 日期类型, items: [{code: 工作日, label: 工作日}, {code: 节假日, label: 节假日}, {code: 休息日, label: 休息日}]}
+  - {code: data_request_type, label: 数据请求类型, items: [{code: 数据主体访问, label: 数据主体访问}, {code: 数据主体更正, label: 数据主体更正}, {code: 数据主体删除, label: 数据主体删除}, {code: 退租删除, label: 退租删除}, {code: 到期清理, label: 到期清理}]}
+  - {code: data_request_result, label: 数据请求结果, items: [{code: 待处理, label: 待处理}, {code: 处理中, label: 处理中}, {code: 已完成, label: 已完成}, {code: 已驳回, label: 已驳回}]}
+  - {code: override_type, label: 行业包覆盖类型, items: [{code: 字段, label: 字段}, {code: 枚举, label: 枚举}, {code: 表单, label: 表单}, {code: 自动化, label: 自动化}, {code: Agent, label: Agent}, {code: 看板, label: 看板}]}
+  - {code: override_status, label: 行业包覆盖状态, items: [{code: 草稿, label: 草稿}, {code: 待审批, label: 待审批}, {code: 生效, label: 生效}, {code: 回滚, label: 回滚}]}
+  # §9.3 示例工艺路线（16 道工序）
+  - {code: process_route_example, label: 示例工艺路线（§9.3）, items: [{code: SMT-PR, label: 锡膏印刷}, {code: SMT-SPI, label: SPI 锡膏检测}, {code: SMT-MT, label: 高速贴片}, {code: SMT-MU, label: 泛用贴片}, {code: SMT-AOI1, label: 炉前 AOI}, {code: SMT-RF, label: 回流焊}, {code: SMT-AOI2, label: 炉后 AOI}, {code: SMT-XRAY, label: "X-Ray 检测（BGA/QFN）"}, {code: DIP-WS, label: 插件/波峰焊}, {code: TEST-ICT, label: ICT 测试}, {code: TEST-FCT, label: FCT 功能测试}, {code: ASM-LOCK, label: 组装/锁附}, {code: ASM-SEAL, label: 点胶/气密}, {code: AGE, label: 老化测试}, {code: REL, label: 可靠性抽检}, {code: PKG, label: 包装装箱}]}

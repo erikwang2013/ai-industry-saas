@@ -1,0 +1,366 @@
+dashboards:
+  - key: DB1
+    name: 全流程总进度（在制订单/阶段分布）
+    widgets:
+      - type: kpi
+        title: 在制订单数
+        entity: furniture_order
+        query:
+          group_by: []
+          aggregates: [{field: order_no, op: count, alias: active_orders}]
+          filters: [{field: status, op: not_in, value: [已完成, 已终止]}]
+      - type: bar
+        title: 订单阶段分布
+        entity: furniture_order
+        query:
+          group_by: [status]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: []
+      - type: bar
+        title: 生产任务状态分布
+        entity: production_task
+        query:
+          group_by: [status]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 在制订单清单
+        entity: furniture_order
+        query:
+          group_by: [order_no, status, product_category, promise_date, current_plan_date]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: [{field: status, op: not_in, value: [已完成, 已终止]}]
+
+  - key: DB2
+    name: 量尺与设计进度/超时
+    widgets:
+      - type: kpi
+        title: 待量尺订单数
+        entity: furniture_order
+        query:
+          group_by: []
+          aggregates: [{field: order_no, op: count, alias: pending_measure}]
+          filters: [{field: status, op: eq, value: 待量尺}]
+      - type: bar
+        title: 量尺类型分布
+        entity: measure_record
+        query:
+          group_by: [measure_type]
+          aggregates: [{field: order_no, op: count, alias: measure_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 待客户确认订单数
+        entity: furniture_order
+        query:
+          group_by: []
+          aggregates: [{field: order_no, op: count, alias: pending_confirm}]
+          filters: [{field: status, op: eq, value: 待客户确认}]
+      - type: table
+        title: 设计拆单状态清单
+        entity: design_split
+        query:
+          group_by: [order_no, design_version, confirm_status, review_status, record_status]
+          aggregates: [{field: order_no, op: count, alias: version_count}]
+          filters: []
+
+  - key: DB3
+    name: 拆单与板材利用率（板件数/利用率/缺料缺五金）
+    widgets:
+      - type: kpi
+        title: 有效板件总数
+        entity: panel_detail
+        query:
+          group_by: []
+          aggregates: [{field: panel_code, op: count, alias: panel_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 按材质板件面积
+        entity: panel_detail
+        query:
+          group_by: [material]
+          aggregates: [{field: area_m2, op: sum, alias: total_area}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 按工艺板件数
+        entity: panel_detail
+        query:
+          group_by: [process_type]
+          aggregates: [{field: panel_code, op: count, alias: panel_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 板材利用率与余料清单
+        entity: process_report
+        query:
+          group_by: [order_no, task_no, used_sheet_spec, utilization_rate, offcut_area_m2]
+          aggregates: [{field: task_no, op: count, alias: report_count}]
+          filters: []
+
+  - key: DB4
+    name: 采购与齐套（含临期/超期、缺料）
+    widgets:
+      - type: kpi
+        title: 未到齐采购单数
+        entity: purchase_order
+        query:
+          group_by: []
+          aggregates: [{field: purchase_no, op: count, alias: pending_purchase}]
+          filters: [{field: arrival_status, op: not_in, value: [已到齐, 已取消]}]
+      - type: pie
+        title: 采购到货状态分布
+        entity: purchase_order
+        query:
+          group_by: [arrival_status]
+          aggregates: [{field: purchase_no, op: count, alias: purchase_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 外协状态分布
+        entity: outsourcing_task
+        query:
+          group_by: [status]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 采购中/待生产订单分布
+        entity: furniture_order
+        query:
+          group_by: [status]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: [{field: status, op: in, value: [采购中, 待生产]}]
+
+  - key: DB5
+    name: 来料检验与色号批次（合格率、色差/批次异常）
+    widgets:
+      - type: kpi
+        title: 来料检验批次数
+        entity: iqc_record
+        query:
+          group_by: []
+          aggregates: [{field: batch_no, op: count, alias: iqc_count}]
+          filters: []
+      - type: pie
+        title: 检验结果分布
+        entity: iqc_record
+        query:
+          group_by: [inspection_result]
+          aggregates: [{field: batch_no, op: count, alias: batch_count}]
+          filters: []
+      - type: bar
+        title: 色卡比对结果分布
+        entity: iqc_record
+        query:
+          group_by: [color_compare_result]
+          aggregates: [{field: batch_no, op: count, alias: batch_count}]
+          filters: []
+      - type: table
+        title: 色差/批次异常记录
+        entity: iqc_record
+        query:
+          group_by: [batch_no, material_name, color_compare_result, delta_e, measured_thickness_mm, measured_moisture_pct]
+          aggregates: [{field: batch_no, op: count, alias: batch_count}]
+          filters: [{field: color_compare_result, op: neq, value: 一致}]
+
+  - key: DB6
+    name: 车间生产进度与设备负荷（工序在制/瓶颈）
+    widgets:
+      - type: kpi
+        title: 进行中任务数
+        entity: production_task
+        query:
+          group_by: []
+          aggregates: [{field: task_no, op: count, alias: running_tasks}]
+          filters: [{field: status, op: eq, value: 进行中}]
+      - type: bar
+        title: 工序段任务分布
+        entity: production_task
+        query:
+          group_by: [process_segment]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 超时任务数
+        entity: production_task
+        query:
+          group_by: []
+          aggregates: [{field: task_no, op: count, alias: overdue_tasks}]
+          filters: [{field: is_overdue, op: eq, value: true}]
+      - type: pie
+        title: 设备状态分布
+        entity: equipment
+        query:
+          group_by: [status]
+          aggregates: [{field: equipment_no, op: count, alias: equipment_count}]
+          filters: [{field: enabled, op: eq, value: true}]
+
+  - key: DB7
+    name: 外协风险
+    widgets:
+      - type: kpi
+        title: 外协在途数
+        entity: outsourcing_task
+        query:
+          group_by: []
+          aggregates: [{field: outsource_no, op: count, alias: active_outsourcing}]
+          filters: [{field: status, op: in, value: [已发出, 加工中]}]
+      - type: bar
+        title: 外协状态分布
+        entity: outsourcing_task
+        query:
+          group_by: [status]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: []
+      - type: table
+        title: 外协异常清单
+        entity: outsourcing_task
+        query:
+          group_by: [outsource_no, order_no, supplier, status, qc_result, current_plan_return_date]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB8
+    name: 质量与返工补件（一次合格率/返工率/补件超期）
+    widgets:
+      - type: kpi
+        title: 质检不合格数
+        entity: qc_record
+        query:
+          group_by: []
+          aggregates: [{field: qc_no, op: count, alias: failed_qc}]
+          filters: [{field: result, op: in, value: [不合格, 待返工]}]
+      - type: pie
+        title: 质检结果分布
+        entity: qc_record
+        query:
+          group_by: [result]
+          aggregates: [{field: qc_no, op: count, alias: qc_count}]
+          filters: []
+      - type: bar
+        title: 返工补件状态分布
+        entity: rework_replacement
+        query:
+          group_by: [status]
+          aggregates: [{field: doc_no, op: count, alias: rework_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 返工补件来源分布
+        entity: rework_replacement
+        query:
+          group_by: [source]
+          aggregates: [{field: doc_no, op: count, alias: rework_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 已通过计划外变更数
+        entity: unplanned_change
+        query:
+          group_by: []
+          aggregates: [{field: change_no, op: count, alias: approved_changes}]
+          filters: [{field: approval_status, op: eq, value: 已通过}]
+
+  - key: DB9
+    name: 包装发货与配送
+    widgets:
+      - type: kpi
+        title: 待发货批次数
+        entity: packing_delivery
+        query:
+          group_by: []
+          aggregates: [{field: shipping_no, op: count, alias: pending_shipments}]
+          filters: [{field: delivery_status, op: eq, value: 待发货}]
+      - type: pie
+        title: 配送状态分布
+        entity: packing_delivery
+        query:
+          group_by: [delivery_status]
+          aggregates: [{field: shipping_no, op: count, alias: shipment_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 分批/未齐包记录
+        entity: packing_delivery
+        query:
+          group_by: [shipping_no, order_no, package_count, is_full_pack, delivery_status, packing_date]
+          aggregates: [{field: shipping_no, op: count, alias: shipment_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 待安装订单数
+        entity: furniture_order
+        query:
+          group_by: []
+          aggregates: [{field: order_no, op: count, alias: pending_install}]
+          filters: [{field: status, op: eq, value: 待安装}]
+
+  - key: DB10
+    name: 安装验收与售后（验收通过率/整改超期/超期交付）
+    widgets:
+      - type: kpi
+        title: 待验收安装单数
+        entity: install_acceptance
+        query:
+          group_by: []
+          aggregates: [{field: install_no, op: count, alias: pending_acceptance}]
+          filters: [{field: acceptance_status, op: eq, value: 待验收}]
+      - type: pie
+        title: 验收状态分布
+        entity: install_acceptance
+        query:
+          group_by: [acceptance_status]
+          aggregates: [{field: install_no, op: count, alias: acceptance_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 整改中/验收不通过数
+        entity: install_acceptance
+        query:
+          group_by: []
+          aggregates: [{field: install_no, op: count, alias: rectifying_count}]
+          filters: [{field: acceptance_status, op: in, value: [整改中, 验收不通过]}]
+      - type: bar
+        title: 安装售后返工补件分布
+        entity: rework_replacement
+        query:
+          group_by: [status]
+          aggregates: [{field: doc_no, op: count, alias: rework_count}]
+          filters: [{field: source, op: in, value: [安装, 售后]}]
+      - type: bar
+        title: 安装单类型分布
+        entity: install_acceptance
+        query:
+          group_by: [install_type]
+          aggregates: [{field: install_no, op: count, alias: install_count}]
+          filters: []
+
+  - key: DB11
+    name: 变更/异常/责任判定台账
+    widgets:
+      - type: kpi
+        title: 计划外变更总数
+        entity: unplanned_change
+        query:
+          group_by: []
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: []
+      - type: pie
+        title: 变更类型分布
+        entity: unplanned_change
+        query:
+          group_by: [change_type]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: []
+      - type: pie
+        title: 责任类型分布
+        entity: furn_responsibility_record
+        query:
+          group_by: [responsibility_type]
+          aggregates: [{field: related_object, op: count, alias: responsibility_count}]
+          filters: []
+      - type: table
+        title: 交期变更台账
+        entity: furn_delivery_change
+        query:
+          group_by: [change_no, business_type, business_id, old_plan_date, new_plan_date, approval_status]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: []
+      - type: kpi
+        title: 待确认责任判定数
+        entity: furn_responsibility_record
+        query:
+          group_by: []
+          aggregates: [{field: related_object, op: count, alias: pending_confirm}]
+          filters: [{field: confirm_status, op: eq, value: 待确认}]

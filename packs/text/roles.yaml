@@ -1,0 +1,113 @@
+roles:
+  - key: R1
+    name: 老板/总经理
+    archetype: management
+    entry: 仪表盘、AI 问答、风险日报、审批中心、待复核责任判定、对账差异审批
+    permissions: [dashboard.view_all, qa.ask, approval.decide, responsibility.confirm_final, data_request.approve, archive.cleanup.approve, fabric.view_all, change.view, audit.view]
+    data_scope: {type: all}
+    readonly: false
+  - key: R2
+    name: 业务跟单
+    archetype: business_admin
+    entry: 布号主表视图、订单受理表单、打样确认表单、出货表单、客户卡片
+    permissions: [fabric.create, fabric.view_own, fabric.update, order.accept, sample.confirm, shipment.deliver, settlement.request, change.request, dashboard.view_own]
+    data_scope: {type: own}
+    readonly: false
+  - key: R3
+    name: 工艺主管/工艺师
+    archetype: business_admin
+    entry: 工艺设计表单、待评审视图、工艺台账
+    permissions: [process.design, process.review, process.confirm, recipe.select, process.change.request, process.view_all, dashboard.view_dept]
+    data_scope: {type: all}
+    readonly: false
+  - key: R4
+    name: 打样员
+    archetype: operator
+    entry: 打样任务卡片、打样记录表单
+    permissions: [sample.task.execute, sample.record.create, sample.attachment.upload, sample.view_own]
+    data_scope: {type: own}
+    readonly: false
+  - key: R5
+    name: 采购经理
+    archetype: business_admin
+    entry: 采购单表待拆单视图、风险视图、审批卡片
+    permissions: [purchase.split, purchase.buyer.assign, purchase.overdue.handle, purchase.delivery_change.approve, purchase.view_all, change.approve]
+    data_scope: {type: all}
+    readonly: false
+  - key: R6
+    name: 采购员
+    archetype: operator
+    entry: 我的采购视图、采购下单表单、交期变更申请
+    permissions: [purchase.order.update, purchase.view_own, purchase.delivery_change.request]
+    data_scope: {type: own}
+    readonly: false
+  - key: R7
+    name: 仓库员（原料仓）
+    archetype: operator
+    entry: 原料到货检验表单、齐套汇总、坯布入库入口
+    permissions: [material.receipt.create, material.receipt.view, material.kitting.view, grey.inbound.create]
+    data_scope: {type: all}
+    readonly: false
+  - key: R8
+    name: 生产经理/计划员
+    archetype: business_admin
+    entry: 排产视图、外发申请、变更审批卡片、责任判定表单、待判定
+    permissions: [production.schedule.edit, production.mode.decide, production.outsourcing.update, production.outsourcing.view_all, production.acceptance_confirm, production.responsibility.confirm, change.approve, delivery_change.approve, production.view_all]
+    data_scope: {type: all}
+    readonly: false
+  - key: R9
+    name: 织造班长/操作工
+    archetype: operator
+    entry: 工序报工卡片、补录表单、机台异常上报
+    permissions: [weaving.report, weaving.backfill, weaving.exception.report, weaving.view_own]
+    data_scope: {type: own}
+    readonly: false
+  - key: R10
+    name: 印染主管/染整工艺员
+    archetype: business_admin
+    entry: 外发登记与回厂验收表单、印染记录表单、缸号台账
+    permissions: [dyeing.outsourcing.register, dyeing.outsourcing.accept, dyeing.record.create, dye_lot.manage, dyeing.view_all, dyeing.delivery_change.request]
+    data_scope: {type: all}
+    readonly: false
+  - key: R11
+    name: 质检员/验布员
+    archetype: operator
+    entry: 验布表单、物理测试表单、返工申请
+    permissions: [inspection.create, inspection.grade, physical_test.create, rework.request, inspection.view_all]
+    data_scope: {type: all}
+    readonly: false
+  - key: R12
+    name: 包装仓管员
+    archetype: operator
+    entry: 包装入库表单、卷号标签、库存视图
+    permissions: [packing.inbound, packing.label.print, packing.view_all]
+    data_scope: {type: all}
+    readonly: false
+  - key: R13
+    name: 财务/对账员
+    archetype: business_admin
+    entry: 对账结算表单、出货对账视图、差异处理
+    permissions: [settlement.create, settlement.confirm, settlement.diff.handle, settlement.view_all, dashboard.view_finance]
+    data_scope: {type: all}
+    readonly: false
+  - key: R14
+    name: 系统管理员
+    archetype: system_admin
+    entry: 主数据表、系统参数/编码规则/审批路由、通知规则/模板、权限配置、初始化导入、解冻更正、数据请求/销毁、归档清理、审计查询、账号安全（自建版）
+    permissions: [master_data.manage, sys_config.manage, approval_route.manage, notification_rule.manage, notification_template.manage, permission.manage, import.run, archive.unfreeze, archive.reopen, data_request.process, archive.cleanup, audit.view, user.security.manage, enum_dict.manage]
+    data_scope: {type: all}
+    readonly: false
+  - key: R15
+    name: 品控经理（只读扩展）
+    archetype: readonly
+    entry: 质检看板全局只读视图
+    permissions: [inspection.view_all, notification.receive, dashboard.view_quality]
+    data_scope: {type: all}
+    readonly: true
+  - key: R16
+    name: 业务总监（只读扩展）
+    archetype: readonly
+    entry: 订单交期总览只读视图
+    permissions: [fabric.view_all, notification.receive, dashboard.view_delivery]
+    data_scope: {type: all}
+    readonly: true

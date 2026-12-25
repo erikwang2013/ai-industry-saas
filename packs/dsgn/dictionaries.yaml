@@ -1,0 +1,287 @@
+dictionaries:
+  - code: project_status
+    label: 项目主状态
+    items:
+      - {code: 需求确认中, label: 需求确认中}
+      - {code: 设计中, label: 设计中}
+      - {code: 内部评审中, label: 内部评审中}
+      - {code: 客户评审中, label: 客户评审中}
+      - {code: 修改中, label: 修改中}
+      - {code: 待定稿, label: 待定稿}
+      - {code: 已定稿, label: 已定稿}
+      - {code: 待交付, label: 待交付}
+      - {code: 待客户验收, label: 待客户验收}
+      - {code: 待结算, label: 待结算}
+      - {code: 已完成, label: 已完成}
+      - {code: 已暂停, label: 已暂停}
+      - {code: 已终止, label: 已终止}
+
+  - code: project_type
+    label: 项目类型
+    items:
+      - {code: 品牌设计, label: 品牌设计}
+      - {code: 平面设计, label: 平面设计}
+      - {code: 工业设计, label: 工业设计}
+      - {code: 空间设计, label: 空间设计}
+      - {code: UI设计, label: UI设计}
+      - {code: 其他, label: 其他}
+
+  - code: lead_stage
+    label: 商机阶段
+    items:
+      - {code: 线索, label: 线索}
+      - {code: 需求沟通, label: 需求沟通}
+      - {code: 提案报价, label: 提案报价}
+      - {code: 谈判, label: 谈判}
+      - {code: 赢单, label: 赢单}
+      - {code: 输单, label: 输单}
+
+  - code: demand_source
+    label: 需求来源
+    items:
+      - {code: 转介绍, label: 转介绍}
+      - {code: 官网, label: 官网}
+      - {code: 平台, label: 平台}
+      - {code: 展会, label: 展会}
+      - {code: 老客户, label: 老客户}
+      - {code: 其他, label: 其他}
+
+  - code: lost_reason
+    label: 输单原因
+    items:
+      - {code: 价格过高, label: 价格过高}
+      - {code: 工期不匹配, label: 工期不匹配}
+      - {code: 方案未中标, label: 方案未中标}
+      - {code: 客户取消, label: 客户取消}
+      - {code: 竞争对手拿下, label: 竞争对手拿下}
+      - {code: 预算不足, label: 预算不足}
+      - {code: 其他, label: 其他}
+
+  - code: contract_status
+    label: 合同状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 审核中, label: 审核中}
+      - {code: 生效, label: 生效}
+      - {code: 已完成, label: 已完成}
+      - {code: 已终止, label: 已终止}
+
+  - code: milestone_type
+    label: 回款节点类型
+    items:
+      - {code: 预付款, label: 预付款}
+      - {code: 阶段款, label: 阶段款}
+      - {code: 尾款, label: 尾款}
+      - {code: 增补款, label: 增补款}
+
+  - code: milestone_status
+    label: 回款节点状态
+    items:
+      - {code: 未到期, label: 未到期}
+      - {code: 待确认, label: 待确认}
+      - {code: 已到账, label: 已到账}
+      - {code: 部分到账, label: 部分到账}
+      - {code: 逾期, label: 逾期}
+      - {code: 已减免, label: 已减免}
+
+  - code: design_task_type
+    label: 设计任务类型
+    items:
+      - {code: 调研, label: 调研}
+      - {code: 概念, label: 概念}
+      - {code: 初稿, label: 初稿}
+      - {code: 深化, label: 深化}
+      - {code: 完稿, label: 完稿}
+      - {code: 延展, label: 延展}
+      - {code: 物料, label: 物料}
+      - {code: 外包跟进, label: 外包跟进}
+      - {code: 返工, label: 返工}
+
+  - code: task_priority
+    label: 任务优先级
+    items:
+      - {code: 普通, label: 普通}
+      - {code: 加急, label: 加急}
+
+  - code: version_type
+    label: 版本类型
+    items:
+      - {code: 概念稿, label: 概念稿}
+      - {code: 初稿, label: 初稿}
+      - {code: 修改稿, label: 修改稿}
+      - {code: 定稿件, label: 定稿件}
+      - {code: 最终交付版, label: 最终交付版}
+
+  - code: version_status
+    label: 版本状态
+    items:
+      - {code: 进行中, label: 进行中}
+      - {code: 待内部评审, label: 待内部评审}
+      - {code: 待客户评审, label: 待客户评审}
+      - {code: 已定稿, label: 已定稿}
+      - {code: 已交付, label: 已交付}
+      - {code: 已作废, label: 已作废}
+
+  - code: review_type
+    label: 评审类型
+    items:
+      - {code: 内部评审, label: 内部评审}
+      - {code: 客户评审, label: 客户评审}
+      - {code: 终审定稿, label: 终审定稿}
+
+  - code: review_conclusion
+    label: 评审结论
+    items:
+      - {code: 通过, label: 通过}
+      - {code: 有条件通过, label: 有条件通过}
+      - {code: 不通过, label: 不通过}
+      - {code: 需修改, label: 需修改}
+      - {code: 待评审, label: 待评审}
+
+  - code: opinion_category
+    label: 评审意见类别
+    items:
+      - {code: 必要修改, label: 必要修改}
+      - {code: 建议优化, label: 建议优化}
+
+  - code: opinion_close_status
+    label: 意见关闭状态
+    items:
+      - {code: 未关闭, label: 未关闭}
+      - {code: 已关闭, label: 已关闭}
+      - {code: 不采纳, label: 不采纳（必填原因）}
+
+  - code: revision_round_type
+    label: 修改轮次类型
+    items:
+      - {code: 合同内免费修改, label: 合同内免费修改}
+      - {code: 超轮次, label: 超轮次}
+      - {code: 范围变更, label: 范围变更}
+      - {code: 返工, label: 返工}
+
+  - code: change_type
+    label: 变更类型
+    items:
+      - {code: 增项, label: 增项}
+      - {code: 减项, label: 减项}
+      - {code: 加急, label: 加急}
+      - {code: 延期, label: 延期}
+      - {code: 范围调整, label: 范围调整}
+      - {code: 暂停, label: 暂停}
+      - {code: 终止, label: 终止}
+      - {code: 重开, label: 重开}
+      - {code: 返工, label: 返工}
+      - {code: 预付款豁免, label: 预付款豁免}
+
+  - code: outsourcing_type
+    label: 外包类型
+    items:
+      - {code: 摄影, label: 摄影}
+      - {code: 印刷, label: 印刷}
+      - {code: 制作, label: 制作}
+      - {code: 模型, label: 模型}
+      - {code: 开发, label: 开发}
+      - {code: 翻译, label: 翻译}
+      - {code: 其他, label: 其他}
+
+  - code: outsourcing_acceptance
+    label: 外包验收结果
+    items:
+      - {code: 待验收, label: 待验收}
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+      - {code: 返工, label: 返工}
+
+  - code: delivery_type
+    label: 交付类型
+    items:
+      - {code: 定稿件, label: 定稿件}
+      - {code: 源文件, label: 源文件}
+      - {code: 物料, label: 物料}
+      - {code: 印刷品, label: 印刷品}
+      - {code: 模型, label: 模型}
+      - {code: 上线文件, label: 上线文件}
+
+  - code: source_handover_status
+    label: 源文件移交状态
+    items:
+      - {code: 未移交, label: 未移交}
+      - {code: 已移交, label: 已移交}
+      - {code: 客户已确认, label: 客户已确认}
+
+  - code: acceptance_status
+    label: 客户验收状态
+    items:
+      - {code: 待验收, label: 待验收}
+      - {code: 通过, label: 通过}
+      - {code: 有条件通过, label: 有条件通过}
+      - {code: 不通过, label: 不通过}
+
+  - code: after_sale_status
+    label: 售后处理状态
+    items:
+      - {code: 待受理, label: 待受理}
+      - {code: 处理中, label: 处理中}
+      - {code: 待客户确认, label: 待客户确认}
+      - {code: 已完成, label: 已完成}
+      - {code: 拒绝, label: 拒绝}
+      - {code: 已转新项目, label: 已转新项目}
+
+  - code: record_status
+    label: 记录状态
+    items:
+      - {code: 有效, label: 有效}
+      - {code: 取消, label: 取消}
+      - {code: 作废, label: 作废}
+
+  - code: lead_record_status
+    label: 线索记录状态
+    items:
+      - {code: 有效, label: 有效}
+      - {code: 已转项目, label: 已转项目}
+      - {code: 输单, label: 输单}
+      - {code: 作废, label: 作废}
+
+  - code: quote_status
+    label: 报价单状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 待审批, label: 待审批}
+      - {code: 已通过, label: 已通过}
+      - {code: 已驳回, label: 已驳回}
+      - {code: 已过期, label: 已过期}
+
+  - code: confirm_status
+    label: 需求确认状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 待客户确认, label: 待客户确认}
+      - {code: 已确认, label: 已确认}
+      - {code: 需补充, label: 需补充}
+
+  - code: change_approval_status
+    label: 变更审批状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 待审批, label: 待审批}
+      - {code: 已通过, label: 已通过}
+      - {code: 已驳回, label: 已驳回}
+      - {code: 已撤回, label: 已撤回}
+
+  - code: deliverable_type
+    label: 交付物类型
+    items:
+      - {code: 定稿件, label: 定稿件}
+      - {code: 源文件, label: 源文件}
+      - {code: 印刷物料, label: 印刷物料}
+      - {code: 实体模型, label: 实体模型}
+      - {code: 开发文件, label: 开发文件}
+      - {code: 规范手册, label: 规范手册}
+
+  - code: service_pricing_unit
+    label: 服务项计价单位
+    items:
+      - {code: 项, label: 项}
+      - {code: 套, label: 套}
+      - {code: 页, label: 页}
+      - {code: 人天, label: 人天}

@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from app.errors import AppError, ErrorCode
-from app.flow.state_machine import (
+from app.v1.flow.state_machine import (
     GuardError,
     GuardEvaluator,
     StateMachine,

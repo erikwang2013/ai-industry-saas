@@ -35,7 +35,7 @@
       <tr>
         <td>{{ t.id }}</td>
         <td>{{ t.tenant_code }}</td>
-        <td>{{ t.name }}</td>
+        <td><a href="/console/tenants/{{ t.id }}">{{ t.name }}</a></td>
         <td>{{ t.platform }}</td>
         <td>{{ t.platform_tenant_key }}</td>
         <td><span class="badge">{{ t.status }}</span></td>

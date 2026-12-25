@@ -1,0 +1,28 @@
+pack_id: LIGHT
+name: 照明灯具行业包
+version: "1.0.0"
+core_version: ">=1.0 <2.0"
+main_object: {key: "order_no", label: "订单号", entity: "lighting_order"}
+counts: {tables: 29, roles: 17, forms: 30, automations: 26, agents: 9, dashboards: 10}
+platforms:
+  dingtalk:
+    min_api: "v1"
+    capabilities_required: [table.create, form.view, robot.card, approval, dashboard]
+  feishu:
+    min_api: "v1"
+    capabilities_required: [bitable.create, form.view, card.message, approval, dashboard]
+  wecom:
+    min_api: "v1"
+    capabilities_required: [smart_sheet.manage, app_message, approval]
+  fallback_allow: [automation.native, form.callback, dashboard.native, table.create]
+entrypoints:
+  entities: entities.yaml
+  states: states.yaml
+  roles: roles.yaml
+  forms: forms.yaml
+  automations: automations.yaml
+  agents: agents.yaml
+  dashboards: dashboards.yaml
+  dictionaries: dictionaries.yaml
+  coding_rules: coding_rules.yaml
+  poka_yoke: poka_yoke.yaml

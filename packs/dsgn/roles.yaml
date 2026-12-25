@@ -1,0 +1,112 @@
+roles:
+  - key: R1
+    name: 老板/总经理
+    archetype: management
+    entry: 仪表盘、AI 问答、风险日报、审批中心、复盘台账
+    permissions: [dashboard.view_all, qa.ask, approval.decide, contract.approve, discount.approve, change.approve, prepayment_exempt.approve, project.terminate, refund.reduce, data_request.approve, archive.cleanup.approve, project.view_all, audit.view, report.view]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R2
+    name: 商务/客户经理
+    archetype: business_admin
+    entry: 线索与商机视图、提案报价表单、合同登记、回款跟进视图
+    permissions: [lead.create, lead.follow_up, quote.submit, quote.view_own, contract.register, contract.view_own, payment.follow_up, payment.confirm_request, project.view_own, customer.view_own, dashboard.view_own]
+    data_scope: {type: own}
+    readonly: false
+
+  - key: R3
+    name: 设计总监/创意总监
+    archetype: business_admin
+    entry: 设计任务总览、内部评审卡片、定稿确认、人员负荷、修改轮次看板
+    permissions: [lead.assess, design.task.assign_group, internal_review.decide, final.confirm, discount.approve, change.approve, scope_change.approve, rework.handle, design.overdue.handle, design.view_all, project.reopen.request, dashboard.view_design]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R4
+    name: 项目经理（PM）
+    archetype: business_admin
+    entry: 项目主表视图、项目卡片、需求确认/交付/验收跟踪、复盘表单、变更发起
+    permissions: [project.create, project.view_own, project.update, requirement.coordinate, task.split, task.assign, review.coordinate, delivery.submit, delivery.confirm, acceptance.follow_up, retro.submit, change.request, customer.confirm_link.create, dashboard.view_own]
+    data_scope: {type: own}
+    readonly: false
+
+  - key: R5
+    name: 设计组长
+    archetype: business_admin
+    entry: 任务分配视图、人员负荷、版本历史
+    permissions: [design.task.split, design.task.assign, design.task.reassign, design.task.review_first, design.task.overdue.handle, version.view_team, dashboard.view_team]
+    data_scope: {type: group}
+    readonly: false
+
+  - key: R6
+    name: 设计师
+    archetype: operator
+    entry: 任务卡片、设计稿上传表单、修改任务卡片、售后处理卡片
+    permissions: [design.task.execute, design.task.start, design.task.finish, version.upload, revision.execute, after_sale.handle, design.task.overdue_reason, design.view_own]
+    data_scope: {type: own}
+    readonly: false
+
+  - key: R7
+    name: 策略/文案（调研策划）
+    archetype: operator
+    entry: 需求确认表单、调研任务卡片
+    permissions: [requirement.research, requirement.confirm_submit, research.task.execute, requirement.view_own]
+    data_scope: {type: own}
+    readonly: false
+
+  - key: R8
+    name: 外包/制作负责人
+    archetype: operator
+    entry: 外包任务表单、外包验收更新、打样/制作跟进
+    permissions: [outsourcing.create, outsourcing.update, outsourcing.acceptance.update, outsourcing.view_own, prototype.follow_up]
+    data_scope: {type: own}
+    readonly: false
+
+  - key: R9
+    name: 财务/出纳
+    archetype: business_admin
+    entry: 回款节点视图、到账确认表单、开票申请、合同金额只读
+    permissions: [payment.confirm, payment.partial_confirm, payment.view_all, invoice.manage, contract.view_all, payment.milestone.create, dashboard.view_finance]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R10
+    name: 客户代表（外部协同）
+    archetype: external
+    entry: 受控客户确认页/确认卡片：需求确认、客户评审意见、定稿确认、验收确认
+    permissions: [requirement.customer_confirm, review.customer_opinion, final.customer_confirm, acceptance.customer_confirm]
+    data_scope: {type: external_token, scope: 指定项目的指定版本与确认单, link_ttl_days: 7, download_source_file: false}
+    readonly: false
+
+  - key: R11
+    name: 法务/合同审核
+    archetype: business_admin
+    entry: 合同审核卡片
+    permissions: [contract.review, contract.approve, contract.reject, contract.view_all]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R12
+    name: 系统管理员
+    archetype: system_admin
+    entry: 主数据表、系统参数/编码规则/审批路由、通知规则/模板、权限配置、初始化导入、归档清理、数据请求、审计查询、账号安全
+    permissions: [master_data.manage, sys_config.manage, coding_rule.manage, approval_route.manage, notification_rule.manage, notification_template.manage, permission.manage, import.run, archive.cleanup, archive.unfreeze, data_request.process, audit.view, user.security.manage, project.export, enum_dict.manage]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R13
+    name: 校对/质检
+    archetype: operator
+    entry: 校对卡片、定稿确认（校对项）、交付物清单检查
+    permissions: [proofread.submit, final.proofread_confirm, deliverable.check, internal_review.opinion]
+    data_scope: {type: participated}
+    readonly: false
+
+  - key: R14
+    name: 只读观察者（扩展）
+    archetype: readonly
+    entry: 经营总览只读视图、复盘只读视图
+    permissions: [dashboard.view_all, report.view, project.view_all, retro.view_all, notification.receive, qa.ask]
+    data_scope: {type: all, amount_masked: true}
+    readonly: true

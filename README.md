@@ -8,7 +8,7 @@
 
 ## 简介
 
-本项目是一套面向多行业的**通用协同管理方案**，包含总体方案与可开发级详细功能设计，采用「**通用底座 + 行业包**」架构：
+本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.3.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
 
 - **通用底座**：租户与组织、角色权限、审计、通知、审批、Agent 工具网关与运行时、行业包引擎、通用数据表 B1-B20、管理后台 Console，以及**后台选行业初始化**与**受控行业切换/升级**机制。
 - **行业包**：声明式定义该行业的主对象、数据表、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换行业或升级行业包走受控流程（冻结→快照/归档→安装→校验→激活→审计）。
@@ -59,6 +59,8 @@
 
 每个行业包均按同一详略模板给出：行业定位、端到端流程与状态机、数据表字典（D 系列，通用支撑映射 B 表）、角色与入口（R 系列）、表单与卡片（F 系列）、自动化触发（A 系列）、AI Agents（G 系列）、看板与 AI 问答（DB 系列）、编码规则/字典/样例数据、防呆规则（PY 系列）、初始化套用与验收清单、行业默认参数与决策、专属二期扩展、仓库落地差异。
 
+7 个行业包定义已全部落地在 `packs/{mold,text,cons,chgr,light,furn,dsgn}/`（manifest + 定义 YAML + prompts + seed + tests），均通过校验器与 MemoryAdapter 下钉钉 / 企业微信能力档的预览→安装→健康→激活测试。
+
 ## 核心功能
 
 ### 通用底座
@@ -107,53 +109,49 @@ ai-industry-saas/
 ├── app/                          # Python 3.12 + FastAPI 服务
 │   ├── main.py                   # 应用工厂、路由挂载、/healthz、/metrics、Console 页面
 │   ├── config.py / db.py / models.py / errors.py / constants.py
-│   │                             # 配置、SQLAlchemy 会话、B1-B20 控制面模型、错误码、常量
-│   ├── security.py / audit.py / tenants.py
-│   │                             # Console 密码/会话/RBAC、运行态审计、租户服务
-│   ├── api/                      # HTTP API
-│   │   ├── auth.py               # /admin/api/v1/auth/* 登录/登出/当前用户
-│   │   ├── admin.py              # 行业包校验/发布、租户、预览/安装/激活/健康检查、能力矩阵
-│   │   ├── forms.py              # 托管表单/附件/字典/厂历/看板/问答页面与 /api/v1/* 接口
-│   │   ├── callbacks.py          # POST /api/v1/platform/{platform}/callback 统一回调入口
-│   │   └── qa.py                 # POST /api/v1/qa/ask、/api/v1/qa/feedback
-│   ├── adapters/                 # 平台适配层 S9 契约与实现
-│   │   ├── base.py               # PlatformAdapter 统一接口与数据结构
+│   │                             # 配置、SQLAlchemy 会话、B1-B20 控制面模型、错误码、常量（含 API 版本常量）
+│   ├── security.py / audit.py    # Console 密码/会话/RBAC、运行态审计（跨版本共享）
+│   ├── adapters/                 # 平台适配层 S9 契约与实现（跨版本共享）
+│   │   ├── base.py / capabilities.py / registry.py
 │   │   ├── memory.py             # 内存适配器（开发/测试/演示默认）
 │   │   ├── dingtalk.py           # 钉钉参考适配器（可注入 InMemory/HTTP 网关）
-│   │   ├── feishu.py / wecom.py  # 飞书/企业微信占位适配器（P6/P7）
-│   │   ├── capabilities.py       # 三平台能力矩阵默认基线
-│   │   └── registry.py           # 适配器注册/工厂/覆盖
-│   ├── pack/                     # 行业包引擎 S10
-│   │   ├── manifest.py           # manifest 加载、版本约束、校验和/签名、表名规则
-│   │   ├── validator.py          # 包定义/交叉引用/计数/平台能力校验
-│   │   ├── registry.py           # B4 注册、校验、发布、弃用、定义读取
-│   │   ├── installer.py          # 预览/事务安装/补偿回滚/锁/幂等/自检/激活/回滚
-│   │   ├── base_tables.py        # 平台底座表规格（B2/B3/B7-B17/B19）
-│   │   └── snapshot.py           # 快照索引与 JSON 导出
-│   ├── flow/                     # 流程与写回框架
-│   │   ├── state_machine.py      # Guard DSL 安全解析与状态机
-│   │   ├── write_gate.py         # WriteGate S6（绑定/权限/字段/状态机/幂等）
-│   │   ├── records.py            # RecordService 表单/动作/逻辑删除/事件/B12 审计
-│   │   ├── notifications.py      # 通知引擎（B8/B9/B10、重试/降级/升级/汇总）
-│   │   ├── approval.py           # 审批框架（路由/自批拦截/转交/撤回/超时）
-│   │   ├── automation.py         # 自动化引擎（trigger_owner/事件/扫描/去重）
-│   │   └── callbacks.py          # 统一回调验签/事件去重/分发
-│   ├── agents/                   # Agent 运行时与工具网关
-│   │   ├── tools.py              # ToolGateway S1-S10（读写白名单/脱敏/审计/聚合）
-│   │   ├── providers.py          # LLM Provider（Anthropic / OpenAI 兼容 / Mock）
-│   │   ├── runner.py             # AgentRunner（工具循环/schema 校验/B13）
-│   │   └── qa.py                 # QAService（qa_roles/引用校验/无依据拒答）
+│   │   ├── feishu.py / feishu_gateway.py   # 飞书适配器（可注入 InMemory/HTTP 网关）
+│   │   └── wecom.py / wecom_gateway.py     # 企业微信适配器（智能表格变通 + 能力矩阵兜底）
+│   ├── v1/                       # v1 业务目录（与 /api/v1、/admin/api/v1 对应；v2 平行新增 app/v2）
+│   │   ├── __init__.py           # v1 版本标识
+│   │   ├── api/                  # v1 HTTP API
+│   │   │   ├── auth.py           # /admin/api/v1/auth/* 登录/登出/当前用户
+│   │   │   ├── admin.py          # /admin/api/v1/*：行业包校验/发布、租户、预览/安装/激活/健康检查、能力矩阵
+│   │   │   ├── pack_lifecycle.py # /admin/api/v1/*：覆盖层、同包升级、受控切换、归档清理、漂移对账
+│   │   │   ├── forms.py          # 托管表单/附件/字典/厂历/看板/问答页面与 /api/v1/* 接口
+│   │   │   ├── callbacks.py      # POST /api/v1/platform/{platform}/callback 统一回调入口
+│   │   │   ├── qa.py             # POST /api/v1/qa/ask、/api/v1/qa/feedback
+│   │   │   └── deps.py / utils.py
+│   │   ├── pack/                 # 行业包引擎 S10
+│   │   │   ├── manifest.py / validator.py / registry.py / installer.py / base_tables.py / snapshot.py
+│   │   │   ├── override.py       # B20 租户覆盖层（校验/审批/应用/回滚/升级兼容）
+│   │   │   ├── upgrade.py        # IP7 同包升级（diff/快照/增量应用/补偿/回滚）
+│   │   │   ├── switch.py         # SW1-SW10 受控切换与归档清理
+│   │   │   └── drift.py          # 健康漂移巡检/每日对账/修复建议
+│   │   ├── flow/                 # 流程与写回框架
+│   │   │   ├── state_machine.py / write_gate.py / records.py
+│   │   │   └── notifications.py / approval.py / automation.py / callbacks.py
+│   │   ├── agents/               # Agent 运行时与工具网关
+│   │   │   ├── tools.py / providers.py / runner.py / qa.py
+│   │   ├── tenants.py            # 租户服务
+│   │   ├── hosted_forms.py       # 服务托管表单/看板/问答页
+│   │   └── console_lifecycle.py  # Console 租户向导/详情/升级/切换/覆盖层/归档/漂移页面路由
 │   └── console_templates/        # Jinja2 页面（Console + 托管表单/看板/问答页）
-├── packs/mold/                   # 模具行业包（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
-│   ├── manifest.yaml             # 包标识、版本、主对象、平台能力声明、入口
-│   ├── entities.yaml / states.yaml / roles.yaml / forms.yaml
-│   ├── automations.yaml / agents.yaml / dashboards.yaml
-│   ├── dictionaries.yaml / coding_rules.yaml / poka_yoke.yaml
-│   ├── prompts/                  # G1-G8 Agent 提示词
-│   ├── seed/ / migrations/ / tests/
-│   └── README.md                 # MOLD 包说明与约定
-├── alembic/                      # Alembic 环境与初始控制面迁移 0001
-├── tests/                        # 249 项测试（契约、引擎、流程、API、MOLD E2E）
+├── packs/                        # 7 个行业包（统一结构：manifest + 定义 YAML + prompts + tests）
+│   ├── mold/                     # 模具 MOLD（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
+│   ├── text/                     # 纺织 TEXT（31 表 / 16 角色 / 32 表单 / 24 自动化 / 8 Agent / 9 看板 / 24 防呆）
+│   ├── cons/                     # 3C CONS（35 表 / 17 角色 / 30 表单 / 26 自动化 / 9 Agent / 10 看板 / 28 防呆）
+│   ├── chgr/                     # 充电器 CHGR（32 表 / 18 角色 / 32 表单 / 27 自动化 / 9 Agent / 11 看板 / 26 防呆）
+│   ├── light/                    # 照明灯具 LIGHT（29 表 / 17 角色 / 30 表单 / 26 自动化 / 9 Agent / 10 看板 / 28 防呆）
+│   ├── furn/                     # 家具 FURN（31 表 / 18 角色 / 32 表单 / 27 自动化 / 9 Agent / 11 看板 / 28 防呆）
+│   └── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
+├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive）
+├── tests/                        # 354 项测试（契约、引擎、P4 生命周期、流程、API、7 包安装 E2E）
 ├── docs/                         # 方案 / 行业包 / 详细功能设计
 ├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
 ├── Dockerfile / docker-compose.yml
@@ -200,14 +198,17 @@ mkdir -p data
 | `DATABASE_URL` | `sqlite:///./data/runtime.db` | 运行态库；生产示例 `postgresql+psycopg://aiis:aiis@localhost:5432/aiis` |
 | `SECRET_KEY` | `change-me-in-production` | 会话与签名密钥，生产环境必须替换 |
 | `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` | `admin` / `admin123456` | 首次启动创建的平台管理员，请立即修改 |
-| `ADAPTER_MODE` | `memory` | `memory` 本地内存适配器 / `dingtalk` 钉钉适配器 |
+| `ADAPTER_MODE` | `memory` | `memory` 内存适配器 / `dingtalk` 钉钉 / `feishu` 飞书 / `wecom` 企业微信适配器 |
 | `LLM_PROVIDER` | `anthropic` | Agent 模型供应商适配 |
 
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（应为 249 passed）
+# 运行全量测试（应为 354 passed）
 .venv/bin/pytest -q
+
+# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive；SQLite 默认）
+.venv/bin/alembic upgrade head
 
 # 启动服务（默认 http://127.0.0.1:8000）
 .venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000
@@ -284,9 +285,9 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 ### 6. 业务入口与接口
 
-> **API 版本化**：所有 JSON API 统一带版本前缀——服务 API 为 `/api/v1/*`，Console 管理 API 为 `/admin/api/v1/*`（版本常量见 `app/constants.py` 的 `API_PREFIX` / `ADMIN_API_PREFIX`）。`/healthz`、`/metrics`、Console 页面（`/console/*`）与服务托管 HTML 页面（`/f/*`、`/dashboard/*`、`/qa/*`）不带版本前缀。
+> **API 版本化**：所有 JSON API 统一带版本前缀——服务 API 为 `/api/v1/*`，Console 管理 API 为 `/admin/api/v1/*`（版本常量见 `app/constants.py` 的 `API_PREFIX` / `ADMIN_API_PREFIX`）。业务代码目录同步版本化：v1 API 路由位于 `app/v1/api/`，v1 业务服务位于 `app/v1/pack/`、`app/v1/flow/`、`app/v1/agents/`，跨版本共享内核（配置/模型/适配器/审计）保留在 `app/`；后续 v2 平行新增 `app/v2/`。`/healthz`、`/metrics`、Console 页面（`/console/*`）与服务托管 HTML 页面（`/f/*`、`/dashboard/*`、`/qa/*`）不带版本前缀。
 
-- **Console**：`/console/login` 登录后查看租户、行业包、操作记录（`/console/`、`/console/tenants`、`/console/packs`、`/console/operations`）。
+- **Console**：`/console/login` 登录后查看概览、租户、行业包、操作记录（`/console/`、`/console/tenants`、`/console/packs`、`/console/operations`）；租户详情页 `/console/tenants/{id}` 集成选行业向导、安装进度与自检、同包升级、受控切换、租户覆盖层、归档清理与漂移巡检。
 - **服务托管页面**（需表单令牌，平台 OAuth 免登待接入）：
   - 表单：`/f/{tenant_code}/{form_code}?token=...`
   - 只读看板：`/dashboard/{tenant_code}/{dashboard_code}?token=...`
@@ -298,11 +299,19 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   - 平台回调：`POST /api/v1/platform/{platform}/callback`
   - AI 问答：`POST /api/v1/qa/ask`、`POST /api/v1/qa/feedback`（`X-Form-Token` 或 `Authorization: Bearer <token>`）
   - 健康与指标：`GET /healthz`、`GET /metrics`
+- **Console 管理 API（行业包生命周期，P4）**：
+  - 租户覆盖层：`GET/POST /admin/api/v1/tenants/{tenant_id}/pack-overrides`、`POST /admin/api/v1/pack-overrides/{id}/approve|rollback`、`GET /admin/api/v1/tenants/{tenant_id}/pack-overrides/upgrade-compat`
+  - 同包升级：`POST /admin/api/v1/tenants/{tenant_id}/pack-upgrade/preview|execute`、`POST /admin/api/v1/tenants/{tenant_id}/pack-upgrade/{op_id}/rollback`
+  - 受控切换：`POST /admin/api/v1/tenants/{tenant_id}/pack-switch/requests`、`GET|POST /admin/api/v1/pack-switch/{op_id}/impact`、`POST /admin/api/v1/pack-switch/{op_id}/approve|reject|freeze|snapshot|archive|install|mapping-preview|migrate|activate|rollback`
+  - 归档与清理：`GET /admin/api/v1/archives`、`POST /admin/api/v1/archives/{id}/cleanup-request|cleanup-approve|cleanup`
+  - 漂移与对账：`GET /admin/api/v1/tenants/{tenant_id}/drift`、`POST /admin/api/v1/tenants/{tenant_id}/drift/inspect`、`GET|POST /admin/api/v1/tenants/{tenant_id}/reconcile`
 - **CLI**：
   ```bash
   .venv/bin/python -m app.cli pack validate packs/mold
   .venv/bin/python -m app.cli pack publish packs/mold
   .venv/bin/python -m app.cli pack health <tenant_id>
+  .venv/bin/python -m app.cli pack drift <tenant_id>
+  .venv/bin/python -m app.cli pack reconcile <tenant_id>
   .venv/bin/python -m app.cli tenant list
   ```
 
@@ -310,8 +319,8 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 - 环境变量见 [`.env.example`](.env.example)：`DATABASE_URL`、`SECRET_KEY`、`CONFIRM_TOKEN_TTL_SECONDS`、平台凭据引用、`ADAPTER_MODE`、`LLM_PROVIDER` 等。
 - `ADAPTER_MODE=memory`（默认）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
-- `ADAPTER_MODE=dingtalk`：钉钉参考适配器（真实开放平台 API 端点与签名需按 P0 能力矩阵核实后配置）；飞书/企业微信适配器目前为占位（P6/P7）。
-- 当前已实现 P0-P3 核心能力；真实平台沙箱与真实 LLM 通道尚未接入。
+- `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
+- 当前已实现 P0-P4 核心能力、7 个行业包定义与钉钉 / 飞书 / 企业微信适配器首增（354 项测试通过）；真实平台沙箱、真实 LLM 通道、P6/P7 逐包验收与 P8 安全/性能/实机验收待后续。
 
 ## 项目宠物 · 垒垒（Leilei）
 

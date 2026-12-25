@@ -14,7 +14,7 @@ from sqlalchemy.pool import StaticPool
 import app.models  # noqa: F401
 from app.db import Base
 from app.models import PlatformCapability
-from app.pack.manifest import (
+from app.v1.pack.manifest import (
     check_core_version,
     compute_checksum,
     is_semver,
@@ -22,7 +22,7 @@ from app.pack.manifest import (
     platform_table_name,
     version_satisfies,
 )
-from app.pack.validator import validate_pack_dir
+from app.v1.pack.validator import validate_pack_dir
 
 ENTRYPOINT_KEYS = (
     "entities", "states", "roles", "forms", "automations",

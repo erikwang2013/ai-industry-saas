@@ -1,0 +1,13 @@
+coding_rules:
+  - {key: fabric_no, name: 布号, entity: fabric_master, field: fabric_no, prefix: "BL{yyyy}", seq_length: 5, reset: year}
+  - {key: order_no, name: 订单号, entity: fabric_master, field: order_no, prefix: "SO{yyyyMM}", seq_length: 4, reset: month}
+  - {key: purchase_no, name: 采购单号, entity: material_purchase, field: purchase_no, prefix: "CG{yyyyMMdd}", seq_length: 4, reset: day}
+  - {key: outsourcing_no, name: 外发单号, entity: outsourcing_record, field: outsource_no, prefix: "WF{yyyyMMdd}", seq_length: 4, reset: day}
+  - {key: change_no, name: 计划外变更单号, entity: unplanned_change, field: change_no, prefix: "BG{yyyyMMdd}", seq_length: 4, reset: day}
+  - {key: delivery_change_no, name: 交期变更单号, entity: textile_delivery_change, field: change_no, prefix: "JQ{yyyyMMdd}", seq_length: 4, reset: day}
+  - {key: dye_lot_no, name: 缸号, entity: dye_lot_roll, field: dye_lot_no, prefix: "DG{yyyyMMdd}", seq_length: 3, reset: day}
+  - {key: roll_no, name: 卷号/匹号, entity: packing_inbound, field: roll_no, prefix: "{fabric_no}-", seq_length: 2, reset: none}
+  - {key: recipe_no, name: 配方编号, entity: dyeing_recipe, field: recipe_no, prefix: "FZ-DYE-", seq_length: 3, reset: none}
+  - {key: material_code, name: 物料编码, entity: textile_material_dict, field: material_code, prefix: "ML", seq_length: 5, reset: none}
+  - {key: machine_no, name: 机台编号, entity: textile_equipment, field: machine_no, prefix: "W-", seq_length: 2, reset: none}
+  - {key: partner_no, name: 往来方编码, entity: base_partner_master, field: code, prefix: "BP", seq_length: 5, reset: none}

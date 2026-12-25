@@ -1,0 +1,155 @@
+coding_rules:
+  - key: batch_no
+    name: 批次号
+    entity: charger_batch
+    field: batch_no
+    prefix: "CH{yyMM}"
+    seq_length: 4
+    reset: month
+    meta: {line_code: "2 位产线码（如 A01）", example: "CH2612-A01-0001"}
+
+  - key: order_no
+    name: 订单号
+    entity: sales_order
+    field: order_no
+    prefix: "SO{yyMMdd}"
+    seq_length: 4
+    reset: day
+    meta: {example: "SO261226-0001"}
+
+  - key: spec_review_no
+    name: 规格评审单号
+    entity: spec_review
+    field: review_no
+    prefix: "SR{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: purchase_no
+    name: 采购单号
+    entity: purchase_order
+    field: po_no
+    prefix: "PO{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: outsourcing_no
+    name: 外协单号
+    entity: outsourcing_record
+    field: outsource_no
+    prefix: "OS{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: aging_no
+    name: 老化记录号
+    entity: aging_test_record
+    field: aging_no
+    prefix: "AG{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: safety_test_no
+    name: 安规测试记录号
+    entity: safety_test_record
+    field: test_no
+    prefix: "ST{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: qc_no
+    name: QC 抽检单号
+    entity: qc_inspection
+    field: qc_no
+    prefix: "QC{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: shipment_no
+    name: 出货单号
+    entity: packing_shipment
+    field: shipment_no
+    prefix: "SH{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: rework_no
+    name: 返工单号
+    entity: rework_record
+    field: rework_no
+    prefix: "RW{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: complaint_no
+    name: 客诉单号
+    entity: complaint_recall
+    field: complaint_no
+    prefix: "CC{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: change_no
+    name: 计划外变更单号
+    entity: unplanned_change
+    field: change_no
+    prefix: "CG{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: material_lot_no
+    name: 物料批次号
+    entity: material_lot
+    field: material_lot_no
+    prefix: "LOT-{yyMMdd}-"
+    seq_length: 4
+    reset: day
+    meta: {note: 内部收料批，可拼接供应商批号一并记录}
+
+  - key: iqc_no
+    name: IQC 检验单号
+    entity: iqc_inspection
+    field: inspection_no
+    prefix: "IQC{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: production_task_no
+    name: 生产工单号
+    entity: production_task
+    field: task_no
+    prefix: "WO{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: picking_no
+    name: 领料单号
+    entity: batch_material_usage
+    field: picking_no
+    prefix: "PK{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: responsibility_no
+    name: 责任判定单号
+    entity: responsibility_record
+    field: resp_no
+    prefix: "RS{yyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: partner_no
+    name: 供应商/客户编码
+    entity: base_partner_master
+    field: code
+    prefix: "BP"
+    seq_length: 5
+    reset: none
+
+  - key: material_no
+    name: 物料编码
+    entity: charger_bom
+    field: material_code
+    prefix: "MT"
+    seq_length: 5
+    reset: none

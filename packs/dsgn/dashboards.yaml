@@ -1,0 +1,418 @@
+dashboards:
+  - key: DB1
+    name: 项目全流程总览（在制项目数、阶段分布、临期/超期）
+    widgets:
+      - type: kpi
+        title: 在制项目数
+        entity: design_project
+        query:
+          group_by: []
+          aggregates: [{field: project_no, op: count, alias: active_projects}]
+          filters: [{field: status, op: not_in, value: [已完成, 已终止]}]
+      - type: bar
+        title: 项目阶段分布
+        entity: design_project
+        query:
+          group_by: [status]
+          aggregates: [{field: project_no, op: count, alias: project_count}]
+          filters: []
+      - type: kpi
+        title: 临期/超时任务数
+        entity: design_task
+        query:
+          group_by: []
+          aggregates: [{field: task_no, op: count, alias: due_tasks}]
+          filters: [{field: overdue_status, op: in, value: [临期, 已超时]}, {field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 设计版本状态分布
+        entity: design_version
+        query:
+          group_by: [version_status]
+          aggregates: [{field: version_no, op: count, alias: version_count}]
+          filters: []
+      - type: bar
+        title: 客户验收状态分布
+        entity: delivery_acceptance
+        query:
+          group_by: [acceptance_status]
+          aggregates: [{field: delivery_no, op: count, alias: delivery_count}]
+          filters: []
+
+  - key: DB2
+    name: 设计任务与人员负荷（待分配、超时、各设计师在制任务/工时）
+    widgets:
+      - type: kpi
+        title: 待分配任务数
+        entity: design_task
+        query:
+          group_by: []
+          aggregates: [{field: task_no, op: count, alias: unassigned_tasks}]
+          filters: [{field: assignee, op: is_null, value: true}, {field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 超时任务数
+        entity: design_task
+        query:
+          group_by: []
+          aggregates: [{field: task_no, op: count, alias: overdue_tasks}]
+          filters: [{field: overdue_status, op: eq, value: 已超时}, {field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 各设计师在制任务数
+        entity: design_task
+        query:
+          group_by: [assignee]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 各设计师预计工时（人天）
+        entity: design_task
+        query:
+          group_by: [assignee]
+          aggregates: [{field: planned_hours, op: sum, alias: planned_hours_total}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 可用工时合计（工作日）
+        entity: base_work_calendar
+        query:
+          group_by: []
+          aggregates: [{field: available_hours, op: sum, alias: available_hours_total}]
+          filters: [{field: is_workday, op: eq, value: true}]
+
+  - key: DB3
+    name: 评审与修改轮次（评审超时、意见未闭环、超轮次项目、返工次数）
+    widgets:
+      - type: kpi
+        title: 待评审记录数
+        entity: review_record
+        query:
+          group_by: []
+          aggregates: [{field: review_no, op: count, alias: pending_reviews}]
+          filters: [{field: conclusion, op: eq, value: 待评审}, {field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 评审结论分布
+        entity: review_record
+        query:
+          group_by: [conclusion]
+          aggregates: [{field: review_no, op: count, alias: review_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 超合同轮次记录数
+        entity: revision_round
+        query:
+          group_by: []
+          aggregates: [{field: round_no, op: count, alias: over_round_count}]
+          filters: [{field: is_over_contract, op: eq, value: true}]
+      - type: bar
+        title: 修改轮次类型分布
+        entity: revision_round
+        query:
+          group_by: [round_type]
+          aggregates: [{field: round_no, op: count, alias: round_count}]
+          filters: []
+      - type: table
+        title: 评审记录清单（意见未闭环）
+        entity: review_record
+        query:
+          group_by: [project_no, review_no, conclusion]
+          aggregates: [{field: review_no, op: count, alias: review_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 超轮次/范围变更轮次清单
+        entity: revision_round
+        query:
+          group_by: [project_no, round_no, round_type]
+          aggregates: [{field: round_no, op: count, alias: round_count}]
+          filters: [{field: is_over_contract, op: eq, value: true}]
+
+  - key: DB4
+    name: 交付与源文件移交（待交付、待验收、源文件未移交、验收问题）
+    widgets:
+      - type: kpi
+        title: 待交付项目数
+        entity: design_project
+        query:
+          group_by: []
+          aggregates: [{field: project_no, op: count, alias: pending_delivery}]
+          filters: [{field: status, op: eq, value: 待交付}]
+      - type: bar
+        title: 客户验收状态分布
+        entity: delivery_acceptance
+        query:
+          group_by: [acceptance_status]
+          aggregates: [{field: delivery_no, op: count, alias: delivery_count}]
+          filters: []
+      - type: bar
+        title: 源文件移交状态分布
+        entity: delivery_acceptance
+        query:
+          group_by: [source_handover_status]
+          aggregates: [{field: delivery_no, op: count, alias: delivery_count}]
+          filters: []
+      - type: kpi
+        title: 未交付必交物数
+        entity: deliverable_item
+        query:
+          group_by: []
+          aggregates: [{field: deliverable_code, op: count, alias: pending_required_items}]
+          filters: [{field: required_item, op: eq, value: true}, {field: delivery_status, op: eq, value: 未交付}]
+      - type: table
+        title: 验收问题记录
+        entity: delivery_acceptance
+        query:
+          group_by: [project_no, delivery_no, acceptance_status]
+          aggregates: [{field: delivery_no, op: count, alias: delivery_count}]
+          filters: [{field: acceptance_status, op: in, value: [有条件通过, 不通过]}]
+
+  - key: DB5
+    name: 合同与回款（合同额、已回款/应收、逾期账龄、预付款未到）
+    widgets:
+      - type: kpi
+        title: 生效合同总额
+        entity: design_contract
+        query:
+          group_by: []
+          aggregates: [{field: contract_amount, op: sum, alias: active_contract_amount}]
+          filters: [{field: status, op: eq, value: 生效}]
+      - type: kpi
+        title: 累计到账金额
+        entity: payment_milestone
+        query:
+          group_by: []
+          aggregates: [{field: received_amount, op: sum, alias: received_total}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 应收金额合计
+        entity: payment_milestone
+        query:
+          group_by: []
+          aggregates: [{field: receivable_amount, op: sum, alias: receivable_total}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 回款节点状态分布
+        entity: payment_milestone
+        query:
+          group_by: [status]
+          aggregates: [{field: milestone_no, op: count, alias: milestone_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 预付款未到节点数
+        entity: payment_milestone
+        query:
+          group_by: []
+          aggregates: [{field: milestone_no, op: count, alias: prepayment_pending}]
+          filters: [{field: milestone_type, op: eq, value: 预付款}, {field: status, op: in, value: [未到期, 待确认, 逾期, 部分到账]}, {field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 逾期回款清单
+        entity: payment_milestone
+        query:
+          group_by: [project_no, milestone_no, due_date, status]
+          aggregates: [{field: receivable_amount, op: sum, alias: overdue_amount}]
+          filters: [{field: status, op: eq, value: 逾期}, {field: record_status, op: eq, value: 有效}]
+
+  - key: DB6
+    name: 商机与报价转化（线索漏斗、赢单率、报价有效期、输单原因）
+    widgets:
+      - type: bar
+        title: 商机阶段分布（线索漏斗）
+        entity: design_lead
+        query:
+          group_by: [stage]
+          aggregates: [{field: lead_no, op: count, alias: lead_count}]
+          filters: [{field: record_status, op: in, value: [有效, 已转项目, 输单]}]
+      - type: kpi
+        title: 有效线索总数
+        entity: design_lead
+        query:
+          group_by: []
+          aggregates: [{field: lead_no, op: count, alias: lead_total}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 赢单商机数
+        entity: design_lead
+        query:
+          group_by: []
+          aggregates: [{field: lead_no, op: count, alias: won_leads}]
+          filters: [{field: stage, op: eq, value: 赢单}]
+      - type: kpi
+        title: 报价待审批数
+        entity: design_lead
+        query:
+          group_by: []
+          aggregates: [{field: lead_no, op: count, alias: quote_pending}]
+          filters: [{field: quote_status, op: eq, value: 待审批}]
+      - type: bar
+        title: 输单原因分布
+        entity: design_lead
+        query:
+          group_by: [lost_reason]
+          aggregates: [{field: lead_no, op: count, alias: lost_count}]
+          filters: [{field: stage, op: eq, value: 输单}]
+      - type: table
+        title: 报价有效期临期/过期待跟进
+        entity: design_lead
+        query:
+          group_by: [lead_no, customer_name, quote_valid_until, quote_status]
+          aggregates: [{field: lead_no, op: count, alias: lead_count}]
+          filters: [{field: quote_valid_until, op: lt_today, value: ""}, {field: quote_status, op: in, value: [待审批, 已通过]}]
+
+  - key: DB7
+    name: 外包风险（外发在途、临期/超期、验收不合格返工）
+    widgets:
+      - type: kpi
+        title: 外发在途数
+        entity: outsourcing_task
+        query:
+          group_by: []
+          aggregates: [{field: outsource_no, op: count, alias: active_outsourcing}]
+          filters: [{field: record_status, op: eq, value: 有效}, {field: actual_finish, op: is_null, value: true}]
+      - type: bar
+        title: 外包验收结果分布
+        entity: outsourcing_task
+        query:
+          group_by: [acceptance_result]
+          aggregates: [{field: outsource_no, op: count, alias: outsourcing_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 外包类型金额分布
+        entity: outsourcing_task
+        query:
+          group_by: [outsource_type]
+          aggregates: [{field: amount, op: sum, alias: amount_total}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 外包超期风险清单
+        entity: outsourcing_task
+        query:
+          group_by: [project_no, outsource_no, plan_finish, owner]
+          aggregates: [{field: outsource_no, op: count, alias: outsourcing_count}]
+          filters: [{field: record_status, op: eq, value: 有效}, {field: plan_finish, op: lt_today, value: ""}]
+
+  - key: DB8
+    name: 范围变更与加急（变更类型分布、增补/减项金额、工期影响、加急任务）
+    widgets:
+      - type: pie
+        title: 变更类型分布
+        entity: scope_change
+        query:
+          group_by: [change_type]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: []
+      - type: bar
+        title: 变更审批状态分布
+        entity: scope_change
+        query:
+          group_by: [approval_status]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: []
+      - type: kpi
+        title: 已通过增补金额合计
+        entity: scope_change
+        query:
+          group_by: []
+          aggregates: [{field: impact_amount, op: sum, alias: extra_amount_total}]
+          filters: [{field: change_type, op: eq, value: 增项}, {field: approval_status, op: eq, value: 已通过}]
+      - type: table
+        title: 待审批变更清单
+        entity: scope_change
+        query:
+          group_by: [project_no, change_no, change_type, approval_status]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: [{field: approval_status, op: in, value: [草稿, 待审批]}]
+      - type: kpi
+        title: 加急任务数
+        entity: design_task
+        query:
+          group_by: []
+          aggregates: [{field: task_no, op: count, alias: urgent_tasks}]
+          filters: [{field: priority, op: eq, value: 加急}, {field: record_status, op: eq, value: 有效}]
+
+  - key: DB9
+    name: 项目复盘与毛利（毛利率、实际/计划工时偏差、修改轮次、满意度）
+    widgets:
+      - type: kpi
+        title: 复盘项目数
+        entity: project_review
+        query:
+          group_by: []
+          aggregates: [{field: review_no, op: count, alias: retro_projects}]
+          filters: []
+      - type: kpi
+        title: 复盘合同金额合计
+        entity: project_review
+        query:
+          group_by: []
+          aggregates: [{field: contract_amount, op: sum, alias: retro_contract_total}]
+          filters: []
+      - type: kpi
+        title: 外包成本合计
+        entity: project_review
+        query:
+          group_by: []
+          aggregates: [{field: outsourcing_cost, op: sum, alias: outsourcing_cost_total}]
+          filters: []
+      - type: kpi
+        title: 实际工时合计（人天）
+        entity: design_task
+        query:
+          group_by: []
+          aggregates: [{field: actual_hours, op: sum, alias: actual_hours_total}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 计划工时合计（人天）
+        entity: design_task
+        query:
+          group_by: []
+          aggregates: [{field: planned_hours, op: sum, alias: planned_hours_total}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 客户满意度分布
+        entity: project_review
+        query:
+          group_by: [satisfaction]
+          aggregates: [{field: review_no, op: count, alias: review_count}]
+          filters: []
+      - type: table
+        title: 项目复盘与毛利清单
+        entity: project_review
+        query:
+          group_by: [project_no, review_no, contract_amount, actual_hours, outsourcing_cost, profit_rate, satisfaction]
+          aggregates: [{field: review_no, op: count, alias: review_count}]
+          filters: []
+
+  - key: DB10
+    name: 售后修改（待受理/处理中/超期、质保内/收费占比）
+    widgets:
+      - type: kpi
+        title: 待受理售后数
+        entity: after_sale_request
+        query:
+          group_by: []
+          aggregates: [{field: after_sale_no, op: count, alias: pending_after_sale}]
+          filters: [{field: status, op: eq, value: 待受理}]
+      - type: bar
+        title: 售后处理状态分布
+        entity: after_sale_request
+        query:
+          group_by: [status]
+          aggregates: [{field: after_sale_no, op: count, alias: after_sale_count}]
+          filters: []
+      - type: pie
+        title: 是否收费占比
+        entity: after_sale_request
+        query:
+          group_by: [is_charged]
+          aggregates: [{field: after_sale_no, op: count, alias: after_sale_count}]
+          filters: []
+      - type: kpi
+        title: 质保内售后数
+        entity: after_sale_request
+        query:
+          group_by: []
+          aggregates: [{field: after_sale_no, op: count, alias: in_warranty_count}]
+          filters: [{field: in_warranty, op: eq, value: true}]
+      - type: table
+        title: 处理中超期售后清单
+        entity: after_sale_request
+        query:
+          group_by: [project_no, after_sale_no, plan_finish, assignee]
+          aggregates: [{field: after_sale_no, op: count, alias: after_sale_count}]
+          filters: [{field: status, op: in, value: [待受理, 处理中, 待客户确认]}]

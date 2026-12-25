@@ -1,0 +1,386 @@
+# DSGN 枚举字典与样例种子数据（模板导入用，不自动进入生产）
+dictionaries:
+  - code: project_status
+    label: 项目主状态
+    items:
+      - {code: 需求确认中, label: 需求确认中}
+      - {code: 设计中, label: 设计中}
+      - {code: 内部评审中, label: 内部评审中}
+      - {code: 客户评审中, label: 客户评审中}
+      - {code: 修改中, label: 修改中}
+      - {code: 待定稿, label: 待定稿}
+      - {code: 已定稿, label: 已定稿}
+      - {code: 待交付, label: 待交付}
+      - {code: 待客户验收, label: 待客户验收}
+      - {code: 待结算, label: 待结算}
+      - {code: 已完成, label: 已完成}
+      - {code: 已暂停, label: 已暂停}
+      - {code: 已终止, label: 已终止}
+
+  - code: project_type
+    label: 项目类型
+    items:
+      - {code: 品牌设计, label: 品牌设计}
+      - {code: 平面设计, label: 平面设计}
+      - {code: 工业设计, label: 工业设计}
+      - {code: 空间设计, label: 空间设计}
+      - {code: UI设计, label: UI设计}
+      - {code: 其他, label: 其他}
+
+  - code: lead_stage
+    label: 商机阶段
+    items:
+      - {code: 线索, label: 线索}
+      - {code: 需求沟通, label: 需求沟通}
+      - {code: 提案报价, label: 提案报价}
+      - {code: 谈判, label: 谈判}
+      - {code: 赢单, label: 赢单}
+      - {code: 输单, label: 输单}
+
+  - code: demand_source
+    label: 需求来源
+    items:
+      - {code: 转介绍, label: 转介绍}
+      - {code: 官网, label: 官网}
+      - {code: 平台, label: 平台}
+      - {code: 展会, label: 展会}
+      - {code: 老客户, label: 老客户}
+      - {code: 其他, label: 其他}
+
+  - code: lost_reason
+    label: 输单原因
+    items:
+      - {code: 价格过高, label: 价格过高}
+      - {code: 工期不匹配, label: 工期不匹配}
+      - {code: 方案未中标, label: 方案未中标}
+      - {code: 客户取消, label: 客户取消}
+      - {code: 竞争对手拿下, label: 竞争对手拿下}
+      - {code: 预算不足, label: 预算不足}
+      - {code: 其他, label: 其他}
+
+  - code: contract_status
+    label: 合同状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 审核中, label: 审核中}
+      - {code: 生效, label: 生效}
+      - {code: 已完成, label: 已完成}
+      - {code: 已终止, label: 已终止}
+
+  - code: milestone_type
+    label: 回款节点类型
+    items:
+      - {code: 预付款, label: 预付款}
+      - {code: 阶段款, label: 阶段款}
+      - {code: 尾款, label: 尾款}
+      - {code: 增补款, label: 增补款}
+
+  - code: milestone_status
+    label: 回款节点状态
+    items:
+      - {code: 未到期, label: 未到期}
+      - {code: 待确认, label: 待确认}
+      - {code: 已到账, label: 已到账}
+      - {code: 部分到账, label: 部分到账}
+      - {code: 逾期, label: 逾期}
+      - {code: 已减免, label: 已减免}
+
+  - code: design_task_type
+    label: 设计任务类型
+    items:
+      - {code: 调研, label: 调研}
+      - {code: 概念, label: 概念}
+      - {code: 初稿, label: 初稿}
+      - {code: 深化, label: 深化}
+      - {code: 完稿, label: 完稿}
+      - {code: 延展, label: 延展}
+      - {code: 物料, label: 物料}
+      - {code: 外包跟进, label: 外包跟进}
+      - {code: 返工, label: 返工}
+
+  - code: task_priority
+    label: 任务优先级
+    items:
+      - {code: 普通, label: 普通}
+      - {code: 加急, label: 加急}
+
+  - code: version_type
+    label: 版本类型
+    items:
+      - {code: 概念稿, label: 概念稿}
+      - {code: 初稿, label: 初稿}
+      - {code: 修改稿, label: 修改稿}
+      - {code: 定稿件, label: 定稿件}
+      - {code: 最终交付版, label: 最终交付版}
+
+  - code: version_status
+    label: 版本状态
+    items:
+      - {code: 进行中, label: 进行中}
+      - {code: 待内部评审, label: 待内部评审}
+      - {code: 待客户评审, label: 待客户评审}
+      - {code: 已定稿, label: 已定稿}
+      - {code: 已交付, label: 已交付}
+      - {code: 已作废, label: 已作废}
+
+  - code: review_type
+    label: 评审类型
+    items:
+      - {code: 内部评审, label: 内部评审}
+      - {code: 客户评审, label: 客户评审}
+      - {code: 终审定稿, label: 终审定稿}
+
+  - code: review_conclusion
+    label: 评审结论
+    items:
+      - {code: 通过, label: 通过}
+      - {code: 有条件通过, label: 有条件通过}
+      - {code: 不通过, label: 不通过}
+      - {code: 需修改, label: 需修改}
+      - {code: 待评审, label: 待评审}
+
+  - code: opinion_category
+    label: 评审意见类别
+    items:
+      - {code: 必要修改, label: 必要修改}
+      - {code: 建议优化, label: 建议优化}
+
+  - code: opinion_close_status
+    label: 意见关闭状态
+    items:
+      - {code: 未关闭, label: 未关闭}
+      - {code: 已关闭, label: 已关闭}
+      - {code: 不采纳, label: 不采纳（必填原因）}
+
+  - code: revision_round_type
+    label: 修改轮次类型
+    items:
+      - {code: 合同内免费修改, label: 合同内免费修改}
+      - {code: 超轮次, label: 超轮次}
+      - {code: 范围变更, label: 范围变更}
+      - {code: 返工, label: 返工}
+
+  - code: change_type
+    label: 变更类型
+    items:
+      - {code: 增项, label: 增项}
+      - {code: 减项, label: 减项}
+      - {code: 加急, label: 加急}
+      - {code: 延期, label: 延期}
+      - {code: 范围调整, label: 范围调整}
+      - {code: 暂停, label: 暂停}
+      - {code: 终止, label: 终止}
+      - {code: 重开, label: 重开}
+      - {code: 返工, label: 返工}
+      - {code: 预付款豁免, label: 预付款豁免}
+
+  - code: outsourcing_type
+    label: 外包类型
+    items:
+      - {code: 摄影, label: 摄影}
+      - {code: 印刷, label: 印刷}
+      - {code: 制作, label: 制作}
+      - {code: 模型, label: 模型}
+      - {code: 开发, label: 开发}
+      - {code: 翻译, label: 翻译}
+      - {code: 其他, label: 其他}
+
+  - code: outsourcing_acceptance
+    label: 外包验收结果
+    items:
+      - {code: 待验收, label: 待验收}
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+      - {code: 返工, label: 返工}
+
+  - code: delivery_type
+    label: 交付类型
+    items:
+      - {code: 定稿件, label: 定稿件}
+      - {code: 源文件, label: 源文件}
+      - {code: 物料, label: 物料}
+      - {code: 印刷品, label: 印刷品}
+      - {code: 模型, label: 模型}
+      - {code: 上线文件, label: 上线文件}
+
+  - code: source_handover_status
+    label: 源文件移交状态
+    items:
+      - {code: 未移交, label: 未移交}
+      - {code: 已移交, label: 已移交}
+      - {code: 客户已确认, label: 客户已确认}
+
+  - code: acceptance_status
+    label: 客户验收状态
+    items:
+      - {code: 待验收, label: 待验收}
+      - {code: 通过, label: 通过}
+      - {code: 有条件通过, label: 有条件通过}
+      - {code: 不通过, label: 不通过}
+
+  - code: after_sale_status
+    label: 售后处理状态
+    items:
+      - {code: 待受理, label: 待受理}
+      - {code: 处理中, label: 处理中}
+      - {code: 待客户确认, label: 待客户确认}
+      - {code: 已完成, label: 已完成}
+      - {code: 拒绝, label: 拒绝}
+      - {code: 已转新项目, label: 已转新项目}
+
+  - code: record_status
+    label: 记录状态
+    items:
+      - {code: 有效, label: 有效}
+      - {code: 取消, label: 取消}
+      - {code: 作废, label: 作废}
+
+  - code: lead_record_status
+    label: 线索记录状态
+    items:
+      - {code: 有效, label: 有效}
+      - {code: 已转项目, label: 已转项目}
+      - {code: 输单, label: 输单}
+      - {code: 作废, label: 作废}
+
+  - code: quote_status
+    label: 报价单状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 待审批, label: 待审批}
+      - {code: 已通过, label: 已通过}
+      - {code: 已驳回, label: 已驳回}
+      - {code: 已过期, label: 已过期}
+
+  - code: confirm_status
+    label: 需求确认状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 待客户确认, label: 待客户确认}
+      - {code: 已确认, label: 已确认}
+      - {code: 需补充, label: 需补充}
+
+  - code: change_approval_status
+    label: 变更审批状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 待审批, label: 待审批}
+      - {code: 已通过, label: 已通过}
+      - {code: 已驳回, label: 已驳回}
+      - {code: 已撤回, label: 已撤回}
+
+  - code: deliverable_type
+    label: 交付物类型
+    items:
+      - {code: 定稿件, label: 定稿件}
+      - {code: 源文件, label: 源文件}
+      - {code: 印刷物料, label: 印刷物料}
+      - {code: 实体模型, label: 实体模型}
+      - {code: 开发文件, label: 开发文件}
+      - {code: 规范手册, label: 规范手册}
+
+  - code: service_pricing_unit
+    label: 服务项计价单位
+    items:
+      - {code: 项, label: 项}
+      - {code: 套, label: 套}
+      - {code: 页, label: 页}
+      - {code: 人天, label: 人天}
+
+# ---------- 9.3 标准阶段模板（14 项） ----------
+stage_template:
+  - {seq: 1, stage: 需求调研, default_roles: [R7], default_days: "2", required_scope: 全部项目, key_output: "调研记录、竞品/品牌分析", entry_condition: 调研记录完成}
+  - {seq: 2, stage: 需求确认, default_roles: [R7, R4], default_days: "1", required_scope: 全部项目, key_output: "客户确认的需求确认单（D5）与附件", entry_condition: 客户确认通过（A7）}
+  - {seq: 3, stage: 概念提案, default_roles: [R5, R6], default_days: "3-5", required_scope: 品牌/工业/空间/UI 必选，平面可选, key_output: "概念方向 2-3 套、情绪板/草图", entry_condition: 内部评审通过或客户选定方向}
+  - {seq: 4, stage: 初稿设计, default_roles: [R6], default_days: "按服务项（如 LOGO 4 人天）", required_scope: 全部项目, key_output: "初稿版本（D7 V1.0）", entry_condition: 内部评审通过（A10）}
+  - {seq: 5, stage: 内部评审, default_roles: [R3, R13], default_days: "0.5", required_scope: 全部项目, key_output: "评审记录（D8）、批注稿", entry_condition: 结论=通过/有条件通过}
+  - {seq: 6, stage: 客户评审, default_roles: [R4, R10], default_days: "0.5", required_scope: 全部项目, key_output: "客户评审记录与意见清单（D8）", entry_condition: 客户反馈结论}
+  - {seq: 7, stage: 修改深化, default_roles: [R6], default_days: "按轮次 0.5-2", required_scope: 条件必选, key_output: "修改稿版本、意见关闭记录（D9/D8）", entry_condition: 所有必要意见关闭}
+  - {seq: 8, stage: 定稿, default_roles: [R3, R13], default_days: "0.5", required_scope: 全部项目, key_output: "定稿确认单（F14）、定稿版本（D7）", entry_condition: 设计总监确认（A13）}
+  - {seq: 9, stage: 完稿/印前/工程图, default_roles: [R6], default_days: "1-3", required_scope: 平面/工业/空间必选, key_output: "印刷文件（出血/CMYK）、工程图（DWG）、3D 模型（STP）", entry_condition: 校对通过（R13）}
+  - {seq: 10, stage: 打样/模型验证, default_roles: [R8], default_days: "按需", required_scope: 平面/工业/空间条件必选, key_output: "签样单、手板/模型验收单（D11）", entry_condition: 客户签样或验收合格}
+  - {seq: 11, stage: 延展/物料制作, default_roles: [R6, R8], default_days: "按需", required_scope: 视合同, key_output: "延展物料文件、制作文件", entry_condition: 合同约定延展物交付}
+  - {seq: 12, stage: 交付与源文件移交, default_roles: [R4, R6], default_days: "0.5", required_scope: 全部项目, key_output: "交付单（D12）、源文件链接+哈希、移交确认（F16）", entry_condition: 必交项齐全且源文件已移交（A14）}
+  - {seq: 13, stage: 客户验收, default_roles: [R4, R10], default_days: "—", required_scope: 全部项目, key_output: "验收确认单（F17，记录与附件存 D12）", entry_condition: 客户验收通过（A15）}
+  - {seq: 14, stage: 项目复盘, default_roles: [R4], default_days: "0.5", required_scope: 全部项目, key_output: "复盘报告（D13）、改进措施", entry_condition: 复盘提交（A20）}
+
+project_type_trimming:
+  品牌设计: [1, 2, 3, 4, 5, 6, 7, 8, "9(VI 手册汇编)", "11(应用物料)", 12, 13, 14]
+  平面设计: [1, 2, "3(可选)", 4, 5, 6, 7, 8, "9(印前完稿)", "10(印刷打样/签样)", 12, 13, 14]
+  工业设计: [1, 2, 3, 4, 5, 6, 7, 8, "9(工程图/渲染)", "10(手板模型)", "12(源文件 3D/2D 移交)", 13, 14]
+  空间设计: ["1(含现场勘测)", 2, 3, 4, 5, 6, 7, 8, "9(施工图深化/物料表)", "10(可选打样)", "12(施工交底+竣工图)", 13, 14]
+  UI设计: ["1(用户研究/信息架构)", 2, "3(低保真线框)", "4(高保真)", 5, 6, 7, 8, "9(切图标注/设计规范)", "10(开发走查→可选外包开发)", 12, 13, 14]
+
+# ---------- D25 服务项种子（14 项示例） ----------
+service_items:
+  - {service_code: SV-LOGO, service_name: 标志设计 LOGO, applicable_project_type: [品牌设计], pricing_unit: 项, reference_price: 12000, standard_hours: 8, default_deliverables: [LOGO 源文件（AI/SVG/PDF）, 标志网格与安全距离规范, 标准色/辅助色（CMYK/RGB/Pantone）]}
+  - {service_code: SV-VI-BASE, service_name: VI 基础系统, applicable_project_type: [品牌设计], pricing_unit: 套, reference_price: 28000, standard_hours: 12, default_deliverables: [标准色/辅助色（CMYK/RGB/Pantone）, 标准字/中英文字体规范, 辅助图形, VI 手册 PDF]}
+  - {service_code: SV-VI-APP, service_name: VI 应用系统, applicable_project_type: [品牌设计], pricing_unit: 套, reference_price: 36000, standard_hours: 15, default_deliverables: [VI 手册 PDF, 应用物料源文件]}
+  - {service_code: SV-BRAND, service_name: 品牌全案, applicable_project_type: [品牌设计], pricing_unit: 套, reference_price: 120000, standard_hours: 45, default_deliverables: [LOGO 源文件（AI/SVG/PDF）, 标志网格与安全距离规范, 标准色/辅助色（CMYK/RGB/Pantone）, 标准字/中英文字体规范, 辅助图形, VI 手册 PDF, 应用物料源文件]}
+  - {service_code: SV-PKG, service_name: 包装设计, applicable_project_type: [品牌设计, 平面设计], pricing_unit: 款, reference_price: 8000, standard_hours: 5, default_deliverables: [印刷文件（出血/CMYK）, 包装源文件（AI/INDD）, 打样签样单]}
+  - {service_code: SV-BOOK, service_name: 画册设计（16P）, applicable_project_type: [平面设计], pricing_unit: 套, reference_price: 18000, standard_hours: 6, default_deliverables: [画册印刷文件（PDF 出血 CMYK）, 画册源文件（INDD/AI）, 图片素材授权清单, 打样签样单]}
+  - {service_code: SV-POSTER, service_name: 海报/主视觉, applicable_project_type: [平面设计, 品牌设计], pricing_unit: 项, reference_price: 6000, standard_hours: 3, default_deliverables: [海报/主视觉印刷文件（出血 CMYK）, 主视觉源文件, 多尺寸延展文件]}
+  - {service_code: SV-ECOM, service_name: 电商详情页, applicable_project_type: [平面设计, UI设计], pricing_unit: 页, reference_price: 1800, standard_hours: 1.5, default_deliverables: [详情页设计源文件, 切图与标注包]}
+  - {service_code: SV-ID, service_name: 产品外观设计, applicable_project_type: [工业设计], pricing_unit: 项, reference_price: 45000, standard_hours: 15, default_deliverables: [草图/渲染图, 3D 模型（STP/STEP）, CMF 方案]}
+  - {service_code: SV-3D, service_name: 3D 建模渲染, applicable_project_type: [工业设计, 空间设计], pricing_unit: 项, reference_price: 12000, standard_hours: 4, default_deliverables: [3D 模型（STP/STEP）, 渲染图]}
+  - {service_code: SV-SPACE, service_name: 空间方案设计, applicable_project_type: [空间设计], pricing_unit: 项, reference_price: 60000, standard_hours: 15, default_deliverables: [平面布局图, 效果图, 物料表/软装清单]}
+  - {service_code: SV-CONSTR, service_name: 施工图深化, applicable_project_type: [空间设计], pricing_unit: 套, reference_price: 22000, standard_hours: 8, default_deliverables: [施工图（DWG/PDF）, 物料表/软装清单, 竣工图]}
+  - {service_code: SV-UI, service_name: UI 视觉设计, applicable_project_type: [UI设计], pricing_unit: 页, reference_price: 1500, standard_hours: 1.5, default_deliverables: [高保真界面（Figma/源文件）, 切图与标注包, 设计规范（组件/颜色/字体）]}
+  - {service_code: SV-GUIDE, service_name: 设计规范手册, applicable_project_type: [UI设计, 品牌设计], pricing_unit: 套, reference_price: 16000, standard_hours: 6, default_deliverables: [设计规范（组件/颜色/字体）, 设计规范手册 PDF]}
+
+# ---------- D26 交付物模板（按项目类型预置必交/选交） ----------
+deliverable_templates:
+  品牌设计:
+    - {deliverable_code: BR-01, deliverable_name: LOGO 源文件（AI/SVG/PDF）, type: 源文件, required_item: true, contains_source: true}
+    - {deliverable_code: BR-02, deliverable_name: 标志网格与安全距离规范, type: 规范手册, required_item: true, contains_source: false}
+    - {deliverable_code: BR-03, deliverable_name: 标准色/辅助色（CMYK/RGB/Pantone）, type: 规范手册, required_item: true, contains_source: false}
+    - {deliverable_code: BR-04, deliverable_name: 标准字/中英文字体规范, type: 规范手册, required_item: true, contains_source: false}
+    - {deliverable_code: BR-05, deliverable_name: 辅助图形, type: 源文件, required_item: false, contains_source: true}
+    - {deliverable_code: BR-06, deliverable_name: VI 手册 PDF, type: 规范手册, required_item: true, contains_source: false}
+    - {deliverable_code: BR-07, deliverable_name: 应用物料源文件, type: 源文件, required_item: false, contains_source: true}
+  平面设计:
+    - {deliverable_code: GR-01, deliverable_name: 画册印刷文件（PDF 出血 CMYK）, type: 印刷物料, required_item: true, contains_source: false}
+    - {deliverable_code: GR-02, deliverable_name: 画册源文件（INDD/AI）, type: 源文件, required_item: true, contains_source: true}
+    - {deliverable_code: GR-03, deliverable_name: 图片素材授权清单, type: 定稿件, required_item: false, contains_source: false}
+    - {deliverable_code: GR-04, deliverable_name: 打样签样单, type: 定稿件, required_item: false, contains_source: false}
+  工业设计:
+    - {deliverable_code: ID-01, deliverable_name: 草图/渲染图, type: 定稿件, required_item: true, contains_source: false}
+    - {deliverable_code: ID-02, deliverable_name: 3D 模型（STP/STEP）, type: 源文件, required_item: true, contains_source: true}
+    - {deliverable_code: ID-03, deliverable_name: 工程图（DWG/PDF）, type: 源文件, required_item: true, contains_source: true}
+    - {deliverable_code: ID-04, deliverable_name: CMF 方案, type: 定稿件, required_item: true, contains_source: false}
+    - {deliverable_code: ID-05, deliverable_name: 手板验收单, type: 实体模型, required_item: false, contains_source: false}
+  空间设计:
+    - {deliverable_code: SP-01, deliverable_name: 平面布局图, type: 源文件, required_item: true, contains_source: true}
+    - {deliverable_code: SP-02, deliverable_name: 效果图, type: 定稿件, required_item: true, contains_source: false}
+    - {deliverable_code: SP-03, deliverable_name: 施工图（DWG/PDF）, type: 源文件, required_item: true, contains_source: true}
+    - {deliverable_code: SP-04, deliverable_name: 物料表/软装清单, type: 定稿件, required_item: true, contains_source: false}
+    - {deliverable_code: SP-05, deliverable_name: 竣工图, type: 源文件, required_item: false, contains_source: true}
+  UI设计:
+    - {deliverable_code: UI-01, deliverable_name: 低保真线框, type: 定稿件, required_item: false, contains_source: false}
+    - {deliverable_code: UI-02, deliverable_name: 高保真界面（Figma/源文件）, type: 源文件, required_item: true, contains_source: true}
+    - {deliverable_code: UI-03, deliverable_name: 切图与标注包, type: 开发文件, required_item: true, contains_source: true}
+    - {deliverable_code: UI-04, deliverable_name: 设计规范（组件/颜色/字体）, type: 规范手册, required_item: true, contains_source: false}
+    - {deliverable_code: UI-05, deliverable_name: 走查问题清单, type: 定稿件, required_item: false, contains_source: false}
+
+# ---------- B17 客户/供应商样例主数据 ----------
+partners:
+  customers:
+    - {code: KH-00001, name: 星辰茶饮, partner_type: 客户, category: 品牌方, contact: 林女士, contact_info: "138-0000-0001", enabled: true}
+    - {code: KH-00002, name: 云栖酒店, partner_type: 客户, category: 企业, contact: 周经理, contact_info: "138-0000-0002", enabled: true}
+    - {code: KH-00003, name: 极光科技, partner_type: 客户, category: 企业, contact: 陈先生, contact_info: "138-0000-0003", enabled: true}
+    - {code: KH-00004, name: 青禾家居, partner_type: 客户, category: 品牌方, contact: 苏女士, contact_info: "138-0000-0004", enabled: true}
+    - {code: KH-00005, name: 市文旅局, partner_type: 客户, category: 政府, contact: 王科长, contact_info: "138-0000-0005", enabled: true}
+  suppliers:
+    - {code: GYS-00001, name: 光影摄影工作室, partner_type: 供应商, category: 摄影, contact: 赵摄影, contact_info: "139-0000-0001", enabled: true}
+    - {code: GYS-00002, name: 印彩印刷, partner_type: 供应商, category: 印刷, contact: 钱经理, contact_info: "139-0000-0002", enabled: true}
+    - {code: GYS-00003, name: 木石制作, partner_type: 供应商, category: 制作, contact: 孙师傅, contact_info: "139-0000-0003", enabled: true}
+    - {code: GYS-00004, name: 精工模型, partner_type: 供应商, category: 模型, contact: 李工, contact_info: "139-0000-0004", enabled: true}
+    - {code: GYS-00005, name: 智作软件, partner_type: 供应商, category: 开发, contact: 吴工, contact_info: "139-0000-0005", enabled: true}
+    - {code: GYS-00006, name: 译达翻译, partner_type: 供应商, category: 翻译, contact: 郑女士, contact_info: "139-0000-0006", enabled: true}
+
+# ---------- B15 工作日历默认种子 ----------
+work_calendar:
+  timezone: Asia/Shanghai
+  weekly_shift: {days: [1, 2, 3, 4, 5], shift: 白班, shift_start: "09:00", shift_end: "18:00", available_hours: 8}
+  holidays: 按国家法定节假日日历导入，节假日 available_hours=0；部门/设计组例外经 F25 维护
+  note: 评审反馈、回款账期、售后与加急时限的工作日计算均以 B15 为准，跳过非工作日。

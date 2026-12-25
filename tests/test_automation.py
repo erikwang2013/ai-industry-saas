@@ -8,14 +8,14 @@ import pytest
 from app.adapters.base import AdapterContext, CallbackEvent, QuerySpec, TableSpec
 from app.adapters.memory import MemoryAdapter
 from app.errors import AppError, ErrorCode
-from app.flow.automation import (
+from app.v1.flow.automation import (
     AutomationEngine,
     assign_trigger_owner,
     decide_trigger_owner,
     normalize_definitions,
     resolve_callback_route,
 )
-from app.pack.base_tables import BASE_TABLE_SPECS
+from app.v1.pack.base_tables import BASE_TABLE_SPECS
 
 
 async def _env(**adapter_kwargs):

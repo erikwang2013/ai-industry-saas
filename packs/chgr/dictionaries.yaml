@@ -1,0 +1,328 @@
+dictionaries:
+  - code: batch_status
+    label: 批次主状态
+    items:
+      - {code: 待评审, label: 待评审}
+      - {code: 评审中, label: 评审中}
+      - {code: 采购中, label: 采购中}
+      - {code: 待生产, label: 待生产}
+      - {code: 生产中, label: 生产中}
+      - {code: 待老化, label: 待老化}
+      - {code: 老化中, label: 老化中}
+      - {code: 待安规, label: 待安规}
+      - {code: 安规测试中, label: 安规测试中}
+      - {code: 待QC, label: 待QC}
+      - {code: 待出货, label: 待出货}
+      - {code: 已出货, label: 已出货}
+      - {code: 已完成, label: 已完成}
+      - {code: 返工中, label: 返工中}
+      - {code: 已暂停, label: 已暂停}
+      - {code: 已终止, label: 已终止}
+
+  - code: order_status
+    label: 订单状态
+    items:
+      - {code: 待评审, label: 待评审}
+      - {code: 评审中, label: 评审中}
+      - {code: 已确认, label: 已确认}
+      - {code: 生产中, label: 生产中}
+      - {code: 部分交付, label: 部分交付}
+      - {code: 已交付, label: 已交付}
+      - {code: 已暂停, label: 已暂停}
+      - {code: 已终止, label: 已终止}
+
+  - code: product_type
+    label: 产品类型
+    items:
+      - {code: 电源适配器, label: 电源适配器}
+      - {code: 充电器, label: 充电器}
+      - {code: 快充头, label: 快充头}
+      - {code: 无线充, label: 无线充}
+
+  - code: interface_type
+    label: 接口类型
+    items:
+      - {code: USB-A, label: USB-A}
+      - {code: USB-C, label: USB-C}
+      - {code: Type-C PD, label: Type-C PD}
+      - {code: Micro-USB, label: Micro-USB}
+      - {code: DC 圆口, label: DC 圆口}
+      - {code: 无线 Qi, label: 无线 Qi}
+
+  - code: fast_charge_protocol
+    label: 快充协议
+    items:
+      - {code: QC2.0, label: QC2.0}
+      - {code: QC3.0, label: QC3.0}
+      - {code: PD2.0, label: PD2.0}
+      - {code: PD3.0, label: PD3.0}
+      - {code: PPS, label: PPS}
+      - {code: BC1.2, label: BC1.2}
+      - {code: Apple 2.4A, label: Apple 2.4A}
+      - {code: Qi, label: Qi}
+
+  - code: certification_standard
+    label: 认证标准
+    items:
+      - {code: CCC, label: CCC}
+      - {code: CE, label: CE}
+      - {code: UL, label: UL}
+      - {code: FCC, label: FCC}
+      - {code: PSE, label: PSE}
+      - {code: UKCA, label: UKCA}
+      - {code: CB, label: CB}
+
+  - code: efficiency_grade
+    label: 能效等级
+    items:
+      - {code: DoE VI, label: DoE VI}
+      - {code: CoC Tier2, label: CoC Tier2}
+      - {code: GB 20943, label: GB 20943}
+
+  - code: material_category
+    label: 物料类别
+    items:
+      - {code: IC, label: IC}
+      - {code: 变压器, label: 变压器}
+      - {code: 电容, label: 电容}
+      - {code: 电阻, label: 电阻}
+      - {code: 二极管, label: 二极管}
+      - {code: PCB, label: PCB}
+      - {code: 外壳, label: 外壳}
+      - {code: 线材, label: 线材}
+      - {code: 插头, label: 插头}
+      - {code: 包材, label: 包材}
+      - {code: 螺丝, label: 螺丝}
+      - {code: 辅料, label: 辅料}
+
+  - code: safety_critical
+    label: 安规关键件
+    items:
+      - {code: 是, label: 是}
+      - {code: 否, label: 否}
+
+  - code: inspection_result
+    label: IQC/QC 检验结果
+    items:
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+      - {code: 让步接收, label: 让步接收}
+      - {code: 待检, label: 待检}
+
+  - code: safety_test_type
+    label: 安规测试类型
+    items:
+      - {code: 耐压 Hi-Pot, label: 耐压 Hi-Pot}
+      - {code: 绝缘电阻, label: 绝缘电阻}
+      - {code: 接地电阻, label: 接地电阻}
+      - {code: 漏电流, label: 漏电流}
+      - {code: 温升, label: 温升}
+      - {code: 负载, label: 负载}
+      - {code: 效率, label: 效率}
+      - {code: 短路保护, label: 短路保护}
+      - {code: 过流保护, label: 过流保护}
+      - {code: 跌落, label: 跌落}
+      - {code: 机械强度, label: 机械强度}
+
+  - code: test_verdict
+    label: 判定结果
+    items:
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+      - {code: 不适用, label: 不适用}
+
+  - code: rework_source
+    label: 返工来源
+    items:
+      - {code: 老化不合格, label: 老化不合格}
+      - {code: 安规不合格, label: 安规不合格}
+      - {code: QC 不合格, label: QC 不合格}
+      - {code: 客诉返修, label: 客诉返修}
+      - {code: 来料挑选, label: 来料挑选}
+
+  - code: change_type
+    label: 变更类型
+    items:
+      - {code: 订单数量变更, label: 订单数量变更}
+      - {code: 规格变更, label: 规格变更}
+      - {code: 物料替代, label: 物料替代}
+      - {code: 工艺变更, label: 工艺变更}
+      - {code: 交期变更, label: 交期变更}
+      - {code: 批次暂停, label: 批次暂停}
+      - {code: 批次终止, label: 批次终止}
+      - {code: 返工指令, label: 返工指令}
+      - {code: 更正, label: 更正}
+
+  - code: outsourcing_type
+    label: 外协类型
+    items:
+      - {code: 注塑, label: 注塑}
+      - {code: 线材, label: 线材}
+      - {code: 喷涂, label: 喷涂}
+      - {code: 变压器绕制, label: 变压器绕制}
+      - {code: PCBA 贴片, label: PCBA 贴片}
+      - {code: 其他, label: 其他}
+
+  - code: complaint_type
+    label: 客诉类型
+    items:
+      - {code: 充不进, label: 充不进}
+      - {code: 发热, label: 发热}
+      - {code: 起火, label: 起火}
+      - {code: 漏电, label: 漏电}
+      - {code: 虚标, label: 虚标}
+      - {code: 异响, label: 异响}
+      - {code: 接口松动, label: 接口松动}
+      - {code: 包装, label: 包装}
+      - {code: 认证不符, label: 认证不符}
+
+  - code: severity_level
+    label: 严重等级
+    items:
+      - {code: 一般, label: 一般}
+      - {code: 严重, label: 严重}
+      - {code: 致命, label: 致命}
+      - {code: 安全事件, label: 安全事件}
+
+  - code: recall_status
+    label: 召回状态
+    items:
+      - {code: 待评估, label: 待评估}
+      - {code: 评估中, label: 评估中}
+      - {code: 需召回, label: 需召回}
+      - {code: 已召回, label: 已召回}
+      - {code: 无需召回, label: 无需召回}
+
+  - code: certification_status
+    label: 证书状态
+    items:
+      - {code: 有效, label: 有效}
+      - {code: 临期, label: 临期}
+      - {code: 过期, label: 过期}
+      - {code: 暂停, label: 暂停}
+      - {code: 撤销, label: 撤销}
+      - {code: 续证中, label: 续证中}
+
+  - code: responsibility_type
+    label: 责任类型
+    items:
+      - {code: 设计, label: 设计}
+      - {code: 来料, label: 来料}
+      - {code: 制程, label: 制程}
+      - {code: 外协, label: 外协}
+      - {code: 测试, label: 测试}
+      - {code: 仓储, label: 仓储}
+      - {code: 其他, label: 其他}
+
+  - code: responsible_party_type
+    label: 责任方类型
+    items:
+      - {code: 部门, label: 部门}
+      - {code: 个人, label: 个人}
+      - {code: 供应商, label: 供应商}
+
+  - code: record_status
+    label: 记录状态
+    items:
+      - {code: 有效, label: 有效}
+      - {code: 取消, label: 取消}
+      - {code: 作废, label: 作废}
+
+  - code: arrival_status
+    label: 到货状态
+    items:
+      - {code: 未到, label: 未到}
+      - {code: 部分到货, label: 部分到货}
+      - {code: 已到齐, label: 已到齐}
+
+  - code: production_task_status
+    label: 工序任务状态
+    items:
+      - {code: 待开始, label: 待开始}
+      - {code: 进行中, label: 进行中}
+      - {code: 已完成, label: 已完成}
+      - {code: 异常暂停, label: 异常暂停}
+      - {code: 已取消, label: 已取消}
+
+  - code: review_conclusion
+    label: 评审结论
+    items:
+      - {code: 通过, label: 通过}
+      - {code: 有条件通过, label: 有条件通过}
+      - {code: 驳回, label: 驳回}
+
+  - code: approval_status
+    label: 审批状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 待审批, label: 待审批}
+      - {code: 已通过, label: 已通过}
+      - {code: 已驳回, label: 已驳回}
+      - {code: 已撤回, label: 已撤回}
+
+  - code: notify_channel
+    label: 通知通道
+    items:
+      - {code: 钉钉, label: 钉钉}
+      - {code: 企业微信, label: 企业微信}
+      - {code: 飞书, label: 飞书}
+      - {code: 站内, label: 站内}
+      - {code: 邮件, label: 邮件}
+      - {code: 短信, label: 短信}
+
+  - code: digest_strategy
+    label: 汇总策略
+    items:
+      - {code: 实时, label: 实时}
+      - {code: 每日汇总, label: 每日汇总}
+
+  - code: cert_type
+    label: 证书类型
+    items:
+      - {code: 安规, label: 安规}
+      - {code: EMC, label: EMC}
+      - {code: 能效, label: 能效}
+      - {code: 无线 SRRC, label: 无线 SRRC}
+      - {code: FCC ID, label: FCC ID}
+      - {code: Qi, label: Qi}
+
+  - code: process_route
+    label: 工序工艺路线（D24）
+    items:
+      - {code: OP-01, label: "OP-01 IQC 来料检验（IQC 检验台，前置 —）"}
+      - {code: OP-02, label: "OP-02 SMT 贴片（SMT-01/02，800 pcs/h，前置 OP-01）"}
+      - {code: OP-03, label: "OP-03 SPI 锡膏检测（SPI SMT 线，1000 pcs/h，前置 OP-02，测试工序）"}
+      - {code: OP-04, label: "OP-04 回流焊（回流焊炉 SMT 线，800 pcs/h，前置 OP-03）"}
+      - {code: OP-05, label: "OP-05 AOI 光学检测（AOI SMT 线，900 pcs/h，前置 OP-04，测试工序）"}
+      - {code: OP-06, label: "OP-06 插件 DIP（DIP-01，600 pcs/h，前置 OP-05）"}
+      - {code: OP-07, label: "OP-07 波峰焊/后焊（波峰焊 DIP-01，600 pcs/h，前置 OP-06，可外协 PCBA 贴片）"}
+      - {code: OP-08, label: "OP-08 洗板/补焊检查（DIP-01，700 pcs/h，前置 OP-07）"}
+      - {code: OP-09, label: "OP-09 ICT 在线测试（ICT 工位，500 pcs/h，前置 OP-08，测试工序）"}
+      - {code: OP-10, label: "OP-10 FCT 功能测试（FCT 工位，400 pcs/h，前置 OP-09，测试工序含快充协议握手）"}
+      - {code: OP-11, label: "OP-11 组装外壳/超声/打螺丝（ASSY-01/02，500 pcs/h，前置 OP-10）"}
+      - {code: OP-12, label: "OP-12 老化测试（AGING-01/02，4h/批，前置 OP-11，45℃ 满载 4h）"}
+      - {code: OP-13, label: "OP-13 安规测试（HIPOT-01/GRT-01/WT-01，按测试项，前置 OP-12）"}
+      - {code: OP-14, label: "OP-14 QC 抽检（QC 工位，按 AQL，前置 OP-13）"}
+      - {code: OP-15, label: "OP-15 包装/贴箱唛（包装工位，300 pcs/h，前置 OP-14）"}
+
+  - code: process_route_example
+    label: 工艺路线示例
+    items:
+      - {code: ROUTE_A, label: "路线 A（快充头 PD 20W/65W）：OP-01→OP-02→OP-03→OP-04→OP-05→OP-06→OP-07→OP-09→OP-10→OP-11→OP-12→OP-13→OP-14→OP-15→出货"}
+      - {code: ROUTE_B, label: "路线 B（电源适配器 DC 圆口）：OP-01→OP-02→OP-06→OP-07→OP-08→OP-10→OP-11→OP-12→OP-13→OP-14→OP-15"}
+      - {code: ROUTE_C, label: "路线 C（无线充）：OP-01→OP-02→OP-04→OP-05→线圈组件焊接（OP-07 子工序）→OP-11→OP-10 功能/效率扩展→OP-13 温升/异物检测 FOD 扩展→OP-12→OP-14→OP-15"}
+
+  - code: production_resource_sample
+    label: 产线与设备样例（D25）
+    items:
+      - {code: SMT-01, label: "SMT-01 SMT 线"}
+      - {code: SMT-02, label: "SMT-02 SMT 线"}
+      - {code: DIP-01, label: "DIP-01 插件/波峰焊线"}
+      - {code: ASSY-01, label: "ASSY-01 组装线"}
+      - {code: ASSY-02, label: "ASSY-02 组装线"}
+      - {code: AGING-01, label: "AGING-01 老化房（120 位）"}
+      - {code: AGING-02, label: "AGING-02 老化房（240 位）"}
+      - {code: HIPOT-01, label: "HIPOT-01 耐压仪"}
+      - {code: GRT-01, label: "GRT-01 接地电阻测试仪"}
+      - {code: WT-01, label: "WT-01 温升测试仪"}
+      - {code: PM-01, label: "PM-01 功率计/负载仪"}

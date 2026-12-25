@@ -1,0 +1,114 @@
+expected_counts:
+  tables: 31
+  roles: 18
+  forms: 32
+  automations: 27
+  agents: 9
+  dashboards: 11
+  poka_yoke: 28
+
+required_entities:
+  - furniture_order
+  - measure_record
+  - design_split
+  - panel_detail
+  - hardware_detail
+  - outsourcing_task
+  - purchase_order
+  - iqc_record
+  - production_task
+  - process_report
+  - qc_record
+  - packing_delivery
+  - install_acceptance
+  - unplanned_change
+  - rework_replacement
+  - furn_notification_rule
+  - material_master
+  - furn_process_dict
+  - product_template
+  - furn_responsibility_record
+  - furn_delivery_change
+  - equipment
+  - base_notification_outbox
+  - base_agent_run
+  - base_partner_master
+  - base_work_calendar
+  - base_approval_record
+  - base_sys_config
+  - base_data_request
+  - base_notification_preference
+  - base_operation_log
+
+required_roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18]
+required_forms: [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, F25, F26, F27, F28, F29, F30, F31, F32]
+required_automations: [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26, A27]
+required_agents: [G1, G2, G3, G4, G5, G6, G7, G8, G9]
+required_dashboards: [DB1, DB2, DB3, DB4, DB5, DB6, DB7, DB8, DB9, DB10, DB11]
+required_poka_yoke: [PY1, PY2, PY3, PY4, PY5, PY6, PY7, PY8, PY9, PY10, PY11, PY12, PY13, PY14, PY15, PY16, PY17, PY18, PY19, PY20, PY21, PY22, PY23, PY24, PY25, PY26, PY27, PY28]
+
+assertions:
+  - id: FURN-A01
+    type: entity_field
+    entity: furniture_order
+    field: order_no
+    required: true
+    unique: true
+
+  - id: FURN-A02
+    type: entity_field
+    entity: furniture_order
+    field: status
+    options: [待量尺, 待设计, 待客户确认, 待拆单, 待审核, 采购中, 待生产, 生产中, 待包装, 待安装, 待验收, 已完成, 已暂停, 已终止]
+
+  - id: FURN-A03
+    type: state_initial
+    entity: furniture_order
+    initial_state: 待量尺
+
+  - id: FURN-A04
+    type: state_transition
+    entity: furniture_order
+    from: 待量尺
+    to: 待设计
+    action: measure_complete
+    roles: [R3]
+
+  - id: FURN-A05
+    type: state_transition
+    entity: furniture_order
+    from: 待客户确认
+    to: 待拆单
+    action: confirm_design
+    roles: [R4, R2]
+
+  - id: FURN-A06
+    type: form_validation
+    form: F3
+    entity: measure_record
+    requires_server_validation: true
+    required_contains: size_list_attachment
+
+  - id: FURN-A07
+    type: form_action
+    form: F19
+    entity: install_acceptance
+    action: accept_pass
+    roles: [R15, R14, R2, R16]
+
+  - id: FURN-A08
+    type: form_action
+    form: F17
+    entity: packing_delivery
+    action: ship_packing
+    roles: [R9, R12]
+
+  - id: FURN-A09
+    type: agent_write_tools
+    agent: G1
+    allowed: [update_ai_summary, update_ai_impact_summary, create_outbox_notification]
+
+  - id: FURN-A10
+    type: agent_qa_roles
+    agent: G1
+    qa_roles: [R1, R18]

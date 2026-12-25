@@ -1,0 +1,285 @@
+automations:
+  - key: A1
+    name: 线索登记查重分配
+    trigger: {type: event, event: design_lead.created, entity: design_lead}
+    actions:
+      - {type: dedupe_check, entity: design_lead, detail: 按客户+联系人+联系方式近 30 天查重，重复即拦截并指向原记录}
+      - {type: create_record, entity: design_lead, fields: {stage: 线索, record_status: 有效}, detail: 写入线索、分配跟进人、建首次跟进待办}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 「新线索待跟进」卡片→跟进人（3.1）}
+    notify_roles: [R2]
+    capabilities: [automation.native]
+    description: 线索登记时查重、分配跟进人、写入线索并推送首次跟进待办（3.1）
+
+  - key: A2
+    name: 跟进超时与无进展提醒
+    trigger: {type: schedule, cron: "30 8 * * *", entity: design_lead}
+    actions:
+      - {type: scan_overdue, entity: design_lead, detail: 首次跟进超 24h 未记录或 7 天无跟进标记待跟进；14 天无进展建议降级/关闭（人工确认）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 提醒→跟进人；升级→商务负责人/老板（3.1）}
+    notify_roles: [R2, R1]
+    capabilities: [automation.native]
+    description: 定时扫描线索跟进超时与无进展，提醒跟进人并按规则升级（3.1）
+
+  - key: A3
+    name: 报价提交与折扣审批
+    trigger: {type: event, event: design_lead.quote_submitted, entity: design_lead}
+    actions:
+      - {type: compute_total, entity: design_lead, detail: 按 D25 服务项明细计算报价合计}
+      - {type: request_approval, entity: base_approval_record, detail: 折扣率≤10% 设计总监审批、>10% 或金额≥50 万老板审批；结果写 B11 并回写报价状态}
+      - {type: scan_expiry, entity: design_lead, detail: 报价有效期到期前 3 天提醒（定时扫描）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 审批卡片→审批人；结果通知商务/设计总监（3.2）}
+    notify_roles: [R2, R3, R1]
+    capabilities: [automation.native]
+    description: 报价提交时计算合计、按折扣阈值发起审批、有效期临期提醒（3.2）
+
+  - key: A4
+    name: 合同生效生成节点与立项待办
+    trigger: {type: event, event: design_contract.activated, entity: design_contract}
+    actions:
+      - {type: update_record, entity: design_contract, fields: {status: 生效, payment_status: 未到齐}, detail: 合同状态→生效}
+      - {type: create_record, entity: payment_milestone, detail: 按付款条款自动生成预付款/阶段款/尾款节点（D4，有效节点应收合计=合同金额）}
+      - {type: create_record, entity: design_project, detail: 推送项目立项待办；回填线索→赢单、关联项目号}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 「合同已生效待立项」卡片→项目经理（3.3/3.4）}
+    notify_roles: [R4, R2]
+    capabilities: [automation.native]
+    description: 合同生效后生成回款节点、推送立项待办并回填线索（3.3/3.4）
+
+  - key: A5
+    name: 预付款节点跟踪
+    trigger: {type: schedule, cron: "30 8 * * *", entity: payment_milestone}
+    actions:
+      - {type: scan_overdue, entity: payment_milestone, detail: 预付款到期前 3 天提醒；逾期 7 天告警并升级}
+      - {type: update_record, entity: payment_milestone, detail: 到账确认后写 D4、更新 D1 累计到账并置预付款到账标志；未到账且未获豁免时阻止项目进入设计中}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 提醒→商务/财务；逾期升级→老板/商务负责人（3.3）}
+    notify_roles: [R2, R9, R1]
+    capabilities: [automation.native]
+    description: 预付款到期提醒、逾期升级，到账确认写回 D4/D1 并控制设计中闸门（3.3）
+
+  - key: A6
+    name: 项目立项
+    trigger: {type: event, event: design_project.created, entity: design_project}
+    actions:
+      - {type: update_record, entity: design_project, fields: {status: 需求确认中}, detail: 项目状态→需求确认中}
+      - {type: create_record, entity: deliverable_item, detail: 按项目类型与服务项模板生成 D26 交付物清单初稿}
+      - {type: create_record, entity: design_task, detail: 创建调研/需求确认任务（D6）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 「新项目待需求确认」卡片→项目经理/策略文案（3.4）}
+    notify_roles: [R4, R7]
+    capabilities: [automation.native]
+    description: 立项写入 D1、生成交付物清单初稿与调研/需求确认任务（3.4）
+
+  - key: A7
+    name: 需求确认流转
+    trigger: {type: event, event: requirement_confirmation.submitted, entity: requirement_confirmation}
+    actions:
+      - {type: update_record, entity: requirement_confirmation, fields: {confirm_status: 待客户确认}, detail: 提交后保持项目需求确认中并置待客户确认；确认通过写 D5}
+      - {type: scan_timeout, entity: requirement_confirmation, detail: 超 3 个工作日未确认提醒、7 个工作日升级}
+      - {type: update_record, entity: design_project, fields: {status: 设计中}, detail: 客户确认通过且预付款到账/豁免后项目状态→设计中，通知设计组长分配任务}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 提醒→项目经理/客户代表；确认后通知设计组长（3.5）}
+    notify_roles: [R4, R10, R5]
+    capabilities: [automation.native]
+    description: 需求确认提交与超时跟踪，确认通过后项目进入设计中（3.5）
+
+  - key: A8
+    name: 设计任务分配
+    trigger: {type: event, event: design_task.assigned, entity: design_task}
+    actions:
+      - {type: update_record, entity: design_task, detail: 写 D6、记录接收/开始/完成时间；改派留痕}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 任务卡片→设计师（3.6）}
+    notify_roles: [R6]
+    capabilities: [automation.native]
+    description: 任务分配写 D6 并推送设计任务卡片给设计师（3.6）
+
+  - key: A9
+    name: 设计稿提交
+    trigger: {type: event, event: design_version.submitted, entity: design_version}
+    actions:
+      - {type: generate_code, entity: design_version, detail: 自动生成版本号并写 D7}
+      - {type: update_record, entity: design_version, fields: {version_status: 待内部评审}, detail: 版本状态→待内部评审}
+      - {type: update_record, entity: design_project, fields: {status: 内部评审中}, detail: 项目状态→内部评审中}
+      - {type: create_record, entity: review_record, fields: {review_type: 内部评审, conclusion: 待评审}, detail: 创建内部评审记录（D8）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 评审卡片→设计总监/评审人（3.6/3.7）}
+    notify_roles: [R3, R13]
+    capabilities: [automation.native]
+    description: 设计稿提交自动生成版本号、写 D7、创建内部评审记录并通知评审人（3.6/3.7）
+
+  - key: A10
+    name: 内部评审完成
+    trigger: {type: event, event: review_record.internal_completed, entity: review_record}
+    actions:
+      - {type: update_record, entity: design_version, detail: 通过/有条件通过：版本状态→待客户评审；不通过：版本状态→待客户评审退回修改中}
+      - {type: update_record, entity: design_project, detail: 通过：项目状态→客户评审中并生成客户评审待办；不通过：项目状态→修改中并退回设计师附修改说明}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 结果通知设计师/项目经理；通过通知商务/客户代表（3.7）}
+    notify_roles: [R6, R4, R2]
+    capabilities: [automation.native]
+    description: 内部评审通过转客户评审，不通过退回修改并通知相关角色（3.7）
+
+  - key: A11
+    name: 客户评审跟踪
+    trigger: {type: event, event: review_record.customer_submitted, entity: review_record}
+    actions:
+      - {type: scan_timeout, entity: review_record, detail: 客户评审提交后 3 个工作日未反馈提醒、7 个工作日升级}
+      - {type: update_record, entity: design_project, detail: 结论=通过/有条件通过→项目状态→待定稿；需修改/不通过→项目状态→修改中}
+      - {type: create_record, entity: revision_round, detail: 需修改/不通过时生成修改任务并登记轮次（D9）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 提醒→项目经理/商务；升级→设计总监/老板（3.8）}
+    notify_roles: [R4, R2, R3, R1]
+    capabilities: [automation.native]
+    description: 客户评审反馈超时跟踪，按结论流转待定稿或修改中并登记轮次（3.8）
+
+  - key: A12
+    name: 修改轮次超限判定
+    trigger: {type: event, event: revision_round.created, entity: revision_round}
+    actions:
+      - {type: detect_threshold, entity: revision_round, detail: 合同内免费轮次达第 3 轮（可配）预警；首次超出合同约定轮次自动标记超轮次}
+      - {type: create_record, entity: scope_change, detail: 生成增补报价/范围变更待办，关联已审批 D10 后方可登记超轮次}
+      - {type: guard, entity: revision_round, detail: 未关联已审批 D10 前阻止登记超轮次并阻止继续修改任务}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 预警→项目经理/设计总监/商务（3.8）}
+    notify_roles: [R4, R3, R2]
+    capabilities: [automation.native]
+    description: 修改轮次边界预警与超轮次拦截，超轮次须先走审批通过的变更单（3.8）
+
+  - key: A13
+    name: 定稿确认与交付单生成
+    trigger: {type: event, event: design_version.finalized, entity: design_version}
+    actions:
+      - {type: update_record, entity: design_version, fields: {version_status: 已定稿}, detail: 版本锁定为定稿件（写入哈希、禁止修改）}
+      - {type: update_record, entity: design_project, fields: {current_version_no: $version_no, status: 已定稿}, detail: 更新 D1 当前版本号、状态→已定稿}
+      - {type: update_record, entity: design_project, fields: {status: 待交付}, detail: 状态→待交付并按 D26 必交项生成交付单与交付待办}
+      - {type: create_record, entity: delivery_acceptance, detail: 按 D26 必交项生成交付单（D12）与交付待办}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 「待交付」卡片→项目经理；抄送设计总监（3.9）}
+    notify_roles: [R4, R3]
+    capabilities: [automation.native]
+    description: 定稿锁定版本并写入哈希，更新 D1 状态与当前版本号，生成交付单（3.9）
+
+  - key: A14
+    name: 交付提交与源文件移交
+    trigger: {type: event, event: delivery_acceptance.source_handover_confirmed, entity: delivery_acceptance}
+    actions:
+      - {type: validate, entity: deliverable_item, detail: 校验 D26 必交交付物齐全}
+      - {type: update_record, entity: delivery_acceptance, detail: 源文件移交确认后写 D12，状态→待客户验收；回款节点尾款状态→待确认（可开票）}
+      - {type: update_record, entity: design_project, fields: {status: 待客户验收}, detail: 项目状态→待客户验收}
+      - {type: scan_timeout, entity: delivery_acceptance, detail: 验收提交后 5 个工作日未反馈提醒、10 个工作日升级}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 验收提醒→项目经理/商务/客户代表；升级→设计总监/老板（3.10/3.11）}
+    notify_roles: [R4, R2, R10, R3, R1]
+    capabilities: [automation.native]
+    description: 交付与源文件移交确认后进入待客户验收，尾款节点置待确认并跟踪验收反馈（3.10/3.11）
+
+  - key: A15
+    name: 验收与回款闭环
+    trigger: {type: event, event: delivery_acceptance.accepted, entity: delivery_acceptance}
+    actions:
+      - {type: update_record, entity: delivery_acceptance, fields: {acceptance_status: 通过, final_payment_triggered: true}, detail: 验收通过→验收状态=通过、尾款触发标志置位}
+      - {type: update_record, entity: design_project, fields: {status: 待结算}, detail: 项目状态→待结算，通知商务开票与催收}
+      - {type: update_record, entity: payment_milestone, detail: 尾款/全部节点到账且验收通过→D1 状态→已完成并生成复盘待办（F21）}
+      - {type: update_record, entity: design_project, fields: {status: 已完成}, detail: 尾款到账完成}
+      - {type: scan_overdue, entity: payment_milestone, detail: 回款到期前 3 天提醒，逾期 7/15/30 天逐级升级}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 验收结果→项目经理/商务；催收提醒→商务/财务；逾期升级→老板（3.11）}
+    notify_roles: [R4, R2, R9, R1]
+    capabilities: [automation.native]
+    description: 验收通过进入待结算，尾款到账完成项目并生成复盘待办，回款逐级催收（3.11）
+
+  - key: A16
+    name: 外包更新与验收
+    trigger: {type: event, event: outsourcing_task.updated, entity: outsourcing_task}
+    actions:
+      - {type: scan_overdue, entity: outsourcing_task, detail: 计划完成前 3 天提醒、超期告警}
+      - {type: update_record, entity: outsourcing_task, detail: 验收结果回写 D11；不合格/返工触发通知项目经理与负责人}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 提醒→外包负责人/项目经理（3.12）}
+    notify_roles: [R8, R4]
+    capabilities: [automation.native]
+    description: 外包临期/超期提醒与验收结果回写，异常通知项目经理与负责人（3.12）
+
+  - key: A17
+    name: 范围变更审批通过生效
+    trigger: {type: event, event: base_approval_record.approved, entity: base_approval_record}
+    actions:
+      - {type: apply_change, entity: scope_change, detail: 按变更类型生效：增项→追加增补款节点并更新合同增补后总额；减项→校验不侵占已交付物后下调节点；加急→任务优先级→加急；延期→更新计划交付与未完成任务计划完成；暂停/终止→冻结子记录；重开→恢复暂停前状态；返工→生成返工任务；预付款豁免→写 D1 豁免标记}
+      - {type: update_record, entity: design_project, detail: 暂停/终止/重开时迁移项目状态并写 D10 生效时间与审计}
+      - {type: write_audit, entity: base_operation_log, detail: 全部写操作记 B12 审计}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 审批结果通知发起人/项目经理/财务/设计组长（3.13）}
+    notify_roles: [R4, R9, R5]
+    capabilities: [automation.native]
+    description: 变更审批通过后按类型统一写回 D1/D4/D6/D9/D10 并留审计（3.13）
+
+  - key: A18
+    name: 通知升级与催办
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: base_notification_outbox}
+    actions:
+      - {type: escalate, entity: scope_change, detail: 待审批/待办超 24h 提醒、48h 升级至上级角色/管理员（按 D15 升级规则，可配置）}
+      - {type: escalate, entity: design_task, detail: 待办/任务超时催办并记录 B9}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 升级通知→上级/管理员}
+    notify_roles: [R3, R1, R12]
+    capabilities: [automation.native]
+    description: 定时扫描超时未处理待办按 D15 升级规则提醒与升级（3.x）
+
+  - key: A19
+    name: 任务超时与交付临期
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: design_task}
+    actions:
+      - {type: scan_overdue, entity: design_task, detail: 任务计划开始后 4 小时未启动提醒；超过计划完成未完成判超时并提醒；加急任务按加急期望日期跟踪}
+      - {type: scan_delivery_due, entity: design_project, detail: 项目计划交付前 3 天提醒项目经理与设计总监}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 任务超时/临期提醒→设计师/组长/项目经理（3.6/3.13）}
+    notify_roles: [R6, R5, R4, R3]
+    capabilities: [automation.native]
+    description: 定时扫描任务超时与项目交付临期，提醒责任人并支持升级（3.6/3.13）
+
+  - key: A20
+    name: 复盘触发
+    trigger: {type: event, event: design_project.completed, entity: design_project}
+    actions:
+      - {type: create_record, entity: project_review, detail: 生成复盘待办（D13）}
+      - {type: scan_timeout, entity: project_review, detail: 超 7 天未完成提醒、14 天升级至设计总监}
+      - {type: trigger_agent, entity: base_agent_run, detail: 复盘提交后写 D13 并触发 G8 生成复盘摘要}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 复盘待办→项目经理；超期升级→设计总监（3.14）}
+    notify_roles: [R4, R3]
+    capabilities: [automation.native]
+    description: 项目完成或尾款到账后生成复盘待办、超期升级并触发 G8 复盘摘要（3.14）
+
+  - key: A21
+    name: 售后修改跟踪
+    trigger: {type: event, event: after_sale_request.created, entity: after_sale_request}
+    actions:
+      - {type: scan_overdue, entity: after_sale_request, detail: 受理后 1 个工作日响应提醒；默认 3 个工作日处理完成，超期提醒}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 受理/处理卡片→指派设计师；超期→项目经理；完成/拒绝结果通知客户对接人（商务/项目经理）（3.14）}
+    notify_roles: [R6, R4, R2]
+    capabilities: [automation.native]
+    description: 售后受理与处理时限提醒，结果通知客户对接人（3.14）
+
+  - key: A22
+    name: 归档到期清理
+    trigger: {type: schedule, cron: "0 2 * * *", entity: design_project}
+    actions:
+      - {type: scan_retention_expiry, entity: design_project, detail: 按 B14 留存期限扫描到期项目档案/日志/临时文件，生成清理待办}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 清理待办→系统管理员；人工确认后归档导出或删除，写审计与 B16（3.15）}
+    notify_roles: [R12]
+    capabilities: [automation.native]
+    description: 按留存期限扫描到期档案并生成清理待办，人工确认后归档或清理并留痕（3.15）
+
+  - key: A23
+    name: 数据请求与删除到期提醒
+    trigger: {type: schedule, cron: "0 9 * * *", entity: base_data_request}
+    actions:
+      - {type: scan_request_deadline, entity: base_data_request, detail: 按法定期限提醒处理人；完成后写 B16 与审计}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 通知系统管理员/审批人}
+    notify_roles: [R12, R1]
+    capabilities: [automation.native]
+    description: 数据主体请求与删除到期提醒，推进审批与完成留证（合规）
+
+  - key: A24
+    name: 通用写操作审计
+    trigger: {type: event, event: entity.written, entity: base_operation_log}
+    actions:
+      - {type: write_audit_log, entity: base_operation_log, detail: 所有人工/自动化/Agent 写操作及敏感查询/下载/导出/打印写操作日志（B12，含变更前后值、请求 ID、来源、平台、结果含拒绝）}
+    notify_roles: []
+    capabilities: [automation.native]
+    description: 所有写操作与敏感操作统一写 B12 审计，仅追加（6.5）
+
+  - key: A25
+    name: 每日一致性对账
+    trigger: {type: schedule, cron: "30 8 * * *", entity: design_project}
+    actions:
+      - {type: reconcile, entity: design_project, detail: 项目状态↔任务/版本/评审/轮次/交付/验收；合同金额↔回款节点合计↔累计到账；修改轮次↔评审记录↔变更单；交付物清单↔定稿版本；源文件移交↔项目完成状态}
+      - {type: generate_repair_suggestions, entity: base_operation_log, detail: 差异生成告警与修复建议，人工确认后修正并写审计}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 对账差异告警→系统管理员/项目经理}
+    notify_roles: [R12, R4]
+    capabilities: [automation.native]
+    description: 每日定时全量对账，输出差异告警与修复建议，人工确认后修正（T1/S4）

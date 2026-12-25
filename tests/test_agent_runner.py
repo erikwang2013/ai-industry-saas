@@ -10,12 +10,12 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from app.agents.providers import (
+from app.v1.agents.providers import (
     AnthropicProvider, FakeProvider, LLMError, LLMResponse, MockProvider,
     OpenAICompatibleProvider, get_llm_provider,
 )
-from app.agents.runner import AgentRunner, PromptRegistry, resolve_prompt
-from app.agents.tools import READ_TOOLS, WRITE_TOOLS
+from app.v1.agents.runner import AgentRunner, PromptRegistry, resolve_prompt
+from app.v1.agents.tools import READ_TOOLS, WRITE_TOOLS
 from app.errors import AppError, ErrorCode
 from test_tools import OUTPUT_SCHEMA, audit_rows, build_env, list_rows
 

@@ -1,0 +1,234 @@
+dictionaries:
+  - code: order_status
+    label: 订单主状态
+    items:
+      - {code: 设计中, label: 设计中}
+      - {code: 采购中, label: 采购中}
+      - {code: 待生产, label: 待生产}
+      - {code: 生产中, label: 生产中}
+      - {code: 老化测试中, label: 老化测试中}
+      - {code: 待包装出货, label: 待包装出货}
+      - {code: 待安装验收, label: 待安装验收}
+      - {code: 已出货, label: 已出货}
+      - {code: 已完成, label: 已完成}
+      - {code: 已暂停, label: 已暂停}
+      - {code: 已终止, label: 已终止}
+      - {code: 返工中, label: 返工中}
+
+  - code: order_type
+    label: 订单类型
+    items:
+      - {code: 标准品配置, label: 标准品配置}
+      - {code: 定制工程, label: 定制工程}
+      - {code: 工程项目（含安装）, label: 工程项目（含安装）}
+
+  - code: fixture_category
+    label: 灯具类别
+    items:
+      - {code: 商业照明, label: 商业照明（筒灯/射灯/面板灯/灯带）}
+      - {code: 户外照明, label: 户外照明（路灯/庭院灯/投光灯/工矿灯）}
+      - {code: 家居灯饰, label: 家居灯饰（吸顶灯/吊灯/台灯/壁灯）}
+      - {code: 工业照明, label: 工业照明（工矿灯/防爆灯/三防灯）}
+      - {code: 应急照明, label: 应急照明（应急灯/疏散指示）}
+
+  - code: material_category
+    label: 物料类别
+    items:
+      - {code: LED 灯珠, label: LED 灯珠}
+      - {code: 驱动电源, label: 驱动电源}
+      - {code: 散热器, label: 散热器}
+      - {code: 透镜, label: 透镜}
+      - {code: 灯罩, label: 灯罩}
+      - {code: 反光杯, label: 反光杯}
+      - {code: PCB, label: PCB}
+      - {code: 五金件, label: 五金件}
+      - {code: 线材, label: 线材}
+      - {code: 包材, label: 包材}
+      - {code: 胶水, label: 胶水}
+      - {code: 螺钉, label: 螺钉}
+      - {code: 智能模块, label: 智能模块}
+
+  - code: purchase_category
+    label: 采购分类
+    items:
+      - {code: 灯珠, label: 灯珠}
+      - {code: 驱动电源, label: 驱动电源}
+      - {code: 散热器, label: 散热器}
+      - {code: 透镜, label: 透镜}
+      - {code: 灯罩, label: 灯罩}
+      - {code: 五金, label: 五金}
+      - {code: 包材, label: 包材}
+      - {code: 其他, label: 其他}
+
+  - code: arrival_status
+    label: 到货状态
+    items:
+      - {code: 未到, label: 未到}
+      - {code: 部分到货, label: 部分到货}
+      - {code: 已到齐, label: 已到齐}
+
+  - code: outsourcing_type
+    label: 外协类型
+    items:
+      - {code: 压铸, label: 压铸}
+      - {code: 注塑, label: 注塑}
+      - {code: 喷涂, label: 喷涂}
+      - {code: 氧化, label: 氧化}
+      - {code: 五金加工, label: 五金加工}
+      - {code: 电镀, label: 电镀}
+      - {code: PCBA 贴片, label: PCBA 贴片}
+
+  - code: design_task_type
+    label: 设计任务类型
+    items:
+      - {code: 光学设计, label: 光学设计}
+      - {code: 结构设计, label: 结构设计}
+      - {code: 电源驱动选型, label: 电源驱动选型}
+      - {code: 散热设计, label: 散热设计}
+      - {code: 配置选型, label: 配置选型}
+      - {code: 包装设计, label: 包装设计}
+      - {code: 认证资料, label: 认证资料}
+
+  - code: change_type
+    label: 计划外变更类型
+    items:
+      - {code: 设计变更, label: 设计变更}
+      - {code: 物料替代, label: 物料替代}
+      - {code: 数量变更, label: 数量变更}
+      - {code: 交期变更, label: 交期变更}
+      - {code: 配置变更, label: 配置变更}
+      - {code: 订单暂停, label: 订单暂停}
+      - {code: 订单终止, label: 订单终止}
+      - {code: 返工, label: 返工}
+      - {code: 取消, label: 取消}
+      - {code: 作废, label: 作废}
+      - {code: 更正, label: 更正}
+
+  - code: inspection_result
+    label: 质检结果
+    items:
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+      - {code: 让步接收, label: 让步接收}
+      - {code: 待检, label: 待检}
+
+  - code: nonconforming_handling
+    label: 不合格处理
+    items:
+      - {code: 退货, label: 退货}
+      - {code: 换货, label: 换货}
+      - {code: 让步接收, label: 让步接收}
+      - {code: 特采, label: 特采}
+      - {code: 返工, label: 返工}
+
+  - code: photometric_judgment
+    label: 光电判定结果
+    items:
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+      - {code: 复测, label: 复测}
+
+  - code: cct_bin
+    label: 灯珠色温 BIN 档位
+    items:
+      - {code: 2700K, label: 2700K}
+      - {code: 3000K, label: 3000K}
+      - {code: 3500K, label: 3500K}
+      - {code: 4000K, label: 4000K}
+      - {code: 5000K, label: 5000K}
+      - {code: 5700K, label: 5700K}
+      - {code: 6500K, label: 6500K}
+      - {code: 4A, label: 4A}
+      - {code: 4B, label: 4B}
+      - {code: 5A, label: 5A}
+      - {code: 5B, label: 5B}
+
+  - code: brightness_bin
+    label: 灯珠亮度 BIN 档位
+    items:
+      - {code: L1, label: L1}
+      - {code: L2, label: L2}
+      - {code: L3, label: L3}
+      - {code: L4, label: L4}
+      - {code: L5, label: L5}
+      - {code: M, label: M}
+      - {code: N, label: N}
+      - {code: P, label: P}
+      - {code: Q, label: Q}
+
+  - code: voltage_bin
+    label: 灯珠电压 BIN 档位
+    items:
+      - {code: V1, label: V1}
+      - {code: V2, label: V2}
+      - {code: V3, label: V3}
+
+  - code: responsibility_type
+    label: 责任类型
+    items:
+      - {code: 设计, label: 设计}
+      - {code: 来料, label: 来料}
+      - {code: 生产, label: 生产}
+      - {code: 工艺, label: 工艺}
+      - {code: 外协, label: 外协}
+      - {code: 运输, label: 运输}
+      - {code: 安装, label: 安装}
+      - {code: 其他, label: 其他}
+
+  - code: responsible_party_type
+    label: 责任方类型
+    items:
+      - {code: 部门, label: 部门}
+      - {code: 个人, label: 个人}
+      - {code: 供应商, label: 供应商}
+
+  - code: record_status
+    label: 记录状态
+    items:
+      - {code: 有效, label: 有效}
+      - {code: 取消, label: 取消}
+      - {code: 作废, label: 作废}
+
+  - code: equipment_type
+    label: 设备类型
+    items:
+      - {code: 积分球, label: 积分球}
+      - {code: 老化架, label: 老化架}
+      - {code: 照度计, label: 照度计}
+      - {code: 回流焊, label: 回流焊}
+      - {code: SMT 贴片机, label: SMT 贴片机}
+      - {code: 点胶机, label: 点胶机}
+      - {code: 打螺丝机, label: 打螺丝机}
+      - {code: 点亮测试台, label: 点亮测试台}
+
+  - code: partner_category
+    label: 伙伴分类
+    items:
+      - {code: LED 灯珠, label: LED 灯珠}
+      - {code: 驱动电源, label: 驱动电源}
+      - {code: 散热器, label: 散热器}
+      - {code: 透镜, label: 透镜}
+      - {code: 灯罩, label: 灯罩}
+      - {code: PCB, label: PCB}
+      - {code: 五金, label: 五金}
+      - {code: 包材, label: 包材}
+      - {code: 外协, label: 外协（压铸/注塑/喷涂/氧化/五金加工/电镀/PCBA 贴片）}
+      - {code: 工程安装商, label: 工程安装商}
+      - {code: 客户, label: 客户}
+      - {code: 其他, label: 其他}
+
+  - code: process_route
+    label: 灯具生产工序路线
+    items:
+      - {code: OP05, label: 首件确认}
+      - {code: OP10, label: 贴片 SMT}
+      - {code: OP20, label: 回流焊}
+      - {code: OP30, label: 灯板初测/点亮}
+      - {code: OP40, label: 焊接/插件}
+      - {code: OP50, label: 组装（壳体/散热器/透镜/灯罩）}
+      - {code: OP60, label: 点胶/灌胶}
+      - {code: OP70, label: 紧固/打螺丝/锁扣}
+      - {code: OP80, label: 老化}
+      - {code: OP90, label: 光电测试（积分球）}
+      - {code: OP100, label: 包装/贴标/装箱}
+      - {code: OP110, label: 返工/返修}

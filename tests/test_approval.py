@@ -8,8 +8,8 @@ import pytest
 from app.adapters.base import AdapterContext, ApprovalRef, QuerySpec, TableSpec
 from app.adapters.memory import DEFAULT_USERS, MemoryAdapter
 from app.errors import AppError, ErrorCode
-from app.flow.approval import ApprovalService
-from app.pack.base_tables import BASE_TABLE_SPECS
+from app.v1.flow.approval import ApprovalService
+from app.v1.pack.base_tables import BASE_TABLE_SPECS
 
 ROUTE = {
     "routes": [

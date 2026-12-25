@@ -1,0 +1,404 @@
+dashboards:
+  - key: DB1
+    name: 全流程总进度（在制订单/阶段分布/交期风险）
+    widgets:
+      - type: kpi
+        title: 在制订单数
+        entity: lighting_order
+        query:
+          group_by: []
+          aggregates: [{field: order_no, op: count, alias: active_orders}]
+          filters: [{field: status, op: not_in, value: [已完成, 已终止]}]
+      - type: bar
+        title: 订单阶段分布
+        entity: lighting_order
+        query:
+          group_by: [status]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: []
+      - type: pie
+        title: 订单类型分布
+        entity: lighting_order
+        query:
+          group_by: [order_type]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: []
+      - type: bar
+        title: 灯具类别分布
+        entity: lighting_order
+        query:
+          group_by: [fixture_category]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: []
+      - type: table
+        title: 交期风险订单清单
+        entity: lighting_order
+        query:
+          group_by: [order_no, customer, status, required_delivery]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: [{field: status, op: not_in, value: [已完成, 已终止]}, {field: required_delivery, op: lt_today, value: ""}]
+
+  - key: DB2
+    name: 设计选型进度与超时
+    widgets:
+      - type: kpi
+        title: 超时设计任务数
+        entity: lighting_design_task
+        query:
+          group_by: []
+          aggregates: [{field: task_no, op: count, alias: overdue_tasks}]
+          filters: [{field: is_overdue, op: eq, value: true}, {field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 按负责人超时任务
+        entity: lighting_design_task
+        query:
+          group_by: [assignee]
+          aggregates: [{field: task_no, op: count, alias: overdue_tasks}]
+          filters: [{field: is_overdue, op: eq, value: true}, {field: record_status, op: eq, value: 有效}]
+      - type: pie
+        title: 设计任务类型分布
+        entity: lighting_design_task
+        query:
+          group_by: [task_type]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 超时任务清单
+        entity: lighting_design_task
+        query:
+          group_by: [order_no, task_no, assignee, plan_finish]
+          aggregates: [{field: task_no, op: count, alias: overdue_count}]
+          filters: [{field: is_overdue, op: eq, value: true}, {field: record_status, op: eq, value: 有效}]
+
+  - key: DB3
+    name: 采购齐套
+    widgets:
+      - type: pie
+        title: 采购到货状态分布
+        entity: lighting_purchase_order
+        query:
+          group_by: [arrival_status]
+          aggregates: [{field: purchase_no, op: count, alias: order_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 未齐套采购单按物料类别
+        entity: lighting_purchase_order
+        query:
+          group_by: [purchase_category]
+          aggregates: [{field: purchase_no, op: count, alias: pending_orders}]
+          filters: [{field: arrival_status, op: in, value: [未到, 部分到货]}, {field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 收货齐套状态分布
+        entity: lighting_receipt
+        query:
+          group_by: [kitting_status]
+          aggregates: [{field: receipt_batch, op: count, alias: receipt_count}]
+          filters: []
+      - type: bar
+        title: BOM 锁版状态
+        entity: lighting_bom
+        query:
+          group_by: [lock_status]
+          aggregates: [{field: order_no, op: count, alias: bom_row_count}]
+          filters: []
+      - type: kpi
+        title: 待排产订单数
+        entity: lighting_order
+        query:
+          group_by: []
+          aggregates: [{field: order_no, op: count, alias: ready_for_production}]
+          filters: [{field: status, op: eq, value: 待生产}]
+
+  - key: DB4
+    name: IQC 来料质量
+    widgets:
+      - type: pie
+        title: 检验结果分布
+        entity: lighting_iqc
+        query:
+          group_by: [inspection_result]
+          aggregates: [{field: batch_no, op: count, alias: batch_count}]
+          filters: []
+      - type: kpi
+        title: 不合格批次数
+        entity: lighting_iqc
+        query:
+          group_by: []
+          aggregates: [{field: batch_no, op: count, alias: ng_batches}]
+          filters: [{field: inspection_result, op: eq, value: 不合格}]
+      - type: bar
+        title: 不合格/让步接收按物料类别
+        entity: lighting_iqc
+        query:
+          group_by: [material_category]
+          aggregates: [{field: batch_no, op: count, alias: batch_count}]
+          filters: [{field: inspection_result, op: in, value: [不合格, 让步接收]}]
+      - type: bar
+        title: 灯珠色温 BIN 分布
+        entity: lighting_iqc
+        query:
+          group_by: [cct_bin]
+          aggregates: [{field: batch_no, op: count, alias: batch_count}]
+          filters: [{field: material_category, op: eq, value: "LED 灯珠"}]
+      - type: table
+        title: 不合格批次清单
+        entity: lighting_iqc
+        query:
+          group_by: [order_no, purchase_order, batch_no, inspection_result, nonconforming_handling]
+          aggregates: [{field: batch_no, op: count, alias: batch_count}]
+          filters: [{field: inspection_result, op: in, value: [不合格, 让步接收]}]
+
+  - key: DB5
+    name: 生产工单与工序良率
+    widgets:
+      - type: kpi
+        title: 在制工单数
+        entity: lighting_work_order
+        query:
+          group_by: []
+          aggregates: [{field: work_order_no, op: count, alias: active_work_orders}]
+          filters: [{field: production_status, op: in, value: [待生产, 生产中, 老化中, 测试中, 待包装]}]
+      - type: bar
+        title: 工单生产状态分布
+        entity: lighting_work_order
+        query:
+          group_by: [production_status]
+          aggregates: [{field: work_order_no, op: count, alias: work_order_count}]
+          filters: []
+      - type: bar
+        title: 按产线在制工单
+        entity: lighting_work_order
+        query:
+          group_by: [production_line]
+          aggregates: [{field: work_order_no, op: count, alias: work_order_count}]
+          filters: [{field: production_status, op: in, value: [待生产, 生产中, 老化中, 测试中, 待包装]}]
+      - type: bar
+        title: 工序完成数量
+        entity: lighting_process_record
+        query:
+          group_by: [process_code]
+          aggregates: [{field: completed_qty, op: sum, alias: completed_qty}]
+          filters: []
+      - type: bar
+        title: 工序不良数量
+        entity: lighting_process_record
+        query:
+          group_by: [process_code]
+          aggregates: [{field: defect_qty, op: sum, alias: defect_qty}]
+          filters: []
+      - type: table
+        title: 工序不良记录
+        entity: lighting_process_record
+        query:
+          group_by: [work_order_no, process_code, operator, defect_qty, defect_reason]
+          aggregates: [{field: work_order_no, op: count, alias: record_count}]
+          filters: [{field: defect_qty, op: gt, value: 0}]
+
+  - key: DB6
+    name: 老化与光电测试
+    widgets:
+      - type: pie
+        title: 老化结论分布
+        entity: lighting_aging_test
+        query:
+          group_by: [aging_result]
+          aggregates: [{field: test_batch, op: count, alias: batch_count}]
+          filters: []
+      - type: kpi
+        title: 异常老化批次数
+        entity: lighting_aging_test
+        query:
+          group_by: []
+          aggregates: [{field: test_batch, op: count, alias: abnormal_batches}]
+          filters: [{field: aging_result, op: eq, value: 异常}]
+      - type: pie
+        title: 光电判定分布
+        entity: lighting_photometric_test
+        query:
+          group_by: [judgment]
+          aggregates: [{field: test_batch, op: count, alias: batch_count}]
+          filters: []
+      - type: kpi
+        title: 复测批次数
+        entity: lighting_photometric_test
+        query:
+          group_by: []
+          aggregates: [{field: test_batch, op: count, alias: retest_batches}]
+          filters: [{field: retest_count, op: eq, value: 1}]
+      - type: bar
+        title: 色温均值（按批次）
+        entity: lighting_photometric_test
+        query:
+          group_by: [test_batch]
+          aggregates: [{field: cct, op: avg, alias: avg_cct}]
+          filters: []
+      - type: bar
+        title: 显指均值（按批次）
+        entity: lighting_photometric_test
+        query:
+          group_by: [test_batch]
+          aggregates: [{field: cri, op: avg, alias: avg_cri}]
+          filters: []
+      - type: bar
+        title: 光通量均值（按批次）
+        entity: lighting_photometric_test
+        query:
+          group_by: [test_batch]
+          aggregates: [{field: luminous_flux, op: avg, alias: avg_flux}]
+          filters: []
+      - type: bar
+        title: 光衰均值（按批次）
+        entity: lighting_photometric_test
+        query:
+          group_by: [test_batch]
+          aggregates: [{field: light_decay, op: avg, alias: avg_decay}]
+          filters: []
+      - type: table
+        title: 不合格/复测清单
+        entity: lighting_photometric_test
+        query:
+          group_by: [work_order_no, test_batch, judgment, cct, cri, luminous_flux, sdcm]
+          aggregates: [{field: test_batch, op: count, alias: test_count}]
+          filters: [{field: judgment, op: in, value: [不合格, 复测]}]
+
+  - key: DB7
+    name: 外协风险
+    widgets:
+      - type: kpi
+        title: 未接回外协数
+        entity: lighting_outsourcing_record
+        query:
+          group_by: []
+          aggregates: [{field: outsource_no, op: count, alias: open_outsourcing}]
+          filters: [{field: record_status, op: eq, value: 有效}, {field: actual_return_date, op: is_null, value: true}]
+      - type: pie
+        title: 外协类型分布
+        entity: lighting_outsourcing_record
+        query:
+          group_by: [outsourcing_type]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 外协质检结果分布
+        entity: lighting_outsourcing_record
+        query:
+          group_by: [inspection_result]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 外协超期风险清单
+        entity: lighting_outsourcing_record
+        query:
+          group_by: [order_no, outsource_no, supplier, plan_finish, owner]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: [{field: record_status, op: eq, value: 有效}, {field: plan_finish, op: lt_today, value: ""}]
+
+  - key: DB8
+    name: 包装出货与签收
+    widgets:
+      - type: bar
+        title: 签收状态分布
+        entity: lighting_shipment
+        query:
+          group_by: [sign_status]
+          aggregates: [{field: shipment_no, op: count, alias: shipment_count}]
+          filters: []
+      - type: kpi
+        title: 待签收批次数
+        entity: lighting_shipment
+        query:
+          group_by: []
+          aggregates: [{field: shipment_no, op: count, alias: pending_sign}]
+          filters: [{field: sign_status, op: in, value: [待签收, 部分签收]}]
+      - type: bar
+        title: 出货数量按订单
+        entity: lighting_shipment
+        query:
+          group_by: [order_no]
+          aggregates: [{field: total_qty, op: sum, alias: shipped_qty}]
+          filters: []
+      - type: table
+        title: 出货批次清单
+        entity: lighting_shipment
+        query:
+          group_by: [order_no, shipment_batch, ship_date, sign_status, total_qty]
+          aggregates: [{field: shipment_no, op: count, alias: shipment_count}]
+          filters: []
+
+  - key: DB9
+    name: 工程安装与验收
+    widgets:
+      - type: pie
+        title: 验收结果分布
+        entity: lighting_installation
+        query:
+          group_by: [acceptance_result]
+          aggregates: [{field: installation_no, op: count, alias: project_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 待验收/整改项目数
+        entity: lighting_installation
+        query:
+          group_by: []
+          aggregates: [{field: installation_no, op: count, alias: pending_acceptance}]
+          filters: [{field: acceptance_result, op: in, value: [待申请, 待验收, 整改中]}, {field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 按安装负责人项目
+        entity: lighting_installation
+        query:
+          group_by: [installation_owner]
+          aggregates: [{field: installation_no, op: count, alias: project_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 安装进度与整改清单
+        entity: lighting_installation
+        query:
+          group_by: [order_no, project_name_address, acceptance_result, installation_owner, plan_finish]
+          aggregates: [{field: installation_no, op: count, alias: project_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB10
+    name: 计划外变更、返工与设备校准状态
+    widgets:
+      - type: pie
+        title: 变更类型分布
+        entity: lighting_unplanned_change
+        query:
+          group_by: [change_type]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: []
+      - type: bar
+        title: 变更审批状态分布
+        entity: lighting_unplanned_change
+        query:
+          group_by: [approval_status]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: []
+      - type: table
+        title: 待审批变更清单
+        entity: lighting_unplanned_change
+        query:
+          group_by: [order_no, change_no, change_type, initiator, approval_status]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: [{field: approval_status, op: in, value: [待审批, 审批中]}]
+      - type: kpi
+        title: 待审批交期变更数
+        entity: lighting_delivery_change
+        query:
+          group_by: []
+          aggregates: [{field: change_no, op: count, alias: pending_delivery_changes}]
+          filters: [{field: approval_status, op: in, value: [待审批, 审批中]}]
+      - type: pie
+        title: 设备状态分布
+        entity: lighting_equipment
+        query:
+          group_by: [status]
+          aggregates: [{field: equipment_no, op: count, alias: equipment_count}]
+          filters: []
+      - type: table
+        title: 校准到期设备清单
+        entity: lighting_equipment
+        query:
+          group_by: [equipment_no, equipment_type, calibration_expiry, status]
+          aggregates: [{field: equipment_no, op: count, alias: equipment_count}]
+          filters: [{field: calibration_expiry, op: lt_today, value: ""}]

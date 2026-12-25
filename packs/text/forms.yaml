@@ -1,0 +1,235 @@
+forms:
+  - key: F1
+    name: 订单/来样受理表单
+    entity: fabric_master
+    action: accept_order
+    roles: [R2]
+    requires_server_validation: true
+    fields: [fabric_no, order_no, customer, style_name, composition, color, width_cm, gram_weight, order_qty, unit, original_delivery_date, current_plan_delivery_date, sample_attachment, notes]
+    required: [customer, order_no, style_name, composition, color, width_cm, gram_weight, order_qty, unit, original_delivery_date, sample_attachment]
+  - key: F2
+    name: 工艺设计表单
+    entity: process_design
+    action: confirm_process
+    roles: [R3]
+    requires_server_validation: true
+    fields: [fabric_no, version_no, yarn_count, warp_density, weft_density, grey_width_cm, weave_structure, process_route, recipe_ref, params_note, designer, review_status, reviewer, review_time, attachment]
+    required: [fabric_no, yarn_count, warp_density, weft_density, grey_width_cm, weave_structure, process_route, recipe_ref, designer, attachment]
+  - key: F3
+    name: 打样任务卡片与打样记录表单
+    entity: sample_record
+    roles: [R4, R2]
+    requires_server_validation: true
+    fields: [fabric_no, sample_type, round, sampler, send_date, sample_attachment, confirm_result, confirmer, confirm_time, customer_feedback, confirm_attachment, record_status]
+    required: [fabric_no, sample_type, sampler]
+  - key: F4
+    name: 小样/色样确认表单
+    entity: sample_record
+    action: sample_confirmed
+    roles: [R2]
+    requires_server_validation: true
+    fields: [fabric_no, sample_type, round, confirmer, confirm_result, customer_feedback, confirm_attachment, sample_attachment]
+    required: [fabric_no, confirm_result, confirmer, confirm_attachment]
+  - key: F5
+    name: 原料需求拆单视图
+    entity: material_purchase
+    roles: [R5]
+    requires_server_validation: true
+    fields: [purchase_no, fabric_no, purchase_category, material_code, spec_batch_req, quantity, unit, buyer, record_status]
+    required: [fabric_no, purchase_category, material_code, quantity, unit, buyer]
+  - key: F6
+    name: 我的采购视图与采购下单表单
+    entity: material_purchase
+    roles: [R6]
+    requires_server_validation: true
+    fields: [purchase_no, fabric_no, purchase_category, material_code, spec_batch_req, supplier, quantity, unit, buyer, order_date, plan_delivery, attachment, arrival_status, record_status]
+    required: [supplier, material_code, spec_batch_req, quantity, unit, order_date, plan_delivery, attachment]
+  - key: F7
+    name: 原料到货检验表单
+    entity: material_receipt
+    action: materials_kitted
+    roles: [R7]
+    requires_server_validation: true
+    fields: [fabric_no, purchase_ref, received_qty, arrival_date, batch_no, inspection_result, inspection_items, delivery_note, inspection_report, receiver]
+    required: [fabric_no, purchase_ref, received_qty, arrival_date, inspection_result, delivery_note, inspection_report, receiver]
+  - key: F8
+    name: 排产视图与排产表单
+    entity: production_schedule
+    roles: [R8]
+    requires_server_validation: true
+    fields: [fabric_no, process_code, machine_no, shift, plan_start, plan_finish, plan_qty, actual_qty, schedule_status, conflict_flag, processing_mode, notes]
+    required: [fabric_no, process_code, machine_no, shift, plan_start, plan_finish, plan_qty]
+  - key: F9
+    name: 织造工序报工表单
+    entity: weaving_record
+    action: start_weaving
+    roles: [R9]
+    requires_server_validation: true
+    fields: [fabric_no, process_type, machine_no, operator, warp_beam_no, start_time, end_time, output_qty, warp_density_actual, weft_density_actual, downtime_minutes, downtime_reason, abnormal_note, abnormal_photo, is_backfill, backfill_reason, record_status]
+    required: [fabric_no, process_type, machine_no, operator, start_time]
+  - key: F10
+    name: 坯布检验入库表单
+    entity: inspection_record
+    roles: [R11, R7]
+    requires_server_validation: true
+    fields: [fabric_no, inspection_stage, inspection_type, inspected_qty, defect_types, defect_detail, grade_result, judge, inspect_date, inbound_qty, warehouse_location, report_attachment, record_status]
+    required: [fabric_no, inspection_stage, inspection_type, inspected_qty, defect_types, grade_result, judge, inspect_date]
+  - key: F11
+    name: 外发加工登记表单
+    entity: outsourcing_record
+    roles: [R10, R8]
+    requires_server_validation: true
+    fields: [outsource_no, fabric_no, outsource_process, supplier, outsource_qty, unit, issue_date, plan_return_date, owner, attachment, record_status]
+    required: [fabric_no, outsource_process, supplier, outsource_qty, issue_date, plan_return_date, owner]
+  - key: F12
+    name: 外发回厂验收表单
+    entity: outsourcing_record
+    roles: [R10, R8]
+    requires_server_validation: true
+    fields: [outsource_no, fabric_no, actual_return_date, return_qty, loss_rate, loss_note, dye_lot_no, color_check_result, attachment, record_status]
+    required: [fabric_no, actual_return_date, return_qty, dye_lot_no, color_check_result, attachment]
+  - key: F13
+    name: 印染后整理记录表单
+    entity: dyeing_record
+    roles: [R10]
+    requires_server_validation: true
+    fields: [fabric_no, process_type, processing_mode, outsource_ref, dye_lot_no, recipe_ref, dye_batch, temperature, process_time, speed, bath_ratio, input_qty, output_qty, loss_rate, operator, start_time, end_time]
+    required: [fabric_no, process_type, processing_mode, dye_lot_no, recipe_ref, dye_batch, temperature, process_time, input_qty, output_qty, operator]
+  - key: F14
+    name: 成品验布表单
+    entity: inspection_record
+    action: inspection_passed
+    roles: [R11]
+    requires_server_validation: true
+    fields: [fabric_no, inspection_stage, inspection_type, inspected_qty, roll_no, defect_types, defect_detail, four_point_score, grade_result, judge, inspect_date, report_attachment, record_status]
+    required: [fabric_no, inspection_stage, inspection_type, inspected_qty, roll_no, defect_types, grade_result, judge, inspect_date, report_attachment]
+  - key: F15
+    name: 物理测试记录表单
+    entity: physical_test_record
+    roles: [R11]
+    requires_server_validation: true
+    fields: [fabric_no, test_batch, test_item, standard_value, measured_value, unit, result, tester, test_date, report_attachment, record_status]
+    required: [fabric_no, test_batch, test_item, standard_value, measured_value, unit, result, tester, test_date, report_attachment]
+  - key: F16
+    name: 返工/让步接收申请与审批卡片
+    entity: unplanned_change
+    action: rework_approved
+    roles: [R11, R8, R3]
+    requires_server_validation: true
+    fields: [change_no, change_type, rework_source, rework_type, rework_qty, rework_unit, related_object, affected_fabric_no, reason, initiator, approver, approval_status, attachment]
+    required: [change_type, rework_source, rework_type, rework_qty, rework_unit, related_object, reason, initiator, attachment]
+  - key: F17
+    name: 包装入库表单
+    entity: packing_inbound
+    action: packing_inbound
+    roles: [R12]
+    requires_server_validation: true
+    fields: [fabric_no, roll_no, dye_lot_no, width_cm, length_m, actual_weight, packing_mode, inbound_qty, warehouse_location, inbound_date, warehouse_keeper, label_barcode, photo, record_status]
+    required: [fabric_no, roll_no, length_m, packing_mode, inbound_qty, warehouse_location, inbound_date, warehouse_keeper]
+  - key: F18
+    name: 出货交付表单
+    entity: shipment_settlement
+    action: shipment_delivered
+    roles: [R2]
+    requires_server_validation: true
+    fields: [fabric_no, shipment_no, ship_date, ship_qty, unit, lot_roll_detail, sign_status, signed_qty, sign_date, attachment, close_confirmer, close_time]
+    required: [fabric_no, shipment_no, ship_date, ship_qty, lot_roll_detail, sign_status, attachment]
+  - key: F19
+    name: 对账结算表单
+    entity: shipment_settlement
+    action: settlement_confirmed
+    roles: [R13]
+    requires_server_validation: true
+    fields: [fabric_no, settlement_no, settled_qty, unit_price, amount, diff_qty, diff_reason, settlement_status, close_confirmer, close_time, attachment]
+    required: [fabric_no, settlement_no, settled_qty, unit_price, amount, diff_qty, attachment]
+  - key: F20
+    name: 计划外变更申请与审批卡片
+    entity: unplanned_change
+    roles: [R1, R2, R3, R5, R6, R8, R10, R11, R14]
+    requires_server_validation: true
+    fields: [change_no, change_type, related_object, before_value, after_value, reason, affected_fabric_no, initiator, approver, approval_status, attachment, ai_impact_summary, responsibility_ref]
+    required: [change_type, related_object, before_value, after_value, reason, initiator, attachment]
+  - key: F21
+    name: 交期变更申请与审批表单
+    entity: textile_delivery_change
+    roles: [R5, R6, R8, R10]
+    requires_server_validation: true
+    fields: [change_no, biz_type, biz_id, fabric_no, original_date, new_date, delay_reason, applicant, attachment, approval_status, approval_record_ref, impact_assessment, effective_time]
+    required: [biz_type, biz_id, fabric_no, original_date, new_date, delay_reason, applicant, attachment]
+  - key: F22
+    name: 责任判定确认表单
+    entity: textile_responsibility_record
+    roles: [R8, R1]
+    requires_server_validation: true
+    fields: [fabric_no, related_object, responsibility_type, responsible_party_type, responsible_party, basis, attachment, judge, confirmer, confirm_status, confirm_time, change_ref]
+    required: [fabric_no, related_object, responsibility_type, responsible_party_type, responsible_party, basis, attachment, judge]
+  - key: F23
+    name: 主数据维护页
+    entity: base_partner_master
+    roles: [R14]
+    requires_server_validation: true
+    fields: [code, name, partner_type, category, contact, contact_info, enabled, cooperation_stats]
+    required: [code, name, partner_type, category]
+  - key: F24
+    name: 通知规则与模板配置页
+    entity: textile_notification_rule
+    roles: [R14]
+    requires_server_validation: true
+    fields: [rule_code, trigger_node, receiver_roles, receivers, channels, enabled, template_ref, quiet_hours, aggregate_policy, ahead_days, threshold_value, escalate_target, escalate_after_hours, receipt_required, fallback_channels, channel_alert, preference_ref]
+    required: [rule_code, trigger_node, receiver_roles, channels, template_ref]
+  - key: F25
+    name: 系统参数、编码规则与审批路由配置页
+    entity: base_sys_config
+    roles: [R14]
+    requires_server_validation: true
+    fields: [scope, config_type, param_key, param_value, description, version, updated_by, updated_time]
+    required: [scope, config_type, param_key, param_value]
+  - key: F26
+    name: 个人通知偏好设置
+    entity: base_notification_preference
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16]
+    requires_server_validation: true
+    fields: [user, rule_node, subscribed, quiet_hours, preferred_channel, fallback_channel, mandatory_locked]
+    required: [user, rule_node]
+  - key: F27
+    name: 初始化导入工具
+    entity: fabric_master
+    roles: [R14]
+    requires_server_validation: true
+    fields: [fabric_no, order_no, customer, style_name, composition, color, width_cm, gram_weight, order_qty, unit, original_delivery_date, status, notes]
+    required: [fabric_no, order_no, customer, style_name, composition, color, width_cm, gram_weight, order_qty, unit, original_delivery_date]
+  - key: F28
+    name: 归档解冻、重开与更正
+    entity: fabric_master
+    roles: [R14]
+    requires_server_validation: true
+    fields: [fabric_no, status, frozen, freeze_note, notes]
+    required: [fabric_no, notes]
+  - key: F29
+    name: 数据请求与销毁处理页
+    entity: base_data_request
+    roles: [R14, R1]
+    requires_server_validation: true
+    fields: [request_type, target_object, applicant, process_steps, approver, completed_time, deletion_proof, result]
+    required: [request_type, target_object, applicant, approver]
+  - key: F30
+    name: 归档导出与到期清理
+    entity: fabric_master
+    roles: [R14, R1]
+    requires_server_validation: true
+    fields: [fabric_no, status, frozen, notes, customer, order_no, current_plan_delivery_date]
+    required: [fabric_no]
+  - key: F31
+    name: 站内消息中心（自建版）
+    entity: base_notification_outbox
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16]
+    requires_server_validation: true
+    fields: [dedupe_key, recipient, channel, template_code, content, status, scheduled_at, sent_at, delivered_at, read_status, read_at, object_ref]
+    required: [recipient]
+  - key: F32
+    name: 个人中心与账号安全（自建版）
+    entity: fabric_master
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16]
+    requires_server_validation: true
+    fields: [fabric_no, status, frozen, notes]
+    required: [fabric_no]

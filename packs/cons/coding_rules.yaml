@@ -1,0 +1,136 @@
+coding_rules:
+  - key: work_order_no
+    name: 工单号
+    entity: work_order
+    field: work_order_no
+    prefix: "WO{yyMM}"
+    seq_length: 6
+    reset: month
+
+  - key: ecn_no
+    name: ECN 编号
+    entity: ecn_change
+    field: ecn_no
+    prefix: "ECN-{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: bom_version_no
+    name: BOM 版本号
+    entity: bom_version
+    field: bom_version_no
+    prefix: "V"
+    seq_length: 3
+    reset: none
+
+  - key: po_no
+    name: 采购单号
+    entity: purchase_order
+    field: po_no
+    prefix: "PO{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: outsourcing_no
+    name: 外协单号
+    entity: outsourcing_record
+    field: outsourcing_no
+    prefix: "OS{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: shipment_no
+    name: 出货单号
+    entity: shipment_record
+    field: shipment_no
+    prefix: "SHIP{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: incoming_inspection_no
+    name: IQC 检验单号
+    entity: incoming_inspection
+    field: inspection_no
+    prefix: "IQC{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: process_inspection_no
+    name: IPQC/FQC/OQC/NCR 检验单号
+    entity: ipqc_fqc_record
+    field: inspection_no
+    prefix: "NCR{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: lot_no
+    name: 批次号
+    entity: incoming_inspection
+    field: lot_no
+    prefix: "LOT-{yyyyMMdd}"
+    seq_length: 3
+    reset: day
+
+  - key: sn
+    name: SN 码
+    entity: sn_master
+    field: sn
+    prefix: "SN{yyyyMMdd}"
+    seq_length: 6
+    reset: none
+
+  - key: task_no
+    name: 生产任务单号
+    entity: production_task
+    field: task_no
+    prefix: "TASK{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: station_log_no
+    name: 过站记录号
+    entity: sn_station_log
+    field: station_log_no
+    prefix: "SL{yyMM}"
+    seq_length: 5
+    reset: month
+
+  - key: reliability_test_no
+    name: 可靠性测试单号
+    entity: reliability_test
+    field: test_no
+    prefix: "RL{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: rma_no
+    name: RMA 单号
+    entity: rma_repair
+    field: rma_no
+    prefix: "RMA-{yyMM}"
+    seq_length: 3
+    reset: month
+
+  - key: change_no
+    name: 计划外变更单号
+    entity: unplanned_change
+    field: change_no
+    prefix: "CHG{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: delivery_change_no
+    name: 交期变更单号
+    entity: cons_delivery_change
+    field: change_no
+    prefix: "DC{yyMM}"
+    seq_length: 4
+    reset: month
+
+  - key: partner_no
+    name: 供应商/客户编码
+    entity: base_partner_master
+    field: code
+    prefix: "BP"
+    seq_length: 5
+    reset: none

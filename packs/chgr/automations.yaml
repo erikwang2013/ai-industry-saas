@@ -1,0 +1,309 @@
+automations:
+  - key: A1
+    name: 客户订单登记
+    trigger: {type: event, event: sales_order.created, entity: sales_order}
+    actions:
+      - {type: create_record, entity: charger_batch, fields: {status: 待评审}, detail: 创建批次草稿（支持一单多批，order_no 强关联订单）}
+      - {type: update_record, entity: sales_order, fields: {status: 待评审}, detail: 订单状态→待评审}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送待规格评审卡片}
+    notify_roles: [R3, R4]
+    capabilities: [automation.native]
+    description: 写 D2 订单、创建批次草稿（一单多批）、订单状态→待评审、批次状态→待评审；推送待规格评审卡片给研发工程师 R3、认证工程师 R4（3.1）
+
+  - key: A2
+    name: 规格评审发起
+    trigger: {type: event, event: spec_review.submitted, entity: spec_review}
+    actions:
+      - {type: validate_fields, entity: spec_review, detail: 校验规格/认证标准/接口/功率必填完整及附件}
+      - {type: create_record, entity: base_approval_record, detail: 创建会签记录（R3→R4→R14 顺序会签）}
+      - {type: update_record, entity: charger_batch, fields: {status: 评审中}, detail: 批次→评审中}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 会签卡片按顺序→R3→R4→R14}
+    notify_roles: [R3, R4, R14]
+    capabilities: [automation.native]
+    description: 校验规格/认证标准/接口/功率必填完整，创建会签记录（B11），批次→评审中；会签卡片按顺序→R3→R4→R14（3.2）
+
+  - key: A3
+    name: 规格评审通过
+    trigger: {type: event, event: spec_review.approved, entity: spec_review}
+    actions:
+      - {type: update_record, entity: sales_order, fields: {status: 已确认}, detail: 订单→已确认}
+      - {type: update_record, entity: charger_batch, fields: {status: 采购中}, detail: 批次→采购中}
+      - {type: create_record, entity: charger_bom, fields: {version_status: 草稿}, detail: 生成 BOM 编制任务}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 通知销售与采购经理}
+    notify_roles: [R2, R5]
+    capabilities: [automation.native]
+    description: 订单→已确认；批次→采购中；生成 BOM 编制任务；记录评审结论与关联证书；通知销售 R2、采购经理 R5（3.2/3.3）
+
+  - key: A4
+    name: 规格评审驳回或有条件通过
+    trigger: {type: event, event: spec_review.rejected_or_conditional, entity: spec_review}
+    actions:
+      - {type: update_record, entity: sales_order, fields: {status: 待评审}, detail: 驳回：订单回待评审并记录原因}
+      - {type: update_record, entity: spec_review, detail: 有条件通过：记录整改项并锁定不得进入采购}
+      - {type: scan_overdue, entity: spec_review, detail: 整改超时未完成核对（每 10 分钟定时扫描兜底）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 通知销售/研发与整改超时提醒}
+    notify_roles: [R2, R3]
+    capabilities: [automation.native]
+    description: 驳回：订单回待评审并记录原因；有条件通过：记录整改项，整改未完成不得进入 A5/采购；超时未整改提醒；通知 R2/R3（3.2）
+
+  - key: A5
+    name: BOM 生效
+    trigger: {type: event, event: charger_bom.effective, entity: charger_bom}
+    actions:
+      - {type: update_record, entity: charger_bom, fields: {version_status: 生效}, detail: 锁定生效版本，旧版本→作废}
+      - {type: create_record, entity: purchase_order, detail: 按物料类别生成采购需求}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: BOM 已生效待拆单卡片→采购经理 R5}
+    notify_roles: [R5]
+    capabilities: [automation.native]
+    description: 锁定生效版本（旧版本→作废）；按物料类别生成采购需求；推送 BOM 已生效待拆单卡片→采购经理 R5（3.3/3.4）
+
+  - key: A6
+    name: 采购拆单
+    trigger: {type: event, event: purchase_order.split, entity: purchase_order}
+    actions:
+      - {type: create_record, entity: purchase_order, detail: 按物料类别生成 D5 采购单并分配采购员}
+      - {type: validate_reference, entity: base_partner_master, detail: 校验供应商启用状态}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 采购任务通知→采购员 R6}
+    notify_roles: [R6]
+    capabilities: [automation.native]
+    description: 按物料类别生成 D5 采购单、分配采购员；校验供应商启用状态；采购任务通知→采购员 R6（3.4）
+
+  - key: A7
+    name: 采购交期跟踪
+    trigger: {type: schedule, cron: "30 8 * * *", entity: purchase_order}
+    actions:
+      - {type: scan_overdue, entity: purchase_order, detail: 按 B15 厂历计算临期（计划交期前 3 天）与超期}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 交期提醒→采购员/仓库；超期告警→采购经理/生产经理；关键件延期同步生产经理}
+    notify_roles: [R6, R8, R5, R9]
+    capabilities: [automation.native]
+    description: 按 B15 厂历计算临期/超期（计划交期前 3 天提醒、超期告警）；关键件延期影响排产时同步生产经理；交期提醒→采购员/仓库，超期告警→采购经理/生产经理（3.4）
+
+  - key: A8
+    name: 仓库收货与物料批次绑定
+    trigger: {type: event, event: material_lot.created, entity: material_lot}
+    actions:
+      - {type: create_record, entity: iqc_inspection, fields: {inspection_result: 待检}, detail: 写 D6 待检记录}
+      - {type: update_record, entity: purchase_order, detail: 回写到货状态（未到/部分到货/已到齐）与累计已收数量，校验不超采购数量}
+      - {type: update_record, entity: material_lot, fields: {inspection_status: 待检}, detail: 物料批次唯一校验并锁定待检}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 待检通知→IQC 检验员 R7}
+    notify_roles: [R7]
+    capabilities: [automation.native]
+    description: 写 D7 物料批次（唯一校验）、写 D6 待检、回写 D5 到货状态（未到/部分到货/已到齐）、累计已收数量；待检通知→IQC 检验员 R7（3.5）
+
+  - key: A9
+    name: IQC 检验判定
+    trigger: {type: event, event: iqc_inspection.judged, entity: iqc_inspection}
+    actions:
+      - {type: update_record, entity: material_lot, detail: 写 D6/D7 状态（合格/不合格/隔离/让步接收/退货）；不合格/隔离锁定不可投料}
+      - {type: create_record, entity: base_approval_record, detail: 让步接收须品质经理审批；不合格批次已投料触发反向追溯告警}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 合格→仓库/生产；不合格→采购员/品质经理；让步审批卡→R14}
+    notify_roles: [R8, R10, R6, R14]
+    capabilities: [automation.native]
+    description: 写 D6/D7 状态（合格/不合格/隔离/让步接收/退货）；不合格/隔离锁定 D7 不可投料；让步接收须品质经理审批（B11）；若不合格批次已投料→触发反向追溯告警；合格→仓库/生产，不合格→采购员/品质经理，让步审批卡→R14（3.6）
+
+  - key: A10
+    name: 批次下达/排产
+    trigger: {type: event, event: charger_batch.release_requested, entity: charger_batch}
+    actions:
+      - {type: validate_fields, entity: charger_batch, detail: 校验评审通过、BOM 生效、关键物料 IQC 合格齐套、证书覆盖}
+      - {type: create_record, entity: production_task, fields: {status: 待开始}, detail: 生成 D8 工序任务并分配产线}
+      - {type: update_record, entity: charger_batch, fields: {status: 生产中}, detail: 批次→生产中}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 工序任务卡片→产线组长 R10；排产通知→生产经理 R9}
+    notify_roles: [R10, R9]
+    capabilities: [automation.native]
+    description: 校验评审通过、BOM 生效、关键物料 IQC 合格齐套、证书覆盖；生成 D8 工序任务、分配产线、批次→生产中；工序任务卡片→产线组长 R10，排产通知→生产经理 R9（3.7）
+
+  - key: A11
+    name: 工序报工与不良监控
+    trigger: {type: event, event: production_task.reported, entity: production_task}
+    actions:
+      - {type: update_record, entity: production_task, detail: 更新 D8 完成数/不良数}
+      - {type: scan_overdue, entity: production_task, detail: 工序不良率 >2% 提醒品质/生产；超时任务核对}
+      - {type: update_record, entity: charger_batch, fields: {status: 待老化}, detail: 全部工序完成→批次→待老化}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 不良率告警→生产经理/品质经理；待老化卡片→老化测试员 R11}
+    notify_roles: [R9, R14, R11]
+    capabilities: [automation.native]
+    description: 更新 D8 完成数/不良数；工序不良率 >2% 提醒品质/生产；全部工序完成→批次→待老化；不良率告警→生产经理/品质经理，待老化卡片→老化测试员 R11（3.8）
+
+  - key: A12
+    name: 扫码投料校验
+    trigger: {type: event, event: batch_material_usage.scanned, entity: batch_material_usage}
+    actions:
+      - {type: validate_fields, entity: batch_material_usage, detail: 校验物料批次存在且合格（让步需工艺许可）、未过期、与 BOM 一致、数量不超上限、批次非冻结/终止}
+      - {type: create_record, entity: base_operation_log, detail: 不通过拦截并写 B12 审计}
+      - {type: update_record, entity: material_lot, detail: 回写已领用数量与使用批次列表}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 拦截提示→操作员；连续拦截告警→生产经理}
+    notify_roles: [R10, R9]
+    capabilities: [automation.native]
+    description: 校验物料批次存在且状态合格（让步需工艺许可）、未过期、物料与 BOM 一致、领用数量不超上限、批次非冻结/终止；不通过拦截并写 B12；拦截提示→操作员，连续拦截告警→生产经理（3.8）
+
+  - key: A13
+    name: 老化入炉容量校验
+    trigger: {type: event, event: aging_test_record.start_requested, entity: aging_test_record}
+    actions:
+      - {type: validate_fields, entity: production_resource, detail: 校验老化房状态正常、剩余容量 ≥ 入炉数量、批次已到待老化}
+      - {type: update_record, entity: production_resource, detail: 占用老化房位（乐观锁+调度锁），记录开始时间、设定温度/时长/负载}
+      - {type: update_record, entity: charger_batch, fields: {status: 老化中}, detail: 批次→老化中}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 容量已满/排队提醒→老化测试员/生产经理；入炉通知}
+    notify_roles: [R11, R9]
+    capabilities: [automation.native]
+    description: 入炉前校验老化房状态正常、剩余容量 ≥ 入炉数量、批次已到待老化；占用老化房位（乐观锁+调度锁）；记录开始时间、设定温度/时长/负载；容量不足进入排队并提示；容量已满/排队提醒→老化测试员/生产经理，入炉通知（3.10）
+
+  - key: A14
+    name: 老化测试结果
+    trigger: {type: event, event: aging_test_record.completed, entity: aging_test_record}
+    actions:
+      - {type: update_record, entity: aging_test_record, detail: 写 D10，记录实际时长是否达标}
+      - {type: create_record, entity: rework_record, detail: 不合格自动生成 D17 返工单}
+      - {type: update_record, entity: charger_batch, detail: 不合格→返工中；合格→待安规}
+      - {type: update_record, entity: production_resource, detail: 释放老化房位}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 不合格告警→老化测试员/生产经理/品质经理；待安规卡片→安规测试员 R12}
+    notify_roles: [R11, R9, R14, R12]
+    capabilities: [automation.native]
+    description: 写 D10；不合格自动生成 D17 返工单、批次→返工中；合格→批次→待安规；记录实际时长是否达标；不合格告警→老化测试员/生产经理/品质经理，待安规卡片→安规测试员 R12（3.10）
+
+  - key: A15
+    name: 安规设备校准校验
+    trigger: {type: schedule, cron: "0 8 * * *", entity: production_resource}
+    actions:
+      - {type: validate_fields, entity: safety_test_record, detail: 提交安规记录前校验设备校准有效期：过期阻断提交}
+      - {type: scan_overdue, entity: production_resource, detail: 30 天内临期提醒、点检记录缺失核对}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 校准临期/过期→安规测试员/认证工程师/系统管理员}
+    notify_roles: [R12, R4, R16]
+    capabilities: [automation.native]
+    description: 提交安规记录前校验设备校准有效期：过期阻断提交，30 天内临期提醒；点检记录缺失提醒；校准临期/过期→安规测试员/认证工程师/系统管理员（3.11）
+
+  - key: A16
+    name: 安规测试结果
+    trigger: {type: event, event: safety_test_record.completed, entity: safety_test_record}
+    actions:
+      - {type: update_record, entity: safety_test_record, detail: 写 D11，安规测试记录不可覆盖修改，复测另起记录并关联}
+      - {type: create_record, entity: rework_record, detail: 不合格生成返工单或隔离（按类型）}
+      - {type: update_record, entity: charger_batch, detail: 致命项隔离并保持安规测试中；全部合格→待QC}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 致命项实时告警→品质经理/品质总监/老板；不合格→品质经理/生产经理；待QC卡片→QC 检验员 R13}
+    notify_roles: [R14, R17, R1, R9, R13]
+    capabilities: [automation.native]
+    description: 写 D11；不合格→生成返工单或隔离（按类型）；致命项（耐压击穿/接地失效/漏电流超标/温升超限）→批次隔离、当前状态保持安规测试中并标记隔离，实时告警；全部安规项合格→待QC；致命项实时告警→品质经理/品质总监/老板，不合格→品质经理/生产经理，待QC卡片→QC 检验员 R13（3.11）
+
+  - key: A17
+    name: QC 抽检结果
+    trigger: {type: event, event: qc_inspection.judged, entity: qc_inspection}
+    actions:
+      - {type: update_record, entity: qc_inspection, detail: 写 D12}
+      - {type: create_record, entity: rework_record, detail: 不合格按处置转返工/全检筛选/让步/报废}
+      - {type: update_record, entity: charger_batch, detail: 合格→批次→待出货；不合格→返工中}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 不合格通知→生产经理/品质经理；让步/报废审批卡→R14；合格→待出货卡片→仓库员 R8}
+    notify_roles: [R9, R14, R8]
+    capabilities: [automation.native]
+    description: 写 D12；合格→批次→待出货；不合格→按处置转返工/全检筛选/让步（品质经理审批）/报废；不合格通知→生产经理/品质经理，让步/报废审批卡→R14，合格→待出货卡片→仓库员 R8（3.12）
+
+  - key: A18
+    name: 返工完成/复测
+    trigger: {type: event, event: rework_record.retest_completed, entity: rework_record}
+    actions:
+      - {type: update_record, entity: rework_record, detail: 写 D17 复测结果与报废数量}
+      - {type: update_record, entity: charger_batch, detail: 复测合格回原流程节点（老化/安规/待QC）；复测不合格升级品质经理决定全检/报废}
+      - {type: create_record, entity: base_operation_log, detail: 报废写审计并更新批次数量}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 通知生产经理/QC/品质经理；复测合格回对应角色}
+    notify_roles: [R9, R13, R14]
+    capabilities: [automation.native]
+    description: 写 D17；复测合格回原流程节点（老化/安规/待QC）；复测不合格升级品质经理决定全检/报废；报废写审计并更新批次数量；通知生产经理/QC/品质经理，复测合格回对应角色（3.13）
+
+  - key: A19
+    name: 认证有效期巡检
+    trigger: {type: schedule, cron: "10 8 * * *", entity: certification_record}
+    actions:
+      - {type: scan_overdue, entity: certification_record, detail: 每日扫描 D16：60/30 天临期提醒；过期/暂停/撤销标记并阻断对应型号批次包装出货}
+      - {type: update_record, entity: certification_record, detail: 更新证书状态（临期/过期/暂停/撤销/续证中）并阻断对应型号批次出货}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 临期/过期/暂停→认证工程师/销售/品质经理；阻断提示→仓库/生产}
+    notify_roles: [R4, R2, R14, R8, R9]
+    capabilities: [automation.native]
+    description: 每日扫描 D16：60/30 天临期提醒；过期/暂停/撤销标记并阻断对应型号批次包装出货；续证中提醒跟进；临期/过期/暂停→认证工程师/销售/品质经理，阻断提示→仓库/生产（3.15）
+
+  - key: A20
+    name: 外协跟踪
+    trigger: {type: schedule, cron: "40 8 * * *", entity: outsourcing_record}
+    actions:
+      - {type: scan_overdue, entity: outsourcing_record, detail: 计划完成前 3 天提醒、超期告警}
+      - {type: validate_reference, entity: outsourcing_record, detail: 接回写质检结果；接回不合格→返工/退货/让步流程}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 提醒/告警→外协管理员/生产经理/品质经理}
+    notify_roles: [R15, R9, R14]
+    capabilities: [automation.native]
+    description: 计划完成前 3 天提醒、超期告警；接回写质检结果；接回不合格→返工/退货/让步流程；提醒/告警→外协管理员/生产经理/品质经理（3.9）
+
+  - key: A21
+    name: 包装出货放行
+    trigger: {type: event, event: packing_shipment.release_requested, entity: packing_shipment}
+    actions:
+      - {type: validate_fields, entity: packing_shipment, detail: 校验批次状态=待出货、认证证书覆盖型号+标准且在有效期、安规/QC 合格、物料追溯链完整}
+      - {type: create_record, entity: packing_shipment, detail: 写 D14、生成箱唛/追溯标签}
+      - {type: update_record, entity: charger_batch, detail: 批次→已出货；客户签收后批次→已完成}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 出货通知→销售/客户；异常放行阻断提示→仓库/品质经理；签收提醒}
+    notify_roles: [R2, R8, R14]
+    capabilities: [automation.native]
+    description: 校验批次状态=待出货、认证证书覆盖型号+标准且在有效期、安规/QC 合格、物料追溯链完整；写 D14、生成箱唛/追溯标签、批次→已出货；客户签收后批次→已完成；出货通知→销售/客户，异常放行阻断提示→仓库/品质经理，签收提醒（3.14）
+
+  - key: A22
+    name: 变更审批通过
+    trigger: {type: event, event: unplanned_change.approved, entity: unplanned_change}
+    actions:
+      - {type: update_record, entity: charger_batch, detail: 批次暂停/终止（状态变更）或规格变更（批次回评审中重走评审）}
+      - {type: update_record, entity: charger_bom, detail: 物料替代（更新 BOM 版本）}
+      - {type: update_record, entity: purchase_order, detail: 交期变更（更新 D5/D13 当前计划交期）}
+      - {type: create_record, entity: rework_record, detail: 返工指令（生成 D17）；业务记录逻辑删除+审计}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 审批结果通知发起人/相关人}
+    notify_roles: [R1, R2, R3, R5, R6, R9, R14]
+    capabilities: [automation.native]
+    description: 按类型生效：批次暂停/终止（状态变更）、规格变更（批次回评审中重走评审）、物料替代（更新 BOM 版本）、交期变更（更新 D5/D13 当前计划交期）、返工指令（生成 D17）；逻辑删除+审计；审批结果通知发起人/相关人（3.16）
+
+  - key: A23
+    name: 通知升级/催办
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: base_approval_record}
+    actions:
+      - {type: scan_overdue, entity: base_approval_record, detail: 超时未处理按 D19 升级规则升级（默认待审批/任务超 24h 提醒、48h 升级，可配置）}
+      - {type: create_record, entity: base_notification_outbox, detail: 记录 B9 并发送升级通知}
+    notify_roles: [R1, R16]
+    capabilities: [automation.native]
+    description: 超时未处理按 D19 升级规则升级（默认待审批/任务超 24h 提醒、48h 升级，可配置）；记录 B9；升级通知→上级角色/管理员（全流程）
+
+  - key: A24
+    name: 通用写操作审计
+    trigger: {type: event, event: record.written, entity: base_operation_log}
+    actions:
+      - {type: create_record, entity: base_operation_log, detail: 所有人工/自动化/Agent 写操作写操作日志表 B12（含变更前后值、请求 ID、包版本）}
+    notify_roles: []
+    capabilities: [automation.native]
+    description: 所有人工/自动化/Agent 写操作写操作日志表 B12（含变更前后值、请求 ID、包版本）（3.x/10）
+
+  - key: A25
+    name: 客诉与召回追溯
+    trigger: {type: event, event: complaint_recall.created, entity: complaint_recall}
+    actions:
+      - {type: create_record, entity: complaint_recall, detail: 写 D18；按 D7→D9→D1→D14 正反向生成影响范围（物料批次→同料投料批次→已出货客户）}
+      - {type: create_record, entity: base_approval_record, detail: 召回决策走人工确认（B11），召回审批通过后锁定库存并冻结相关批次出货}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 严重等级≥严重实时通知 R14/R17/R1；客诉/召回告警→品质经理/品质总监/老板/销售；追溯清单附件}
+    notify_roles: [R14, R17, R1, R2]
+    capabilities: [automation.native]
+    description: 严重等级≥严重实时通知 R14/R17/R1；按 D7→D9→D1→D14 正反向生成影响范围（物料批次→同料投料批次→已出货客户）；客诉/召回写 D18；召回决策走人工确认（B11）；客诉/召回告警→品质经理/品质总监/老板/销售；追溯清单附件（3.15）
+
+  - key: A26
+    name: 归档到期清理
+    trigger: {type: schedule, cron: "0 2 * * *", entity: charger_batch}
+    actions:
+      - {type: scan_overdue, entity: charger_batch, detail: 按 B14 留存期限扫描到期批次/日志/临时文件，生成清理待办}
+      - {type: create_record, entity: base_data_request, detail: 人工确认后归档导出或删除，写审计与 B16}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 清理待办→系统管理员}
+    notify_roles: [R16]
+    capabilities: [automation.native]
+    description: 按 B14 留存期限扫描到期批次/日志/临时文件，生成清理待办；人工确认后归档导出或删除，写审计与 B16；清理待办→系统管理员（3.15 后）
+
+  - key: A27
+    name: 数据请求与删除到期提醒
+    trigger: {type: schedule, cron: "0 9 * * *", entity: base_data_request}
+    actions:
+      - {type: scan_overdue, entity: base_data_request, detail: 按法定期限提醒处理人}
+      - {type: update_record, entity: base_data_request, detail: 完成后写 B16/审计}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 通知系统管理员/审批人}
+    notify_roles: [R16, R1]
+    capabilities: [automation.native]
+    description: 按法定期限提醒处理人；完成后写 B16/审计；通知系统管理员/审批人

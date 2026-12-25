@@ -1,0 +1,586 @@
+entities:
+  # ---------- 核心业务表 D1-D15 ----------
+  - key: lighting_order
+    name: D1
+    label: 客户订单主表
+    main_object: true
+    fields:
+      - {key: order_no, label: 订单号, type: string, required: true, unique: true, meta: {coding_rule: order_no}}
+      - {key: customer, label: 客户, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 客户}}
+      - {key: contract_no, label: 合同号, type: string, required: true, unique: false}
+      - {key: order_type, label: 订单类型, type: enum, required: true, unique: false, options: [标准品配置, 定制工程, 工程项目（含安装）], meta: {dict: order_type}}
+      - {key: product_model, label: 产品型号, type: string, required: true, unique: false, meta: {note: BOM 锁版时按编码规则生成并锁定，变更走 F14}}
+      - {key: fixture_category, label: 灯具类别, type: enum, required: true, unique: false, options: [商业照明, 户外照明, 家居灯饰, 工业照明, 应急照明], meta: {dict: fixture_category}}
+      - {key: quantity, label: 订单数量, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: required_delivery, label: 要求交期, type: date, required: true, unique: false}
+      - {key: status, label: 当前状态, type: enum, required: true, unique: false, options: [设计中, 采购中, 待生产, 生产中, 老化测试中, 待包装出货, 待安装验收, 已出货, 已完成, 已暂停, 已终止, 返工中], meta: {dict: order_status, default: 设计中}}
+      - {key: pre_rework_status, label: 返工前状态, type: enum, required: false, unique: false, options: [设计中, 采购中, 待生产, 生产中, 老化测试中, 待包装出货, 待安装验收, 已出货, 已完成, 已暂停, 已终止, 返工中], meta: {dict: order_status}}
+      - {key: sales_merchandiser, label: 销售跟单员, type: user, required: true, unique: false}
+      - {key: project_address, label: 项目地址, type: string, required: false, unique: false, meta: {note: 工程类订单必填}}
+      - {key: project_contact, label: 安装联系人, type: string, required: false, unique: false, meta: {note: 工程类订单必填}}
+      - {key: bom_version, label: BOM 版本, type: string, required: false, unique: false, meta: {note: 锁版后不可改，变更走 F14}}
+      - {key: design_finish_time, label: 设计完成时间, type: datetime, required: false, unique: false, meta: {source_entity: lighting_design_task, computed: true}}
+      - {key: planned_ship_date, label: 当前计划出货日期, type: date, required: false, unique: false, meta: {note: 由最新已审批 D23 交期变更更新}}
+      - {key: shipped_qty, label: 已出货数量, type: integer, required: false, unique: false, meta: {min: 0, default: 0, note: 不得超过订单数量}}
+      - {key: ai_summary, label: AI 订单摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_summary}}
+      - {key: frozen, label: 冻结状态, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: freeze_note, label: 解冻/冻结记录, type: text, required: false, unique: false}
+      - {key: attachment, label: 订单附件, type: attachment, required: false, unique: false, meta: {note: 客户图纸/参数要求/合同}}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: lighting_design_task
+    name: D2
+    label: 选型与设计任务表
+    main_object: false
+    fields:
+      - {key: task_no, label: 设计任务单号, type: string, required: true, unique: true, meta: {coding_rule: design_task_no}}
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: task_type, label: 任务类型, type: enum, required: true, unique: false, options: [光学设计, 结构设计, 电源驱动选型, 散热设计, 配置选型, 包装设计, 认证资料], meta: {dict: design_task_type}}
+      - {key: assignee, label: 负责人, type: user, required: false, unique: false}
+      - {key: plan_start, label: 计划开始, type: datetime, required: false, unique: false}
+      - {key: plan_finish, label: 计划完成, type: datetime, required: false, unique: false}
+      - {key: actual_start, label: 实际开始, type: datetime, required: false, unique: false}
+      - {key: actual_finish, label: 实际完成, type: datetime, required: false, unique: false}
+      - {key: attachment, label: 设计输出附件, type: attachment, required: false, unique: false, meta: {note: IES/LDT/DXF/STEP/3D 走云盘链接或对象存储}}
+      - {key: design_conclusion, label: 设计结论, type: text, required: false, unique: false}
+      - {key: task_status, label: 任务状态, type: enum, required: true, unique: false, options: [待接收, 已开始, 已完成, 已取消], meta: {default: 待接收}}
+      - {key: is_overdue, label: 超时状态, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: overdue_reason, label: 超时原因, type: text, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: lighting_bom
+    name: D3
+    label: 产品配置/BOM 表
+    main_object: false
+    fields:
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: bom_version, label: BOM 版本, type: string, required: true, unique: false, meta: {note: 锁版后旧版本只读}}
+      - {key: material_code, label: 物料编码, type: reference, required: true, unique: false, ref: lighting_material_master, meta: {ref_field: material_code}}
+      - {key: material_name, label: 物料名称, type: string, required: false, unique: false}
+      - {key: material_category, label: 物料类别, type: enum, required: true, unique: false, options: [LED 灯珠, 驱动电源, 散热器, 透镜, 灯罩, 反光杯, PCB, 五金件, 线材, 包材, 胶水, 螺钉, 智能模块], meta: {dict: material_category}}
+      - {key: spec_model, label: 规格型号, type: string, required: false, unique: false}
+      - {key: color_temp, label: 色温(K), type: integer, required: false, unique: false, meta: {note: 灯珠必填}}
+      - {key: cri, label: 显指 CRI, type: decimal, required: false, unique: false, meta: {note: 灯珠必填}}
+      - {key: luminous_flux, label: 光通量(lm), type: decimal, required: false, unique: false, meta: {note: 灯珠必填}}
+      - {key: cct_bin, label: 色温 BIN, type: string, required: false, unique: false, meta: {dict: cct_bin, note: 灯珠必填}}
+      - {key: brightness_bin, label: 亮度 BIN, type: string, required: false, unique: false, meta: {dict: brightness_bin, note: 灯珠必填}}
+      - {key: voltage_bin, label: 电压 BIN, type: string, required: false, unique: false, meta: {dict: voltage_bin, note: 灯珠必填}}
+      - {key: power, label: 功率(W), type: decimal, required: false, unique: false}
+      - {key: input_voltage, label: 输入电压, type: string, required: false, unique: false}
+      - {key: output_current, label: 输出电流, type: string, required: false, unique: false}
+      - {key: pf, label: 功率因数 PF, type: decimal, required: false, unique: false}
+      - {key: dimming, label: 调光方式, type: string, required: false, unique: false}
+      - {key: quantity, label: 数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: unit, label: 单位, type: string, required: false, unique: false}
+      - {key: loss_rate, label: 损耗率(%), type: decimal, required: false, unique: false, meta: {min: 0, max: 100}}
+      - {key: substitute_material, label: 替代料, type: text, required: false, unique: false, meta: {note: 替代需 F14 审批}}
+      - {key: lock_status, label: 锁版状态, type: enum, required: true, unique: false, options: [草稿, 已锁版], meta: {default: 草稿}}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: lighting_purchase_order
+    name: D4
+    label: 采购单表
+    main_object: false
+    fields:
+      - {key: purchase_no, label: 采购单号, type: string, required: true, unique: true, meta: {coding_rule: purchase_no}}
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: purchase_category, label: 采购分类, type: enum, required: true, unique: false, options: [灯珠, 驱动电源, 散热器, 透镜, 灯罩, 五金, 包材, 其他], meta: {dict: purchase_category}}
+      - {key: buyer, label: 采购员, type: user, required: false, unique: false}
+      - {key: supplier, label: 供应商, type: reference, required: false, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: supplier_contact, label: 联系方式, type: string, required: false, unique: false}
+      - {key: material_code, label: 物料编码, type: reference, required: false, unique: false, ref: lighting_material_master, meta: {ref_field: material_code}}
+      - {key: quantity, label: 采购数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: unit, label: 单位, type: string, required: false, unique: false}
+      - {key: order_date, label: 下单日期, type: date, required: false, unique: false}
+      - {key: plan_delivery, label: 当前计划交期, type: date, required: false, unique: false, meta: {note: 由最新已审批 D23 交期变更更新}}
+      - {key: delivery_change_ref, label: 交期变更关联, type: reference, required: false, unique: false, ref: lighting_delivery_change, meta: {ref_field: change_no}}
+      - {key: arrival_status, label: 到货状态, type: enum, required: true, unique: false, options: [未到, 部分到货, 已到齐], meta: {dict: arrival_status, default: 未到}}
+      - {key: received_qty, label: 累计实收数量, type: decimal, required: false, unique: false, meta: {computed: true, note: 由 D6 收货记录汇总}}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+      - {key: attachment, label: 采购单附件, type: attachment, required: false, unique: false}
+
+  - key: lighting_receipt
+    name: D6
+    label: 仓库收货表
+    main_object: false
+    fields:
+      - {key: receipt_batch, label: 收货批次, type: string, required: true, unique: true, meta: {coding_rule: receipt_batch}}
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: purchase_order, label: 采购单, type: reference, required: true, unique: false, ref: lighting_purchase_order, meta: {ref_field: purchase_no}}
+      - {key: received_qty, label: 实收数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: actual_arrival_time, label: 实际到货时间, type: datetime, required: true, unique: false}
+      - {key: delivery_note, label: 送货单附件, type: attachment, required: true, unique: false}
+      - {key: iqc_result_ref, label: IQC 结果关联, type: reference, required: false, unique: false, ref: lighting_iqc}
+      - {key: receiver, label: 收货人, type: user, required: true, unique: false}
+      - {key: kitting_status, label: 齐套状态, type: enum, required: true, unique: false, options: [未齐套, 已齐套], meta: {default: 未齐套}}
+
+  - key: lighting_iqc
+    name: D5
+    label: IQC 来料检验表
+    main_object: false
+    fields:
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: purchase_order, label: 采购单, type: reference, required: true, unique: false, ref: lighting_purchase_order, meta: {ref_field: purchase_no}}
+      - {key: receipt_batch, label: 收货批次, type: reference, required: true, unique: false, ref: lighting_receipt, meta: {ref_field: receipt_batch}}
+      - {key: material_category, label: 物料类别, type: enum, required: true, unique: false, options: [LED 灯珠, 驱动电源, 散热器, 透镜, 灯罩, 反光杯, PCB, 五金件, 线材, 包材, 胶水, 螺钉, 智能模块], meta: {dict: material_category}}
+      - {key: material_code, label: 物料编码, type: reference, required: true, unique: false, ref: lighting_material_master, meta: {ref_field: material_code}}
+      - {key: batch_no, label: 物料批次号/卷盘号, type: string, required: true, unique: false}
+      - {key: arrival_qty, label: 到货数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: sample_qty, label: 抽样数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true, note: 不超过到货数量}}
+      - {key: inspection_standard, label: 检验标准, type: enum, required: false, unique: false, options: [GB/T 2828.1 AQL 0.65, 企业标准, 客户标准], meta: {default: GB/T 2828.1 AQL 0.65}}
+      - {key: cct, label: 实测色温 CCT(K), type: integer, required: false, unique: false}
+      - {key: cri, label: 实测显指 CRI, type: decimal, required: false, unique: false}
+      - {key: luminous_flux, label: 实测光通量(lm), type: decimal, required: false, unique: false}
+      - {key: vf, label: 实测正向电压 Vf(V), type: decimal, required: false, unique: false}
+      - {key: cct_bin, label: 实测色温 BIN, type: string, required: false, unique: false, meta: {dict: cct_bin}}
+      - {key: brightness_bin, label: 实测亮度 BIN, type: string, required: false, unique: false, meta: {dict: brightness_bin}}
+      - {key: voltage_bin, label: 实测电压 BIN, type: string, required: false, unique: false, meta: {dict: voltage_bin}}
+      - {key: input_power, label: 实测输入功率(W), type: decimal, required: false, unique: false, meta: {note: 驱动实测}}
+      - {key: output_voltage_current, label: 实测输出电压电流, type: string, required: false, unique: false, meta: {note: 驱动实测}}
+      - {key: pf, label: 实测功率因数 PF, type: decimal, required: false, unique: false}
+      - {key: inspection_result, label: 检验结果, type: enum, required: true, unique: false, options: [合格, 不合格, 让步接收, 待检], meta: {dict: inspection_result, default: 待检}}
+      - {key: nonconforming_handling, label: 不合格处理, type: enum, required: false, unique: false, options: [退货, 换货, 让步接收, 特采, 返工], meta: {dict: nonconforming_handling}}
+      - {key: inspector, label: 检验员, type: user, required: false, unique: false}
+      - {key: inspection_time, label: 检验时间, type: datetime, required: false, unique: false}
+      - {key: report, label: 检验报告, type: attachment, required: false, unique: false}
+
+  - key: lighting_work_order
+    name: D7
+    label: 生产工单表
+    main_object: false
+    fields:
+      - {key: work_order_no, label: 工单号, type: string, required: true, unique: true, meta: {coding_rule: work_order_no}}
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: product_model, label: 产品型号, type: string, required: false, unique: false}
+      - {key: plan_qty, label: 计划数量, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: actual_qty, label: 实际完成数量, type: integer, required: false, unique: false, meta: {min: 0, default: 0}}
+      - {key: production_line, label: 生产产线, type: string, required: false, unique: false}
+      - {key: process_route, label: 工序路线, type: reference, required: false, unique: false, ref: lighting_process_dict, meta: {ref_field: process_code, note: 按 D20 工序字典顺序生成工序任务}}
+      - {key: current_process, label: 当前工序, type: string, required: false, unique: false}
+      - {key: production_status, label: 生产状态, type: enum, required: true, unique: false, options: [待生产, 生产中, 老化中, 测试中, 待包装, 已完工, 已暂停, 已取消], meta: {default: 待生产}}
+      - {key: plan_start, label: 计划开始, type: datetime, required: false, unique: false}
+      - {key: plan_finish, label: 计划完成, type: datetime, required: false, unique: false}
+      - {key: actual_start, label: 实际开始, type: datetime, required: false, unique: false}
+      - {key: actual_finish, label: 实际完成, type: datetime, required: false, unique: false}
+      - {key: material_status, label: 领料状态, type: enum, required: true, unique: false, options: [未领, 部分领料, 已齐套], meta: {default: 未领}}
+      - {key: rework_count, label: 返工次数, type: integer, required: false, unique: false, meta: {min: 0, default: 0}}
+      - {key: line_leader, label: 产线线长, type: user, required: false, unique: false, meta: {dynamic_auth: 本人负责产线的工单}}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: lighting_process_record
+    name: D8
+    label: 工序报工记录表
+    main_object: false
+    fields:
+      - {key: work_order_no, label: 工单号, type: reference, required: true, unique: false, ref: lighting_work_order, meta: {ref_field: work_order_no}}
+      - {key: process_code, label: 工序, type: reference, required: true, unique: false, ref: lighting_process_dict, meta: {ref_field: process_code}}
+      - {key: operator, label: 操作工, type: user, required: true, unique: false}
+      - {key: equipment_station, label: 设备/工位, type: string, required: false, unique: false}
+      - {key: start_time, label: 开始时间, type: datetime, required: true, unique: false}
+      - {key: end_time, label: 结束时间, type: datetime, required: false, unique: false}
+      - {key: completed_qty, label: 完成数量, type: integer, required: true, unique: false, meta: {min: 0}}
+      - {key: defect_qty, label: 不良数量, type: integer, required: true, unique: false, meta: {min: 0, note: 不超过完成数量}}
+      - {key: defect_reason, label: 不良原因, type: text, required: false, unique: false, meta: {note: 不良数量大于 0 时必填}}
+      - {key: is_backfill, label: 是否补录, type: boolean, required: false, unique: false, meta: {default: false, note: 补录仅限当日/昨日}}
+      - {key: abnormal_note, label: 异常说明, type: text, required: false, unique: false}
+      - {key: abnormal_photo, label: 异常照片, type: attachment, required: false, unique: false}
+
+  - key: lighting_aging_test
+    name: D9
+    label: 老化测试记录表
+    main_object: false
+    fields:
+      - {key: work_order_no, label: 工单号, type: reference, required: true, unique: false, ref: lighting_work_order, meta: {ref_field: work_order_no}}
+      - {key: test_batch, label: 测试批次, type: string, required: true, unique: false}
+      - {key: aging_rack_no, label: 老化架编号, type: reference, required: true, unique: false, ref: lighting_equipment, meta: {ref_field: equipment_no}}
+      - {key: aging_start, label: 老化开始时间, type: datetime, required: true, unique: false}
+      - {key: aging_end, label: 老化结束时间, type: datetime, required: false, unique: false}
+      - {key: aging_hours, label: 老化时长(小时), type: decimal, required: false, unique: false, meta: {computed: true, min: 0, note: 自动计算，默认标准 ≥4h（J6，可配 2-24h）}}
+      - {key: aging_temp, label: 老化温度(℃), type: decimal, required: false, unique: false}
+      - {key: aging_voltage, label: 老化电压(V), type: decimal, required: false, unique: false}
+      - {key: loaded_qty, label: 放入数量, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: sample_qty, label: 抽测数量, type: integer, required: false, unique: false, meta: {min: 0}}
+      - {key: abnormal_note, label: 异常说明, type: text, required: false, unique: false}
+      - {key: aging_result, label: 老化结论, type: enum, required: true, unique: false, options: [正常, 异常], meta: {default: 正常}}
+      - {key: recorder, label: 记录人, type: user, required: true, unique: false}
+      - {key: calibration_valid, label: 校准有效性, type: boolean, required: false, unique: false, meta: {computed: true, note: 关联 D22 校准有效期}}
+
+  - key: lighting_photometric_test
+    name: D10
+    label: 光电测试记录表（积分球）
+    main_object: false
+    fields:
+      - {key: work_order_no, label: 工单号, type: reference, required: true, unique: false, ref: lighting_work_order, meta: {ref_field: work_order_no}}
+      - {key: test_batch, label: 测试批次, type: string, required: true, unique: false}
+      - {key: retest_count, label: 复测次数, type: integer, required: true, unique: false, meta: {min: 0, max: 1, default: 0, note: 边界值仅可复测 1 次并填写原因}}
+      - {key: sphere_equipment_no, label: 积分球设备编号, type: reference, required: true, unique: false, ref: lighting_equipment, meta: {ref_field: equipment_no}}
+      - {key: test_time, label: 测试时间, type: datetime, required: true, unique: false, meta: {default_source: 系统时间}}
+      - {key: cct, label: 色温 CCT(K), type: decimal, required: true, unique: false}
+      - {key: cri, label: 显指 CRI Ra, type: decimal, required: true, unique: false}
+      - {key: luminous_flux, label: 光通量(lm), type: decimal, required: true, unique: false}
+      - {key: efficacy, label: 光效(lm/W), type: decimal, required: false, unique: false, meta: {computed: true}}
+      - {key: power, label: 功率(W), type: decimal, required: true, unique: false}
+      - {key: pf, label: 功率因数 PF, type: decimal, required: true, unique: false}
+      - {key: light_decay, label: 光衰(%), type: decimal, required: false, unique: false, meta: {computed: true, min: 0}}
+      - {key: sdcm, label: 色容差 SDCM, type: decimal, required: true, unique: false}
+      - {key: judgment, label: 判定结果, type: enum, required: true, unique: false, options: [合格, 不合格, 复测], meta: {dict: photometric_judgment}}
+      - {key: judgment_basis, label: 判定依据, type: text, required: false, unique: false, meta: {note: 标称值快照与阈值比对}}
+      - {key: tester, label: 测试员, type: user, required: true, unique: false}
+      - {key: ai_quality_summary, label: AI 质量摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_summary}}
+      - {key: report, label: 测试报告附件, type: attachment, required: true, unique: false}
+
+  - key: lighting_outsourcing_record
+    name: D11
+    label: 外协记录表
+    main_object: false
+    fields:
+      - {key: outsource_no, label: 外协单号, type: string, required: true, unique: true, meta: {coding_rule: outsource_no}}
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: outsourcing_type, label: 外协类型, type: enum, required: true, unique: false, options: [压铸, 注塑, 喷涂, 氧化, 五金加工, 电镀, PCBA 贴片], meta: {dict: outsourcing_type}}
+      - {key: outsourcing_content, label: 外协内容, type: text, required: true, unique: false}
+      - {key: supplier, label: 供应商, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: issue_date, label: 发出日期, type: date, required: true, unique: false}
+      - {key: issue_qty, label: 发出数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: plan_finish, label: 当前计划完成, type: date, required: false, unique: false, meta: {note: 由最新已审批 D23 交期变更更新}}
+      - {key: actual_return_date, label: 实际接回日期, type: date, required: false, unique: false}
+      - {key: return_qty, label: 接回数量, type: decimal, required: false, unique: false, meta: {min: 0, note: 不超过发出数量}}
+      - {key: owner, label: 外协负责人, type: user, required: true, unique: false, meta: {dynamic_auth: 本人负责的外协记录}}
+      - {key: inspection_result, label: 质检结果, type: enum, required: false, unique: false, options: [合格, 不合格, 让步接收, 待检], meta: {dict: inspection_result}}
+      - {key: abnormal_note, label: 异常说明, type: text, required: false, unique: false}
+      - {key: attachment, label: 质检附件, type: attachment, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: lighting_shipment
+    name: D12
+    label: 包装出货表
+    main_object: false
+    fields:
+      - {key: shipment_no, label: 出货单号, type: string, required: true, unique: true, meta: {coding_rule: shipment_no}}
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: shipment_batch, label: 出货批次, type: string, required: true, unique: false}
+      - {key: packaging_method, label: 包装方式, type: string, required: false, unique: false}
+      - {key: box_count, label: 箱数, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: qty_per_box, label: 每箱数量, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: total_qty, label: 出货总数, type: integer, required: true, unique: false, meta: {min: 1, note: 不超过订单数量减已出货数量}}
+      - {key: gross_weight, label: 毛重(kg), type: decimal, required: false, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: net_weight, label: 净重(kg), type: decimal, required: false, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: volume, label: 体积(m³), type: decimal, required: false, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: shipping_mark, label: 唛头, type: string, required: false, unique: false}
+      - {key: ship_date, label: 出货日期, type: date, required: true, unique: false}
+      - {key: logistics_carrier, label: 物流承运商, type: string, required: false, unique: false}
+      - {key: tracking_no, label: 物流单号, type: string, required: false, unique: false}
+      - {key: shipper, label: 发货人, type: user, required: true, unique: false}
+      - {key: sign_status, label: 签收状态, type: enum, required: true, unique: false, options: [待签收, 已签收, 部分签收, 异常], meta: {default: 待签收}}
+      - {key: sign_time, label: 签收时间, type: datetime, required: false, unique: false}
+      - {key: attachment, label: 出货附件, type: attachment, required: false, unique: false, meta: {note: 装箱单/送货单/签收单/出货照片}}
+
+  - key: lighting_installation
+    name: D13
+    label: 工程安装与验收表
+    main_object: false
+    fields:
+      - {key: installation_no, label: 安装验收单号, type: string, required: true, unique: true, meta: {coding_rule: installation_no}}
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: project_name_address, label: 项目名称/地址, type: string, required: true, unique: false}
+      - {key: installation_unit, label: 安装单位, type: string, required: false, unique: false}
+      - {key: installation_owner, label: 安装负责人, type: user, required: true, unique: false, meta: {dynamic_auth: 本人负责的安装项目}}
+      - {key: plan_start, label: 计划开始, type: date, required: false, unique: false}
+      - {key: plan_finish, label: 计划完成, type: date, required: false, unique: false, meta: {note: 由最新已审批 D23 交期变更更新}}
+      - {key: actual_start, label: 实际开始, type: date, required: false, unique: false}
+      - {key: actual_finish, label: 实际完成, type: date, required: false, unique: false}
+      - {key: install_points, label: 安装点位, type: integer, required: false, unique: false, meta: {min: 0}}
+      - {key: install_qty, label: 安装数量, type: integer, required: false, unique: false, meta: {min: 1, note: 不超过订单数量}}
+      - {key: completion_photos, label: 完工照片, type: attachment, required: false, unique: false}
+      - {key: commissioning_record, label: 调试记录, type: text, required: false, unique: false, meta: {note: 照度/色温实测}}
+      - {key: acceptance_apply_date, label: 验收申请日期, type: date, required: false, unique: false}
+      - {key: acceptance_result, label: 验收结果, type: enum, required: true, unique: false, options: [待申请, 待验收, 合格, 不合格, 整改中], meta: {default: 待申请}}
+      - {key: acceptor, label: 验收人, type: user, required: false, unique: false}
+      - {key: customer_signature, label: 客户签字, type: string, required: false, unique: false}
+      - {key: rectification_items, label: 整改项, type: text, required: false, unique: false}
+      - {key: rectification_closed, label: 整改闭环状态, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: acceptance_report, label: 验收报告, type: attachment, required: false, unique: false}
+      - {key: warranty_start, label: 质保开始日期, type: date, required: false, unique: false}
+      - {key: warranty_end, label: 质保结束日期, type: date, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: lighting_unplanned_change
+    name: D14
+    label: 计划外变更表
+    main_object: false
+    fields:
+      - {key: change_no, label: 变更单号, type: string, required: true, unique: true, meta: {coding_rule: change_no}}
+      - {key: order_no, label: 影响订单, type: reference, required: false, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: change_type, label: 变更类型, type: enum, required: true, unique: false, options: [设计变更, 物料替代, 数量变更, 交期变更, 配置变更, 订单暂停, 订单终止, 返工, 取消, 作废, 更正], meta: {dict: change_type}}
+      - {key: reason, label: 变更原因, type: text, required: true, unique: false}
+      - {key: description, label: 变更说明, type: text, required: false, unique: false}
+      - {key: initiator, label: 发起人, type: user, required: true, unique: false}
+      - {key: related_object, label: 关联对象, type: string, required: true, unique: false}
+      - {key: before_value, label: 变更前值, type: text, required: false, unique: false}
+      - {key: after_value, label: 变更后值, type: text, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: false, unique: false, meta: {routing: B14 审批路由}}
+      - {key: approval_status, label: 审批状态, type: enum, required: true, unique: false, options: [待审批, 审批中, 已通过, 已驳回, 已撤回], meta: {default: 待审批}}
+      - {key: approval_ref, label: 审批记录, type: reference, required: false, unique: false, ref: base_approval_record}
+      - {key: ai_impact_summary, label: AI 影响摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_impact_summary}}
+      - {key: responsibility_ref, label: 责任判定关联, type: reference, required: false, unique: false, ref: lighting_responsibility_record}
+      - {key: rework_no, label: 返工单号, type: string, required: false, unique: false, meta: {coding_rule: rework_no, note: change_type=返工 时生成}}
+      - {key: rework_qty, label: 返工数量, type: integer, required: false, unique: false, meta: {min: 0, note: 不超过不良数量}}
+      - {key: rework_process, label: 返工工序, type: string, required: false, unique: false}
+      - {key: recheck_requirement, label: 复检要求, type: string, required: false, unique: false, meta: {note: 重走老化/光电测试或指定工序}}
+      - {key: recheck_result, label: 复检结果, type: string, required: false, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+
+  - key: lighting_notification_rule
+    name: D15
+    label: 通知规则表
+    main_object: false
+    fields:
+      - {key: rule_code, label: 规则编码, type: string, required: true, unique: true}
+      - {key: trigger_node, label: 触发节点, type: string, required: true, unique: false}
+      - {key: receiver_roles, label: 接收角色, type: text, required: true, unique: false, meta: {note: 逗号分隔 R 编码}}
+      - {key: receiver_users, label: 接收人, type: text, required: false, unique: false}
+      - {key: channels, label: 通知通道, type: text, required: true, unique: false, meta: {note: 主通道优先，失败走 fallback_channel}}
+      - {key: enabled, label: 是否启用, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: template_code, label: 模板编码, type: string, required: true, unique: false, meta: {refs: B8 通知模板}}
+      - {key: quiet_hours, label: 静默时段, type: string, required: false, unique: false, meta: {default: "20:00-08:00"}}
+      - {key: digest_strategy, label: 汇总策略, type: enum, required: true, unique: false, options: [实时, 每日汇总], meta: {default: 实时}}
+      - {key: advance_days, label: 提前提醒天数, type: integer, required: false, unique: false, meta: {default: 3, min: 0}}
+      - {key: threshold, label: 阈值, type: text, required: false, unique: false}
+      - {key: escalate_roles, label: 升级角色, type: text, required: false, unique: false}
+      - {key: escalate_hours, label: 升级时限(小时), type: integer, required: false, unique: false, meta: {default: 48, min: 1}}
+      - {key: need_receipt, label: 是否需回执, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: fallback_channel, label: 兜底通道, type: string, required: false, unique: false}
+      - {key: channel_alert, label: 通道故障告警, type: boolean, required: false, unique: false, meta: {default: true}}
+      - {key: preference_ref, label: 个人偏好关联, type: reference, required: false, unique: false, ref: base_notification_preference}
+
+  # ---------- 支撑与基础表 D16-D29 ----------
+  - key: base_operation_log
+    name: D16
+    label: 操作日志表（B12）
+    main_object: false
+    fields:
+      - {key: object_type, label: 操作对象类型, type: string, required: true, unique: false}
+      - {key: object_id, label: 操作对象 ID, type: string, required: false, unique: false}
+      - {key: order_no, label: 订单号, type: reference, required: false, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: business_no, label: 业务单号, type: string, required: false, unique: false}
+      - {key: platform, label: 平台标识, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 自建]}
+      - {key: actor, label: 操作人, type: user, required: false, unique: false}
+      - {key: actor_type, label: 操作来源, type: enum, required: true, unique: false, options: [人工, 自动化, AI Agent]}
+      - {key: action, label: 动作, type: string, required: true, unique: false}
+      - {key: before_value, label: 变更前值, type: text, required: false, unique: false}
+      - {key: after_value, label: 变更后值, type: text, required: false, unique: false}
+      - {key: request_id, label: 请求 ID, type: string, required: false, unique: false}
+      - {key: approval_ref, label: 关联审批/业务单号, type: string, required: false, unique: false}
+      - {key: result, label: 结果, type: enum, required: true, unique: false, options: [成功, 拒绝, 失败]}
+      - {key: is_sensitive, label: 敏感操作标记, type: boolean, required: false, unique: false, meta: {default: false, note: 敏感查询/下载/导出/打印}}
+      - {key: occurred_at, label: 操作时间, type: datetime, required: true, unique: false}
+
+  - key: base_notification_outbox
+    name: D17
+    label: 通知发件箱与发送记录（B9）
+    main_object: false
+    fields:
+      - {key: rule_id, label: 规则编码, type: reference, required: false, unique: false, ref: lighting_notification_rule, meta: {ref_field: rule_code}}
+      - {key: dedupe_key, label: 去重键, type: string, required: true, unique: true, meta: {format: 规则+对象+日期}}
+      - {key: recipient, label: 接收人, type: user, required: true, unique: false}
+      - {key: channel, label: 通道, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: fallback_channel, label: 兜底通道, type: enum, required: false, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: template_code, label: 模板编码, type: string, required: false, unique: false}
+      - {key: content, label: 通知内容, type: text, required: false, unique: false}
+      - {key: status, label: 发送状态, type: enum, required: true, unique: false, options: [待发, 已发, 送达, 失败], meta: {default: 待发}}
+      - {key: retry_count, label: 重试次数, type: integer, required: true, unique: false, meta: {default: 0, min: 0}}
+      - {key: error, label: 失败原因, type: text, required: false, unique: false}
+      - {key: scheduled_at, label: 计划发送时间, type: datetime, required: false, unique: false}
+      - {key: sent_at, label: 发送时间, type: datetime, required: false, unique: false}
+      - {key: delivered_at, label: 送达时间, type: datetime, required: false, unique: false}
+      - {key: receipt, label: 回执, type: text, required: false, unique: false}
+      - {key: read_status, label: 阅读状态, type: enum, required: true, unique: false, options: [未读, 已读], meta: {default: 未读}}
+      - {key: read_at, label: 阅读时间, type: datetime, required: false, unique: false}
+      - {key: object_ref, label: 对象引用, type: string, required: false, unique: false}
+
+  - key: base_agent_run
+    name: D18
+    label: Agent 运行记录表（B13）
+    main_object: false
+    fields:
+      - {key: agent_code, label: Agent 编码, type: string, required: true, unique: false}
+      - {key: trigger_type, label: 触发类型, type: enum, required: true, unique: false, options: [定时, 事件, 问答]}
+      - {key: trigger_source, label: 触发来源, type: string, required: false, unique: false}
+      - {key: model, label: 模型, type: string, required: false, unique: false}
+      - {key: input_summary, label: 输入摘要, type: text, required: false, unique: false}
+      - {key: output_json, label: 输出 JSON, type: text, required: false, unique: false}
+      - {key: report_type, label: 报告类型, type: enum, required: false, unique: false, options: [日报, 周报, 质量摘要, 结案报告, 复盘报告, 摘要, 问答]}
+      - {key: status, label: 运行状态, type: enum, required: true, unique: false, options: [运行中, 成功, 失败, schema_failed]}
+      - {key: error, label: 错误信息, type: text, required: false, unique: false}
+      - {key: token_usage, label: Token 用量, type: integer, required: false, unique: false, meta: {min: 0}}
+      - {key: feedback, label: 人工反馈, type: enum, required: false, unique: false, options: [采纳, 驳回, 修正]}
+      - {key: feedback_note, label: 反馈说明, type: text, required: false, unique: false}
+      - {key: started_at, label: 开始时间, type: datetime, required: true, unique: false}
+      - {key: finished_at, label: 结束时间, type: datetime, required: false, unique: false}
+      - {key: object_ref, label: 对象引用, type: string, required: false, unique: false}
+
+  - key: base_partner_master
+    name: D19
+    label: 供应商/客户主数据（B17）
+    main_object: false
+    fields:
+      - {key: code, label: 伙伴编码, type: string, required: true, unique: true, meta: {coding_rule: partner_no}}
+      - {key: name, label: 伙伴名称, type: string, required: true, unique: false}
+      - {key: partner_type, label: 伙伴类型, type: enum, required: true, unique: false, options: [供应商, 客户]}
+      - {key: category, label: 分类, type: enum, required: true, unique: false, options: [LED 灯珠, 驱动电源, 散热器, 透镜, 灯罩, PCB, 五金, 包材, 外协, 工程安装商, 客户, 其他], meta: {dict: partner_category}}
+      - {key: contact, label: 联系人, type: string, required: false, unique: false}
+      - {key: contact_info, label: 联系方式, type: string, required: false, unique: false}
+      - {key: enabled, label: 是否启用, type: boolean, required: true, unique: false, meta: {default: true, note: 有历史引用时只停用不删除}}
+      - {key: cooperation_stats, label: 合作统计, type: text, required: false, unique: false}
+
+  - key: lighting_process_dict
+    name: D20
+    label: 工序字典表
+    main_object: false
+    fields:
+      - {key: process_code, label: 工序编码, type: string, required: true, unique: true, meta: {note: OP05-OP110，默认 12 道工序见 seed process_route}}
+      - {key: process_name, label: 工序名称, type: string, required: true, unique: false}
+      - {key: applicable_line, label: 适用产线, type: string, required: false, unique: false}
+      - {key: standard_hours, label: 标准工时(小时), type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: default_seq, label: 默认顺序, type: integer, required: false, unique: false, meta: {min: 1}}
+      - {key: predecessor_process, label: 前置工序, type: string, required: false, unique: false}
+      - {key: key_control_point, label: 关键控制点, type: text, required: false, unique: false}
+      - {key: need_scan, label: 是否需扫码, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: enabled, label: 是否启用, type: boolean, required: true, unique: false, meta: {default: true}}
+
+  - key: lighting_material_master
+    name: D21
+    label: 物料主数据表
+    main_object: false
+    fields:
+      - {key: material_code, label: 物料编码, type: string, required: true, unique: true, meta: {coding_rule: material_code, note: 类别码 2 位 + 规格流水}}
+      - {key: material_name, label: 物料名称, type: string, required: true, unique: false}
+      - {key: material_category, label: 物料类别, type: enum, required: true, unique: false, options: [LED 灯珠, 驱动电源, 散热器, 透镜, 灯罩, 反光杯, PCB, 五金件, 线材, 包材, 胶水, 螺钉, 智能模块], meta: {dict: material_category}}
+      - {key: spec_model, label: 规格型号, type: string, required: false, unique: false}
+      - {key: key_params, label: 关键参数, type: text, required: false, unique: false, meta: {note: 灯珠色温/显指/光通量/电压/功率/封装；驱动输入电压/输出电流/功率/PF/调光方式；透镜角度/材质/透光率；散热器材质/尺寸/热阻}}
+      - {key: brand, label: 品牌, type: string, required: false, unique: false}
+      - {key: default_supplier, label: 默认供应商, type: reference, required: false, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: safety_stock, label: 安全库存, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: loss_rate, label: 损耗率(%), type: decimal, required: false, unique: false, meta: {min: 0, max: 100}}
+      - {key: enabled, label: 是否启用, type: boolean, required: true, unique: false, meta: {default: true}}
+
+  - key: lighting_equipment
+    name: D22
+    label: 检测/生产设备台账
+    main_object: false
+    fields:
+      - {key: equipment_no, label: 设备编号, type: string, required: true, unique: true}
+      - {key: equipment_type, label: 设备类型, type: enum, required: true, unique: false, options: [积分球, 老化架, 照度计, 回流焊, SMT 贴片机, 点胶机, 打螺丝机, 点亮测试台], meta: {dict: equipment_type}}
+      - {key: department_line, label: 所属部门/产线, type: string, required: false, unique: false}
+      - {key: calibration_date, label: 校准日期, type: date, required: false, unique: false}
+      - {key: calibration_expiry, label: 校准有效期, type: date, required: false, unique: false, meta: {note: 积分球/老化架/照度计必填}}
+      - {key: calibration_cert, label: 校准证书, type: attachment, required: false, unique: false}
+      - {key: status, label: 设备状态, type: enum, required: true, unique: false, options: [可用, 停用, 维修, 校准过期], meta: {default: 可用}}
+      - {key: daily_check_record, label: 日常点检记录, type: text, required: false, unique: false}
+
+  - key: lighting_delivery_change
+    name: D23
+    label: 交期变更记录表
+    main_object: false
+    fields:
+      - {key: change_no, label: 交期变更单号, type: string, required: true, unique: true, meta: {coding_rule: delivery_change_no}}
+      - {key: business_type, label: 业务类型, type: enum, required: true, unique: false, options: [采购单, 外协记录, 订单交付, 工程安装]}
+      - {key: business_id, label: 业务 ID, type: string, required: true, unique: false}
+      - {key: order_no, label: 关联订单, type: reference, required: false, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: old_plan_date, label: 原计划日期, type: date, required: true, unique: false}
+      - {key: new_plan_date, label: 新计划日期, type: date, required: true, unique: false}
+      - {key: delay_reason, label: 延期原因, type: text, required: true, unique: false}
+      - {key: applicant, label: 申请人, type: user, required: true, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+      - {key: approval_status, label: 审批状态, type: enum, required: true, unique: false, options: [待审批, 审批中, 已通过, 已驳回, 已撤回], meta: {default: 待审批}}
+      - {key: approval_ref, label: 审批记录, type: reference, required: false, unique: false, ref: base_approval_record}
+      - {key: impact_assessment, label: 影响评估, type: text, required: false, unique: false, meta: {note: 交期/齐套/客户影响}}
+      - {key: effective_time, label: 生效时间, type: datetime, required: false, unique: false}
+
+  - key: lighting_responsibility_record
+    name: D24
+    label: 责任判定记录表
+    main_object: false
+    fields:
+      - {key: order_no, label: 关联订单, type: reference, required: false, unique: false, ref: lighting_order, meta: {ref_field: order_no}}
+      - {key: related_object, label: 关联对象, type: string, required: true, unique: false, meta: {note: 订单/工单/测试/外协/安装/变更}}
+      - {key: responsibility_type, label: 责任类型, type: enum, required: true, unique: false, options: [设计, 来料, 生产, 工艺, 外协, 运输, 安装, 其他], meta: {dict: responsibility_type}}
+      - {key: responsible_party_type, label: 责任方类型, type: enum, required: true, unique: false, options: [部门, 个人, 供应商], meta: {dict: responsible_party_type}}
+      - {key: responsible_party, label: 责任方, type: string, required: true, unique: false}
+      - {key: basis, label: 判定依据, type: text, required: true, unique: false}
+      - {key: attachment, label: 判定附件, type: attachment, required: false, unique: false}
+      - {key: judge, label: 判定人, type: user, required: true, unique: false}
+      - {key: confirm_status, label: 确认状态, type: enum, required: true, unique: false, options: [待确认, 已确认, 已复核, 已驳回], meta: {default: 待确认}}
+      - {key: confirm_time, label: 确认时间, type: datetime, required: false, unique: false}
+      - {key: confirmer, label: 确认人, type: user, required: false, unique: false, meta: {dynamic_auth: 本人确认记录, default_role: R9}}
+      - {key: change_ref, label: 关联变更单, type: reference, required: false, unique: false, ref: lighting_unplanned_change, meta: {ref_field: change_no}}
+
+  - key: base_sys_config
+    name: D25
+    label: 系统参数与配置表（B14）
+    main_object: false
+    fields:
+      - {key: scope, label: 作用域, type: enum, required: true, unique: false, options: [租户, 行业包], meta: {default: 行业包}}
+      - {key: config_type, label: 配置类型, type: enum, required: true, unique: false, options: [编码规则, 审批路由, 阈值, 留存期限, 通知默认, 枚举字典, 其他]}
+      - {key: param_key, label: 参数键, type: string, required: true, unique: false, meta: {unique_with: [scope, param_key]}}
+      - {key: param_value, label: 参数值, type: text, required: true, unique: false}
+      - {key: description, label: 说明, type: text, required: false, unique: false}
+      - {key: version, label: 版本, type: integer, required: true, unique: false, meta: {default: 1, min: 1}}
+      - {key: updated_by, label: 更新人, type: user, required: false, unique: false}
+      - {key: updated_time, label: 更新时间, type: datetime, required: false, unique: false}
+
+  - key: base_approval_record
+    name: D26
+    label: 审批记录表（B11）
+    main_object: false
+    fields:
+      - {key: business_type, label: 业务类型, type: enum, required: true, unique: false, options: [计划外变更, 交期变更, 责任判定, 让步接收特采, 外协决策, 验收, 其他]}
+      - {key: business_id, label: 业务 ID, type: string, required: true, unique: false}
+      - {key: business_no, label: 业务单号, type: string, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: true, unique: false}
+      - {key: action, label: 审批动作, type: enum, required: true, unique: false, options: [同意, 驳回, 转交, 撤回, 超时提醒]}
+      - {key: opinion, label: 审批意见, type: text, required: false, unique: false, meta: {note: 驳回时必填}}
+      - {key: original_approver, label: 原审批人, type: user, required: false, unique: false}
+      - {key: action_time, label: 动作时间, type: datetime, required: true, unique: false}
+      - {key: request_id, label: 请求 ID, type: string, required: false, unique: false}
+      - {key: related_ref, label: 关联业务, type: string, required: false, unique: false, meta: {note: 关联 D14/D23/D24 或让步接收/特采记录}}
+
+  - key: base_work_calendar
+    name: D27
+    label: 工作日历表（B15）
+    main_object: false
+    fields:
+      - {key: work_date, label: 日期, type: date, required: true, unique: false}
+      - {key: is_workday, label: 是否工作日, type: boolean, required: true, unique: false}
+      - {key: day_type, label: 日期类型, type: enum, required: true, unique: false, options: [工作日, 节假日, 休息日]}
+      - {key: shift, label: 班次, type: string, required: false, unique: false}
+      - {key: shift_start, label: 班次开始, type: string, required: false, unique: false, meta: {format: "HH:mm"}}
+      - {key: shift_end, label: 班次结束, type: string, required: false, unique: false, meta: {format: "HH:mm"}}
+      - {key: available_hours, label: 可用工时, type: decimal, required: true, unique: false, meta: {min: 0}}
+      - {key: exception_scope, label: 例外范围, type: string, required: false, unique: false, meta: {note: 部门/产线例外}}
+
+  - key: base_notification_preference
+    name: D28
+    label: 个人通知偏好表（B10）
+    main_object: false
+    fields:
+      - {key: user, label: 用户, type: user, required: true, unique: false}
+      - {key: rule_node, label: 规则节点, type: string, required: true, unique: false}
+      - {key: subscribed, label: 是否订阅, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: quiet_hours, label: 静默时段, type: string, required: false, unique: false, meta: {default: "20:00-08:00"}}
+      - {key: preferred_channel, label: 偏好通道, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: fallback_channel, label: 兜底通道, type: enum, required: false, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: mandatory_locked, label: 必达锁定, type: boolean, required: false, unique: false, meta: {computed: true, default: false, note: 审批与关键告警为必达，个人不可关闭}}
+
+  - key: base_data_request
+    name: D29
+    label: 数据请求与销毁记录表（B16）
+    main_object: false
+    fields:
+      - {key: request_type, label: 请求类型, type: enum, required: true, unique: false, options: [数据主体访问, 数据主体更正, 数据主体删除, 退租删除, 到期清理]}
+      - {key: target_object, label: 目标对象, type: text, required: true, unique: false}
+      - {key: applicant, label: 申请人, type: user, required: true, unique: false}
+      - {key: process_steps, label: 处理步骤, type: text, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: true, unique: false}
+      - {key: completed_time, label: 完成时间, type: datetime, required: false, unique: false}
+      - {key: deletion_proof, label: 删除证明, type: attachment, required: false, unique: false}
+      - {key: result, label: 处理结果, type: enum, required: true, unique: false, options: [待处理, 处理中, 已完成, 已驳回], meta: {default: 待处理}}

@@ -1,0 +1,337 @@
+agents:
+  - key: G1
+    name: 订单总控 Agent
+    triggers: [schedule, qa]
+    qa_roles: [R1, R2]
+    read_entities: [lighting_order, lighting_design_task, lighting_bom, lighting_purchase_order, lighting_receipt, lighting_iqc, lighting_work_order, lighting_aging_test, lighting_photometric_test, lighting_shipment, lighting_installation, base_work_calendar, base_partner_master]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        risks:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              reason: {type: string}
+              level: {type: string, enum: [高, 中, 低]}
+            required: [order_no, reason]
+            additionalProperties: false
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              order_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G1.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G2
+    name: 设计选型 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [lighting_design_task, lighting_order, lighting_material_master, lighting_bom, base_sys_config]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              task_no: {type: string}
+              order_no: {type: string}
+              reason: {type: string}
+            required: [task_no, reason]
+            additionalProperties: false
+        bin_issues:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              material_code: {type: string}
+              issue: {type: string}
+            required: [order_no, issue]
+            additionalProperties: false
+        substitute_suggestions:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              material_code: {type: string}
+              suggestion: {type: string}
+            required: [order_no, suggestion]
+            additionalProperties: false
+        interview_summary: {type: string}
+      required: [reminders]
+      additionalProperties: false
+    prompt_file: prompts/G2.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G3
+    name: 采购齐套 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [lighting_purchase_order, lighting_bom, lighting_receipt, lighting_iqc, lighting_order, base_work_calendar, base_partner_master]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        kitting_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              material_code: {type: string}
+              reason: {type: string}
+            required: [order_no, reason]
+            additionalProperties: false
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              purchase_no: {type: string}
+              due_date: {type: string}
+              reason: {type: string}
+            required: [order_no, reason]
+            additionalProperties: false
+        supplier_suggestions:
+          type: array
+          items:
+            type: string
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G3.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G4
+    name: IQC 来料质量 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [lighting_iqc, lighting_material_master, base_partner_master, lighting_purchase_order]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        batch_deviations:
+          type: array
+          items:
+            type: object
+            properties:
+              material_code: {type: string}
+              batch_no: {type: string}
+              deviation: {type: string}
+              reason: {type: string}
+            required: [batch_no, deviation]
+            additionalProperties: false
+        supplier_quality_summary: {type: string}
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              purchase_no: {type: string}
+              batch_no: {type: string}
+              reason: {type: string}
+            required: [batch_no, reason]
+            additionalProperties: false
+      required: [summary, supplier_quality_summary]
+      additionalProperties: false
+    prompt_file: prompts/G4.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G5
+    name: 生产排产与报工 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [lighting_work_order, lighting_process_record, lighting_process_dict, base_work_calendar, lighting_order]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        bottleneck_processes:
+          type: array
+          items:
+            type: object
+            properties:
+              process_code: {type: string}
+              work_order_no: {type: string}
+              reason: {type: string}
+            required: [process_code, reason]
+            additionalProperties: false
+        delay_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              work_order_no: {type: string}
+              order_no: {type: string}
+              reason: {type: string}
+            required: [work_order_no, reason]
+            additionalProperties: false
+        defect_alerts:
+          type: array
+          items:
+            type: object
+            properties:
+              work_order_no: {type: string}
+              process_code: {type: string}
+              reason: {type: string}
+            required: [work_order_no, reason]
+            additionalProperties: false
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G5.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G6
+    name: 老化光电质量 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [lighting_aging_test, lighting_photometric_test, lighting_equipment, lighting_work_order, lighting_bom]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        first_pass_rate: {type: number}
+        trends:
+          type: array
+          items:
+            type: object
+            properties:
+              metric: {type: string}
+              direction: {type: string}
+              detail: {type: string}
+            required: [metric, detail]
+            additionalProperties: false
+        calibration_impact: {type: string}
+        rework_suggestions:
+          type: array
+          items: {type: string}
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G6.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G7
+    name: 外协跟踪 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [lighting_outsourcing_record, lighting_order, base_partner_master, lighting_delivery_change]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        advance_reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              outsource_no: {type: string}
+              order_no: {type: string}
+              due_date: {type: string}
+              reason: {type: string}
+            required: [outsource_no, reason]
+            additionalProperties: false
+        overdue_alerts:
+          type: array
+          items:
+            type: object
+            properties:
+              outsource_no: {type: string}
+              order_no: {type: string}
+              reason: {type: string}
+            required: [outsource_no, reason]
+            additionalProperties: false
+        risk_daily_items:
+          type: array
+          items: {type: string}
+      required: [overdue_alerts]
+      additionalProperties: false
+    prompt_file: prompts/G7.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G8
+    name: 变更影响 Agent
+    triggers: [event]
+    qa_roles: []
+    read_entities: [lighting_order, lighting_bom, lighting_purchase_order, lighting_work_order, lighting_outsourcing_record, lighting_photometric_test, lighting_unplanned_change, lighting_delivery_change]
+    write_tools: [update_ai_impact_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        impact_scope: {type: string}
+        approval_summary: {type: string}
+        delivery_impact: {type: string}
+        cause_category: {type: string}
+        affected_records:
+          type: array
+          items: {type: string}
+      required: [impact_scope, approval_summary, delivery_impact]
+      additionalProperties: false
+    prompt_file: prompts/G8.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G9
+    name: 工程交付与复盘 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [lighting_order, lighting_shipment, lighting_installation, lighting_photometric_test, lighting_unplanned_change, lighting_responsibility_record]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        close_report: {type: string}
+        acceptance_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              reason: {type: string}
+            required: [order_no, reason]
+            additionalProperties: false
+        warranty_reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              warranty_end: {type: string}
+              reason: {type: string}
+            required: [order_no, reason]
+            additionalProperties: false
+        retro_suggestions:
+          type: array
+          items: {type: string}
+      required: [close_report]
+      additionalProperties: false
+    prompt_file: prompts/G9.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}

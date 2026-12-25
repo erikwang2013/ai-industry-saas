@@ -1,0 +1,352 @@
+dashboards:
+  - key: DB1
+    name: 订单与批次总进度
+    widgets:
+      - type: kpi
+        title: 在制批次数
+        entity: charger_batch
+        query:
+          group_by: []
+          aggregates: [{field: batch_no, op: count, alias: active_batches}]
+          filters: [{field: status, op: not_in, value: [已完成, 已终止]}]
+      - type: bar
+        title: 批次状态分布
+        entity: charger_batch
+        query:
+          group_by: [status]
+          aggregates: [{field: batch_no, op: count, alias: batch_count}]
+          filters: []
+      - type: bar
+        title: 订单状态分布
+        entity: sales_order
+        query:
+          group_by: [status]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: []
+      - type: bar
+        title: 工序任务状态分布
+        entity: production_task
+        query:
+          group_by: [status]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: []
+
+  - key: DB2
+    name: 规格评审与认证风险
+    widgets:
+      - type: kpi
+        title: 待评审批次数
+        entity: charger_batch
+        query:
+          group_by: []
+          aggregates: [{field: batch_no, op: count, alias: pending_review}]
+          filters: [{field: status, op: eq, value: 待评审}]
+      - type: bar
+        title: 评审结论分布
+        entity: spec_review
+        query:
+          group_by: [review_conclusion]
+          aggregates: [{field: review_no, op: count, alias: review_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 证书状态分布
+        entity: certification_record
+        query:
+          group_by: [status]
+          aggregates: [{field: cert_no, op: count, alias: cert_count}]
+          filters: []
+      - type: table
+        title: 临期/过期证书清单
+        entity: certification_record
+        query:
+          group_by: [cert_no, cert_standard, product_model, valid_until, status]
+          aggregates: [{field: cert_no, op: count, alias: cert_count}]
+          filters: [{field: status, op: in, value: [临期, 过期, 暂停, 撤销]}]
+
+  - key: DB3
+    name: 采购齐套与交期
+    widgets:
+      - type: bar
+        title: 采购到货状态分布
+        entity: purchase_order
+        query:
+          group_by: [arrival_status]
+          aggregates: [{field: po_no, op: count, alias: po_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 物料批次检验状态分布
+        entity: material_lot
+        query:
+          group_by: [inspection_status]
+          aggregates: [{field: material_lot_no, op: count, alias: lot_count}]
+          filters: []
+      - type: kpi
+        title: 生效 BOM 行数
+        entity: charger_bom
+        query:
+          group_by: []
+          aggregates: [{field: material_code, op: count, alias: effective_bom_lines}]
+          filters: [{field: version_status, op: eq, value: 生效}]
+      - type: table
+        title: 未到齐采购单清单
+        entity: purchase_order
+        query:
+          group_by: [po_no, batch_no, material_category, plan_delivery, arrival_status]
+          aggregates: [{field: po_no, op: count, alias: po_count}]
+          filters: [{field: arrival_status, op: in, value: [未到, 部分到货]}, {field: record_status, op: eq, value: 有效}]
+
+  - key: DB4
+    name: IQC 来料质量
+    widgets:
+      - type: kpi
+        title: IQC 不合格批数
+        entity: iqc_inspection
+        query:
+          group_by: []
+          aggregates: [{field: inspection_no, op: count, alias: rejected_lots}]
+          filters: [{field: inspection_result, op: eq, value: 不合格}]
+      - type: pie
+        title: IQC 检验结果分布
+        entity: iqc_inspection
+        query:
+          group_by: [inspection_result]
+          aggregates: [{field: inspection_no, op: count, alias: inspection_count}]
+          filters: []
+      - type: bar
+        title: 按供应商物料批次异常数
+        entity: material_lot
+        query:
+          group_by: [supplier]
+          aggregates: [{field: material_lot_no, op: count, alias: abnormal_lots}]
+          filters: [{field: inspection_status, op: in, value: [不合格, 隔离, 退货]}]
+      - type: table
+        title: 不合格检验清单
+        entity: iqc_inspection
+        query:
+          group_by: [inspection_no, purchase_order, material_lot_no, inspection_result, disposition]
+          aggregates: [{field: inspection_no, op: count, alias: inspection_count}]
+          filters: [{field: inspection_result, op: eq, value: 不合格}]
+
+  - key: DB5
+    name: 生产与工序进度
+    widgets:
+      - type: bar
+        title: 工序任务状态分布
+        entity: production_task
+        query:
+          group_by: [status]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: []
+      - type: bar
+        title: 各工序任务数
+        entity: production_task
+        query:
+          group_by: [process_code]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: []
+      - type: bar
+        title: 产线资源状态分布
+        entity: production_resource
+        query:
+          group_by: [status]
+          aggregates: [{field: resource_code, op: count, alias: resource_count}]
+          filters: []
+      - type: table
+        title: 超时工序任务清单
+        entity: production_task
+        query:
+          group_by: [task_no, batch_no, process_code, owner, plan_finish]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: [{field: overdue_status, op: eq, value: true}]
+
+  - key: DB6
+    name: 老化房负荷与老化结果
+    widgets:
+      - type: kpi
+        title: 未判定老化记录数
+        entity: aging_test_record
+        query:
+          group_by: []
+          aggregates: [{field: aging_no, op: count, alias: pending_aging}]
+          filters: [{field: test_result, op: eq, value: 返工中}]
+      - type: bar
+        title: 老化结果分布
+        entity: aging_test_record
+        query:
+          group_by: [test_result]
+          aggregates: [{field: aging_no, op: count, alias: aging_count}]
+          filters: []
+      - type: bar
+        title: 老化房容量与占用
+        entity: production_resource
+        query:
+          group_by: [resource_code]
+          aggregates: [{field: capacity, op: sum, alias: capacity}, {field: current_occupied, op: sum, alias: occupied}]
+          filters: [{field: resource_type, op: eq, value: 老化房}]
+      - type: table
+        title: 老化记录清单
+        entity: aging_test_record
+        query:
+          group_by: [aging_no, batch_no, aging_room, test_result, defect_qty]
+          aggregates: [{field: aging_no, op: count, alias: aging_count}]
+          filters: []
+
+  - key: DB7
+    name: 安规测试与设备校准
+    widgets:
+      - type: kpi
+        title: 安规不合格记录数
+        entity: safety_test_record
+        query:
+          group_by: []
+          aggregates: [{field: test_no, op: count, alias: failed_tests}]
+          filters: [{field: verdict, op: eq, value: 不合格}]
+      - type: bar
+        title: 安规判定分布
+        entity: safety_test_record
+        query:
+          group_by: [verdict]
+          aggregates: [{field: test_no, op: count, alias: test_count}]
+          filters: []
+      - type: bar
+        title: 安规测试类型分布
+        entity: safety_test_record
+        query:
+          group_by: [test_type]
+          aggregates: [{field: test_no, op: count, alias: test_count}]
+          filters: []
+      - type: table
+        title: 测试设备校准有效期清单
+        entity: production_resource
+        query:
+          group_by: [resource_code, resource_type, calibration_valid_until, status]
+          aggregates: [{field: resource_code, op: count, alias: equipment_count}]
+          filters: [{field: resource_type, op: in, value: [耐压仪, 接地电阻测试仪, 功率计, 温升测试仪, 负载仪, 效率测试仪]}]
+
+  - key: DB8
+    name: QC 抽检与返工
+    widgets:
+      - type: kpi
+        title: QC 不合格批数
+        entity: qc_inspection
+        query:
+          group_by: []
+          aggregates: [{field: qc_no, op: count, alias: failed_qc}]
+          filters: [{field: verdict, op: eq, value: 不合格}]
+      - type: bar
+        title: QC 判定分布
+        entity: qc_inspection
+        query:
+          group_by: [verdict]
+          aggregates: [{field: qc_no, op: count, alias: qc_count}]
+          filters: []
+      - type: bar
+        title: 返工状态分布
+        entity: rework_record
+        query:
+          group_by: [status]
+          aggregates: [{field: rework_no, op: count, alias: rework_count}]
+          filters: []
+      - type: bar
+        title: 返工来源分布
+        entity: rework_record
+        query:
+          group_by: [rework_source]
+          aggregates: [{field: rework_no, op: count, alias: rework_count}]
+          filters: []
+
+  - key: DB9
+    name: 外协风险
+    widgets:
+      - type: bar
+        title: 外协类型分布
+        entity: outsourcing_record
+        query:
+          group_by: [outsource_type]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 外协接回质检结果分布
+        entity: outsourcing_record
+        query:
+          group_by: [inspection_result]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: []
+      - type: kpi
+        title: 启用供应商数
+        entity: base_partner_master
+        query:
+          group_by: []
+          aggregates: [{field: code, op: count, alias: enabled_suppliers}]
+          filters: [{field: partner_type, op: eq, value: 供应商}, {field: enabled, op: eq, value: true}]
+      - type: table
+        title: 外协在途清单
+        entity: outsourcing_record
+        query:
+          group_by: [outsource_no, batch_no, supplier, plan_finish, record_status]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB10
+    name: 认证有效期与出货放行
+    widgets:
+      - type: bar
+        title: 证书状态分布
+        entity: certification_record
+        query:
+          group_by: [status]
+          aggregates: [{field: cert_no, op: count, alias: cert_count}]
+          filters: []
+      - type: kpi
+        title: 待签收出货单数
+        entity: packing_shipment
+        query:
+          group_by: []
+          aggregates: [{field: shipment_no, op: count, alias: pending_sign}]
+          filters: [{field: sign_status, op: eq, value: 待签收}]
+      - type: bar
+        title: 出货签收状态分布
+        entity: packing_shipment
+        query:
+          group_by: [sign_status]
+          aggregates: [{field: shipment_no, op: count, alias: shipment_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 待出货批次清单
+        entity: charger_batch
+        query:
+          group_by: [batch_no, product_model, customer, plan_quantity, status]
+          aggregates: [{field: batch_no, op: count, alias: batch_count}]
+          filters: [{field: status, op: eq, value: 待出货}]
+
+  - key: DB11
+    name: 客诉与召回
+    widgets:
+      - type: kpi
+        title: 未关闭客诉数
+        entity: complaint_recall
+        query:
+          group_by: []
+          aggregates: [{field: complaint_no, op: count, alias: open_complaints}]
+          filters: [{field: recall_status, op: in, value: [待评估, 评估中, 需召回]}]
+      - type: bar
+        title: 客诉严重等级分布
+        entity: complaint_recall
+        query:
+          group_by: [severity]
+          aggregates: [{field: complaint_no, op: count, alias: complaint_count}]
+          filters: []
+      - type: pie
+        title: 召回状态分布
+        entity: complaint_recall
+        query:
+          group_by: [recall_status]
+          aggregates: [{field: complaint_no, op: count, alias: complaint_count}]
+          filters: []
+      - type: bar
+        title: 责任类型分布
+        entity: responsibility_record
+        query:
+          group_by: [responsibility_type]
+          aggregates: [{field: resp_no, op: count, alias: resp_count}]
+          filters: []

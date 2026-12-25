@@ -1,0 +1,284 @@
+agents:
+  - key: G1
+    name: 工单总控 Agent
+    triggers: [schedule, qa]
+    qa_roles: [R1, R2]
+    read_entities: [work_order, npi_trial, purchase_order, incoming_inspection, production_task, ipqc_fqc_record, shipment_record, ecn_change, unplanned_change, base_work_calendar, base_partner_master]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        risk_work_orders:
+          type: array
+          items:
+            type: object
+            properties:
+              work_order_no: {type: string}
+              reason: {type: string}
+              level: {type: string, enum: [高, 中, 低]}
+            required: [work_order_no, reason, level]
+            additionalProperties: false
+        report_type: {type: string, enum: [日报, 周报, 问答]}
+        qa_answer: {type: string}
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              work_order_no: {type: string}
+              sn: {type: string}
+              lot_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [summary, risk_work_orders, citations]
+      additionalProperties: false
+    prompt_file: prompts/G1.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G2
+    name: NPI 试产 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [work_order, npi_trial, bom_version, bom_item, production_task, ipqc_fqc_record, reliability_test]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        gate_readiness:
+          type: array
+          items:
+            type: object
+            properties:
+              work_order_no: {type: string}
+              stage: {type: string, enum: [EVT, DVT, PVT]}
+              readiness: {type: string, enum: [就绪, 有条件就绪, 未就绪]}
+              open_issues: {type: string}
+            required: [work_order_no, stage, readiness]
+            additionalProperties: false
+        trial_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              work_order_no: {type: string}
+              risk: {type: string}
+              suggestion: {type: string}
+            required: [work_order_no, risk]
+            additionalProperties: false
+        mass_production_suggestion: {type: string}
+        citations: {type: array, items: {type: object}}
+      required: [summary, gate_readiness, trial_risks, citations]
+      additionalProperties: false
+    prompt_file: prompts/G2.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G3
+    name: BOM/ECN 影响 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [bom_version, bom_item, ecn_change, work_order, production_task, sn_master, sn_station_log, shipment_record]
+    write_tools: [update_ai_impact_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        impact_scope:
+          type: array
+          items:
+            type: object
+            properties:
+              scope_type: {type: string, enum: [在制, 在库, 已出货, 客户]}
+              work_order_no: {type: string}
+              sn_batch: {type: string}
+              description: {type: string}
+            required: [scope_type, description]
+            additionalProperties: false
+        kitting_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              work_order_no: {type: string}
+              material_code: {type: string}
+              risk: {type: string}
+            required: [work_order_no, risk]
+            additionalProperties: false
+        substitute_suggestions: {type: array, items: {type: object}}
+        citations: {type: array, items: {type: object}}
+      required: [summary, impact_scope, kitting_risks, citations]
+      additionalProperties: false
+    prompt_file: prompts/G3.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G4
+    name: 采购齐套 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [purchase_order, incoming_inspection, bom_item, work_order, base_partner_master, cons_delivery_change]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        shortage_list:
+          type: array
+          items:
+            type: object
+            properties:
+              work_order_no: {type: string}
+              material_code: {type: string}
+              shortage_qty: {type: number}
+              reason: {type: string}
+            required: [work_order_no, material_code, reason]
+            additionalProperties: false
+        kitting_risks: {type: array, items: {type: object}}
+        overdue_reminders: {type: array, items: {type: object}}
+        long_lead_warnings: {type: array, items: {type: object}}
+        supplier_suggestions: {type: array, items: {type: object}}
+        citations: {type: array, items: {type: object}}
+      required: [summary, shortage_list, kitting_risks, citations]
+      additionalProperties: false
+    prompt_file: prompts/G4.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G5
+    name: IQC 质量 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [incoming_inspection, defect_code_dict, aql_standard, base_partner_master, cons_responsibility_record]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        defect_trends: {type: array, items: {type: object}}
+        supplier_ranking:
+          type: array
+          items:
+            type: object
+            properties:
+              supplier: {type: string}
+              pass_rate: {type: number}
+              defect_count: {type: integer}
+            required: [supplier]
+            additionalProperties: false
+        aql_anomalies: {type: array, items: {type: object}}
+        declaration_risks: {type: array, items: {type: object}}
+        citations: {type: array, items: {type: object}}
+      required: [summary, defect_trends, supplier_ranking, citations]
+      additionalProperties: false
+    prompt_file: prompts/G5.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G6
+    name: 生产与良率 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [production_task, ipqc_fqc_record, sn_station_log, production_line, cons_process_dict, reliability_test]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        fpy_summary: {type: string}
+        top_defects:
+          type: array
+          items:
+            type: object
+            properties:
+              defect_code: {type: string}
+              count: {type: integer}
+              process_code: {type: string}
+            required: [defect_code, count]
+            additionalProperties: false
+        line_stop_risks: {type: array, items: {type: object}}
+        line_balance_suggestions: {type: array, items: {type: object}}
+        rework_analysis: {type: array, items: {type: object}}
+        citations: {type: array, items: {type: object}}
+      required: [summary, fpy_summary, top_defects, citations]
+      additionalProperties: false
+    prompt_file: prompts/G6.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G7
+    name: 外协跟踪 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [outsourcing_record, purchase_order, base_partner_master, cons_delivery_change, incoming_inspection, ipqc_fqc_record]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        delivery_risks: {type: array, items: {type: object}}
+        overdue_alerts: {type: array, items: {type: object}}
+        return_quality_trends: {type: array, items: {type: object}}
+        reconcile_differences: {type: array, items: {type: object}}
+        citations: {type: array, items: {type: object}}
+      required: [summary, delivery_risks, overdue_alerts, citations]
+      additionalProperties: false
+    prompt_file: prompts/G7.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G8
+    name: 出货与追溯 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [shipment_record, sn_master, sn_station_log, work_order, ipqc_fqc_record, reliability_test, ecn_change]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        shipment_readiness: {type: array, items: {type: object}}
+        release_gaps: {type: array, items: {type: object}}
+        traceability_gaps: {type: array, items: {type: object}}
+        batch_impact_scope: {type: array, items: {type: object}}
+        delivery_risks: {type: array, items: {type: object}}
+        citations: {type: array, items: {type: object}}
+      required: [summary, shipment_readiness, release_gaps, citations]
+      additionalProperties: false
+    prompt_file: prompts/G8.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G9
+    name: 返修与客诉 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [rma_repair, sn_master, ipqc_fqc_record, cons_responsibility_record, defect_code_dict]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        rma_classification: {type: array, items: {type: object}}
+        repair_rate_trend: {type: string}
+        responsibility_suggestions:
+          type: array
+          items:
+            type: object
+            properties:
+              rma_no: {type: string}
+              suggested_responsibility: {type: string}
+              basis: {type: string}
+            required: [rma_no, suggested_responsibility]
+            additionalProperties: false
+        corrective_actions: {type: array, items: {type: object}}
+        citations: {type: array, items: {type: object}}
+      required: [summary, rma_classification, responsibility_suggestions, citations]
+      additionalProperties: false
+    prompt_file: prompts/G9.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}

@@ -8,8 +8,8 @@ import pytest
 from app.adapters.base import AdapterContext, QuerySpec
 from app.adapters.memory import MemoryAdapter
 from app.errors import AppError, ErrorCode
-from app.flow.notifications import NotificationService, RETRY_BACKOFF_SECONDS
-from app.pack.base_tables import BASE_TABLE_SPECS
+from app.v1.flow.notifications import NotificationService, RETRY_BACKOFF_SECONDS
+from app.v1.pack.base_tables import BASE_TABLE_SPECS
 
 
 async def _setup(**adapter_kwargs):

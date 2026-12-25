@@ -1,0 +1,276 @@
+automations:
+  - key: A1
+    name: 订单创建
+    trigger: {type: event, event: furniture_order.created, entity: furniture_order}
+    actions:
+      - {type: update_record, entity: furniture_order, fields: {status: "$need_measure ? 待量尺 : 待设计"}, detail: 按是否需量尺设状态→待量尺或待设计}
+      - {type: create_record, entity: measure_record, fields: {measure_type: 初尺}, detail: 需量尺时建量尺任务，否则直接建方案设计任务}
+      - {type: create_record, entity: design_split, detail: 免量尺订单直接建设计任务}
+    notify_roles: [R3, R4, R6]
+    capabilities: [automation.native]
+    description: 写订单主表、生成订单号与任务编号、按是否需量尺设状态→待量尺或待设计、建量尺任务或方案设计任务、写审计；推送量尺员/设计主管（3.1）
+
+  - key: A2
+    name: 量尺任务分配
+    trigger: {type: event, event: measure_record.assigned, entity: measure_record}
+    actions:
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送量尺任务卡片}
+      - {type: update_record, entity: measure_record, detail: 记录接单/开始/完成时间}
+    notify_roles: [R3]
+    capabilities: [automation.native]
+    description: 推送量尺任务卡片给量尺员；记录接单/开始/完成时间（3.2）
+
+  - key: A3
+    name: 量尺完成
+    trigger: {type: event, event: measure_record.completed, entity: measure_record}
+    actions:
+      - {type: update_record, entity: furniture_order, fields: {status: 待设计, measure_finish_time: "$now"}, detail: 写量尺记录、同步量尺完成时间、订单状态→待设计}
+      - {type: create_record, entity: design_split, detail: 建设计任务并关联量尺附件}
+    notify_roles: [R6, R4]
+    capabilities: [automation.native]
+    description: 写量尺记录 D2（含异常标记）、同步量尺完成时间、订单状态→待设计、建设计任务、关联量尺附件；通知设计主管，量尺异常提醒设计师（3.2）
+
+  - key: A4
+    name: 设计任务分配
+    trigger: {type: event, event: design_split.assigned, entity: design_split}
+    actions:
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送设计任务卡片}
+      - {type: update_record, entity: design_split, detail: 记录开始/完成时间}
+    notify_roles: [R4]
+    capabilities: [automation.native]
+    description: 推送设计任务卡片给设计师；记录开始/完成时间（3.3）
+
+  - key: A5
+    name: 设计方案提交与客户确认
+    trigger: {type: event, event: design_split.confirmed, entity: design_split}
+    actions:
+      - {type: update_record, entity: design_split, fields: {confirm_status: 已确认, confirm_time: "$now"}, detail: 写设计版本与客户确认结果}
+      - {type: update_record, entity: furniture_order, fields: {status: 待拆单}, detail: 确认通过→待拆单；驳回→待设计并原版本作废}
+    notify_roles: [R2, R6, R4]
+    capabilities: [automation.native]
+    description: 方案提交写 D3 设计版本、状态→待客户确认、通知门店跟进；客户确认通过状态→待拆单并通知拆单主管；驳回状态→待设计（3.3）
+
+  - key: A6
+    name: 拆单提交审核
+    trigger: {type: event, event: design_split.split_submitted, entity: design_split}
+    actions:
+      - {type: update_record, entity: design_split, fields: {review_status: 待审核, split_time: "$now"}, detail: 校验板件明细/五金清单完整并汇总板件数/总面积/五金项数}
+      - {type: update_record, entity: furniture_order, fields: {status: 待审核}, detail: 订单状态→待审核}
+      - {type: invoke_agent, entity: design_split, detail: 触发 G3 拆单建议}
+    notify_roles: [R6]
+    capabilities: [automation.native]
+    description: 校验板件明细/五金清单完整，写 D3 拆单版本、状态→待审核、汇总板件数/总面积/五金项数、触发 G3 拆单建议；推送拆单待审核卡片（3.4）
+
+  - key: A7
+    name: 拆单审核结果
+    trigger: {type: event, event: design_split.reviewed, entity: design_split}
+    actions:
+      - {type: update_record, entity: design_split, fields: {review_status: 已通过}, detail: 通过冻结拆单版本；驳回退回待拆单并记录原因}
+      - {type: update_record, entity: furniture_order, fields: {status: 采购中}, detail: 通过→采购中；驳回→待拆单}
+      - {type: create_record, entity: purchase_order, detail: 按采购分类生成采购需求与生产任务预清单}
+    notify_roles: [R7, R10, R5]
+    capabilities: [automation.native]
+    description: 通过冻结拆单版本、状态→采购中、按分类生成采购需求与生产任务预清单、记录审核人与时间；驳回状态→待拆单并通知拆单员；通知采购经理/生产经理（3.5）
+
+  - key: A8
+    name: 采购拆单
+    trigger: {type: event, event: purchase_order.split, entity: purchase_order}
+    actions:
+      - {type: create_record, entity: purchase_order, detail: 按板材/封边条/五金/油漆/面料/包材/石材/玻璃分类生成采购单、分配采购员、按订单交期倒排计划交期（参考 B15 厂历）、扣减安全库存}
+    notify_roles: [R8, R7]
+    capabilities: [automation.native]
+    description: 按采购分类生成采购单、分配采购员、按订单交期倒排计划交期（参考 B15 厂历）、扣减安全库存；通知采购员与采购经理（3.6）
+
+  - key: A9
+    name: 采购交期跟踪
+    trigger: {type: schedule, cron: "30 8 * * *", entity: purchase_order}
+    actions:
+      - {type: scan_overdue, entity: purchase_order, detail: 按 B15 厂历计算临期（交期前 3 天）与超期；未下单超时提醒}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 临期/超期提醒与未下单催办}
+    notify_roles: [R8, R9, R7]
+    capabilities: [automation.native]
+    description: 按 B15 厂历计算临期/超期；计划交期前 3 天提醒采购员与仓库（可配置）；超期提醒采购员/采购经理（3.6）
+
+  - key: A10
+    name: 收货与来料检验
+    trigger: {type: event, event: iqc_record.created, entity: iqc_record}
+    actions:
+      - {type: update_record, entity: purchase_order, detail: 回写 D7 到货状态（未到/部分到货/已到齐），累计到货数量支持分批}
+      - {type: compute_kitting, entity: furniture_order, detail: 按采购单汇总判断齐套；色号不符或检验不合格触发返工补件/退货流程提示}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 检验结果与齐套结果通知}
+    notify_roles: [R8, R9, R7, R10]
+    capabilities: [automation.native]
+    description: 写 D8 收货/检验记录、回写 D7 到货状态、记录批次号/色号/检验结果、色号不符或不合格触发返工补件/退货提示、按采购单汇总判断齐套；通知采购员/仓库，不合格/让步接收→采购经理，齐套→生产经理（3.7）
+
+  - key: A11
+    name: 订单齐套
+    trigger: {type: event, event: furniture_order.kitting_ready, entity: furniture_order}
+    actions:
+      - {type: update_record, entity: furniture_order, fields: {status: 待生产}, detail: 校验板材/封边条/五金/外协/面料齐套，状态→待生产}
+      - {type: create_record, entity: production_task, detail: 按 D18 工序路线生成待排程生产任务}
+    notify_roles: [R10]
+    capabilities: [automation.native]
+    description: 校验板材/封边条/五金/外协/面料齐套，状态→待生产、生成待排程生产任务（按 D18 工序路线）；推送待排程卡片给生产经理（3.8）
+
+  - key: A12
+    name: 生产排程下发
+    trigger: {type: event, event: production_task.scheduled, entity: production_task}
+    actions:
+      - {type: update_record, entity: furniture_order, fields: {status: 生产中}, detail: 记录任务分配（班组/设备/计划起止）、订单状态→生产中}
+      - {type: compute_capacity, entity: production_task, detail: 计算设备/工位占用与计划工时，检测排程冲突与交期影响}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送首道工序任务卡片，冲突/交期影响提醒}
+    notify_roles: [R10, R11, R12]
+    capabilities: [automation.native]
+    description: 记录任务分配（班组/设备/计划起止）、订单状态→生产中、计算设备/工位占用与计划工时、检测排程冲突与交期影响、推送首道工序任务卡片；冲突/交期提醒→生产经理；任务卡片→班组长/操作工（3.8/3.10）
+
+  - key: A13
+    name: 工序报工与流转
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: process_report}
+    actions:
+      - {type: update_record, entity: production_task, detail: 写 D10 报工记录、算实际工时、回写 D9 完成/合格/返工数量与状态、按工序路线自动创建下一工序任务}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 异常提醒：开始后 2h 无报工、报工断档超 4h（班次内）、实际工时超预计 120%、任务超计划完成未完成、不良率超默认 5%}
+    notify_roles: [R11, R10]
+    capabilities: [automation.native]
+    description: 写 D10 报工记录、算实际工时、回写 D9 完成/合格/返工数量与状态、按工序路线自动创建下一工序任务；异常（2h 无报工/断档 4h/工时超 120%/超计划完成/不良率超 5%）提醒班组长/生产经理（3.10）
+
+  - key: A14
+    name: 质检完成
+    trigger: {type: event, event: qc_record.completed, entity: qc_record}
+    actions:
+      - {type: update_record, entity: furniture_order, fields: {status: 待包装}, detail: 合格且末道工序→订单状态→待包装}
+      - {type: create_record, entity: rework_replacement, detail: 不合格/待返工/返工处置→生成 D15 返工补件单；让步接收需审批后生效}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 合格通知包装/仓库；不合格/返工卡片通知}
+    notify_roles: [R9, R10, R11, R13]
+    capabilities: [automation.native]
+    description: 写 D11 质检记录；合格且末道工序→订单状态→待包装；不合格/待返工/返工处置→生成 D15 返工补件单并通知；让步接收需审批后生效；成品/出厂检验结果回写订单齐套与包装准入（3.11）
+
+  - key: A15
+    name: 外协跟踪
+    trigger: {type: event, event: outsourcing_task.updated, entity: outsourcing_task}
+    actions:
+      - {type: scan_overdue, entity: outsourcing_task, detail: 记录发出/返回/质检；按 B15 厂历计算临期/超期}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 计划返回前 3 天提醒外协负责人；超期告警生产经理；返回质检不合格建返工补件或退回外协}
+    notify_roles: [R10, R9]
+    capabilities: [automation.native]
+    description: 记录发出/返回/质检；按 B15 厂历计算临期/超期；返回质检不合格建返工补件或退回外协；外协完成回写齐套；计划返回前 3 天提醒外协负责人，超期告警生产经理（3.9）
+
+  - key: A16
+    name: 返工补件闭环
+    trigger: {type: event, event: rework_replacement.updated, entity: rework_replacement}
+    actions:
+      - {type: update_record, entity: rework_replacement, detail: 记录处理中/待复检/完成；返工完成通知复检}
+      - {type: create_record, entity: production_task, detail: 补件板件按原工序路线重新排产/包装/配送（不重走主流程）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 返工补件任务卡片与超计划完成提醒；费用/责任变更通知生产经理}
+    notify_roles: [R11, R12, R13, R10]
+    capabilities: [automation.native]
+    description: 记录处理中/待复检/完成；返工完成通知复检；补件板件按原工序路线重新排产/包装/配送（不重走主流程）；超计划完成提醒；费用/责任变更通知生产经理（3.11/3.14）
+
+  - key: A17
+    name: 包装发货与签收
+    trigger: {type: event, event: packing_delivery.shipped, entity: packing_delivery}
+    actions:
+      - {type: update_record, entity: furniture_order, fields: {status: 待安装}, detail: 包装完成且首批发货→订单状态→待安装；支持分批发货/齐包判断}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 发货通知→安装主管/门店导购；签收异常告警→售后专员/生产经理}
+    notify_roles: [R14, R2, R16, R10]
+    capabilities: [automation.native]
+    description: 写 D12（支持分批发货/齐包判断）、包装完成且首批发货→订单状态→待安装、记录配送状态与签收；签收异常（破损/缺件）建议建返工补件单；发货通知→安装主管/门店导购，签收异常告警→售后专员/生产经理（3.12）
+
+  - key: A18
+    name: 安装派工与安装完成
+    trigger: {type: event, event: install_acceptance.completed, entity: install_acceptance}
+    actions:
+      - {type: update_record, entity: furniture_order, fields: {status: 待验收}, detail: 安装完成→订单状态→待验收、通知客户验收准备}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 安装任务卡片→安装工；安装完成通知→门店导购/售后专员}
+    notify_roles: [R15, R2, R16]
+    capabilities: [automation.native]
+    description: 派工记录安装工/班组与预约时间；安装完成→订单状态→待验收、通知客户验收准备；安装任务卡片→安装工；安装完成通知→门店导购/售后专员（3.13）
+
+  - key: A19
+    name: 安装验收
+    trigger: {type: event, event: install_acceptance.accepted, entity: install_acceptance}
+    actions:
+      - {type: update_record, entity: furniture_order, fields: {status: 已完成}, detail: 验收通过写 D13、订单状态→已完成、冻结关键数据、生成归档视图}
+      - {type: create_record, entity: rework_replacement, detail: 验收不通过/整改中记录问题与整改期限、生成或关联返工补件单}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 验收通过通知门店/管理层；不通过/整改通知安装主管/生产经理/售后专员；超 7 天未验收提醒}
+    notify_roles: [R2, R1, R14, R10, R16]
+    capabilities: [automation.native]
+    description: 验收通过写 D13、订单状态→已完成、冻结关键数据、生成归档视图；验收不通过/整改中记录问题与整改期限、生成或关联返工补件单；逾期未验收/未整改提醒；通过通知门店/管理层，不通过/整改通知安装主管/生产经理/售后专员，超 7 天未验收提醒（3.14）
+
+  - key: A20
+    name: 变更审批通过
+    trigger: {type: event, event: unplanned_change.approved, entity: unplanned_change}
+    actions:
+      - {type: update_record, entity: furniture_order, detail: 订单变更/尺寸/色号/加急→更新交期/需求并生成新设计/拆单版本；暂停/终止/取消→状态→已暂停/已终止并逻辑删除未执行任务/采购/外协；更正→更新前值并留审计}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 审批结果通知发起人/相关人；暂停/终止通知客户负责人/生产/采购}
+    notify_roles: [R1, R2, R4, R5, R7, R10, R12, R17]
+    capabilities: [automation.native]
+    description: 变更类型生效：订单变更/尺寸/色号/加急→更新订单交期/需求并生成新设计/拆单版本；暂停/终止/取消→状态→已暂停/已终止、未执行任务/采购/外协取消/作废（逻辑删除+审计）；更正→更新前值并留审计；恢复/重开由 F26 回原状态；审批结果通知发起人/相关人；暂停/终止通知客户负责人/生产/采购（3.15）
+
+  - key: A21
+    name: 交期变更审批通过
+    trigger: {type: event, event: furn_delivery_change.approved, entity: furn_delivery_change}
+    actions:
+      - {type: update_record, entity: furniture_order, detail: 更新 D1/D6/D7/D13 当前计划交期/预约时间、写 D21；重算临期/超期、齐套与安装预约影响}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 通知采购员/仓库/外协负责人/安装主管/门店导购}
+    notify_roles: [R8, R9, R7, R10, R14, R2]
+    capabilities: [automation.native]
+    description: 更新 D1/D6/D7/D13 当前计划交期/预约时间、写 D21；重算临期/超期、齐套与安装预约影响；通知采购员/仓库/外协负责人/安装主管/门店导购（3.6/3.9/3.13）
+
+  - key: A22
+    name: 通知升级与催办
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: base_notification_outbox}
+    actions:
+      - {type: scan_overdue, entity: base_notification_outbox, detail: 超时未处理按 D16 升级规则升级至上级角色/管理员（默认待审批/任务超 24h 提醒、48h 升级至上级角色/管理员，可配置）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 升级通知→上级/管理员，记录 B9}
+    notify_roles: [R17, R1]
+    capabilities: [automation.native]
+    description: 超时未处理按 D16 升级规则升级至上级角色/管理员（默认待审批/任务超 24h 提醒、48h 升级至上级角色/管理员，可配置）；记录 B9；升级通知→上级/管理员
+
+  - key: A23
+    name: 责任判定确认
+    trigger: {type: event, event: furn_responsibility_record.confirmed, entity: furn_responsibility_record}
+    actions:
+      - {type: update_record, entity: furn_responsibility_record, fields: {confirm_status: 已确认, confirm_time: "$now"}, detail: 写 D20、关联 D15/D14/D11/D13}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 判定结果通知相关人；争议升级→老板复核}
+    notify_roles: [R10, R1, R13, R16]
+    capabilities: [automation.native]
+    description: 写 D20、关联 D15/D14/D11/D13、通知相关人、写审计；判定结果通知相关人；争议升级→老板复核（3.15）
+
+  - key: A24
+    name: 归档到期清理与数据请求提醒
+    trigger: {type: schedule, cron: "0 2 * * *", entity: furniture_order}
+    actions:
+      - {type: scan_overdue, entity: furniture_order, detail: 按 B14 留存期限扫描到期订单/日志/临时文件，生成清理待办；人工确认后归档导出或删除，写审计与 B16；按法定期限提醒数据请求处理人}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 清理待办→系统管理员；数据请求提醒→系统管理员/审批人}
+    notify_roles: [R17, R1]
+    capabilities: [automation.native]
+    description: 按 B14 留存期限扫描到期订单/日志/临时文件，生成清理待办；人工确认后归档导出或删除，写审计与 B16；按法定期限提醒数据请求处理人；通知系统管理员/审批人
+
+  - key: A25
+    name: 通用写操作审计
+    trigger: {type: event, event: base_operation_log.created, entity: base_operation_log}
+    actions:
+      - {type: create_record, entity: base_operation_log, detail: 所有人工/自动化/Agent 写操作写操作日志表（B12，含变更前后值、请求 ID）；敏感查询/下载/导出/打印同样记录}
+    notify_roles: []
+    capabilities: [automation.native]
+    description: 所有人工/自动化/Agent 写操作写操作日志表（B12，含变更前后值、请求 ID）；服务层统一处理（3.16）
+
+  - key: A26
+    name: 每日一致性对账
+    trigger: {type: schedule, cron: "0 3 * * *", entity: furniture_order}
+    actions:
+      - {type: reconcile_records, entity: furniture_order, detail: 校验订单状态↔任务/采购/收货/质检/发货/安装、当前计划交期↔最新已审批 D21、拆单板件↔采购/生产任务、齐套↔收货、验收↔返工补件、订单面积/板件数量↔拆单汇总；差异生成告警与修复建议，人工确认后修正并写 B12}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 差异告警→系统管理员/生产经理（每日定时）}
+    notify_roles: [R17, R10]
+    capabilities: [automation.native]
+    description: 校验订单状态↔任务/采购/收货/质检/发货/安装、当前计划交期↔最新已审批 D21、拆单板件↔采购/生产任务、齐套↔收货、验收↔返工补件、订单面积/板件数量↔拆单汇总；差异生成告警与修复建议，人工确认后修正并写 B12；差异告警→系统管理员/生产经理（每日定时）
+
+  - key: A27
+    name: 板材利用率核算与余料登记
+    trigger: {type: schedule, cron: "0 4 * * *", entity: process_report}
+    actions:
+      - {type: compute_record, entity: process_report, detail: 开料报工完成后按订单/批次计算板材利用率（板件总面积/领用板材面积）、登记余料（尺寸/面积/材质/色号/批次/位置）；低于阈值（默认 78%，预警 75%）提醒并生成优化建议；余料可用于补件/小件优先}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 利用率预警→生产经理/拆单主管；余料清单→车间}
+    notify_roles: [R10, R6]
+    capabilities: [automation.native]
+    description: 开料报工完成后按订单/批次计算板材利用率（板件总面积/领用板材面积）、登记余料（尺寸/面积/材质/色号/批次/位置）；低于阈值（默认 78%，预警 75%）提醒并生成优化建议；余料可用于补件/小件优先；利用率预警→生产经理/拆单主管，余料清单→车间（3.10）

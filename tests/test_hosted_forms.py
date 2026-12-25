@@ -10,10 +10,10 @@ from fastapi.testclient import TestClient
 
 from app.adapters.base import AdapterContext, QuerySpec, TableRef
 from app.adapters.registry import get_adapter, reset_adapters
-from app.api import forms as forms_router_module
+from app.v1.api import forms as forms_router_module
 from app.config import Settings
 from app.errors import AppError, ErrorCode
-from app.hosted_forms import (
+from app.v1.hosted_forms import (
     ATTACHMENT_MAX_COUNT,
     dev_user_context,
     issue_form_token,

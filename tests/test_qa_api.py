@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.agents.providers import MockProvider
+from app.v1.agents.providers import MockProvider
 from app.config import Settings
-from app.hosted_forms import issue_form_token
+from app.v1.hosted_forms import issue_form_token
 from app.main import create_app
 
 MOLD_DIR = Path(__file__).resolve().parents[1] / "packs" / "mold"

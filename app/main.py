@@ -19,17 +19,18 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
-from app.api import admin, auth
-from app.api.admin import serialize_pack
-from app.api.auth import authenticate, clear_session_cookie, set_session_cookie
-from app.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
-from app.api.utils import error_envelope, get_request_id
+from app.v1.api import admin, auth, pack_lifecycle
+from app.v1.api.admin import serialize_pack
+from app.v1.api.auth import authenticate, clear_session_cookie, set_session_cookie
+from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
+from app.v1.api.utils import error_envelope, get_request_id
 from app.config import Settings, get_settings
+from app.v1.console_lifecycle import register_console_lifecycle_routes
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
 from app.models import ConsoleSession, ConsoleUser, PackOperationRecord, PackRegistry, Tenant
 from app.security import ensure_bootstrap_admin, hash_token
-from app import tenants as tenant_service
+from app.v1 import tenants as tenant_service
 
 logger = logging.getLogger("ai-industry-saas")
 
@@ -170,12 +171,13 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             headers={"X-Request-ID": rid or ""},
         )
 
-    from app.api.callbacks import router as callbacks_router
-    from app.api.forms import router as forms_router
-    from app.api.qa import router as qa_router
+    from app.v1.api.callbacks import router as callbacks_router
+    from app.v1.api.forms import router as forms_router
+    from app.v1.api.qa import router as qa_router
 
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(pack_lifecycle.router)
     app.include_router(forms_router)
     app.include_router(callbacks_router)
     app.include_router(qa_router)
@@ -209,7 +211,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         return query.order_by(PackOperationRecord.id.desc()).limit(limit).all()
 
     def _list_pack_data(db: Session, user: ConsoleUser) -> list[dict]:
-        from app.pack.registry import PackRegistryService
+        from app.v1.pack.registry import PackRegistryService
 
         packs = PackRegistryService(db).list_packs()
         data = [serialize_pack(p) for p in packs]
@@ -413,6 +415,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             request=request, name="operations.html",
             context=_ctx(request, user, active="operations", operations=operations),
         )
+
+    register_console_lifecycle_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
 
     return app
 
