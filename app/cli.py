@@ -1,4 +1,4 @@
-"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|verify-backup|restore-dry-run, serve}."""
+"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|verify-backup|restore-dry-run|restore, serve}."""
 from __future__ import annotations
 
 import argparse
@@ -54,9 +54,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("tenant_id", type=int)
     p = tenant_sub.add_parser("verify-backup", help="校验备份快照文件与校验和")
     p.add_argument("snapshot_id", type=int)
-    p = tenant_sub.add_parser("restore-dry-run", help="恢复演练：对比备份快照与当前租户状态（只读）")
+    p = tenant_sub.add_parser("restore-dry-run", help="恢复演练：对比备份快照与当前租户状态（只读，签发一次性确认令牌）")
     p.add_argument("tenant_id", type=int)
     p.add_argument("snapshot_id", type=int)
+    p = tenant_sub.add_parser("restore", help="按备份快照恢复租户数据（需 restore-dry-run 签发的一次性确认令牌）")
+    p.add_argument("tenant_id", type=int)
+    p.add_argument("snapshot_id", type=int)
+    p.add_argument("--confirm-token", dest="confirm_token", required=True)
 
     serve = sub.add_parser("serve", help="启动 HTTP 服务")
     serve.add_argument("--host", default="127.0.0.1")
@@ -130,6 +134,10 @@ def main(argv: list[str] | None = None) -> int:
                     return 0
                 if args.tenant_command == "restore-dry-run":
                     _print(asyncio.run(service.restore_dry_run(args.tenant_id, args.snapshot_id)))
+                    return 0
+                if args.tenant_command == "restore":
+                    _print(asyncio.run(service.restore_apply(
+                        args.tenant_id, args.snapshot_id, args.confirm_token, "cli")))
                     return 0
         return 0
     except AppError as exc:

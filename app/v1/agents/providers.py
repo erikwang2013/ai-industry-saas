@@ -118,6 +118,13 @@ def resolve_secret_ref(value: Any) -> str | None:
     return text
 
 
+def _redact_secret(text: Any, secret: str | None) -> str:
+    value = str(text)
+    if secret:
+        value = value.replace(secret, "[redacted]")
+    return value
+
+
 def _setting(settings: Any, *names: str, default: Any = None) -> Any:
     if settings is None:
         return default
@@ -242,7 +249,8 @@ class _HTTPLLMProvider(LLMProvider):
                 raise last_error from exc
             except httpx.TransportError as exc:
                 last_error = LLMError(
-                    "LLM_TRANSPORT_ERROR", f"LLM transport error: {exc}",
+                    "LLM_TRANSPORT_ERROR",
+                    f"LLM transport error: {_redact_secret(exc, self.api_key)}",
                     retryable=True, attempts=attempt,
                 )
                 if attempt <= self.max_retries:
@@ -253,7 +261,8 @@ class _HTTPLLMProvider(LLMProvider):
             status = response.status_code
             if status >= 500:
                 last_error = LLMError(
-                    "LLM_HTTP_ERROR", f"provider returned HTTP {status}: {response.text[:300]}",
+                    "LLM_HTTP_ERROR",
+                    f"provider returned HTTP {status}: {_redact_secret(response.text, self.api_key)[:300]}",
                     retryable=True, status_code=status, attempts=attempt,
                 )
                 if attempt <= self.max_retries:
@@ -262,12 +271,14 @@ class _HTTPLLMProvider(LLMProvider):
                 raise last_error
             if status == 429:
                 raise LLMError(
-                    "LLM_RATE_LIMITED", f"provider rate limited (HTTP 429): {response.text[:300]}",
+                    "LLM_RATE_LIMITED",
+                    f"provider rate limited (HTTP 429): {_redact_secret(response.text, self.api_key)[:300]}",
                     retryable=False, status_code=status, attempts=attempt,
                 )
             if status >= 400:
                 raise LLMError(
-                    "LLM_HTTP_ERROR", f"provider returned HTTP {status}: {response.text[:300]}",
+                    "LLM_HTTP_ERROR",
+                    f"provider returned HTTP {status}: {_redact_secret(response.text, self.api_key)[:300]}",
                     retryable=False, status_code=status, attempts=attempt,
                 )
             try:

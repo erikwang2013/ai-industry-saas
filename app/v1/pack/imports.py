@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import math
 import re
 import uuid
@@ -20,13 +21,14 @@ from app.constants import ACTIVE_BINDING_STATUSES
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import JobRunState, PackInstalledAsset, Tenant, TenantPackBinding
+from app.v1.pack.base_tables import BASE_TABLE_MAP
 from app.v1.pack.registry import PackRegistryService
 
 MAX_IMPORT_ROWS = 1000
 BATCH_SIZE = 100
 MAX_REPORTED_ERRORS = 200
-LIST_LIMIT = 5000
 LIST_PAGE_SIZE = 500
+LIST_SCAN_LIMIT = 200_000
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -439,15 +441,19 @@ class ImportService:
                        {"errors": {"format": "must be json or csv"}})
 
     # --- validation ---------------------------------------------------------
-    async def _list_values(self, ctx: _Ctx, table: TableRef, field_key: str) -> set[str]:
+    async def _list_values(self, ctx: _Ctx, table: TableRef, field_key: str) -> tuple[set[str], bool]:
+        """Read all existing values of ``field_key`` across pages; returns (values, truncated)."""
         values: set[str] = set()
         cursor: str | None = None
-        fetched = 0
-        while fetched < LIST_LIMIT:
+        scanned = 0
+        while True:
+            remaining = LIST_SCAN_LIMIT - scanned
+            if remaining <= 0:
+                return values, cursor is not None
             actx = AdapterContext(tenant_id=ctx.tenant_id, platform=ctx.platform, request_id="import:dry-run")
             try:
                 page = await ctx.adapter.list_records(
-                    actx, table, QuerySpec(limit=min(LIST_PAGE_SIZE, LIST_LIMIT - fetched), cursor=cursor),
+                    actx, table, QuerySpec(limit=min(LIST_PAGE_SIZE, remaining), cursor=cursor),
                 )
             except PlatformError as exc:
                 raise _platform_error(exc) from exc
@@ -455,11 +461,11 @@ class ImportService:
                 canon = _canon((rec.fields or {}).get(field_key))
                 if canon is not None:
                     values.add(canon)
-            fetched += len(page.items)
-            cursor = page.next_cursor
-            if not cursor or not page.items:
-                break
-        return values
+            scanned += len(page.items)
+            next_cursor = getattr(page, "next_cursor", None)
+            if not next_cursor or next_cursor == cursor or not page.items:
+                return values, False
+            cursor = next_cursor
 
     async def _validate(self, ctx: _Ctx, entity: str, rows: Any) -> dict[str, Any]:
         if not isinstance(rows, list) or not rows:
@@ -488,9 +494,23 @@ class ImportService:
             if not ref:
                 continue
             target_entity, _, target_field = ref.partition(".")
+            target_entity = target_entity.strip()
+            target_field = target_field.strip()
             reason = None
             if target_entity.startswith("base_"):
-                reason = "引用目标为基础表"
+                base_spec = BASE_TABLE_MAP.get(target_entity)
+                target_def = emap.get(target_entity)
+                known_fields = ({f.key for f in base_spec.fields} if base_spec else set()) | (
+                    {f["key"] for f in target_def["fields"]} if target_def else set()
+                )
+                if not target_entity or not target_field:
+                    reason = "引用格式无效（应为 实体.字段）"
+                elif not known_fields:
+                    reason = "引用目标实体不存在"
+                elif target_field not in known_fields:
+                    reason = "引用目标字段不存在"
+                elif ctx.table_refs.get(target_entity) is None:
+                    reason = "引用目标数据表未安装"
             elif target_entity not in emap:
                 reason = "引用目标实体不存在"
             elif not target_field or target_field not in {f["key"] for f in emap[target_entity]["fields"]}:
@@ -517,7 +537,13 @@ class ImportService:
             if key in existing_values:
                 continue
             target_table = table if target_entity == entity else ctx.table_refs[target_entity]
-            existing_values[key] = await self._list_values(ctx, target_table, target_field)
+            values, truncated = await self._list_values(ctx, target_table, target_field)
+            existing_values[key] = values
+            if truncated:
+                warnings.append({
+                    "code": "SCAN_TRUNCATED", "field": target_field, "entity": target_entity,
+                    "message": f"已有数据超过 {LIST_SCAN_LIMIT} 行，仅校验前 {LIST_SCAN_LIMIT} 行",
+                })
 
         batch_values: dict[str, set[str]] = {}
         for row in rows:
@@ -623,6 +649,47 @@ class ImportService:
             result=result, reason=reason,
         )
 
+    async def _write_b12(self, ctx: _Ctx, *, job_id: int, entity: str, actor_id: str | None,
+                         terminal: str, status: str, after: dict[str, Any],
+                         reason: str | None = None) -> dict[str, Any]:
+        """Best-effort B12 base_operation_log record for an import execution."""
+        table = ctx.table_refs.get("base_operation_log")
+        if table is None:
+            return {"ok": False, "error": "base_operation_log 表未安装"}
+        fields = {
+            "actor_type": "human",
+            "actor_id": actor_id or "",
+            "platform": ctx.platform,
+            "terminal": terminal or "api",
+            "action": "import",
+            "object_type": entity,
+            "object_id": str(job_id),
+            "before_json": None,
+            "after_json": json.dumps(after, ensure_ascii=False, sort_keys=True, default=str),
+            "request_id": f"import:{job_id}",
+            "pack_id": ctx.pack_id,
+            "pack_version": ctx.pack_version,
+            "related_approval_id": "",
+            "business_no": "",
+            "result": "success" if status == "succeeded" else "failed",
+            "reason": reason[:500] if reason else None,
+            "created_at": utcnow().isoformat(),
+        }
+        actx = AdapterContext(tenant_id=ctx.tenant_id, platform=ctx.platform, request_id=f"import:{job_id}")
+        try:
+            rec = await ctx.adapter.create_record(actx, table, fields)
+        except Exception as exc:  # noqa: BLE001 - audit failure must not break import
+            message = exc.message if isinstance(exc, (AppError, PlatformError)) else str(exc)
+            return {"ok": False, "error": message or type(exc).__name__}
+        return {"ok": True, "record_id": str(rec.id)}
+
+    @staticmethod
+    def _b12_outcome(summary: dict[str, Any], result: dict[str, Any]) -> None:
+        if result.get("ok"):
+            summary["b12_record_id"] = result.get("record_id")
+        else:
+            summary.setdefault("warnings", []).append(f"B12 审计写入失败: {result.get('error')}")
+
     async def dry_run(self, tenant_id: int, entity: str, rows: Any, actor: Any = None,
                       persist_audit: bool = True) -> dict[str, Any]:
         ctx = self._resolve(tenant_id)
@@ -672,7 +739,7 @@ class ImportService:
         self.db.commit()
 
     async def import_rows(self, tenant_id: int, entity: str, rows: Any, idempotency_key: Any,
-                          actor: Any) -> dict[str, Any]:
+                          actor: Any, *, terminal: str = "api") -> dict[str, Any]:
         key = str(idempotency_key or "").strip()
         if not key:
             raise AppError(ErrorCode.VALIDATION_ERROR, "缺少幂等键 idempotency_key", 422)
@@ -720,6 +787,18 @@ class ImportService:
             }
             if isinstance(exc.details.get("errors"), list):
                 payload["errors"] = exc.details["errors"][:MAX_REPORTED_ERRORS]
+            b12 = await self._write_b12(
+                ctx, job_id=job_id, entity=entity, actor_id=actor_id, terminal=terminal,
+                status="failed",
+                after={
+                    "entity": entity,
+                    "total": len(rows) if isinstance(rows, (list, tuple)) else None,
+                    "created": 0, "idempotency_key": key, "status": "failed",
+                    "error": exc.message, "error_code": exc.code,
+                },
+                reason=f"{exc.code}: {exc.message}",
+            )
+            self._b12_outcome(payload, b12)
             self._finish_job(job_id, "failed", payload, exc.message)
             self._audit(
                 ctx, action="tenant.import", object_id=f"{tenant_id}:{entity}", actor=actor_id,
@@ -736,6 +815,18 @@ class ImportService:
                 "error_count": len(errors), "errors": errors[:MAX_REPORTED_ERRORS],
                 "idempotency_key": key,
             }
+            b12 = await self._write_b12(
+                ctx, job_id=job_id, entity=entity, actor_id=actor_id, terminal=terminal,
+                status="failed",
+                after={
+                    "entity": entity, "total": report["total"], "created": 0,
+                    "valid_rows": report["valid_rows"], "error_count": len(errors),
+                    "errors": errors[:MAX_REPORTED_ERRORS], "idempotency_key": key,
+                    "status": "failed",
+                },
+                reason=f"{ErrorCode.VALIDATION_ERROR}: 导入校验失败",
+            )
+            self._b12_outcome(summary, b12)
             self._finish_job(job_id, "failed", summary, "导入校验失败")
             self._audit(
                 ctx, action="tenant.import", object_id=f"{tenant_id}:{entity}", actor=actor_id,
@@ -787,6 +878,18 @@ class ImportService:
                 "created": len(created), "compensated": compensated, "orphans": orphans,
                 "error": message, "error_code": code, "idempotency_key": key,
             }
+            b12 = await self._write_b12(
+                ctx, job_id=job_id, entity=entity, actor_id=actor_id, terminal=terminal,
+                status="failed",
+                after={
+                    "entity": entity, "total": len(rows), "created": len(created),
+                    "compensated": compensated, "orphans": orphans,
+                    "idempotency_key": key, "status": "failed",
+                    "error": message, "error_code": code,
+                },
+                reason=f"{code}: {message}",
+            )
+            self._b12_outcome(payload, b12)
             self._finish_job(job_id, "failed", payload, f"导入失败: {message}")
             self._audit(
                 ctx, action="tenant.import", object_id=f"{tenant_id}:{entity}", actor=actor_id,
@@ -800,6 +903,8 @@ class ImportService:
                 "job_id": job_id, "created": len(created),
                 "compensated": compensated, "orphans": orphans,
             }
+            if payload.get("warnings"):
+                details["warnings"] = payload["warnings"]
             if isinstance(exc, AppError):
                 details = {**exc.details, **details}
             raise AppError(code, f"导入失败: {message}", status, details) from exc
@@ -809,6 +914,15 @@ class ImportService:
             "total": len(rows), "created": len(created),
             "record_ids": created, "idempotency_key": key,
         }
+        b12 = await self._write_b12(
+            ctx, job_id=job_id, entity=entity, actor_id=actor_id, terminal=terminal,
+            status="succeeded",
+            after={
+                "entity": entity, "total": len(rows), "created": len(created),
+                "idempotency_key": key, "status": "succeeded",
+            },
+        )
+        self._b12_outcome(summary, b12)
         self._finish_job(job_id, "succeeded", summary, None)
         self._audit(
             ctx, action="tenant.import", object_id=f"{tenant_id}:{entity}", actor=actor_id,

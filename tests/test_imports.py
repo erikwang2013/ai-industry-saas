@@ -1,6 +1,7 @@
 """INIT7 initial import tests: template, dry-run, idempotent batch import, compensation, API, console."""
 from __future__ import annotations
 
+import json
 import re
 import uuid
 
@@ -40,6 +41,8 @@ def rich_docs() -> dict:
         {"key": "parent_no", "label": "父项目", "type": "reference", "ref": "test_project.test_no"},
         {"key": "dict_kind", "label": "字典类型", "type": "enum", "options": ["a", "b"]},
         {"key": "ext_user", "label": "外部用户", "type": "reference", "ref": "base_user.user_id"},
+        {"key": "supplier", "label": "供应商", "type": "reference", "ref": "base_partner_master.code"},
+        {"key": "ext_bad_ref", "label": "缺失基础表引用", "type": "reference", "ref": "base_missing.code"},
     ])
     entities[1]["fields"].append(
         {"key": "owner_ref", "label": "外部负责人", "type": "reference", "ref": "base_user.user_id"}
@@ -83,6 +86,15 @@ class FailCreateAdapter(MemoryAdapter):
         if self.fail_delete:
             raise PlatformError("PLATFORM_OPERATION_FAILED", "injected delete failure", raw_status=500)
         return await super().delete_record(ctx, table_ref, record_id)
+
+
+class B12FailAdapter(MemoryAdapter):
+    """Fail only B12 base_operation_log writes during import."""
+
+    async def create_record(self, ctx, table_ref, data):
+        if (ctx.request_id or "").startswith("import:") and getattr(table_ref, "key", None) == "base_operation_log":
+            raise PlatformError("PLATFORM_OPERATION_FAILED", "injected b12 failure", raw_status=500)
+        return await super().create_record(ctx, table_ref, data)
 
 
 async def seed_installed(db, tmp_path, *, adapter=None, code="t1", docs=None, pack_id="TEST"):
@@ -197,6 +209,7 @@ async def test_dry_run_row_limit_and_batch_import_over_100(db, tmp_path):
 
 async def test_dry_run_valid_with_self_reference_and_warning(db, tmp_path):
     tenant, adapter = await seed_installed(db, tmp_path)
+    await add_record(db, adapter, tenant, "base_user", {"user_id": "u-9", "name": "外部用户"})
     svc = service(db, adapter)
     rows = [
         {"test_no": "P-1", "title": "第一个", "status": "draft", "owner": "u1", "qty": "3",
@@ -210,7 +223,7 @@ async def test_dry_run_valid_with_self_reference_and_warning(db, tmp_path):
     assert report["valid"] is True
     assert report["total"] == 2 and report["valid_rows"] == 2 and report["errors"] == []
     assert [w["code"] for w in report["warnings"]] == ["REF_UNVERIFIED"]
-    assert report["warnings"][0]["field"] == "ext_user"
+    assert report["warnings"][0]["field"] == "ext_bad_ref"
     rows_audit = audits(db, "tenant.import.dry_run")
     assert len(rows_audit) == 1
     assert rows_audit[0].result == "ok" and rows_audit[0].actor_id == "alice"
@@ -267,7 +280,7 @@ async def test_dry_run_reference_and_existing_unique_checks(db, tmp_path):
     assert got[(2, "kind")] == "INVALID_ENUM"
     assert got[(3, "item_no")] == "DUPLICATE_VALUE"
     assert all(e["row"] != 1 for e in report["errors"])
-    assert any(w["field"] == "owner_ref" and w["code"] == "REF_UNVERIFIED" for w in report["warnings"])
+    assert not any(w["field"] == "owner_ref" for w in report["warnings"])
 
     # self-reference within batch: new project parent_no pointing at another new project_no
     rep = await svc.dry_run(tenant.id, "test_project", [
@@ -275,6 +288,72 @@ async def test_dry_run_reference_and_existing_unique_checks(db, tmp_path):
         {"test_no": "P-NEW-2"},
     ])
     assert rep["valid"] is True, rep["errors"]
+
+
+async def test_base_table_reference_validated_and_missing_asset_warns(db, tmp_path):
+    tenant, adapter = await seed_installed(db, tmp_path, code="baseref")
+    await add_record(db, adapter, tenant, "base_partner_master", {
+        "code": "SUP-1", "type": "供应商", "name": "供应商一",
+    })
+    svc = service(db, adapter)
+
+    ok = await svc.dry_run(tenant.id, "test_project", [{"test_no": "P-1", "supplier": "SUP-1"}])
+    assert ok["valid"] is True, ok["errors"]
+    assert not any(w["field"] == "supplier" for w in ok["warnings"])
+
+    bad = await svc.dry_run(tenant.id, "test_project", [{"test_no": "P-2", "supplier": "SUP-NONE"}])
+    assert bad["valid"] is False
+    assert [(e["field"], e["code"]) for e in bad["errors"]] == [("supplier", "INVALID_REFERENCE")]
+
+    # malformed base_* ref (no ".field") only warns
+    docs = rich_docs()
+    docs["entities"]["entities"][0]["fields"].append(
+        {"key": "bad_ref", "label": "格式错误", "type": "reference", "ref": "base_partner_master"}
+    )
+    tenant2, adapter2 = await seed_installed(db, tmp_path, code="badref", pack_id="TEST2", docs=docs)
+    warned = await service(db, adapter2).dry_run(
+        tenant2.id, "test_project", [{"test_no": "P-1", "bad_ref": "SUP-1"}],
+    )
+    assert warned["valid"] is True, warned["errors"]
+    assert any(w["field"] == "bad_ref" and w["code"] == "REF_UNVERIFIED" for w in warned["warnings"])
+
+    # missing base table asset (e.g. not installed) downgrades to REF_UNVERIFIED warning
+    asset = db.query(PackInstalledAsset).filter_by(
+        tenant_id=tenant.id, asset_type="table", asset_key="base_partner_master", status="active",
+    ).one()
+    db.delete(asset)
+    db.commit()
+    missing = await svc.dry_run(tenant.id, "test_project", [{"test_no": "P-3", "supplier": "SUP-NONE"}])
+    assert missing["valid"] is True, missing["errors"]
+    assert any(w["field"] == "supplier" and w["code"] == "REF_UNVERIFIED" for w in missing["warnings"])
+
+
+async def test_existing_value_scan_paginates_and_caps(db, tmp_path, monkeypatch):
+    import app.v1.pack.imports as imports_module
+
+    tenant, adapter = await seed_installed(db, tmp_path, code="paged")
+    for i in range(1, 6):
+        await add_record(db, adapter, tenant, "test_project", {
+            "test_no": f"P-{i}", "title": f"项目 {i}",
+        })
+    svc = service(db, adapter)
+    monkeypatch.setattr(imports_module, "LIST_PAGE_SIZE", 2)
+
+    # duplicate + reference both live on a later adapter page (5th record)
+    report = await svc.dry_run(tenant.id, "test_project", [{"test_no": "P-5"}])
+    assert [(e["field"], e["code"]) for e in report["errors"]] == [("test_no", "DUPLICATE_VALUE")]
+    ref_report = await svc.dry_run(tenant.id, "test_item", [
+        {"item_no": "I-1", "project_no": "P-5"},
+        {"item_no": "I-2", "project_no": "P-NONE"},
+    ])
+    got = {(e["row"], e["field"]): e["code"] for e in ref_report["errors"]}
+    assert got == {(2, "project_no"): "INVALID_REFERENCE"}
+
+    # safety cap stops scanning and reports a truncation warning
+    monkeypatch.setattr(imports_module, "LIST_SCAN_LIMIT", 3)
+    capped = await svc.dry_run(tenant.id, "test_project", [{"test_no": "P-5"}])
+    assert capped["valid"] is True
+    assert any(w["code"] == "SCAN_TRUNCATED" for w in capped["warnings"])
 
 
 # ---------------------------------------------------------------- service: import, idempotency, failures
@@ -300,9 +379,29 @@ async def test_import_success_idempotent_replay_and_conflict(db, tmp_path):
     assert job.status == "succeeded" and job.payload_summary["created"] == 3
     assert job.payload_summary["record_ids"] == summary["record_ids"]
 
+    b12 = await all_records(db, adapter, tenant, "base_operation_log")
+    assert len(b12) == 1
+    assert summary["b12_record_id"] == b12[0].id
+    fields = b12[0].fields
+    assert fields["actor_type"] == "human" and fields["actor_id"] == "alice"
+    assert fields["platform"] == "dingtalk" and fields["terminal"] == "api"
+    assert fields["action"] == "import" and fields["object_type"] == "test_project"
+    assert fields["object_id"] == str(summary["job_id"])
+    assert fields["before_json"] is None
+    assert json.loads(fields["after_json"]) == {
+        "entity": "test_project", "total": 3, "created": 3,
+        "idempotency_key": "idem-1", "status": "succeeded",
+    }
+    assert fields["request_id"] == f"import:{summary['job_id']}"
+    assert fields["pack_id"] == "TEST" and fields["pack_version"] == "1.0.0"
+    assert fields["related_approval_id"] == "" and fields["business_no"] == ""
+    assert fields["result"] == "success" and fields["reason"] is None
+    assert fields["created_at"]
+
     replay = await svc.import_rows(tenant.id, "test_project", rows, "idem-1", "alice")
     assert replay == summary
     assert len(await all_records(db, adapter, tenant)) == 3
+    assert len(await all_records(db, adapter, tenant, "base_operation_log")) == 1
     assert len(audits(db, "tenant.import")) == 1
 
     with pytest.raises(AppError) as ei:
@@ -334,12 +433,22 @@ async def test_import_validation_failure_no_writes_and_replay(db, tmp_path):
     failed_audits = audits(db, "tenant.import")
     assert len(failed_audits) == 1 and failed_audits[0].result == "failed"
     assert failed_audits[0].reason == ErrorCode.VALIDATION_ERROR
+    b12 = await all_records(db, adapter, tenant, "base_operation_log")
+    assert len(b12) == 1
+    bfields = b12[0].fields
+    assert bfields["result"] == "failed" and bfields["object_id"] == str(exc.details["job_id"])
+    assert bfields["request_id"] == f"import:{exc.details['job_id']}"
+    assert ErrorCode.VALIDATION_ERROR in bfields["reason"]
+    b_after = json.loads(bfields["after_json"])
+    assert b_after["status"] == "failed" and b_after["error_count"] == 2
+    assert len(b_after["errors"]) == 2
 
     replay = await svc.import_rows(tenant.id, "test_project", rows, "idem-bad", "alice")
     assert replay["status"] == "failed" and replay["job_id"] == exc.details["job_id"]
     assert len(replay["errors"]) == 2
     assert db.query(JobRunState).filter_by(idempotency_key="idem-bad").count() == 1
     assert len(audits(db, "tenant.import")) == 1
+    assert len(await all_records(db, adapter, tenant, "base_operation_log")) == 1
     assert await all_records(db, adapter, tenant) == []
 
     with pytest.raises(AppError) as ei2:
@@ -397,15 +506,23 @@ async def test_import_failure_compensates_and_retry_succeeds(db, tmp_path):
     failed = audits(db, "tenant.import")
     assert len(failed) == 1 and failed[0].result == "failed"
     assert failed[0].after_json["compensated"] == 2
+    b12 = await all_records(db, adapter, tenant, "base_operation_log")
+    assert len(b12) == 1
+    assert b12[0].fields["result"] == "failed"
+    assert json.loads(b12[0].fields["after_json"])["compensated"] == 2
 
     replay = await svc.import_rows(tenant.id, "test_project", rows, "idem-fail", "alice")
     assert replay["status"] == "failed" and replay["created"] == 2
     assert await all_records(db, adapter, tenant) == []
+    assert len(await all_records(db, adapter, tenant, "base_operation_log")) == 1
 
     retry = await svc.import_rows(tenant.id, "test_project", rows, "idem-fail-2", "alice")
     assert retry["status"] == "succeeded" and retry["created"] == 3
     assert sorted(r.fields["test_no"] for r in await all_records(db, adapter, tenant)) == [
         "P-1", "P-2", "P-3"]
+    b12 = await all_records(db, adapter, tenant, "base_operation_log")
+    assert [r.fields["result"] for r in b12] == ["failed", "success"]
+    assert len(audits(db, "tenant.import")) == 2
 
 
 async def test_import_failure_orphans_and_app_error_code_preserved(db, tmp_path):
@@ -424,6 +541,9 @@ async def test_import_failure_orphans_and_app_error_code_preserved(db, tmp_path)
     assert job.status == "failed" and job.payload_summary["orphans"][0]["record_id"] == orphan_id
     leftover = await all_records(db, adapter, tenant)
     assert [r.id for r in leftover] == [orphan_id]
+    b12 = await all_records(db, adapter, tenant, "base_operation_log")
+    assert len(b12) == 1 and b12[0].fields["result"] == "failed"
+    assert json.loads(b12[0].fields["after_json"])["orphans"][0]["record_id"] == orphan_id
 
     # An AppError raised by the adapter keeps its own code/status
     adapter2 = FailCreateAdapter(platform="dingtalk", fail_at=1, app_error=True)
@@ -435,6 +555,51 @@ async def test_import_failure_orphans_and_app_error_code_preserved(db, tmp_path)
     assert ei2.value.details["created"] == 0 and ei2.value.details["compensated"] == 0
     assert ei2.value.message.startswith("导入失败:")
     assert await all_records(db, adapter2, tenant2) == []
+    b12_2 = await all_records(db, adapter2, tenant2, "base_operation_log")
+    assert len(b12_2) == 1
+    assert b12_2[0].fields["result"] == "failed"
+    assert json.loads(b12_2[0].fields["after_json"])["error_code"] == ErrorCode.TENANT_FROZEN
+
+
+async def test_import_b12_best_effort_missing_and_failing(db, tmp_path):
+    # Missing base_operation_log asset: import still succeeds with a warning.
+    tenant, adapter = await seed_installed(db, tmp_path, code="b12miss")
+    asset = db.query(PackInstalledAsset).filter_by(
+        tenant_id=tenant.id, asset_type="table", asset_key="base_operation_log", status="active",
+    ).one()
+    db.delete(asset)
+    db.commit()
+    svc = service(db, adapter)
+    summary = await svc.import_rows(
+        tenant.id, "test_project", [{"test_no": "P-1"}], "idem-b12-miss", "alice",
+    )
+    assert summary["status"] == "succeeded" and summary["created"] == 1
+    assert "b12_record_id" not in summary
+    assert any("B12" in w for w in summary["warnings"])
+    assert len(audits(db, "tenant.import")) == 1
+
+    # Failure path still raises the original validation error despite missing B12.
+    with pytest.raises(AppError) as ei:
+        await svc.import_rows(tenant.id, "test_project", [{"test_no": ""}], "idem-b12-miss-bad", "alice")
+    assert ei.value.code == ErrorCode.VALIDATION_ERROR
+    failed_job = db.query(JobRunState).filter_by(idempotency_key="idem-b12-miss-bad").one()
+    assert any("B12" in w for w in failed_job.payload_summary["warnings"])
+
+    # Adapter rejects B12 write: success is unaffected, failures keep their own error.
+    adapter2 = B12FailAdapter(platform="dingtalk")
+    tenant2, _ = await seed_installed(db, tmp_path, adapter=adapter2, code="b12fail")
+    svc2 = service(db, adapter2)
+    summary2 = await svc2.import_rows(
+        tenant2.id, "test_project", [{"test_no": "P-1"}], "idem-b12-fail", "bob",
+    )
+    assert summary2["status"] == "succeeded" and summary2["created"] == 1
+    assert any("injected b12 failure" in w for w in summary2["warnings"])
+    with pytest.raises(AppError) as ei2:
+        await svc2.import_rows(
+            tenant2.id, "test_project", [{"test_no": "P-1"}], "idem-b12-fail-bad", "bob",
+        )
+    assert ei2.value.code == ErrorCode.VALIDATION_ERROR
+    assert len(audits(db, "tenant.import")) == 4
 
 
 # ---------------------------------------------------------------- API tests
@@ -588,6 +753,12 @@ def test_import_api_template_dry_run_import_and_isolation(api_app, api_client, t
         tref = table_ref(db, tid, "test_project")
         page = asyncio_run(adapter.list_records(ctx, tref, QuerySpec(limit=100)))
         assert sorted(r.fields["test_no"] for r in page.items) == ["TP-1", "TP-2", "TP-3"]
+        log_tref = table_ref(db, tid, "base_operation_log")
+        log_page = asyncio_run(adapter.list_records(ctx, log_tref, QuerySpec(limit=100)))
+        assert [r.fields["result"] for r in log_page.items] == ["success", "success", "failed"]
+        assert all(r.fields["terminal"] == "api" for r in log_page.items)
+        import_rows_audit = db.query(RuntimeAuditLog).filter_by(action="tenant.import").all()
+        assert len(import_rows_audit) == 3
 
     # tenant_owner can access own tenant, other tenant -> 403, anonymous -> 401
     with TestClient(api_app) as anon:
@@ -694,6 +865,12 @@ def test_console_import_flow_and_errors(api_app, api_client, tmp_path):
                 AdapterContext(tenant_id=tid, platform="dingtalk"), tref, QuerySpec(limit=100),
             ))
             assert sorted(r.fields["test_no"] for r in page.items) == ["TP-C3", "TP-C4"]
+            log_tref = table_ref(db, tid, "base_operation_log")
+            log_page = asyncio_run(adapter.list_records(
+                AdapterContext(tenant_id=tid, platform="dingtalk"), log_tref, QuerySpec(limit=100),
+            ))
+            assert [r.fields["terminal"] for r in log_page.items] == ["console"]
+            assert [r.fields["result"] for r in log_page.items] == ["success"]
 
         bad_import = console.post(
             f"/console/tenants/{tid}/import",
@@ -711,6 +888,14 @@ def test_console_import_flow_and_errors(api_app, api_client, tmp_path):
             follow_redirects=False,
         )
         assert empty_import.status_code == 303 and "error=" in empty_import.headers["location"]
+
+        with api_app.state.session_factory() as db:
+            log_tref = table_ref(db, tid, "base_operation_log")
+            log_page = asyncio_run(adapter.list_records(
+                AdapterContext(tenant_id=tid, platform="dingtalk"), log_tref, QuerySpec(limit=100),
+            ))
+            assert [r.fields["terminal"] for r in log_page.items] == ["console", "console"]
+            assert [r.fields["result"] for r in log_page.items] == ["success", "failed"]
 
     _add_tenant_user(api_app, tenant["id"], "other-owner", "tenant_owner", "OwnerPass123")
     other = _create_tenant(api_client, "con2")

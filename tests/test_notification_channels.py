@@ -4,6 +4,7 @@ import email
 import email.policy
 import json
 import smtplib
+import ssl
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -245,7 +246,8 @@ async def test_http_sms_success_payload_and_status_parsing():
     result = await sender.send(to="13800000001", body="验证码 123")
     assert result.message_id == "sms-1"
     assert result.delivered is True
-    assert result.detail == {"provider": "http_sms", "to": "13800000001"}
+    assert result.detail == {"provider": "http_sms", "to": "13800000001",
+                             "message_id": "sms-1"}
     assert json.loads(seen[0].content) == {
         "to": "13800000001", "text": "验证码 123", "sender": "AIIS"}
     assert seen[0].headers["authorization"] == "Bearer k-123"
@@ -313,8 +315,7 @@ async def test_http_sms_transport_timeout_and_bad_response():
     assert exc.value.raw_status == 0
     await timed.aclose()
 
-    for response in (httpx.Response(200, text="<html>ok</html>"),
-                     httpx.Response(200, json=["unexpected"])):
+    for response in (httpx.Response(200, json=["unexpected"]),):
         bad = HttpSmsSender("https://sms.example/send",
                             transport=httpx.MockTransport(lambda req, r=response: r))
         with pytest.raises(PlatformError) as exc:
@@ -322,6 +323,16 @@ async def test_http_sms_transport_timeout_and_bad_response():
         assert exc.value.code == "PLATFORM_OPERATION_FAILED"
         assert exc.value.retryable is False
         await bad.aclose()
+
+    plain = HttpSmsSender(
+        "https://sms.example/send",
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, text="<html>ok</html>")),
+    )
+    res = await plain.send(to="13800000001", body="x")
+    assert res.message_id == ""
+    assert res.delivered is True
+    assert res.detail == {"provider": "http_sms", "raw_status": "<html>ok</html>"}
+    await plain.aclose()
 
     missing_to = HttpSmsSender("https://sms.example/send")
     with pytest.raises(PlatformError) as exc:
@@ -334,9 +345,81 @@ async def test_http_sms_transport_timeout_and_bad_response():
     assert exc.value.code == "VALIDATION_ERROR"
 
 
+@pytest.mark.parametrize(("payload", "expected_id", "expected_delivered"), [
+    ({"msgid": "flat-1", "status": "sent"}, "flat-1", True),
+    ({"errcode": 0, "errmsg": "ok", "msgid": "wecom-1"}, "wecom-1", True),
+    ({"code": "0", "data": {"message_id": "nested-1", "status": "ok"}}, "nested-1", True),
+    ({"code": 200, "data": {"id": "nested-2", "delivered": True}}, "nested-2", True),
+    ({"code": 0, "data": {"msgid": "nested-3", "status": "failed"}}, "nested-3", False),
+    ({"msgid": "explicit-1", "delivered": False}, "explicit-1", False),
+    ({"msgid": "explicit-2", "delivered": "false", "status": "sent"}, "explicit-2", False),
+])
+async def test_http_sms_flexible_envelopes(payload, expected_id, expected_delivered):
+    sender = HttpSmsSender(
+        "https://sms.example/send",
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload)),
+    )
+    result = await sender.send(to="13800000001", body="x")
+    assert result.message_id == expected_id
+    assert result.delivered is expected_delivered
+    assert result.detail["provider"] == "http_sms"
+    assert result.detail["message_id"] == expected_id
+    if isinstance(payload.get("status"), str):
+        assert result.detail["status"] == payload["status"]
+    await sender.aclose()
+
+
+@pytest.mark.parametrize(("payload", "expected_code", "retryable"), [
+    ({"errcode": 40001, "errmsg": "invalid credential"}, "PLATFORM_AUTH_FAILED", False),
+    ({"errcode": 40013, "errmsg": "invalid appid"}, "PLATFORM_AUTH_FAILED", False),
+    ({"errcode": 40014, "errmsg": "invalid access_token"}, "PLATFORM_AUTH_FAILED", False),
+    ({"errcode": 41001, "errmsg": "missing access_token"}, "PLATFORM_AUTH_FAILED", False),
+    ({"errcode": 42001, "errmsg": "access_token expired"}, "PLATFORM_AUTH_FAILED", False),
+    ({"code": 401, "message": "unauthorized"}, "PLATFORM_AUTH_FAILED", False),
+    ({"code": 429, "msg": "too many"}, "PLATFORM_RATE_LIMITED", True),
+    ({"errcode": 45009, "errmsg": "api freq out of limit"}, "PLATFORM_RATE_LIMITED", True),
+    ({"errcode": 40003, "errmsg": "invalid openid"}, "PLATFORM_OPERATION_FAILED", False),
+])
+async def test_http_sms_envelope_error_mapping(payload, expected_code, retryable):
+    sender = HttpSmsSender(
+        "https://sms.example/send",
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload)),
+    )
+    with pytest.raises(PlatformError) as exc:
+        await sender.send(to="13800000001", body="x")
+    assert exc.value.code == expected_code
+    assert exc.value.retryable is retryable
+    assert exc.value.raw_status == 200
+    msg = payload.get("errmsg") or payload.get("msg") or payload.get("message")
+    assert msg in exc.value.message
+    await sender.aclose()
+
+
+@pytest.mark.parametrize(("status", "payload", "expected_code", "retryable"), [
+    (400, {"errcode": 40014, "errmsg": "invalid token"}, "PLATFORM_AUTH_FAILED", False),
+    (400, {"errcode": 45009, "errmsg": "freq limit"}, "PLATFORM_RATE_LIMITED", True),
+    (500, {"errcode": 1, "errmsg": "backend down"}, "PLATFORM_OPERATION_FAILED", True),
+    (400, {"errcode": 40003, "errmsg": "bad request"}, "PLATFORM_OPERATION_FAILED", False),
+])
+async def test_http_sms_envelope_error_on_http_error_status(status, payload, expected_code,
+                                                            retryable):
+    sender = HttpSmsSender(
+        "https://sms.example/send",
+        transport=httpx.MockTransport(lambda req: httpx.Response(status, json=payload)),
+    )
+    with pytest.raises(PlatformError) as exc:
+        await sender.send(to="13800000001", body="x")
+    assert exc.value.code == expected_code
+    assert exc.value.retryable is retryable
+    assert exc.value.raw_status == status
+    assert payload["errmsg"] in exc.value.message
+    await sender.aclose()
+
+
 class _FakeSMTP:
     instances: list["_FakeSMTP"] = []
     fail_on: str | None = None
+    fail_login: bytes | None = None
 
     def __init__(self, host, port, timeout=None):
         self.host = host
@@ -353,6 +436,8 @@ class _FakeSMTP:
 
     def login(self, username, password):
         self.calls.append(("login", username, password))
+        if _FakeSMTP.fail_login is not None:
+            raise smtplib.SMTPAuthenticationError(535, _FakeSMTP.fail_login)
 
     def sendmail(self, from_addr, to_addrs, message):
         self.calls.append(("sendmail", from_addr, to_addrs, message))
@@ -364,9 +449,22 @@ class _FakeSMTP:
         self.calls.append("quit")
 
 
+class _FakeSMTPSSL(_FakeSMTP):
+    instances: list["_FakeSMTPSSL"] = []
+
+    def __init__(self, host, port, timeout=None, context=None):
+        self.host = host
+        self.port = port
+        self.timeout = timeout
+        self.context = context
+        self.calls = []
+        _FakeSMTPSSL.instances.append(self)
+
+
 async def test_smtp_sender_delivers_utf8_and_maps_errors(monkeypatch):
     _FakeSMTP.instances.clear()
     _FakeSMTP.fail_on = None
+    _FakeSMTP.fail_login = None
     monkeypatch.setattr(smtplib, "SMTP", _FakeSMTP)
     sender = SmtpEmailSender("smtp.example.com", 587, "mailer@example.com", "s3cret",
                              "noreply@example.com", starttls=True, timeout=5)
@@ -419,6 +517,79 @@ async def test_smtp_sender_delivers_utf8_and_maps_errors(monkeypatch):
     assert _FakeSMTP.instances == []
 
 
+async def test_smtp_sender_use_ssl_skips_starttls_and_uses_ssl_context(monkeypatch):
+    _FakeSMTP.instances.clear()
+    _FakeSMTPSSL.instances.clear()
+    _FakeSMTP.fail_on = None
+    _FakeSMTP.fail_login = None
+    monkeypatch.setattr(smtplib, "SMTP", _FakeSMTP)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _FakeSMTPSSL)
+    sender = SmtpEmailSender("smtp.example.com", 465, "mailer@example.com", "s3cret",
+                             "noreply@example.com", starttls=True, timeout=7.5, use_ssl=True)
+    result = await sender.send(to="to@example.com", subject="SSL 主题", body="正文 SSL")
+    assert result.delivered is True
+    assert _FakeSMTP.instances == []
+    fake = _FakeSMTPSSL.instances[-1]
+    assert (fake.host, fake.port, fake.timeout) == ("smtp.example.com", 465, 7.5)
+    assert isinstance(fake.context, ssl.SSLContext)
+    assert "starttls" not in fake.calls
+    assert fake.calls.count("ehlo") == 1
+    assert ("login", "mailer@example.com", "s3cret") in fake.calls
+    assert "quit" in fake.calls
+    sendmails = [c for c in fake.calls if isinstance(c, tuple) and c[0] == "sendmail"]
+    assert len(sendmails) == 1
+    parsed = email.message_from_string(sendmails[0][3], policy=email.policy.default)
+    assert parsed["Subject"] == "SSL 主题"
+    assert parsed["Message-ID"] == result.message_id
+    assert "s3cret" not in json.dumps(result.detail, ensure_ascii=False)
+
+    no_login = SmtpEmailSender("smtp.example.com", 465, from_addr="a@b.c", use_ssl=True)
+    await no_login.send(to="x@y.z", subject="s", body="b")
+    fake2 = _FakeSMTPSSL.instances[-1]
+    assert not [c for c in fake2.calls if isinstance(c, tuple) and c[0] == "login"]
+    assert "starttls" not in fake2.calls
+
+
+async def test_smtp_sender_maps_auth_error_and_missing_sender(monkeypatch):
+    _FakeSMTP.instances.clear()
+    _FakeSMTP.fail_on = None
+    _FakeSMTP.fail_login = b"5.7.8 bad credentials s3cret"
+    monkeypatch.setattr(smtplib, "SMTP", _FakeSMTP)
+    sender = SmtpEmailSender("smtp.example.com", 587, "mailer", "s3cret",
+                             "noreply@example.com")
+    with pytest.raises(PlatformError) as exc:
+        await sender.send(to="to@example.com", subject="s", body="b")
+    assert exc.value.code == "PLATFORM_AUTH_FAILED"
+    assert exc.value.retryable is False
+    assert exc.value.raw_status == 0
+    assert "s3cret" not in exc.value.message
+    assert "s3cret" not in str(exc.value)
+    assert "***" in exc.value.message
+    assert "quit" in _FakeSMTP.instances[-1].calls
+    _FakeSMTP.fail_login = None
+
+    _FakeSMTP.instances.clear()
+    missing = SmtpEmailSender("smtp.example.com", 587, from_addr="")
+    with pytest.raises(PlatformError) as exc:
+        await missing.send(to="to@example.com", subject="s", body="b")
+    assert exc.value.code == "VALIDATION_ERROR"
+    assert exc.value.retryable is False
+    assert _FakeSMTP.instances == []
+
+
+async def test_smtp_sender_ssl_connect_error_is_retryable(monkeypatch):
+    def boom(*args, **kwargs):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", boom)
+    sender = SmtpEmailSender("smtp.example.com", 465, from_addr="a@b.c", use_ssl=True)
+    with pytest.raises(PlatformError) as exc:
+        await sender.send(to="x@y.z", subject="s", body="b")
+    assert exc.value.code == "PLATFORM_OPERATION_FAILED"
+    assert exc.value.retryable is True
+    assert exc.value.raw_status == 0
+
+
 def test_resolve_channel_senders_config_and_env_refs(monkeypatch):
     assert resolve_channel_senders(Settings()) == {}
     assert resolve_channel_senders({}) == {}
@@ -444,6 +615,14 @@ def test_resolve_channel_senders_config_and_env_refs(monkeypatch):
     assert email_sender.from_addr == "noreply@example.com"
     assert email_sender.starttls is False
     assert email_sender.timeout == 4.5
+    assert email_sender.use_ssl is False
+
+    ssl_cfg = Settings(smtp_host="smtp.example.com", smtp_port=465, smtp_from="a@b.c",
+                       smtp_use_ssl=True)
+    assert Settings().smtp_use_ssl is False
+    ssl_sender = resolve_channel_senders(ssl_cfg)["email"]
+    assert ssl_sender.use_ssl is True
+    assert ssl_sender.port == 465
     sms_sender = senders["sms"]
     assert isinstance(sms_sender, HttpSmsSender)
     assert sms_sender.api_url == "https://sms.example/send"

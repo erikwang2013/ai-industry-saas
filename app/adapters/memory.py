@@ -287,6 +287,14 @@ class MemoryAdapter(PlatformAdapter):
                 self._put_field(table, fs)
             return TableRef(table_id=table_id, name=table.name, key=table.key)
 
+    async def update_table(self, ctx: AdapterContext, table_ref: TableRef, label: str) -> TableRef:
+        with self._lock:
+            self._faults.check("update_table")
+            ns = self._ns(ctx)
+            table = self._get_table(ns, table_ref)
+            table.label = label
+            return TableRef(table_id=table.table_id, name=table.name, key=table.key)
+
     async def delete_table(self, ctx: AdapterContext, ref: TableRef) -> None:
         with self._lock:
             self._faults.check("delete_table")

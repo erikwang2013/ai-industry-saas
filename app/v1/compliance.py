@@ -1,9 +1,12 @@
-"""B16 data requests and tenant backup/verify/restore-drill services (P8-QA-03)."""
+"""B16 data requests and tenant backup/verify/restore-drill/restore services (P8-QA-03)."""
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
-from datetime import datetime, timezone
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -11,13 +14,15 @@ from sqlalchemy.orm import Session
 
 from app.adapters.base import AdapterContext, PlatformError, QuerySpec, Record, TableRef
 from app.audit import write_runtime_audit
+from app.config import get_settings
 from app.constants import ACTIVE_BINDING_STATUSES
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import (
-    PackArchive, PackInstalledAsset, PackInstalledDefinition, PackRegistry, PackSnapshot,
-    Tenant, TenantPackBinding, TenantPackOverride,
+    JobRunState, PackArchive, PackInstalledAsset, PackInstalledDefinition, PackRegistry,
+    PackSnapshot, Tenant, TenantPackBinding, TenantPackOverride,
 )
+from app.security import as_utc, hash_token
 from app.v1.pack.installer import PackEngine
 from app.v1.pack.manifest import canonical_json, json_safe
 from app.v1.pack.snapshot import write_snapshot
@@ -31,6 +36,9 @@ BACKUP_SECTIONS = (
     "schema_version", "exported_at", "tenant", "bindings", "assets",
     "definitions", "overrides", "archives", "packs", "tables",
 )
+SCAN_PAGE_SIZE = 500
+SCAN_MAX_RECORDS = 1_000_000
+RESTORE_TOKEN_DEFAULT_TTL = 1800
 
 
 def _iso(dt: datetime | None) -> str | None:
@@ -63,24 +71,46 @@ def _table_ref(asset: PackInstalledAsset) -> TableRef:
     )
 
 
+def _parse_dt(value: Any) -> datetime | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
 async def _list_records(adapter: Any, ctx: AdapterContext, table_ref: TableRef,
-                        limit: int = 5000) -> list[Record]:
+                        max_records: int | None = None,
+                        issues: list[dict] | None = None) -> list[Record]:
+    """Page through all records; safety-capped at SCAN_MAX_RECORDS (warning appended to issues)."""
+    cap = SCAN_MAX_RECORDS if max_records is None else max_records
     records: list[Record] = []
     cursor = None
-    while len(records) < limit:
+    while True:
         page = await adapter.list_records(
-            ctx, table_ref, QuerySpec(limit=min(100, limit - len(records)), cursor=cursor))
+            ctx, table_ref, QuerySpec(limit=min(SCAN_PAGE_SIZE, cap - len(records)), cursor=cursor))
         records.extend(page.items)
         next_cursor = getattr(page, "next_cursor", None)
         if not next_cursor or next_cursor == cursor:
             break
         cursor = next_cursor
+        if len(records) >= cap:
+            if issues is not None:
+                issues.append({
+                    "code": "SCAN_TRUNCATED",
+                    "message": f"table {table_ref.key} scan capped at {cap} records; more rows exist",
+                    "table": table_ref.key, "max_records": cap,
+                })
+            break
     return records
 
 
 async def _export_table(adapter: Any, ctx: AdapterContext, asset: PackInstalledAsset,
-                        limit: int = 5000) -> list[dict]:
-    records = await _list_records(adapter, ctx, _table_ref(asset), limit=limit)
+                        issues: list[dict] | None = None) -> list[dict]:
+    records = await _list_records(adapter, ctx, _table_ref(asset), issues=issues)
     return [
         {"id": r.id, "fields": r.fields, "created_at": r.created_at,
          "updated_at": r.updated_at, "version": r.version}
@@ -214,7 +244,7 @@ class DataRequestService:
 
     async def list_requests(self, tenant_id: int) -> list[dict]:
         _tenant, adapter, ctx, table_ref = self._resolve(tenant_id, "list")
-        records = await _list_records(adapter, ctx, table_ref, limit=500)
+        records = await _list_records(adapter, ctx, table_ref, max_records=500)
         return [self._serialize(rec) for rec in records]
 
     # --- approve / reject -------------------------------------------------
@@ -280,6 +310,7 @@ class DataRequestService:
                 "tables": {},
             }
             row_counts: dict[str, int] = {}
+            warnings: list[dict] = []
             assets = (
                 self.db.query(PackInstalledAsset)
                 .filter(PackInstalledAsset.tenant_id == tenant_id,
@@ -289,9 +320,11 @@ class DataRequestService:
                 .all()
             )
             for asset in assets:
-                rows = await _export_table(adapter, ctx, asset, limit=5000)
+                rows = await _export_table(adapter, ctx, asset, issues=warnings)
                 data["tables"][asset.asset_key] = rows
                 row_counts[asset.asset_key] = len(rows)
+            if warnings:
+                data["warnings"] = warnings
             snap = write_snapshot(
                 self.db, tenant_id, None, data, snapshot_type="data_request_export",
                 storage_dir=self.snapshot_dir, row_counts=row_counts, commit=True,
@@ -309,6 +342,7 @@ class DataRequestService:
             # Delete family: scan active pack tables only; base_* control tables are never wiped.
             tables_proof: dict[str, int] = {}
             errors: list[dict] = []
+            warnings: list[dict] = []
             total_deleted = 0
             assets = (
                 self.db.query(PackInstalledAsset)
@@ -322,7 +356,7 @@ class DataRequestService:
                 if asset.asset_key.startswith("base_"):
                     continue
                 ref = _table_ref(asset)
-                records = await _list_records(adapter, ctx, ref, limit=5000)
+                records = await _list_records(adapter, ctx, ref, issues=warnings)
                 deleted_here = 0
                 for row in records:
                     if not any(str(v) == subject_ref for v in (row.fields or {}).values() if v is not None):
@@ -341,6 +375,8 @@ class DataRequestService:
                 "executed_at": now_iso,
                 "subject_ref": subject_ref,
             }
+            if warnings:
+                proof["warnings"] = warnings
             deletion_proof = json.dumps(proof, ensure_ascii=False)
             result = "completed_with_errors" if errors else "deleted"
             step_extra = {"total_deleted": total_deleted, "errors": len(errors)}
@@ -376,6 +412,15 @@ class BackupService:
         self.db = db
         self.snapshot_dir = snapshot_dir
         self.engine = PackEngine(db, adapter_factory=adapter_factory)
+
+    def _active_binding(self, tenant_id: int) -> TenantPackBinding | None:
+        return (
+            self.db.query(TenantPackBinding)
+            .filter(TenantPackBinding.tenant_id == tenant_id,
+                    TenantPackBinding.binding_status.in_(ACTIVE_BINDING_STATUSES))
+            .order_by(TenantPackBinding.id.desc())
+            .first()
+        )
 
     # --- serializers ------------------------------------------------------
     @staticmethod
@@ -477,8 +522,12 @@ class BackupService:
             if asset.asset_type != "table" or asset.status != "active":
                 continue
             try:
-                rows = await _export_table(adapter, ctx, asset, limit=20000)
-                tables[asset.asset_key] = {"platform_ref": asset.platform_ref, "records": rows}
+                table_warnings: list[dict] = []
+                rows = await _export_table(adapter, ctx, asset, issues=table_warnings)
+                entry: dict[str, Any] = {"platform_ref": asset.platform_ref, "records": rows}
+                if table_warnings:
+                    entry["warnings"] = table_warnings
+                tables[asset.asset_key] = entry
                 row_counts[asset.asset_key] = len(rows)
             except Exception as exc:  # noqa: BLE001 - export records per-table failures
                 tables[asset.asset_key] = {"platform_ref": asset.platform_ref, "records": [],
@@ -614,13 +663,7 @@ class BackupService:
             (b for b in reversed(snap_bindings) if b.get("binding_status") in ACTIVE_BINDING_STATUSES),
             None,
         )
-        cur_binding = (
-            self.db.query(TenantPackBinding)
-            .filter(TenantPackBinding.tenant_id == tenant_id,
-                    TenantPackBinding.binding_status.in_(ACTIVE_BINDING_STATUSES))
-            .order_by(TenantPackBinding.id.desc())
-            .first()
-        )
+        cur_binding = self._active_binding(tenant_id)
         if snap_active is not None:
             snap_ref = {"pack_id": snap_active.get("pack_id"), "pack_version": snap_active.get("pack_version")}
             if cur_binding is None:
@@ -721,8 +764,9 @@ class BackupService:
             if asset is None:
                 continue  # reported as ASSET_MISSING above
             try:
-                # shortcut: counts are capped at 20000 rows per table for dry-run comparison
-                current = await _list_records(adapter, ctx, _table_ref(asset), limit=20001)
+                scan_issues: list[dict] = []
+                current = await _list_records(adapter, ctx, _table_ref(asset), issues=scan_issues)
+                differences.extend(scan_issues)
                 if len(current) != len(records):
                     differences.append({
                         "code": "TABLE_ROW_COUNT_DRIFT",
@@ -735,10 +779,256 @@ class BackupService:
                     "message": f"table {key} could not be read: {exc}", "table": key,
                 })
 
+        now = utcnow()
+        ttl = getattr(get_settings(), "confirm_token_ttl_seconds", None) or RESTORE_TOKEN_DEFAULT_TTL
+        expires_at = now + timedelta(seconds=ttl)
+        confirm_token = secrets.token_urlsafe(32)
+        self.db.add(JobRunState(
+            tenant_id=tenant_id,
+            job_key=f"restore:{tenant_id}:{snapshot_id}",
+            run_id=uuid.uuid4().hex,
+            idempotency_key=f"restore:{tenant_id}:{snapshot_id}:{uuid.uuid4().hex}",
+            status="pending",
+            last_run_at=now,
+            payload_summary={
+                "token_hash": hash_token(confirm_token),
+                "expires_at": _iso(expires_at),
+                "tenant_id": tenant_id,
+                "snapshot_id": snapshot_id,
+                "used": False,
+            },
+        ))
+        self.db.commit()
         return {
             "ok": not differences,
             "snapshot_id": snap.id,
             "tenant_id": tenant.id,
             "differences": differences,
-            "checked_at": utcnow().isoformat(),
+            "checked_at": now.isoformat(),
+            "confirm_token": confirm_token,
+            "expires_at": _iso(expires_at),
+        }
+
+    # --- restore apply ----------------------------------------------------
+    def _claim_restore_token(self, tenant_id: int, snapshot_id: int, confirm_token: str) -> JobRunState:
+        if not confirm_token:
+            raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token is required", 409)
+        token_hash = hash_token(confirm_token)
+        rows = (
+            self.db.query(JobRunState)
+            .filter(
+                JobRunState.tenant_id == tenant_id,
+                JobRunState.job_key == f"restore:{tenant_id}:{snapshot_id}",
+                JobRunState.status == "pending",
+            )
+            .order_by(JobRunState.id.desc())
+            .all()
+        )
+        matched = next(
+            (r for r in rows
+             if isinstance((r.payload_summary or {}).get("token_hash"), str)
+             and hmac.compare_digest(r.payload_summary["token_hash"], token_hash)),
+            None,
+        )
+        if matched is None:
+            raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID,
+                           "confirm_token is invalid or already used", 409)
+        payload = dict(matched.payload_summary or {})
+        if payload.get("used"):
+            raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token has already been used", 409)
+        expires_raw = payload.get("expires_at")
+        if not expires_raw:
+            raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_EXPIRED, "confirm_token has no expiry", 409)
+        expires_at = _parse_dt(expires_raw)
+        if expires_at is None:
+            raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token expiry is malformed", 409)
+        if as_utc(expires_at) <= utcnow():
+            raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_EXPIRED, "confirm_token has expired", 409)
+        payload["used"] = True
+        payload["used_at"] = utcnow().isoformat()
+        matched.payload_summary = payload
+        matched.status = "used"
+        matched.last_run_at = utcnow()
+        self.db.commit()
+        return matched
+
+    def _finish_restore_job(self, job: JobRunState | None, status: str, error: str | None) -> None:
+        if job is None:
+            return
+        job.status = status
+        job.error = error
+        job.last_run_at = utcnow()
+        self.db.commit()
+
+    def _restore_overrides(self, tenant_id: int, overrides: Any) -> int:
+        self.db.query(TenantPackOverride).filter(TenantPackOverride.tenant_id == tenant_id).delete(
+            synchronize_session=False)
+        count = 0
+        for raw in (overrides if isinstance(overrides, list) else []):
+            if not isinstance(raw, dict):
+                continue
+            self.db.add(TenantPackOverride(
+                tenant_id=tenant_id,
+                pack_id=str(raw.get("pack_id") or ""),
+                override_type=str(raw.get("override_type") or ""),
+                target_ref=str(raw.get("target_ref") or ""),
+                override_json=raw.get("override_json") if isinstance(raw.get("override_json"), dict) else {},
+                version=int(raw.get("version") or 1),
+                status=str(raw.get("status") or "draft"),
+                requested_by=raw.get("requested_by"),
+                approved_by=raw.get("approved_by"),
+                effective_at=_parse_dt(raw.get("effective_at")),
+            ))
+            count += 1
+        self.db.commit()
+        return count
+
+    async def restore_apply(self, tenant_id: int, snapshot_id: int, confirm_token: str,
+                            actor: str) -> dict:
+        """Apply a tenant backup snapshot (platform records + overrides) using a one-time token.
+
+        Records are matched by platform record id; records created after the backup are
+        left in place, and records recreated after deletion receive a new platform id.
+        Restore is not transactional across platform records: an unexpected failure can
+        leave a partial restore that must be retried with a fresh dry-run token.
+        """
+        tenant = self.db.get(Tenant, tenant_id)
+        if tenant is None:
+            raise AppError(ErrorCode.NOT_FOUND, f"tenant {tenant_id} not found", 404)
+        snap = self.db.get(PackSnapshot, snapshot_id)
+        if snap is None:
+            raise AppError(ErrorCode.NOT_FOUND, f"snapshot {snapshot_id} not found", 404)
+        if snap.tenant_id != tenant_id:
+            raise AppError(ErrorCode.FORBIDDEN, "snapshot does not belong to tenant", 403)
+        job = self._claim_restore_token(tenant_id, snapshot_id, confirm_token)
+
+        verified = self.verify_backup(snapshot_id)
+        if not verified["ok"]:
+            self._finish_restore_job(job, "failed", "snapshot verification failed")
+            raise AppError(ErrorCode.VALIDATION_ERROR, "backup snapshot verification failed", 422,
+                           details={"issues": verified["issues"]})
+        path = Path(snap.storage_path)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            self._finish_restore_job(job, "failed", str(exc))
+            raise AppError(ErrorCode.VALIDATION_ERROR, f"snapshot file is unreadable: {exc}", 422) from exc
+        if not isinstance(data, dict):
+            self._finish_restore_job(job, "failed", "snapshot payload must be an object")
+            raise AppError(ErrorCode.VALIDATION_ERROR, "snapshot payload must be an object", 422)
+
+        snap_bindings = [b for b in (data.get("bindings") or []) if isinstance(b, dict)]
+        snap_active = next(
+            (b for b in reversed(snap_bindings) if b.get("binding_status") in ACTIVE_BINDING_STATUSES),
+            None,
+        )
+        cur_binding = self._active_binding(tenant_id)
+        current_ref = ({"pack_id": cur_binding.pack_id, "pack_version": cur_binding.pack_version}
+                       if cur_binding is not None else None)
+        snapshot_ref = ({"pack_id": snap_active.get("pack_id"), "pack_version": snap_active.get("pack_version")}
+                        if snap_active is not None else None)
+        if (snapshot_ref is None or current_ref is None
+                or (current_ref["pack_id"], current_ref["pack_version"])
+                != (snapshot_ref["pack_id"], snapshot_ref["pack_version"])):
+            self._finish_restore_job(job, "failed", "active pack binding does not match snapshot")
+            raise AppError(ErrorCode.CONFLICT, "active pack binding does not match backup snapshot", 409,
+                           details={"current": current_ref, "snapshot": snapshot_ref})
+
+        tables = data.get("tables") if isinstance(data.get("tables"), dict) else {}
+        cur_table_assets = {
+            a.asset_key: a
+            for a in self.db.query(PackInstalledAsset)
+            .filter(PackInstalledAsset.tenant_id == tenant_id,
+                    PackInstalledAsset.asset_type == "table",
+                    PackInstalledAsset.status == "active").all()
+        }
+        missing_tables = sorted(key for key in tables if key not in cur_table_assets)
+        if missing_tables:
+            self._finish_restore_job(job, "failed", "snapshot tables missing in current state")
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR,
+                f"snapshot tables missing in current tenant state: {', '.join(missing_tables)}", 422,
+                details={"missing_tables": missing_tables},
+            )
+
+        adapter = self.engine._get_adapter(tenant)
+        ctx = AdapterContext(tenant_id=tenant.id, platform=tenant.platform,
+                             request_id=f"restore-apply:{snapshot_id}")
+        created = updated = unchanged = 0
+        errors: list[dict] = []
+        try:
+            for key in sorted(tables):
+                entry = tables[key]
+                records = entry.get("records") if isinstance(entry, dict) else None
+                if not isinstance(records, list):
+                    continue  # error entries were rejected by verify_backup
+                table_ref = _table_ref(cur_table_assets[key])
+                for rec in records:
+                    if not isinstance(rec, dict) or not rec.get("id"):
+                        errors.append({"table": key, "record_id": None,
+                                       "error": "malformed snapshot record"})
+                        continue
+                    record_id = str(rec["id"])
+                    fields = rec.get("fields") if isinstance(rec.get("fields"), dict) else {}
+                    try:
+                        current = await adapter.get_record(ctx, table_ref, record_id)
+                    except PlatformError as exc:
+                        if exc.code == "NOT_FOUND" or exc.raw_status == 404:
+                            try:
+                                await adapter.create_record(ctx, table_ref, fields)
+                                created += 1
+                            except Exception as create_exc:  # noqa: BLE001 - collected per record
+                                errors.append({"table": key, "record_id": record_id,
+                                               "error": str(create_exc)})
+                        else:
+                            errors.append({"table": key, "record_id": record_id, "error": str(exc)})
+                        continue
+                    except Exception as exc:  # noqa: BLE001 - collected per record
+                        errors.append({"table": key, "record_id": record_id, "error": str(exc)})
+                        continue
+                    diff = {k: v for k, v in fields.items() if (current.fields or {}).get(k) != v}
+                    if not diff:
+                        unchanged += 1
+                        continue
+                    try:
+                        await adapter.update_record(ctx, table_ref, record_id, diff,
+                                                    version=current.version)
+                        updated += 1
+                    except Exception as exc:  # noqa: BLE001 - collected per record
+                        errors.append({"table": key, "record_id": record_id, "error": str(exc)})
+
+            overrides_restored = self._restore_overrides(tenant_id, data.get("overrides"))
+        except Exception as exc:  # noqa: BLE001 - partial state is possible, audited below
+            self.db.rollback()
+            self._finish_restore_job(self.db.get(JobRunState, job.id), "failed", str(exc))
+            _audit(self.db, action="tenant.backup.restore", tenant_id=tenant_id, actor=actor,
+                   object_type="pack_snapshot", object_id=str(snapshot_id),
+                   after={"created": created, "updated": updated, "unchanged": unchanged,
+                          "errors_count": len(errors) + 1, "overrides_restored": 0, "actor": actor},
+                   result="failed", reason=str(exc))
+            raise AppError(ErrorCode.PLATFORM_OPERATION_FAILED,
+                           f"restore failed partway: {exc}", 500,
+                           details={"partial": True, "created": created, "updated": updated}) from exc
+
+        status = "restored" if not errors else "partial"
+        self._finish_restore_job(
+            job, "succeeded" if not errors else "failed",
+            None if not errors else f"{len(errors)} record(s) failed",
+        )
+        _audit(self.db, action="tenant.backup.restore", tenant_id=tenant_id, actor=actor,
+               object_type="pack_snapshot", object_id=str(snapshot_id),
+               after={"created": created, "updated": updated, "unchanged": unchanged,
+                      "errors_count": len(errors), "overrides_restored": overrides_restored,
+                      "actor": actor},
+               result="ok" if not errors else "failed")
+        return {
+            "snapshot_id": snapshot_id,
+            "tenant_id": tenant_id,
+            "status": status,
+            "created": created,
+            "updated": updated,
+            "unchanged": unchanged,
+            "errors": errors,
+            "overrides_restored": overrides_restored,
+            "checksum": snap.checksum,
         }

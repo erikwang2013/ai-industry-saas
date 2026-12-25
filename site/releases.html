@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>版本日志 · ai-industry-saas — 从方案到可运行服务</title>
-<meta name="description" content="ai-industry-saas 版本日志：v2.3.0 P4 生命周期、7 个行业包、三平台适配器与业务目录版本化；v2.2.0 API 版本化（/api/v1、/admin/api/v1）；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包；v2.0.1 静态站点上线。">
-<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.3.0, v2.2.0, v2.1.0, P4, 行业包, 飞书, 企业微信, 目录版本化">
+<meta name="description" content="ai-industry-saas 版本日志：v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。">
+<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.4.0, v2.3.0, P8, Console, INIT7, 备份恢复, 通知通道, 行业包, 飞书, 企业微信">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
-<meta property="og:description" content="ai-industry-saas 版本日志：v2.3.0 P4 生命周期、7 个行业包、三平台适配器与业务目录版本化；v2.2.0 API 版本化（/api/v1、/admin/api/v1）；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包；v2.0.1 静态站点上线。">
+<meta property="og:description" content="ai-industry-saas 版本日志：v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/releases.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
-<meta name="twitter:description" content="ai-industry-saas 版本日志：v2.3.0 P4 生命周期、7 个行业包、三平台适配器与业务目录版本化；v2.2.0 API 版本化（/api/v1、/admin/api/v1）；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包；v2.0.1 静态站点上线。">
+<meta name="twitter:description" content="ai-industry-saas 版本日志：v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "版本日志 · ai-industry-saas — 从方案到可运行服务",
-  "description": "ai-industry-saas 版本日志：v2.3.0 P4 生命周期、7 个行业包、三平台适配器与业务目录版本化；v2.2.0 API 版本化（/api/v1、/admin/api/v1）；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包；v2.0.1 静态站点上线。",
+  "description": "ai-industry-saas 版本日志：v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。",
   "url": "https://package.erik.xyz/ai-industry-saas/releases.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -78,20 +78,28 @@
   <div class="container">
     <p class="eyebrow">版本日志</p>
     <h1>从方案与设计，到可运行的服务实现</h1>
-    <p class="lead">记录项目从方案、设计文档到可运行服务的版本演进。当前最新版本 v2.3.0（2026-12-26）：P0-P4 核心、7 个行业包定义与钉钉 / 飞书 / 企业微信适配器首增，354 项测试通过；真实平台沙箱、P6/P7 逐包验收与 P8 安全 / 实机验收待后续。</p>
+    <p class="lead">记录项目从方案、设计文档到可运行服务的版本演进。当前最新版本 v2.4.0（2026-12-26）：P0-P4 核心、7 个行业包定义、三平台适配器与 P8 离线加固，546 项测试通过；真实平台沙箱、P6/P7 逐包验收、渗透 / 实机压测与生产上线待后续。</p>
     <div class="release-meta">
-      <span class="badge badge--honey">最新 v2.3.0 · P4 + 7 包 + 三平台适配器</span>
-      <span class="badge">业务目录版本化 app/v1</span>
-      <span class="badge badge--cyan">354 项测试通过</span>
-      <span class="badge">实现进度 v2.3.0</span>
+      <span class="badge badge--honey">最新 v2.4.0 · P8 加固 + Console + INIT7 + 备份恢复</span>
+      <span class="badge">适配器 update_field / update_table</span>
+      <span class="badge badge--cyan">546 项测试通过</span>
+      <span class="badge">实现进度 v2.4.0</span>
     </div>
-    <span class="section-cameo"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒值守形态" width="48" height="48" loading="lazy"><span>垒垒：已上岗巡检——底座、7 个行业包与三平台适配器都已就位，真实平台沙箱联调还在路上。</span></span>
+    <span class="section-cameo"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒值守形态" width="48" height="48" loading="lazy"><span>垒垒：已上岗巡检——底座、7 个行业包、三平台适配器与 P8 加固都已就位，真实平台沙箱联调还在路上。</span></span>
   </div>
 </section>
 <div class="container">
   <div class="release-list">
     <article class="release-item reveal">
-      <div class="release-head"><span class="ver">v2.3.0</span><span class="date">2026-12-26</span><span class="latest">最新</span></div>
+      <div class="release-head"><span class="ver">v2.4.0</span><span class="date">2026-12-26</span><span class="latest">最新</span></div>
+      <h2 class="rel-title">P8 离线加固 + Console 管理补齐 + INIT7 初始导入 + 备份恢复与适配器增强</h2>
+      <p class="rel-summary">P8 离线加固：Console 新增审计查询、平台凭据、任务告警、租户 Agent 运行记录与看板/问答洞察页；INIT7 初始导入（模板/dry-run/批次导入/幂等/补偿/B12 审计/分页校验与 base_* 引用）；适配器新增 update_field / update_table 与内存网关 inspect_assets，覆盖层枚举/字段/实体表标签真实更新并可回滚，同包升级字段元数据更新与旧资源回滚复活；通知真实通道（SMTP / 隐式 SSL、HTTP 短信响应归一）；B16 数据请求与租户备份导出/校验/恢复执行（一次性令牌）及全量分页；看板 60s 缓存与数据范围过滤；安全基线 24 项测试与修复；真实包跨平台离线 E2E、OpenAPI 操作 ID/版本化契约、PostgreSQL 离线 DDL 与 SQLite 迁移、LLM Provider HTTP 测试；统一 546 项测试通过。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">实现进度 ↗</a>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">运维手册 ↗</a>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.3.0</span><span class="date">2026-12-26</span></div>
       <h2 class="rel-title">P4 生命周期 + 7 个行业包 + 三平台适配器 + 业务目录版本化</h2>
       <p class="rel-summary">P4 核心完成：租户覆盖层 B20（校验/审批/应用/回滚/升级兼容）、同包升级 IP7（diff/快照/增量应用/补偿/回滚）、受控切换 SW1-SW10、归档管理与留存清理（PackArchive + Alembic 0002）、健康漂移巡检与每日对账；新增 TEXT / CONS / CHGR / LIGHT / FURN / DSGN 6 个行业包，7 包 YAML 全部落地并通过校验与安装测试；飞书、企业微信适配器完整实现 S9 契约（内存/HTTP 网关 + 契约测试）；API 与业务目录同步版本化（app/v1/{api,pack,flow,agents}，共享内核保留 app/）；新增 Console 租户详情生命周期页与 CLI pack drift/reconcile；354 项测试通过。</p>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">实现进度 ↗</a>
@@ -139,7 +147,7 @@
   <div class="section-head reveal" style="margin-top:20px">
     <p class="eyebrow">下一步</p>
     <h2>平台沙箱验收与 P8 上线</h2>
-    <p class="lead">P6/P7 剩余：飞书 / 企业微信的 7 包安装自检与关键路径 E2E、企业微信模板导入向导、平台应用审核与授权材料；P8：三平台回归、安全 / 渗透、备份恢复、性能配额、生产部署与培训上线。真实平台沙箱与真实 LLM 通道待凭据接入后联调；实现细节与已知缺口见实现进度文档。</p>
+    <p class="lead">P6/P7 剩余：真实飞书 / 企业微信沙箱 7 包安装自检与关键路径 E2E、企业微信模板导入向导、平台应用审核与授权材料；P8 剩余：三平台真实回归、渗透测试、实机压测与配额、生产部署 / 监控 / 上线演练与培训。真实平台沙箱、真实 LLM 与 HTTP 网关 inspect_assets 待后续；日常运维、备份恢复与升级/切换演练见运维手册。</p>
     <div class="doc-actions">
       <a class="btn" href="features.html#phases">查看 P0-P8 状态</a>
       <a class="btn btn--ghost" href="install.html">本地启动与测试</a>
@@ -157,7 +165,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.3.0（P0-P4 核心 + 7 个行业包 + 三平台适配器）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.4.0（P0-P4 核心 + 7 个行业包 + 三平台适配器 + P8 加固）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -189,7 +197,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.3.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.4.0 · 实现阶段</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>
   </div>

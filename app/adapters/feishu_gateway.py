@@ -8,7 +8,8 @@ against current Feishu Open Platform docs/scopes before production use:
 
   POST      /open-apis/auth/v3/tenant_access_token/internal
   bitable app prefix /open-apis/bitable/v1/apps/{app_token}:
-    POST|DELETE   /tables[/{table_id}]
+    POST          /tables
+    PUT|DELETE    /tables/{table_id}
     POST|PUT|DELETE /tables/{table_id}/fields[/{field_id}]
     GET|POST      /tables/{table_id}/records
     GET|PUT|DELETE /tables/{table_id}/records/{record_id}
@@ -83,9 +84,11 @@ class InMemoryFeishuGateway:
         self.memory = memory if memory is not None else MemoryAdapter(platform="feishu")
         self.app_token = app_token
         self.token_requests = 0
+        self.request_count = 0
         self._routes = [
             ("POST", r"/open-apis/auth/v3/tenant_access_token/internal", self._token),
             ("POST", _BITABLE + r"/tables", self._create_table),
+            ("PUT", _BITABLE + r"/tables/(?P<table_id>[^/]+)", self._update_table),
             ("DELETE", _BITABLE + r"/tables/(?P<table_id>[^/]+)", self._delete_table),
             ("POST", _BITABLE + r"/tables/(?P<table_id>[^/]+)/fields", self._create_fields),
             ("PUT", _BITABLE + r"/tables/(?P<table_id>[^/]+)/fields/(?P<field_id>[^/]+)", self._update_field),
@@ -122,8 +125,14 @@ class InMemoryFeishuGateway:
     def _ctx(self) -> AdapterContext:
         return AdapterContext(tenant_id=_CURRENT_TENANT.get(), platform="feishu")
 
+    async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict:
+        tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
+        return await self.memory.inspect_assets(
+            AdapterContext(tenant_id=tenant_id, platform="feishu"))
+
     async def request(self, method: str, path: str, json: dict | None = None,
                       params: dict | None = None) -> dict:
+        self.request_count += 1
         body = json if isinstance(json, dict) else {}
         query = params or {}
         for route_method, pattern, handler in self._compiled:
@@ -147,6 +156,12 @@ class InMemoryFeishuGateway:
                          meta=dict(body.get("meta") or {}))
         ref = await self.memory.create_table(self._ctx(), spec)
         return {"tableId": ref.table_id, "name": ref.name, "key": ref.key}
+
+    async def _update_table(self, match, body, params) -> dict:
+        label = body.get("name", "")
+        ref = await self.memory.update_table(
+            self._ctx(), TableRef(match["table_id"], "", ""), label)
+        return {"tableId": ref.table_id, "name": ref.name, "key": ref.key, "label": label}
 
     async def _delete_table(self, match, body, params) -> dict:
         await self.memory.delete_table(self._ctx(), TableRef(match["table_id"], "", match["table_id"]))
@@ -328,7 +343,9 @@ class HttpFeishuGateway:
     Credentials come from constructor args or env refs from app.config
     (``env:FEISHU_APP_ID`` / ``env:FEISHU_APP_SECRET``). ``transport=`` allows
     injecting a ``httpx.MockTransport`` for tests. Secrets/tokens are never
-    logged. Endpoint paths are P0-PoC to verify against live docs.
+    logged. Endpoint paths are P0-PoC to verify against live docs. Limited:
+    no asset snapshot/list-all call is implemented, so ``inspect_assets`` is
+    unavailable and DriftService/health report ADAPTER_INSPECTION_FAILED.
     """
 
     TOKEN_PATH = "/open-apis/auth/v3/tenant_access_token/internal"

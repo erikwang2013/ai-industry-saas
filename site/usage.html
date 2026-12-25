@@ -78,7 +78,7 @@
   <div class="container">
     <p class="eyebrow">使用说明</p>
     <h1>本站怎么用，<br>系统怎么用</h1>
-    <p class="lead">本站操作：导航、搜索（/ 或 Ctrl+K）、中英切换、图片点击放大与缩放、项目宠物互动、返回顶部与打赏。系统使用说明对齐当前实现（v2.3.0：P0-P4 核心、7 个行业包、钉钉 / 飞书 / 企业微信适配器首增；API 前缀 <code>/api/v1</code>、<code>/admin/api/v1</code>，业务目录 <code>app/v1/</code>）；真实平台沙箱与真实 LLM 通道待接入。</p>
+    <p class="lead">本站操作：导航、搜索（/ 或 Ctrl+K）、中英切换、图片点击放大与缩放、项目宠物互动、返回顶部与打赏。系统使用说明对齐当前实现（v2.4.0：P0-P4 核心、7 个行业包、三平台适配器与 P8 离线加固；API 前缀 <code>/api/v1</code>、<code>/admin/api/v1</code>，业务目录 <code>app/v1/</code>）；真实平台沙箱与真实 LLM 通道待接入。</p>
     <div class="doc-actions">
       <a class="btn" href="install.html">安装文档</a>
       <a class="btn btn--ghost" href="features.html">功能迭代</a>
@@ -87,7 +87,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>当前实现 v2.3.0：默认 <code>ADAPTER_MODE=memory</code> 即可跑通选行业开通、升级、切换、覆盖层与漂移巡检；真实平台入口与真实 LLM 待沙箱联调。页面中所有图片（架构图、行业包图、宠物形态、二维码等）都可以点击弹框放大，弹框内可继续放大、缩小、重置或拖拽平移。</p></div></aside>
+<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>当前实现 v2.4.0：默认 <code>ADAPTER_MODE=memory</code> 即可跑通选行业开通、初始导入、升级、切换、覆盖层、备份恢复与漂移巡检；真实平台入口与真实 LLM 待沙箱联调。页面中所有图片（架构图、行业包图、宠物形态、二维码等）都可以点击弹框放大，弹框内可继续放大、缩小、重置或拖拽平移。</p></div></aside>
 <article class="doc">
 
 <h2 id="site">1. 本站使用</h2>
@@ -95,7 +95,7 @@
 <thead><tr><th>功能</th><th>怎么用</th></tr></thead>
 <tbody>
 <tr><td><strong>导航</strong></td><td>首页 / 项目介绍 / 功能迭代 / 版本日志 / 安装文档 / 使用说明；移动端点击右上角按钮展开菜单。</td></tr>
-<tr><td><strong>站内搜索</strong></td><td>点击导航「搜索」或按 /、Ctrl/⌘+K；输入中英文关键词或编号（如 B1-B20、INIT1、SW1、MOLD、v2.3.0）；↑↓ 选择，Enter 打开，Esc 关闭。中英文索引相互独立。</td></tr>
+<tr><td><strong>站内搜索</strong></td><td>点击导航「搜索」或按 /、Ctrl/⌘+K；输入中英文关键词或编号（如 B1-B20、INIT1、SW1、MOLD、v2.4.0）；↑↓ 选择，Enter 打开，Esc 关闭。中英文索引相互独立。</td></tr>
 <tr><td><strong>中英切换</strong></td><td>右上角 EN / 中文 切换到对应语言页面；架构图、Open Graph 图与宠物文件均按语言各存一份（assets/img/zh 与 assets/img/en）。</td></tr>
 <tr><td><strong>图片放大</strong></td><td>点击任意图（架构图、行业包图、宠物形态、表情缩略图、打赏二维码）打开弹框；点击图片或 +/− 按钮/滚轮缩放（100%-400%）；放大后拖拽平移；1:1 重置；Esc 或 × 关闭。</td></tr>
 <tr><td><strong>项目宠物</strong></td><td>首页首屏点「换一种表情」循环预览；宠物区块五种形态卡片 + 十二种表情；点缩略图放大，点名字切换主舞台形态；右下角返回顶部按钮就是垒垒（仅图片、无文字）。</td></tr>
@@ -114,7 +114,7 @@
 <tr><td><strong>AI Agent</strong></td><td>Scheduler / 平台回调 / 机器人 / QA 页</td><td>工具白名单、schema 校验、写回白名单与人工闸门；B13 运行记录与人工反馈。</td></tr>
 </tbody>
 </table>
-<p>当前已实现 Console、服务托管页面与 REST API；平台侧真实入口（原生卡片 / 表单 / 审批 / 机器人）待真实平台沙箱联调后启用。</p>
+<p>已实现 Console（含审计、平台凭据、任务告警、初始导入、Agent 运行记录与看板/问答洞察）、服务托管页面与 REST API；平台侧真实入口（原生卡片 / 表单 / 审批 / 机器人）待真实平台沙箱联调后启用。</p>
 
 <h2 id="onboarding">3. 租户开通与选行业（INIT1-INIT9）</h2>
 <ol>
@@ -124,7 +124,7 @@
   <li><strong>INIT4 参数配置</strong>：<code>PUT /admin/api/v1/tenants/{id}/pack-params</code>（时区、编码前缀、附件限制等），写包参数补丁。</li>
   <li><strong>INIT5 确认安装</strong>：Console 确认安装，或 <code>POST /admin/api/v1/tenants/{id}/pack-install</code>，携带 <code>confirm_token</code> 与 <code>Idempotency-Key</code>；创建 B6 操作记录与 B5 installing 绑定。</li>
   <li><strong>INIT6 事务安装</strong>：按顺序创建底座表、业务表与字段、字典、角色、视图/表单/权限、自动化（确定 <code>trigger_owner</code>）、看板、Agent 与定义缓存；每步记资产映射，失败补偿回滚并标记孤儿资源。</li>
-  <li><strong>INIT7 初始导入（可选）</strong>：设计为模板下载 / 上传、dry-run 与批次导入；当前版本尚未实现，待后续补齐。</li>
+  <li><strong>INIT7 初始导入</strong>：Console 租户页或 API 模板导出 → dry-run 校验（必填/类型/枚举/字典/唯一/引用，含全量分页与 <code>base_*</code> 引用）→ 批次导入（幂等键、100 行/批、失败补偿回滚、B12 审计 best-effort）。</li>
   <li><strong>INIT8 自检</strong>：<code>GET /admin/api/v1/pack-operations/{op_id}/health</code> 或 Console 详情页；核验平台对象、字段映射、权限、自动化、看板与定义缓存；未通过禁止激活。</li>
   <li><strong>INIT9 激活</strong>：Console「激活租户」或 <code>POST /admin/api/v1/tenants/{id}/activate</code>；B5 / B1 → active，写入审计。</li>
 </ol>
@@ -141,11 +141,11 @@
 </ul>
 
 <h2 id="switch">5. 同包升级（IP7）与受控行业切换（SW1-SW10）</h2>
-<p><strong>同包升级（<code>/admin/api/v1/tenants/{id}/pack-upgrade/*</code>，Console 租户详情 → 同包升级）</strong>：<code>preview</code> 生成新旧版本资源 diff、破坏性变更阻断项、覆盖层兼容性与迁移步骤（<code>confirm_token</code>）；<code>execute</code> 在幂等键下冻结租户与绑定、写快照、增量创建表/字段/字典项/角色/表单视图/自动化/看板/Agent 并更新缓存定义、版本与覆盖层，失败补偿回滚；<code>rollback</code> 按快照删除新增平台资源并恢复原版本。实体/字段删除、字段类型变更与状态机变更按破坏性变更阻断；不可逆删除默认禁止，采用「新增字段 + 弃用旧字段」。</p>
+<p><strong>同包升级（<code>/admin/api/v1/tenants/{id}/pack-upgrade/*</code>，Console 租户详情 → 同包升级）</strong>：<code>preview</code> 生成新旧版本资源 diff、破坏性变更阻断项、覆盖层兼容性与迁移步骤（<code>confirm_token</code>）；<code>execute</code> 在幂等键下冻结租户与绑定、写快照、增量创建表/字段/字典项/角色/表单视图/自动化/看板/Agent，字段元数据变更通过 <code>update_field</code> 真实更新，并更新缓存定义、版本与覆盖层，失败补偿回滚；<code>rollback</code> 按快照删除新增/替换后的资源、恢复原字段元数据并复活旧自动化/看板（复活资源获得新平台 ID）。实体/字段删除、字段类型变更与状态机变更按破坏性变更阻断；不可逆删除默认禁止，采用「新增字段 + 弃用旧字段」。</p>
 <p><strong>受控切换（SW1-SW10）</strong>：SW1 申请 <code>POST /admin/api/v1/tenants/{id}/pack-switch/requests</code>（仅租户负责人发起）→ SW2 影响报告 <code>GET|POST /admin/api/v1/pack-switch/{op_id}/impact</code> → SW3 审批 <code>POST .../approve</code>（租户负责人 + 平台管理员双角色，禁止自批）与 <code>POST .../reject</code> → SW4 冻结写入 <code>POST .../freeze</code>（租户/绑定 frozen，WriteGate 拒绝写）→ SW5 快照导出 <code>POST .../snapshot</code>（全部旧表记录 + 资产/定义映射）→ SW6 归档只读 <code>POST .../archive</code>（旧绑定 archived、资产键与定义编码加前缀做命名空间隔离、平台自动化禁用）→ SW7 安装目标包 <code>POST .../install</code> → SW8 数据映射 <code>POST .../mapping-preview</code> 与 <code>POST .../migrate</code>（当前迁移共享主数据 <code>base_dictionary_item</code> 与 <code>base_partner_master</code>，业务数据默认不迁移）→ SW9 校验激活 <code>POST .../activate</code>（失败自动回滚目标包并恢复旧绑定）→ SW10 审计与留存清理：<code>GET /admin/api/v1/archives</code>、<code>POST /admin/api/v1/archives/{id}/cleanup-request|cleanup-approve|cleanup</code>（B16 双人复核 + 留存期校验 + 清理快照与删除证明）。任意步骤可 <code>POST .../rollback</code> 恢复旧绑定与租户状态。</p>
 
 <h2 id="overrides">6. 租户覆盖层（B20）</h2>
-<p>Console 路径：租户详情 → 行业包定制；API：<code>GET/POST /admin/api/v1/tenants/{id}/pack-overrides</code>、<code>POST /admin/api/v1/pack-overrides/{id}/approve|rollback</code>、<code>GET /admin/api/v1/tenants/{id}/pack-overrides/upgrade-compat</code>。允许类型：<code>add_field</code>（新增可选字段，真实调用适配器在平台表创建字段）、<code>add_enum_option</code>（枚举新增）、<code>rename_label</code>（显示标签改名）、<code>form_layout</code>（表单字段重排 / 子集）、<code>form_default</code>（表单默认值）、<code>dashboard_filter</code>（看板筛选）。提交 → 租户负责人 / 平台管理员审批（禁止自批）→ 生效 → 可回滚；禁止删除核心字段、改变状态机语义、绕过人工闸门或修改权限核心语义。升级时自动评估覆盖兼容性（<code>compatible</code> / <code>needs_review</code>），不兼容项不阻断升级并提示复核。当前适配器契约无字段改名/枚举选项更新 API，这两类仅持久化 B20 元数据与已安装定义缓存。</p>
+<p>Console 路径：租户详情 → 行业包定制；API：<code>GET/POST /admin/api/v1/tenants/{id}/pack-overrides</code>、<code>POST /admin/api/v1/pack-overrides/{id}/approve|rollback</code>、<code>GET /admin/api/v1/tenants/{id}/pack-overrides/upgrade-compat</code>。允许类型：<code>add_field</code>（新增可选字段，真实调用适配器在平台表创建字段）、<code>add_enum_option</code>（枚举新增，<code>update_field</code> 更新平台字段）、<code>rename_label</code>（字段标签经 <code>update_field</code>、实体表标签经 <code>update_table</code> 更新平台）、<code>form_layout</code>（表单字段重排 / 子集）、<code>form_default</code>（表单默认值）、<code>dashboard_filter</code>（看板筛选）。提交 → 租户负责人 / 平台管理员审批（禁止自批）→ 生效 → 可回滚；禁止删除核心字段、改变状态机语义、绕过人工闸门或修改权限核心语义。升级时自动评估覆盖兼容性（<code>compatible</code> / <code>needs_review</code>），不兼容项不阻断升级并提示复核。表单/看板/Agent 标签与布局/默认值/筛选更新服务端已安装定义缓存；目标资产缺失或适配器不支持时回退元数据。</p>
 
 <h2 id="console">7. Console 管理后台</h2>
 <ol>
@@ -155,13 +155,20 @@
   <li><code>/console/tenants/{id}</code> — 租户详情：健康检查与漂移巡检；选行业安装向导（预览 → 确认安装 → 自检 → 激活）；同包升级（预览 → 执行 → 回滚）；受控行业切换（申请 → 影响 → 审批 → 冻结 → 快照 → 归档 → 安装 → 映射 / 迁移 → 激活 → 回滚）；行业包定制；归档管理与留存清理；最近操作。</li>
   <li><code>/console/packs</code> — 行业包列表（状态、版本、计数）。</li>
   <li><code>/console/operations</code> — 操作记录列表。</li>
+  <li><code>/console/audit</code> — 审计查询（平台管理员全租户，租户用户仅本租户）。</li>
+  <li><code>/console/credentials</code> — 平台凭据引用管理（仅平台管理员，仅允许 <code>env:/vault:/kms:/secret:</code> 引用）。</li>
+  <li><code>/console/jobs</code> — 任务/告警与失败/死信重试（仅平台管理员）。</li>
+  <li><code>/console/tenants/{id}/import</code> — 初始导入（模板、dry-run、批次导入）。</li>
+  <li><code>/console/tenants/{id}/agent-runs</code> — 租户 Agent 运行记录（B13 查询与过滤）。</li>
+  <li><code>/console/tenants/{id}/insights</code> — 租户看板与问答/Agent 定义洞察。</li>
   <li>服务托管页面：<code>/f/{tenant_code}/{form_code}?token=...</code>、<code>/dashboard/{tenant_code}/{dashboard_code}?token=...</code>、<code>/qa/{tenant_code}?token=...</code>。</li>
 </ol>
-<p>设计中的平台凭据、审计聚合查询、任务 / 队列告警等管理页面尚未在 Console 落地，当前可通过运行态库、API 与 CLI 查看。</p>
+<p>真实平台入口、平台应用审核、渗透/实机压测与生产部署培训仍待外部条件；日常运维、备份恢复与升级/切换演练见 <a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">docs/运维手册.md</a>。</p>
 
 <h2 id="api">8. API、CLI 与目录版本化</h2>
 <ul>
   <li><strong>API 版本化</strong>：服务 API 统一 <code>/api/v1/*</code>，Console 管理 API 统一 <code>/admin/api/v1/*</code>（版本常量见 <code>app/constants.py</code>）；<code>/healthz</code>、<code>/metrics</code>、Console 页面与托管 HTML 页面不带版本前缀。</li>
+  <li><strong>Console 管理 API（运营/合规）</strong>：审计/凭据/任务/Agent 运行与洞察、初始导入、B16 数据请求、租户备份与恢复（<code>/admin/api/v1/audit-logs</code>、<code>/platform-credentials</code>、<code>/jobs</code>、<code>/tenants/{id}/agent-runs</code>、<code>/tenants/{id}/insights</code>、<code>/tenants/{id}/import/*</code>、<code>/tenants/{id}/data-requests</code>、<code>/tenants/{id}/backup</code>、<code>/snapshots/{id}/verify</code>、<code>/backup/{id}/restore-dry-run|restore</code>）。</li>
   <li><strong>业务目录版本化</strong>：<code>app/v1/api/</code>（v1 路由：auth / admin / pack_lifecycle / forms / callbacks / qa）、<code>app/v1/pack/</code>（manifest / validator / registry / installer / snapshot / override / upgrade / switch / drift）、<code>app/v1/flow/</code>、<code>app/v1/agents/</code>、<code>app/v1/tenants.py</code>、<code>hosted_forms.py</code>、<code>console_lifecycle.py</code>；共享内核（config / db / models / errors / constants / security / audit / adapters / console_templates）保留在 <code>app/</code>，后续 v2 平行新增 <code>app/v2/</code>。</li>
   <li><strong>CLI</strong>：
 <pre><code>.venv/bin/python -m app.cli pack validate packs/mold
@@ -170,13 +177,19 @@
 .venv/bin/python -m app.cli pack drift &lt;tenant_id&gt;
 .venv/bin/python -m app.cli pack reconcile &lt;tenant_id&gt;
 .venv/bin/python -m app.cli tenant list
+.venv/bin/python -m app.cli tenant backup &lt;tenant_id&gt;
+.venv/bin/python -m app.cli tenant verify-backup &lt;snapshot_id&gt;
+.venv/bin/python -m app.cli tenant restore-dry-run &lt;tenant_id&gt; &lt;snapshot_id&gt;
+.venv/bin/python -m app.cli tenant restore &lt;tenant_id&gt; &lt;snapshot_id&gt; --confirm-token &lt;TOKEN&gt;
 .venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000</code></pre></li>
+  <li><strong>备份与恢复</strong>：<code>tenant backup</code> 导出运行态配置 + 平台数据快照（canonical SHA-256）；<code>verify-backup</code> 校验；<code>restore-dry-run</code> 只读差异并签发一次性恢复令牌（30 分钟）；<code>restore --confirm-token</code> 恢复平台记录与覆盖层（逐记录非事务，审计记录）。</li>
+  <li><strong>通知配置（可选）</strong>：<code>SMTP_*</code>（含 <code>SMTP_USE_SSL</code>）与 <code>SMS_API_URL/API_KEY_REF/SENDER</code>；未配置时保留模拟发送路径。</li>
   <li><strong>适配器模式</strong>：<code>ADAPTER_MODE=memory|dingtalk|feishu|wecom</code>；四种适配器运行同一套 S9 契约测试。</li>
 </ul>
 
 <h2 id="faq">9. 常见问题</h2>
 <h3>现在能安装服务端吗？</h3><p>可以。按安装文档创建虚拟环境并安装依赖后，运行 <code>.venv/bin/python -m app.cli serve</code> 即可启动（默认 SQLite + memory 适配器，首次启动自动建表并创建管理员 <code>admin</code> / <code>admin123456</code>）；真实平台与真实 LLM 需配置凭据并按 P0 能力矩阵核对端点与签名。</p>
-<h3>现在实现到什么程度？</h3><p>v2.3.0：P0-P4 核心（底座、流程框架、工具网关 / Agent / 问答、覆盖层 / 同包升级 / 受控切换 / 归档清理 / 漂移对账）、7 个行业包定义、钉钉 / 飞书 / 企业微信适配器首增，354 项测试通过；真实平台沙箱、真实 LLM、P6/P7 逐包验收与 P8 安全 / 性能 / 实机验收待后续。</p>
+<h3>现在实现到什么程度？</h3><p>v2.4.0：P0-P4 核心（底座、流程框架、工具网关 / Agent / 问答、覆盖层 / 同包升级 / 受控切换 / 归档清理 / 漂移对账）、7 个行业包定义与离线真实包 E2E、三平台适配器首增（含字段/表更新与内存网关巡查）、Console 管理补齐、INIT7 初始导入、真实通知通道、B16 数据请求、备份恢复执行、安全基线、看板缓存与性能/并发测试，546 项测试通过；真实平台沙箱、真实 LLM、P6/P7 逐包验收、渗透/实机压测与生产上线待后续。</p>
 <h3>业务数据存在哪里？</h3><p>多平台版业务数据沉淀在平台 AI 表格（钉钉 / 企业微信 / 飞书）；服务侧只保留控制面运行态库，不建设核心业务数据库。</p>
 <h3>一个租户能同时用多个行业包吗？</h3><p>不能。一个租户同一时刻只绑定一个生效行业包；初始化时选择一次，跨包切换必须走受控流程并归档旧包只读。</p>
 <h3>AI 会自动审批、关闭项目或做责任判定吗？</h3><p>不会。AI 只做识别、建议、提醒与摘要；关键决策由行业包声明为人工确认事项，Agent 不绕过权限与审批。</p>
@@ -194,7 +207,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.3.0（P0-P4 核心 + 7 个行业包 + 三平台适配器）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.4.0（P0-P4 核心 + 7 个行业包 + 三平台适配器 + P8 加固）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -226,7 +239,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.3.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.4.0 · 实现阶段</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>
   </div>

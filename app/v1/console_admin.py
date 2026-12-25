@@ -19,8 +19,8 @@ from app.constants import (
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import (
-    JobRunState, PackInstalledAsset, PlatformCredential, RuntimeAuditLog, Tenant,
-    TenantPackBinding,
+    JobRunState, PackInstalledAsset, PackInstalledDefinition, PlatformCredential,
+    RuntimeAuditLog, Tenant, TenantPackBinding,
 )
 from app.security import as_utc
 from app.v1.api.deps import ensure_tenant_access, get_db, is_platform_admin
@@ -29,6 +29,8 @@ from app.v1.api.utils import get_request_id
 CREDENTIAL_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{1,63}$")
 SECRET_REF_RE = re.compile(r"^(env|vault|kms|secret):[A-Za-z0-9_./:-]{1,200}$")
 CREDENTIAL_STATUSES = ("active", "revoked")
+AGENT_RUN_PAGE_SIZE = 100
+AGENT_RUN_SCAN_LIMIT = 10_000
 AGENT_RUN_FIELDS = (
     "agent_code", "trigger_type", "trigger_source", "model", "prompt_version",
     "status", "report_type", "error", "token_input", "token_output", "cost",
@@ -509,25 +511,126 @@ class ConsoleAdminService:
 
         adapter = PackEngine(self.db, adapter_factory=self.adapter_factory)._get_adapter(tenant)
         ctx = AdapterContext(tenant_id=tenant_id, platform=tenant.platform, request_id=request_id)
-        try:
-            page = await adapter.list_records(
-                ctx, table_ref,
-                QuerySpec(limit=limit, order_by=["-started_at"], filters={}),
+        items: list[dict] = []
+        cursor: str | None = None
+        scanned = 0
+        truncated = False
+        while len(items) < limit and scanned < AGENT_RUN_SCAN_LIMIT:
+            batch_limit = min(max(limit, AGENT_RUN_PAGE_SIZE), AGENT_RUN_SCAN_LIMIT - scanned)
+            try:
+                page = await adapter.list_records(
+                    ctx, table_ref,
+                    QuerySpec(limit=batch_limit, cursor=cursor, order_by=["-started_at"], filters={}),
+                )
+            except PlatformError as exc:
+                raise AppError(
+                    ErrorCode.PLATFORM_OPERATION_FAILED, exc.message or exc.code, 502,
+                    {"platform_code": exc.code, "raw_status": exc.raw_status},
+                ) from exc
+            batch = getattr(page, "items", None) or []
+            scanned += len(batch)
+            for record in batch:
+                fields = record.fields or {}
+                if agent_code and fields.get("agent_code") != agent_code:
+                    continue
+                if status and fields.get("status") != status:
+                    continue
+                items.append(serialize_agent_run(record))
+                if len(items) >= limit:
+                    break
+            next_cursor = getattr(page, "next_cursor", None)
+            if not batch or not next_cursor or next_cursor == cursor:
+                cursor = None
+                break
+            cursor = next_cursor
+        else:
+            truncated = len(items) < limit and cursor is not None and scanned >= AGENT_RUN_SCAN_LIMIT
+        return {
+            "available": True, "items": items, "total": len(items),
+            "scanned": scanned, "truncated": truncated,
+        }
+
+    # ------------------------------------------------------------ tenant insights
+    def list_tenant_insights(self, tenant_id: int, user) -> dict:
+        ensure_tenant_access(user, tenant_id)
+        tenant = self.db.get(Tenant, tenant_id)
+        if tenant is None:
+            raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+        binding = (
+            self.db.query(TenantPackBinding)
+            .filter(
+                TenantPackBinding.tenant_id == tenant_id,
+                TenantPackBinding.binding_status.in_(ACTIVE_BINDING_STATUSES),
             )
-        except PlatformError as exc:
-            raise AppError(
-                ErrorCode.PLATFORM_OPERATION_FAILED, exc.message or exc.code, 502,
-                {"platform_code": exc.code, "raw_status": exc.raw_status},
-            ) from exc
-        items = []
-        for record in getattr(page, "items", None) or []:
-            fields = record.fields or {}
-            if agent_code and fields.get("agent_code") != agent_code:
-                continue
-            if status and fields.get("status") != status:
-                continue
-            items.append(serialize_agent_run(record))
-        return {"available": True, "items": items, "total": len(items)}
+            .order_by(TenantPackBinding.id.desc())
+            .first()
+        )
+        empty = {"dashboards": [], "agents": []}
+        if binding is None:
+            return empty
+        defs = (
+            self.db.query(PackInstalledDefinition)
+            .filter(
+                PackInstalledDefinition.tenant_id == tenant_id,
+                PackInstalledDefinition.pack_id == binding.pack_id,
+                PackInstalledDefinition.pack_version == binding.pack_version,
+                PackInstalledDefinition.def_type.in_(("dashboard", "agent")),
+            )
+            .all()
+        )
+        if not defs:
+            return empty
+        dash_meta: dict[str, dict] = {}
+        assets = (
+            self.db.query(PackInstalledAsset)
+            .filter(
+                PackInstalledAsset.tenant_id == tenant_id,
+                PackInstalledAsset.pack_id == binding.pack_id,
+                PackInstalledAsset.pack_version == binding.pack_version,
+                PackInstalledAsset.asset_type == "dashboard",
+                PackInstalledAsset.status == "active",
+            )
+            .all()
+        )
+        for asset in assets:
+            dash_meta[asset.asset_key] = asset.meta if isinstance(asset.meta, dict) else {}
+
+        def _body(row: PackInstalledDefinition) -> dict:
+            body = row.body_json
+            if isinstance(body, str):
+                try:
+                    body = json.loads(body)
+                except ValueError:
+                    body = {}
+            return body if isinstance(body, dict) else {}
+
+        dashboards: list[dict] = []
+        agents: list[dict] = []
+        for row in defs:
+            body = _body(row)
+            if row.def_type == "dashboard":
+                widgets = body.get("widgets")
+                meta = dash_meta.get(row.code) or {}
+                dashboards.append({
+                    "key": row.code,
+                    "name": body.get("name") or body.get("label") or row.code,
+                    "mode": body.get("mode") or meta.get("mode") or "",
+                    "widget_count": len(widgets) if isinstance(widgets, list) else 0,
+                })
+            elif row.def_type == "agent":
+                triggers = body.get("triggers")
+                qa_roles = body.get("qa_roles")
+                write_tools = body.get("write_tools")
+                agents.append({
+                    "key": row.code,
+                    "name": body.get("name") or body.get("label") or row.code,
+                    "triggers": list(triggers) if isinstance(triggers, list) else [],
+                    "qa_roles": list(qa_roles) if isinstance(qa_roles, list) else [],
+                    "write_tools": list(write_tools) if isinstance(write_tools, list) else [],
+                })
+        dashboards.sort(key=lambda item: item["key"])
+        agents.sort(key=lambda item: item["key"])
+        return {"dashboards": dashboards, "agents": agents}
 
 
 def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
@@ -766,5 +869,30 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
                 available=data.get("available", False), reason=data.get("reason"),
                 runs=data.get("items", []), total=data.get("total", 0),
                 filters={"agent_code": agent_code or "", "status": status or ""},
+            ),
+        )
+
+    # ------------------------------------------------------------ tenant insights
+    @app.get(
+        "/console/tenants/{tenant_id}/insights",
+        response_class=HTMLResponse, include_in_schema=False,
+    )
+    def console_tenant_insights_page(tenant_id: int, request: Request, db: Session = Depends(get_db)):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        from app.v1 import tenants as tenant_service
+
+        try:
+            data = _service(request, db).list_tenant_insights(tenant_id, user)
+            tenant = tenant_service.serialize_tenant(tenant_service.get_tenant(db, tenant_id))
+        except (AppError, PlatformError) as exc:
+            return _redirect("/console/tenants", _fail(exc))
+        return templates.TemplateResponse(
+            request=request, name="console_admin_insights.html",
+            context=ctx(
+                request, user, active="tenants", error=request.query_params.get("error"),
+                tenant=tenant, tenant_id=tenant_id,
+                dashboards=data["dashboards"], agents=data["agents"],
             ),
         )

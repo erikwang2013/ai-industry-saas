@@ -8,7 +8,7 @@
 
 ## 简介
 
-本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.3.0）**，包含总体方案、可开发级详细功能设计、开发任务规划，以及 FastAPI 服务实现、7 个行业包定义与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
+本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.4.0）**，包含总体方案、可开发级详细功能设计、开发任务规划，以及 FastAPI 服务实现、7 个行业包定义与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
 
 - **通用底座**：租户与组织、角色权限、审计、通知、审批、Agent 工具网关与运行时、行业包引擎、通用数据表 B1-B20、管理后台 Console，以及**后台选行业初始化**与**受控行业切换/升级**机制。
 - **行业包**：声明式定义该行业的主对象、数据表、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换行业或升级行业包走受控流程（冻结→快照/归档→安装→校验→激活→审计）。
@@ -59,7 +59,7 @@
 
 每个行业包均按同一详略模板给出：行业定位、端到端流程与状态机、数据表字典（D 系列，通用支撑映射 B 表）、角色与入口（R 系列）、表单与卡片（F 系列）、自动化触发（A 系列）、AI Agents（G 系列）、看板与 AI 问答（DB 系列）、编码规则/字典/样例数据、防呆规则（PY 系列）、初始化套用与验收清单、行业默认参数与决策、专属二期扩展、仓库落地差异。
 
-7 个行业包定义已全部落地在 `packs/{mold,text,cons,chgr,light,furn,dsgn}/`（manifest + 定义 YAML + prompts + seed + tests），均通过校验器与 MemoryAdapter 下钉钉 / 企业微信能力档的预览→安装→健康→激活测试。
+7 个行业包定义已全部落地在 `packs/{mold,text,cons,chgr,light,furn,dsgn}/`（manifest + 定义 YAML + prompts + seed + tests），均通过校验器、MemoryAdapter 能力档与真实包 E2E（飞书能力档、MOLD→TEXT 切换/回滚、DSGN 升级/回滚、三适配器内存网关安装与漂移）测试。
 
 ## 核心功能
 
@@ -71,11 +71,11 @@
 | 后台选行业初始化 | 选择行业包→安装预览（表/角色/表单/自动化/Agent/看板/字典）→参数配置→确认审批→事务安装→初始导入→自检→激活；失败回滚不留半安装状态 |
 | 受控切换与升级 | 同包升版（预览→快照→迁移→校验→回滚）；跨包切换（申请→影响报告→审批→冻结→快照/导出→归档旧包只读→安装新包→数据映射→校验→激活→审计→留存期满清理） |
 | 通用表与元模型 | B1-B20：租户、用户组织、角色权限、行业包注册/绑定/操作记录、附件、通知模板/发件箱/偏好、审批记录、操作日志、Agent 运行、系统参数与编码规则、工作日历、数据请求与销毁、往来主数据、任务运行与幂等、枚举字典、租户覆盖层 |
-| 通知与审批 | 模板化通知、发件箱重试/回执、升级/催办、静默与汇总、降级通道、个人偏好；审批路由、转交/撤回/超时提醒、平台审批适配 |
+| 通知与审批 | 模板化通知、发件箱重试/回执、升级/催办、静默与汇总、降级通道、个人偏好；SMTP 邮件（STARTTLS/SSL）与 HTTP 短信真实通道；审批路由、转交/撤回/超时提醒、平台审批适配 |
 | 审计与安全 | 操作日志仅追加（含租户/行业包版本/平台标识/变更前后值/请求 ID/敏感操作）；Agent 安全、LLM 数据最小化与脱敏、租户隔离、附件与图纸保护、间接提示词注入防护、留存与销毁、供应链与行业包签名 |
 | Agent 运行时 | 统一工具网关 S1-S10、结构化输出 schema 校验、写回白名单、人工确认闸门、运行记录与人工反馈、LLM 评测门禁 |
 | 看板与 AI 问答 | 看板框架与只读兜底页、管理层 AI 问答（回答附主对象与记录依据） |
-| 管理后台 Console | 租户与选行业向导、行业包管理、升级/切换控制台、租户覆盖层、平台能力矩阵、平台凭据、审计查询、任务/告警、健康检查/漂移、导出归档与留存清理、只读看板/问答入口 |
+| 管理后台 Console | 概览、租户与选行业向导、初始导入、行业包管理、升级/切换控制台、租户覆盖层、审计查询、平台凭据、任务/告警重试、租户 Agent 运行记录、看板与问答洞察、健康检查/漂移、归档清理 |
 | 服务托管兜底 | 平台缺失或受限能力由服务托管 H5/Web 表单、只读看板、问答页、消息中心、审批动作与定时扫描兜底，不改变行业包触发语义与验收结果 |
 
 ### 行业包（每包均包含）
@@ -117,7 +117,7 @@
 
 总工期约 **22 周（11 个双周 Sprint，建议周期 20-24 周）**；细化工作量约 **315 人天**（含 15% 缓冲约 **300-340 人天**），建议 7-8 人团队；若只启用一个平台或部分行业包，可按对应范围裁剪（单平台约减 25-35%）。
 
-> 当前实现进度：**v2.3.0（P0-P4 核心 + 7 个行业包 + 钉钉/飞书/企业微信适配器）**，详见 [`docs/实现进度.md`](docs/实现进度.md)。
+> 当前实现进度：**v2.4.0（P0-P4 核心 + 7 个行业包 + 三平台适配器 + P8 加固）**，详见 [`docs/实现进度.md`](docs/实现进度.md)。
 
 ## 项目目录说明
 
@@ -141,6 +141,9 @@ ai-industry-saas/
 │   │   │   ├── auth.py           # /admin/api/v1/auth/* 登录/登出/当前用户
 │   │   │   ├── admin.py          # /admin/api/v1/*：行业包校验/发布、租户、预览/安装/激活/健康检查、能力矩阵
 │   │   │   ├── pack_lifecycle.py # /admin/api/v1/*：覆盖层、同包升级、受控切换、归档清理、漂移对账
+│   │   │   ├── console_admin.py  # /admin/api/v1/*：审计查询、平台凭据、任务/告警、Agent 运行记录、看板/问答洞察
+│   │   │   ├── imports.py        # /admin/api/v1/*：INIT7 初始导入模板 / dry-run / 批次导入
+│   │   │   ├── compliance.py     # /admin/api/v1/*：B16 数据请求、租户备份/校验/恢复
 │   │   │   ├── forms.py          # 托管表单/附件/字典/厂历/看板/问答页面与 /api/v1/* 接口
 │   │   │   ├── callbacks.py      # POST /api/v1/platform/{platform}/callback 统一回调入口
 │   │   │   ├── qa.py             # POST /api/v1/qa/ask、/api/v1/qa/feedback
@@ -150,15 +153,19 @@ ai-industry-saas/
 │   │   │   ├── override.py       # B20 租户覆盖层（校验/审批/应用/回滚/升级兼容）
 │   │   │   ├── upgrade.py        # IP7 同包升级（diff/快照/增量应用/补偿/回滚）
 │   │   │   ├── switch.py         # SW1-SW10 受控切换与归档清理
-│   │   │   └── drift.py          # 健康漂移巡检/每日对账/修复建议
+│   │   │   ├── drift.py          # 健康漂移巡检/每日对账/修复建议
+│   │   │   └── imports.py        # INIT7 初始导入（模板/校验/批次写入/幂等/补偿/B12）
 │   │   ├── flow/                 # 流程与写回框架
 │   │   │   ├── state_machine.py / write_gate.py / records.py
-│   │   │   └── notifications.py / approval.py / automation.py / callbacks.py
+│   │   │   └── notifications.py / channels.py / approval.py / automation.py / callbacks.py
 │   │   ├── agents/               # Agent 运行时与工具网关
 │   │   │   ├── tools.py / providers.py / runner.py / qa.py
 │   │   ├── tenants.py            # 租户服务
-│   │   ├── hosted_forms.py       # 服务托管表单/看板/问答页
-│   │   └── console_lifecycle.py  # Console 租户向导/详情/升级/切换/覆盖层/归档/漂移页面路由
+│   │   ├── hosted_forms.py       # 服务托管表单/看板/问答页（含看板 60s 缓存与数据范围过滤）
+│   │   ├── console_lifecycle.py  # Console 租户向导/详情/升级/切换/覆盖层/归档/漂移页面路由
+│   │   ├── console_admin.py      # Console 审计/凭据/任务/Agent 运行/看板问答洞察页面路由与查询服务
+│   │   ├── console_import.py     # Console 初始导入页面路由
+│   │   └── compliance.py         # B16 数据请求与租户备份/恢复服务
 │   └── console_templates/        # Jinja2 页面（Console + 托管表单/看板/问答页）
 ├── packs/                        # 7 个行业包（统一结构：manifest + 定义 YAML + prompts + tests）
 │   ├── mold/                     # 模具 MOLD（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
@@ -169,8 +176,8 @@ ai-industry-saas/
 │   ├── furn/                     # 家具 FURN（31 表 / 18 角色 / 32 表单 / 27 自动化 / 9 Agent / 11 看板 / 28 防呆）
 │   └── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
 ├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive）
-├── tests/                        # 354 项测试（契约、引擎、P4 生命周期、流程、API、7 包安装 E2E）
-├── docs/                         # 方案/详细设计/开发任务规划/实现进度
+├── tests/                        # 546 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全/7 包真实 E2E/OpenAPI 迁移）
+├── docs/                         # 方案/详细设计/开发任务规划/实现进度/运维手册
 ├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/，与 site/ 分开）
 ├── site/                         # 中英双语静态项目站点
 ├── Dockerfile / docker-compose.yml
@@ -223,7 +230,7 @@ mkdir -p data
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（应为 354 passed）
+# 运行全量测试（应为 546 passed）
 .venv/bin/pytest -q
 
 # 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive；SQLite 默认）
@@ -306,7 +313,7 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 > **API 版本化**：所有 JSON API 统一带版本前缀——服务 API 为 `/api/v1/*`，Console 管理 API 为 `/admin/api/v1/*`（版本常量见 `app/constants.py` 的 `API_PREFIX` / `ADMIN_API_PREFIX`）。业务代码目录同步版本化：v1 API 路由位于 `app/v1/api/`，v1 业务服务位于 `app/v1/pack/`、`app/v1/flow/`、`app/v1/agents/`，跨版本共享内核（配置/模型/适配器/审计）保留在 `app/`；后续 v2 平行新增 `app/v2/`。`/healthz`、`/metrics`、Console 页面（`/console/*`）与服务托管 HTML 页面（`/f/*`、`/dashboard/*`、`/qa/*`）不带版本前缀。
 
-- **Console**：`/console/login` 登录后查看概览、租户、行业包、操作记录（`/console/`、`/console/tenants`、`/console/packs`、`/console/operations`）；租户详情页 `/console/tenants/{id}` 集成选行业向导、安装进度与自检、同包升级、受控切换、租户覆盖层、归档清理与漂移巡检。
+- **Console**：`/console/login` 登录后查看概览、租户、行业包、操作记录、审计、平台凭据、任务告警（`/console/`、`/console/tenants`、`/console/packs`、`/console/operations`、`/console/audit`、`/console/credentials`、`/console/jobs`）；租户详情页 `/console/tenants/{id}` 集成选行业向导、初始导入、安装进度与自检、同包升级、受控切换、租户覆盖层、归档清理、漂移巡检、Agent 运行记录与看板/问答洞察。
 - **服务托管页面**（需表单令牌，平台 OAuth 免登待接入）：
   - 表单：`/f/{tenant_code}/{form_code}?token=...`
   - 只读看板：`/dashboard/{tenant_code}/{dashboard_code}?token=...`
@@ -324,6 +331,10 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   - 受控切换：`POST /admin/api/v1/tenants/{tenant_id}/pack-switch/requests`、`GET|POST /admin/api/v1/pack-switch/{op_id}/impact`、`POST /admin/api/v1/pack-switch/{op_id}/approve|reject|freeze|snapshot|archive|install|mapping-preview|migrate|activate|rollback`
   - 归档与清理：`GET /admin/api/v1/archives`、`POST /admin/api/v1/archives/{id}/cleanup-request|cleanup-approve|cleanup`
   - 漂移与对账：`GET /admin/api/v1/tenants/{tenant_id}/drift`、`POST /admin/api/v1/tenants/{tenant_id}/drift/inspect`、`GET|POST /admin/api/v1/tenants/{tenant_id}/reconcile`
+- **Console 管理 API（运营与合规）**：
+  - 审计/凭据/任务/Agent：`GET /admin/api/v1/audit-logs`、`GET/POST/PUT/DELETE /admin/api/v1/platform-credentials`、`GET /admin/api/v1/jobs`、`POST /admin/api/v1/jobs/{id}/retry`、`GET /admin/api/v1/tenants/{id}/agent-runs`、`GET /admin/api/v1/tenants/{id}/insights`
+  - 初始导入：`GET /admin/api/v1/tenants/{id}/import/template/{entity}`、`POST .../import/dry-run`、`POST .../import`
+  - 数据请求与备份：`GET/POST /admin/api/v1/tenants/{id}/data-requests`、`POST .../data-requests/{req_id}/approve|reject|execute`、`POST /admin/api/v1/tenants/{id}/backup`、`GET /admin/api/v1/snapshots/{snapshot_id}/verify`、`POST .../backup/{snapshot_id}/restore-dry-run|restore`
 - **CLI**：
   ```bash
   .venv/bin/python -m app.cli pack validate packs/mold
@@ -332,14 +343,19 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   .venv/bin/python -m app.cli pack drift <tenant_id>
   .venv/bin/python -m app.cli pack reconcile <tenant_id>
   .venv/bin/python -m app.cli tenant list
+  .venv/bin/python -m app.cli tenant backup <tenant_id>
+  .venv/bin/python -m app.cli tenant verify-backup <snapshot_id>
+  .venv/bin/python -m app.cli tenant restore-dry-run <tenant_id> <snapshot_id>
+  .venv/bin/python -m app.cli tenant restore <tenant_id> <snapshot_id> --confirm-token <TOKEN>
   ```
 
 ### 7. 配置与适配器
 
 - 环境变量见 [`.env.example`](.env.example)：`DATABASE_URL`、`SECRET_KEY`、`CONFIRM_TOKEN_TTL_SECONDS`、平台凭据引用、`ADAPTER_MODE`、`LLM_PROVIDER` 等。
 - `ADAPTER_MODE=memory`（默认）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
-- `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
-- 当前已实现 P0-P4 核心能力、7 个行业包定义与钉钉 / 飞书 / 企业微信适配器首增（354 项测试通过）；真实平台沙箱、真实 LLM 通道、P6/P7 逐包验收与 P8 安全/性能/实机验收待后续，详见 [`docs/实现进度.md`](docs/实现进度.md)。
+- `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试，支持 `update_field`/`update_table`、内存网关 `inspect_assets`；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
+- 通知真实通道（可选，默认关闭走模拟）：`SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME`、`SMTP_PASSWORD_REF`、`SMTP_FROM`、`SMTP_STARTTLS`、`SMTP_USE_SSL`、`SMTP_TIMEOUT_SECONDS`、`SMS_API_URL`、`SMS_API_KEY_REF`、`SMS_SENDER`。
+- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器首增与 P8 离线加固（546 项测试通过）；真实平台沙箱、真实 LLM 通道、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续，详见 [`docs/实现进度.md`](docs/实现进度.md) 与 [`docs/运维手册.md`](docs/运维手册.md)。
 
 ## 项目宠物 · 垒垒（Leilei）
 
@@ -365,7 +381,8 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   - [`03-流程表单通知审批与工具网关.md`](docs/详细功能设计/03-流程表单通知审批与工具网关.md)：表单与写回闸门、状态机、自动化、通知、审批、工具网关 S1-S10、服务托管页面与 Console API
   - [`04-Agent看板安全测试与7个行业包配置开发.md`](docs/详细功能设计/04-Agent看板安全测试与7个行业包配置开发.md)：Agent 运行时、看板与查询、安全合规、测试验收、7 包配置开发
 - [`docs/开发任务规划.md`](docs/开发任务规划.md)：分阶段任务清单（0.5-5 人天粒度）、依赖、里程碑、22 周/11 Sprint 排期、角色分配、工作量汇总与验收门禁
-- [`docs/实现进度.md`](docs/实现进度.md)：v2.3.0 实现进度（P0-P4 核心、7 个行业包、三平台适配器、任务编号对照、本地运行与测试、已知缺口）
+- [`docs/实现进度.md`](docs/实现进度.md)：v2.4.0 实现进度（P0-P4 核心、7 个行业包、三平台适配器、P8 加固、任务编号对照、本地运行与测试、已知缺口）
+- [`docs/运维手册.md`](docs/运维手册.md)：部署、监控巡检、备份恢复、升级/切换/回滚演练与故障处置 runbook
 - 关联仓库：[`../ai-industry`](../ai-industry)（自建版：Laravel + Filament + Vue3 H5 + PostgreSQL）
 
 ## 开源许可

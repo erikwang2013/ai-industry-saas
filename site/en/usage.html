@@ -78,7 +78,7 @@
   <div class="container">
     <p class="eyebrow">USAGE</p>
     <h1>How to use this site,<br>and how the system works</h1>
-    <p class="lead">On this site: navigation, search (/ or Ctrl+K), language switch, image lightbox zoom, project pet interaction, back-to-top and donations. The system usage section follows the current implementation (v2.3.0: P0-P4 core, 7 industry packs, first increments of DingTalk / Feishu / WeCom adapters; API prefixes <code>/api/v1</code> and <code>/admin/api/v1</code>, business directory <code>app/v1/</code>); real platform sandboxes and the real LLM channel are pending.</p>
+    <p class="lead">On this site: navigation, search (/ or Ctrl+K), language switch, image lightbox zoom, project pet interaction, back-to-top and donations. The system usage section follows the current implementation (v2.4.0: P0-P4 core, 7 industry packs, three-platform adapters and P8 offline hardening; API prefixes <code>/api/v1</code> and <code>/admin/api/v1</code>, business directory <code>app/v1/</code>); real platform sandboxes and the real LLM channel are pending.</p>
     <div class="doc-actions">
       <a class="btn" href="install.html">Installation</a>
       <a class="btn btn--ghost" href="features.html">Features</a>
@@ -87,7 +87,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>Current implementation v2.3.0: the default <code>ADAPTER_MODE=memory</code> runs onboarding, upgrade, switch, overrides and drift inspection end to end; real platform entries and the real LLM wait for sandbox integration. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>Current implementation v2.4.0: the default <code>ADAPTER_MODE=memory</code> runs onboarding, initial import, upgrade, switch, overrides, backup restore and drift inspection end to end; real platform entries and the real LLM wait for sandbox integration. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
 <article class="doc">
 
 <h2 id="site">1. Using this site</h2>
@@ -95,7 +95,7 @@
 <thead><tr><th>Feature</th><th>How to use</th></tr></thead>
 <tbody>
 <tr><td><strong>Navigation</strong></td><td>Home / Introduction / Features / Releases / Installation / Usage; on mobile tap the top-right button to open the menu.</td></tr>
-<tr><td><strong>Site search</strong></td><td>Click Search or press / or Ctrl/⌘+K; type Chinese or English keywords or codes (B1-B20, INIT1, SW1, MOLD, v2.3.0); ↑↓ to select, Enter to open, Esc to close. zh and en indexes are separate.</td></tr>
+<tr><td><strong>Site search</strong></td><td>Click Search or press / or Ctrl/⌘+K; type Chinese or English keywords or codes (B1-B20, INIT1, SW1, MOLD, v2.4.0); ↑↓ to select, Enter to open, Esc to close. zh and en indexes are separate.</td></tr>
 <tr><td><strong>Language switch</strong></td><td>Use EN / 中文 in the header to switch to the same page in the other language; diagrams, Open Graph images and pet files each have separate zh and en copies (assets/img/zh and assets/img/en).</td></tr>
 <tr><td><strong>Image lightbox</strong></td><td>Click any image (diagrams, pack chart, pet states, expression thumbnails, donate QR) to open the lightbox; click the image or use +/− buttons / wheel to zoom (100%-400%); drag to pan when zoomed; 1:1 resets; Esc or × closes.</td></tr>
 <tr><td><strong>Project pet</strong></td><td>Click "Another expression" in the hero to cycle; the pet section has five state cards and twelve expressions; click a thumbnail to enlarge, click its name to switch the stage; the bottom-right back-to-top button is Leilei (image only, no text).</td></tr>
@@ -110,11 +110,11 @@
 <tbody>
 <tr><td><strong>Frontline staff</strong></td><td>Platform cards/forms/scan/photo; hosted H5/Web forms as fallback</td><td>Only role-appropriate data and actions; cards/forms only, no direct editing of business tables.</td></tr>
 <tr><td><strong>Management</strong></td><td>Platform views/dashboards; hosted read-only dashboards; AI Q&amp;A / bot</td><td>See progress, risks and exceptions; AI Q&amp;A for qa_roles with main-object and record citations.</td></tr>
-<tr><td><strong>Tenant / platform admin</strong></td><td>Console (overview / tenants / tenant detail / packs / operations)</td><td>Onboarding, pack catalog, same-pack upgrade, controlled switch, overrides, archive cleanup, health checks and drift inspection.</td></tr>
+<tr><td><strong>Tenant / platform admin</strong></td><td>Console (overview / tenants / tenant detail / packs / operations / audit / platform credentials / jobs)</td><td>Onboarding, initial import, pack catalog, same-pack upgrade, controlled switch, overrides, archive cleanup, health checks, drift inspection, audit queries, platform credentials, job alert retry, Agent runs and dashboard/Q&amp;A insights.</td></tr>
 <tr><td><strong>AI Agent</strong></td><td>Scheduler / platform callbacks / bot / Q&amp;A page</td><td>Tool allowlist, schema validation, write allowlist and human gates; B13 runs and human feedback.</td></tr>
 </tbody>
 </table>
-<p>Console, hosted pages and REST APIs are implemented today; real platform entries (native cards / forms / approvals / bots) will be enabled after live sandbox integration.</p>
+<p>Console (including audit, platform credentials, job alerts, initial import, Agent runs and dashboard/Q&amp;A insights), hosted pages and REST APIs are implemented today (v2.4.0); real platform entries (native cards / forms / approvals / bots) will be enabled after live sandbox integration.</p>
 
 <h2 id="onboarding">3. Tenant onboarding and industry selection (INIT1-INIT9)</h2>
 <ol>
@@ -124,7 +124,7 @@
   <li><strong>INIT4 Parameters</strong>: <code>PUT /admin/api/v1/tenants/{id}/pack-params</code> (timezone, code prefix, attachment limits, etc.) stores pack parameter patches.</li>
   <li><strong>INIT5 Confirm &amp; install</strong>: Console confirm or <code>POST /admin/api/v1/tenants/{id}/pack-install</code> with <code>confirm_token</code> and <code>Idempotency-Key</code>; creates B6 operation record and B5 installing binding.</li>
   <li><strong>INIT6 Transactional install</strong>: creates base tables, business tables and fields, dictionaries, roles, views/forms/permissions, automations (assigning <code>trigger_owner</code>), dashboards, Agents and cached definitions in order; records asset mapping per step and compensates on failure, marking orphan resources.</li>
-  <li><strong>INIT7 Initial import (optional)</strong>: designed as template download/upload, dry-run and batch import; not implemented in this version yet.</li>
+  <li><strong>INIT7 Initial import</strong>: Console tenant page or API template export → dry-run validation (required/type/enum/dictionary/unique/reference, including full pagination and <code>base_*</code> references) → batch import (idempotency key, 100 rows/batch, failure compensation rollback, B12 audit best-effort).</li>
   <li><strong>INIT8 Self-check</strong>: <code>GET /admin/api/v1/pack-operations/{op_id}/health</code> or Console detail; verifies platform objects, field mapping, permissions, automations, dashboards and cached definitions; failure blocks activation.</li>
   <li><strong>INIT9 Activate</strong>: Console "Activate tenant" or <code>POST /admin/api/v1/tenants/{id}/activate</code>; B5 / B1 → active and audit written.</li>
 </ol>
@@ -141,11 +141,11 @@
 </ul>
 
 <h2 id="switch">5. Same-pack upgrade (IP7) and controlled industry switch (SW1-SW10)</h2>
-<p><strong>Same-pack upgrade (<code>/admin/api/v1/tenants/{id}/pack-upgrade/*</code>, Console tenant detail → Same-pack upgrade)</strong>: <code>preview</code> produces a resource diff between versions, destructive-change blockers, override compatibility and migration steps (<code>confirm_token</code>); <code>execute</code> freezes tenant and binding under an idempotency key, writes a snapshot, incrementally creates tables/fields/dictionary items/roles/forms/views/automations/dashboards/Agents, updates cached definitions, versions and overrides, and compensates on failure; <code>rollback</code> removes added platform resources and restores the previous version from the snapshot. Entity/field removals, field type changes and state-machine changes are blocked as destructive; irreversible deletes are forbidden by default — add new fields and deprecate old ones.</p>
+<p><strong>Same-pack upgrade (<code>/admin/api/v1/tenants/{id}/pack-upgrade/*</code>, Console tenant detail → Same-pack upgrade)</strong>: <code>preview</code> produces a resource diff between versions, destructive-change blockers, override compatibility and migration steps (<code>confirm_token</code>); <code>execute</code> freezes tenant and binding under an idempotency key, writes a snapshot, incrementally creates tables/fields/dictionary items/roles/forms/views/automations/dashboards/Agents, updates field metadata via <code>update_field</code>, updates cached definitions, versions and overrides, and compensates on failure; <code>rollback</code> removes added/replaced platform resources, restores original field metadata and resurrects old automations/dashboards (resurrected resources receive new platform IDs). Entity/field removals, field type changes and state-machine changes are blocked as destructive; irreversible deletes are forbidden by default — add new fields and deprecate old ones.</p>
 <p><strong>Controlled switch (SW1-SW10)</strong>: SW1 request <code>POST /admin/api/v1/tenants/{id}/pack-switch/requests</code> (tenant owner only) → SW2 impact report <code>GET|POST /admin/api/v1/pack-switch/{op_id}/impact</code> → SW3 approval <code>POST .../approve</code> (tenant_owner + platform_admin, no self-approval) and <code>POST .../reject</code> → SW4 freeze writes <code>POST .../freeze</code> (tenant/binding frozen, WriteGate rejects writes) → SW5 snapshot export <code>POST .../snapshot</code> (all old table records + asset/definition mapping) → SW6 read-only archive <code>POST .../archive</code> (old binding archived, asset keys and definition codes prefixed for namespace isolation, platform automations disabled) → SW7 install target pack <code>POST .../install</code> → SW8 data mapping <code>POST .../mapping-preview</code> and <code>POST .../migrate</code> (currently migrates shared master data <code>base_dictionary_item</code> and <code>base_partner_master</code>; business data not migrated by default) → SW9 verify and activate <code>POST .../activate</code> (failure rolls back the target pack and restores the old binding) → SW10 audit and retention cleanup: <code>GET /admin/api/v1/archives</code>, <code>POST /admin/api/v1/archives/{id}/cleanup-request|cleanup-approve|cleanup</code> (B16 dual review + retention check + cleanup snapshot and deletion proof). Any step can <code>POST .../rollback</code> to restore the old binding and tenant state.</p>
 
 <h2 id="overrides">6. Tenant override layer (B20)</h2>
-<p>Console path: Tenant detail → Pack customisation; APIs: <code>GET/POST /admin/api/v1/tenants/{id}/pack-overrides</code>, <code>POST /admin/api/v1/pack-overrides/{id}/approve|rollback</code>, <code>GET /admin/api/v1/tenants/{id}/pack-overrides/upgrade-compat</code>. Allowed types: <code>add_field</code> (optional field added via the adapter to the platform table), <code>add_enum_option</code> (enum additions), <code>rename_label</code> (display label renames), <code>form_layout</code> (form field ordering/subset), <code>form_default</code> (form defaults), <code>dashboard_filter</code> (dashboard filters). Submit → tenant owner / platform admin approval (no self-approval) → effective → rollbackable; deleting core fields, altering state-machine semantics, bypassing human gates or changing core permission semantics is forbidden. Upgrade automatically evaluates override compatibility (<code>compatible</code> / <code>needs_review</code>) without blocking upgrades. The adapter contract currently has no rename/enum-option mutation API, so those two types persist B20 metadata plus cached installed definitions only.</p>
+<p>Console path: Tenant detail → Pack customisation; APIs: <code>GET/POST /admin/api/v1/tenants/{id}/pack-overrides</code>, <code>POST /admin/api/v1/pack-overrides/{id}/approve|rollback</code>, <code>GET /admin/api/v1/tenants/{id}/pack-overrides/upgrade-compat</code>. Allowed types: <code>add_field</code> (optional field added via the adapter to the platform table), <code>add_enum_option</code> (enum additions, platform field updated via <code>update_field</code>), <code>rename_label</code> (field label updated via <code>update_field</code>, entity table label via <code>update_table</code>), <code>form_layout</code> (form field ordering/subset), <code>form_default</code> (form defaults), <code>dashboard_filter</code> (dashboard filters). Submit → tenant owner / platform admin approval (no self-approval) → effective → rollbackable; deleting core fields, altering state-machine semantics, bypassing human gates or changing core permission semantics is forbidden. Upgrade automatically evaluates override compatibility (<code>compatible</code> / <code>needs_review</code>) without blocking upgrades. Form/dashboard/Agent labels, layout/defaults/filters update cached installed server definitions; when the target asset is missing or the adapter does not support it, it falls back to metadata only.</p>
 
 <h2 id="console">7. Admin Console</h2>
 <ol>
@@ -155,13 +155,20 @@
   <li><code>/console/tenants/{id}</code> — tenant detail: health check and drift inspection; onboarding wizard (preview → confirm install → self-check → activate); same-pack upgrade (preview → execute → rollback); controlled switch (request → impact → approval → freeze → snapshot → archive → install → mapping / migrate → activate → rollback); pack overrides; archive management and cleanup; recent operations.</li>
   <li><code>/console/packs</code> — pack list (status, versions, counts).</li>
   <li><code>/console/operations</code> — operation records.</li>
+  <li><code>/console/audit</code> — audit queries (platform admins see all tenants; tenant users see their own tenant only).</li>
+  <li><code>/console/credentials</code> — platform credential reference management (platform admins only; <code>env:/vault:/kms:/secret:</code> references only).</li>
+  <li><code>/console/jobs</code> — jobs/alerts and failed/dead-letter retry (platform admins only).</li>
+  <li><code>/console/tenants/{id}/import</code> — initial import (template, dry-run, batch import).</li>
+  <li><code>/console/tenants/{id}/agent-runs</code> — tenant Agent run records (B13 query and filtering).</li>
+  <li><code>/console/tenants/{id}/insights</code> — tenant dashboard and Q&amp;A/Agent definition insights.</li>
   <li>Hosted pages: <code>/f/{tenant_code}/{form_code}?token=...</code>, <code>/dashboard/{tenant_code}/{dashboard_code}?token=...</code>, <code>/qa/{tenant_code}?token=...</code>.</li>
 </ol>
-<p>Design-stage admin pages for platform credentials, aggregated audit queries and job/queue alerts are not yet built in the Console; use the runtime DB, APIs and CLI for now.</p>
+<p>Real platform entries, platform app review, penetration / live load testing and production deployment training still await external inputs; see <a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">docs/运维手册.md</a> for day-to-day ops, backup restore and upgrade/switch drills.</p>
 
 <h2 id="api">8. APIs, CLI and directory versioning</h2>
 <ul>
   <li><strong>API versioning</strong>: service APIs under <code>/api/v1/*</code>, Console admin APIs under <code>/admin/api/v1/*</code> (constants in <code>app/constants.py</code>); <code>/healthz</code>, <code>/metrics</code>, Console pages and hosted HTML pages stay unversioned.</li>
+  <li><strong>Console admin APIs (operations/compliance)</strong>: audit/credentials/jobs/Agent runs and insights, initial import, B16 data requests, tenant backup and restore (<code>/admin/api/v1/audit-logs</code>, <code>/platform-credentials</code>, <code>/jobs</code>, <code>/tenants/{id}/agent-runs</code>, <code>/tenants/{id}/insights</code>, <code>/tenants/{id}/import/*</code>, <code>/tenants/{id}/data-requests</code>, <code>/tenants/{id}/backup</code>, <code>/snapshots/{id}/verify</code>, <code>/backup/{id}/restore-dry-run|restore</code>).</li>
   <li><strong>Business directory versioning</strong>: <code>app/v1/api/</code> (v1 routers: auth / admin / pack_lifecycle / forms / callbacks / qa), <code>app/v1/pack/</code> (manifest / validator / registry / installer / snapshot / override / upgrade / switch / drift), <code>app/v1/flow/</code>, <code>app/v1/agents/</code>, <code>app/v1/tenants.py</code>, <code>hosted_forms.py</code>, <code>console_lifecycle.py</code>; the shared kernel (config / db / models / errors / constants / security / audit / adapters / console_templates) stays in <code>app/</code>, and a future v2 adds <code>app/v2/</code> in parallel.</li>
   <li><strong>CLI</strong>:
 <pre><code>.venv/bin/python -m app.cli pack validate packs/mold
@@ -170,13 +177,19 @@
 .venv/bin/python -m app.cli pack drift &lt;tenant_id&gt;
 .venv/bin/python -m app.cli pack reconcile &lt;tenant_id&gt;
 .venv/bin/python -m app.cli tenant list
+.venv/bin/python -m app.cli tenant backup &lt;tenant_id&gt;
+.venv/bin/python -m app.cli tenant verify-backup &lt;snapshot_id&gt;
+.venv/bin/python -m app.cli tenant restore-dry-run &lt;tenant_id&gt; &lt;snapshot_id&gt;
+.venv/bin/python -m app.cli tenant restore &lt;tenant_id&gt; &lt;snapshot_id&gt; --confirm-token &lt;TOKEN&gt;
 .venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000</code></pre></li>
+  <li><strong>Backup and restore</strong>: <code>tenant backup</code> exports runtime config + platform data snapshot (canonical SHA-256); <code>verify-backup</code> verifies; <code>restore-dry-run</code> reports differences read-only and issues a one-time restore token (30 minutes); <code>restore --confirm-token</code> restores platform records and overrides (per-record, non-transactional, audited).</li>
+  <li><strong>Notification configuration (optional)</strong>: <code>SMTP_*</code> (including <code>SMTP_USE_SSL</code>) and <code>SMS_API_URL/API_KEY_REF/SENDER</code>; the simulated send path is kept when unset.</li>
   <li><strong>Adapter modes</strong>: <code>ADAPTER_MODE=memory|dingtalk|feishu|wecom</code>; all four adapters run the same S9 contract suite.</li>
 </ul>
 
 <h2 id="faq">9. FAQ</h2>
 <h3>Can I install the server now?</h3><p>Yes. Follow the installation guide to create the venv and install dependencies, then run <code>.venv/bin/python -m app.cli serve</code> (SQLite + memory adapter by default; first start creates tables and admin <code>admin</code> / <code>admin123456</code>). Real platforms and the real LLM require credentials and P0 endpoint/signature verification.</p>
-<h3>How far along is the implementation?</h3><p>v2.3.0: P0-P4 core (base, flow framework, tool gateway / Agent / Q&amp;A, overrides / same-pack upgrade / controlled switch / archive cleanup / drift reconcile), 7 industry pack definitions and first increments of the DingTalk / Feishu / WeCom adapters, with 354 tests passing. Real platform sandboxes, the real LLM, P6/P7 per-pack acceptance and P8 security / performance / live acceptance remain pending.</p>
+<h3>How far along is the implementation?</h3><p>v2.4.0: P0-P4 core (base, flow framework, tool gateway / Agent / Q&amp;A, overrides / same-pack upgrade / controlled switch / archive cleanup / drift reconcile), 7 industry pack definitions and offline real-pack E2E, three-platform adapter first increments (including field/table updates and in-memory gateway inspection), Console admin completion, INIT7 initial import, real notification channels, B16 data requests, restore execution, security baseline, dashboard cache and performance/concurrency tests, with 546 tests passing. Real platform sandboxes, the real LLM, P6/P7 per-pack acceptance, penetration / live load testing and production launch remain pending.</p>
 <h3>Where is business data stored?</h3><p>Business data lives in platform AI tables (DingTalk / WeCom / Feishu); the service keeps only a control-plane runtime DB and no core business database.</p>
 <h3>Can one tenant use multiple packs at once?</h3><p>No. One tenant binds exactly one active pack at a time; it is chosen once at onboarding, and cross-pack switch archives the old pack read-only through a controlled flow.</p>
 <h3>Will AI approve, close projects or assign responsibility?</h3><p>No. AI only identifies, advises, reminds and summarises; each pack declares key decisions as human confirmation points, and Agents never bypass permissions or approvals.</p>
@@ -194,7 +207,7 @@
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.3.0 (P0-P4 core + 7 industry packs + three-platform adapters).</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.4.0 (P0-P4 core + 7 industry packs + three-platform adapters + P8 hardening).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -226,7 +239,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.3.0 · implementation stage</span>
+      <span>© <span data-year>2026</span> erik · v2.4.0 · implementation stage</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>
   </div>

@@ -178,6 +178,89 @@ async def test_gateway_update_field_fault_propagates(platform_name):
     assert exc.value.raw_status == 500
 
 
+# --- adapter update_table contract -----------------------------------------
+
+async def test_update_table_updates_label_and_keeps_ids(platform_adapter):
+    platform_name, adapter, memory = platform_adapter
+    ctx = AdapterContext(tenant_id=1001, platform=platform_name)
+    table = await adapter.create_table(ctx, TableSpec(
+        key="mold_project", name="mold_project", label="模具项目",
+        fields=[FieldSpec(key="mold_no", label="模号")]))
+    record = await adapter.create_record(ctx, table, {"mold_no": "M-1"})
+
+    updated = await adapter.update_table(ctx, table, "模具项目新")
+    assert updated.table_id == table.table_id
+    assert updated.name == table.name == "mold_project"
+    assert updated.key == table.key == "mold_project"
+
+    snap = await adapter.inspect_assets(ctx)
+    info = next(t for t in snap["tables"].values() if t["key"] == "mold_project")
+    assert info["label"] == "模具项目新"
+    assert info["name"] == "mold_project"
+    assert _table_info(await memory.inspect_assets(ctx), "mold_project")["label"] == "模具项目新"
+    assert (await adapter.get_record(ctx, table, record.id)).fields["mold_no"] == "M-1"
+
+
+async def test_update_table_missing_table_is_404(platform_adapter):
+    platform_name, adapter, _ = platform_adapter
+    ctx = AdapterContext(tenant_id=1001, platform=platform_name)
+    with pytest.raises(PlatformError) as exc:
+        await adapter.update_table(ctx, TableRef(table_id="tbl_missing", name="", key=""), "新标签")
+    assert exc.value.code == "NOT_FOUND"
+    assert exc.value.raw_status == 404
+
+
+async def test_base_adapter_update_table_default_is_unsupported():
+    stub = StubPlatformAdapter()
+    with pytest.raises(PlatformError) as exc:
+        await stub.update_table(
+            AdapterContext(tenant_id=1, platform="stub"), TableRef("tbl_1", ""), "新标签")
+    assert exc.value.code == "PLATFORM_OPERATION_FAILED"
+    assert exc.value.retryable is False
+    assert "update_table not supported" in exc.value.message
+
+
+async def test_memory_update_table_fault_propagation():
+    memory = MemoryAdapter(platform="dingtalk", fail_on={"update_table"})
+    ctx = AdapterContext(tenant_id=1001, platform="dingtalk")
+    table = await memory.create_table(ctx, TableSpec(key="t", name="t", label="T"))
+    with pytest.raises(PlatformError) as exc:
+        await memory.update_table(ctx, table, "新标签")
+    assert exc.value.code == "PLATFORM_OPERATION_FAILED"
+    assert exc.value.retryable is False
+    assert exc.value.raw_status == 500
+
+
+@pytest.mark.parametrize("platform_name", ["dingtalk", "feishu", "wecom"])
+async def test_gateway_update_table_fault_propagates(platform_name):
+    memory = MemoryAdapter(platform=platform_name, fail_on={"update_table"})
+    if platform_name == "dingtalk":
+        gateway, adapter = InMemoryDingTalkGateway(memory=memory), DingTalkAdapter
+    elif platform_name == "feishu":
+        gateway, adapter = InMemoryFeishuGateway(memory=memory), FeishuAdapter
+    else:
+        gateway, adapter = InMemoryWeComGateway(memory=memory), WeComAdapter
+    adapter = adapter(gateway=gateway)
+    ctx = AdapterContext(tenant_id=1001, platform=platform_name)
+    table = await adapter.create_table(ctx, TableSpec(key="t", name="t", label="T"))
+    with pytest.raises(PlatformError) as exc:
+        await adapter.update_table(ctx, table, "新标签")
+    assert exc.value.code == "PLATFORM_OPERATION_FAILED"
+    assert exc.value.retryable is False
+    assert exc.value.raw_status == 500
+
+
+@pytest.mark.parametrize("adapter_cls", [DingTalkAdapter, FeishuAdapter, WeComAdapter])
+async def test_inspect_assets_requires_gateway_support(adapter_cls):
+    adapter = adapter_cls(gateway=_BoomGateway())
+    with pytest.raises(PlatformError) as exc:
+        await adapter.inspect_assets(
+            AdapterContext(tenant_id=1, platform=adapter.platform))
+    assert exc.value.code == "PLATFORM_OPERATION_FAILED"
+    assert exc.value.retryable is False
+    assert "inspect_assets not supported by this gateway" in exc.value.message
+
+
 class _BoomGateway:
     async def request(self, method, path, json=None, params=None) -> dict:
         raise RuntimeError("boom")
@@ -319,29 +402,109 @@ async def test_override_add_enum_then_rename_field_preserves_options(db, tmp_pat
     assert fields3["kind"]["options"] == ["a", "b"]
 
 
-async def test_entity_and_form_label_renames_stay_metadata_only(db, tmp_path):
+async def test_entity_table_label_rename_updates_platform_and_rolls_back(db, tmp_path):
     adapter = MemoryAdapter(platform="dingtalk")
-    tenant, adapter, svc = await install_pack(db, tmp_path, adapter, code="entityform")
+    tenant, adapter, svc = await install_pack(db, tmp_path, adapter, code="entitytable")
     ctx = AdapterContext(tenant_id=tenant.id, platform="dingtalk")
-    before_tables = (await adapter.inspect_assets(ctx))["tables"]
+    before = _table_info(await adapter.inspect_assets(ctx), "test_project")
+    assert before["label"] == "测试项目"
 
     entity_eff = await submit_and_approve(svc, tenant, "rename_label", "test_project", {"name": "项目"})
-    applied_entity = entity_eff["override_json"]["_applied"]
-    assert applied_entity["target_kind"] == "entity"
-    assert applied_entity["adapter_rename_supported"] is False
-    assert applied_entity["before_label"] == "测试项目"
+    assert entity_eff["status"] == "effective"
+    applied = entity_eff["override_json"]["_applied"]
+    assert applied["target_kind"] == "entity"
+    assert applied["adapter_rename_supported"] is True
+    assert applied["table_asset_key"] == "test_project"
+    assert applied["before_label"] == "测试项目"
+    assert applied["after_label"] == "项目"
+
+    after = _table_info(await adapter.inspect_assets(ctx), "test_project")
+    assert after["label"] == "项目"
+    assert after["name"] == before["name"] and after["key"] == "test_project"
+    asset = db.query(PackInstalledAsset).filter_by(
+        tenant_id=tenant.id, asset_type="table", asset_key="test_project").one()
+    assert asset.platform_ref["label"] == "项目"
+    assert asset.meta["label"] == "项目"
+
+    rolled = await svc.rollback(entity_eff["id"], "bob")
+    assert rolled["status"] == "rolled_back"
+    restored = _table_info(await adapter.inspect_assets(ctx), "test_project")
+    assert restored["label"] == "测试项目"
+    db.refresh(asset)
+    assert asset.platform_ref["label"] == "测试项目"
+    assert asset.meta["label"] == "测试项目"
+
+
+async def test_form_label_rename_stays_definition_only(db, tmp_path):
+    adapter = MemoryAdapter(platform="dingtalk")
+    tenant, adapter, svc = await install_pack(db, tmp_path, adapter, code="formonly")
+    ctx = AdapterContext(tenant_id=tenant.id, platform="dingtalk")
+    before_tables = (await adapter.inspect_assets(ctx))["tables"]
 
     form_eff = await submit_and_approve(svc, tenant, "rename_label", "F1", {"label": "新表单"})
     applied_form = form_eff["override_json"]["_applied"]
     assert applied_form["target_kind"] == "form"
     assert applied_form["label"] == "新表单"
-
-    after_tables = (await adapter.inspect_assets(ctx))["tables"]
-    assert after_tables == before_tables
+    assert (await adapter.inspect_assets(ctx))["tables"] == before_tables
     f1 = db.query(PackInstalledDefinition).filter_by(
         tenant_id=tenant.id, def_type="form", code="F1").one()
     assert f1.body_json["name"] == "新表单"
     assert f1.body_json["label"] == "新表单"
+
+
+async def test_entity_rename_missing_table_asset_falls_back_metadata_only(db, tmp_path):
+    adapter = MemoryAdapter(platform="dingtalk")
+    tenant, adapter, svc = await install_pack(db, tmp_path, adapter, code="notable")
+    ctx = AdapterContext(tenant_id=tenant.id, platform="dingtalk")
+    table_asset = db.query(PackInstalledAsset).filter_by(
+        tenant_id=tenant.id, asset_type="table", asset_key="test_project").one()
+    db.delete(table_asset)
+    db.commit()
+    before_label = _table_info(await adapter.inspect_assets(ctx), "test_project")["label"]
+
+    eff = await submit_and_approve(svc, tenant, "rename_label", "test_project", {"name": "项目"})
+    applied = eff["override_json"]["_applied"]
+    assert applied["target_kind"] == "entity"
+    assert applied["adapter_rename_supported"] is False
+    assert applied["before_label"] == "测试项目"
+    assert "table_asset_key" not in applied
+    assert _table_info(await adapter.inspect_assets(ctx), "test_project")["label"] == before_label
+    assert (await svc.rollback(eff["id"], "bob"))["status"] == "rolled_back"
+    assert _table_info(await adapter.inspect_assets(ctx), "test_project")["label"] == before_label
+
+
+async def test_entity_rename_unsupported_adapter_falls_back_metadata_only(db, tmp_path):
+    adapter = MemoryAdapter(platform="dingtalk")
+    tenant, adapter, _ = await install_pack(db, tmp_path, adapter, code="unsupported")
+    ctx = AdapterContext(tenant_id=tenant.id, platform="dingtalk")
+    svc = OverrideService(db, adapter_factory=lambda platform: StubPlatformAdapter())
+
+    eff = await submit_and_approve(svc, tenant, "rename_label", "test_project", {"name": "项目"})
+    applied = eff["override_json"]["_applied"]
+    assert applied["target_kind"] == "entity"
+    assert applied["adapter_rename_supported"] is False
+    assert applied["before_label"] == "测试项目"
+    assert "table_asset_key" not in applied
+    assert _table_info(await adapter.inspect_assets(ctx), "test_project")["label"] == "测试项目"
+    assert (await svc.rollback(eff["id"], "bob"))["status"] == "rolled_back"
+
+
+async def test_entity_rename_update_table_failure_leaves_override_not_effective(db, tmp_path):
+    adapter = MemoryAdapter(platform="dingtalk", fail_on={"update_table"})
+    tenant, adapter, svc = await install_pack(db, tmp_path, adapter, code="failtable")
+    ctx = AdapterContext(tenant_id=tenant.id, platform="dingtalk")
+    sub = svc.submit(tenant.id, "TEST", "rename_label", "test_project", {"name": "项目"}, "alice")
+
+    with pytest.raises(PlatformError) as exc:
+        await svc.approve(sub["id"], "bob")
+    assert exc.value.code == "PLATFORM_OPERATION_FAILED"
+    row = db.get(TenantPackOverride, sub["id"])
+    assert row.status != "effective"
+    assert _table_info(await adapter.inspect_assets(ctx), "test_project")["label"] == "测试项目"
+    asset = db.query(PackInstalledAsset).filter_by(
+        tenant_id=tenant.id, asset_type="table", asset_key="test_project").one()
+    assert "label" not in asset.platform_ref
+    assert asset.meta["label"] == "测试项目"
 
 
 async def test_failing_update_field_leaves_override_not_effective(db, tmp_path):
@@ -382,6 +545,15 @@ async def test_override_updates_platform_fields_through_gateway_adapters(db, tmp
     await svc.rollback(rename_eff["id"], "bob")
     fields3 = _table_info(await gateway.memory.inspect_assets(ctx), "test_project")["fields"]
     assert fields3["title"]["name"] == "标题"
+
+    entity_eff = await submit_and_approve(
+        svc, tenant, "rename_label", "test_project", {"name": "项目"})
+    assert entity_eff["override_json"]["_applied"]["adapter_rename_supported"] is True
+    table = _table_info(await adapter.inspect_assets(ctx), "test_project")
+    assert table["label"] == "项目"
+    assert _table_info(await gateway.memory.inspect_assets(ctx), "test_project")["label"] == "项目"
+    await svc.rollback(entity_eff["id"], "bob")
+    assert _table_info(await adapter.inspect_assets(ctx), "test_project")["label"] == "测试项目"
 
     await svc.rollback(enum_eff["id"], "bob")
     fields4 = _table_info(await gateway.memory.inspect_assets(ctx), "test_item")["fields"]

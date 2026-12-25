@@ -164,7 +164,9 @@ def register_console_import_routes(app, *, templates, console_user, ctx) -> None
         service = _service(request, db)
         try:
             rows = parse_rows_text(rows_text)
-            summary = await service.import_rows(tenant_id, entity, rows, idempotency_key, user.username)
+            summary = await service.import_rows(
+                tenant_id, entity, rows, idempotency_key, user.username, terminal="console",
+            )
         except (AppError, PlatformError) as exc:
             return _redirect_import(tenant_id, error=_fail(exc), entity=entity)
         return _redirect_import(tenant_id, imported=summary.get("created", 0), entity=entity)

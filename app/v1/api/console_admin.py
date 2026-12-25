@@ -158,3 +158,14 @@ async def list_agent_runs(
         request_id=get_request_id(request),
     )
     return api_ok(request, data)
+
+
+@router.get("/tenants/{tenant_id}/insights")
+def list_tenant_insights(
+    tenant_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    data = _service(request, db).list_tenant_insights(tenant_id, user)
+    return api_ok(request, data)

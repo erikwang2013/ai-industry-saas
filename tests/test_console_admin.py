@@ -725,6 +725,100 @@ def test_agent_runs_api_scoping_filters_and_platform_error(app, client, tmp_path
         app.state.adapter_factory = None
 
 
+def test_agent_runs_filter_paginates_beyond_first_page(app, client, tmp_path, monkeypatch):
+    import app.v1.console_admin as console_admin_module
+
+    _login(client)
+    _publish(client, write_pack(tmp_path / "pack"))
+    tid = _create_tenant(client, "ar-page")["id"]
+    _install(client, tid)
+    with app.state.session_factory() as db:
+        asset = db.query(PackInstalledAsset).filter_by(
+            tenant_id=tid, asset_type="table", asset_key="base_agent_run", status="active",
+        ).one()
+        ref = dict(asset.platform_ref)
+    adapter = get_adapter("dingtalk")
+    ctx = AdapterContext(tenant_id=tid, platform="dingtalk")
+    table_ref = TableRef(table_id=ref["table_id"], name=ref["name"], key=ref["key"])
+
+    async def seed():
+        for i in range(150):
+            await adapter.create_record(ctx, table_ref, {
+                "agent_code": "G-OTHER", "status": "succeeded",
+                "started_at": f"2026-02-01T00:{i // 60:02d}:{i % 60:02d}",
+            })
+        for idx in range(2):
+            await adapter.create_record(ctx, table_ref, {
+                "agent_code": "G-TARGET", "status": "failed" if idx == 1 else "succeeded",
+                "started_at": f"2026-01-01T00:{idx + 1:02d}:00",
+            })
+
+    asyncio.run(seed())
+    resp = client.get(
+        f"/admin/api/v1/tenants/{tid}/agent-runs",
+        params={"agent_code": "G-TARGET", "limit": 5},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()["data"]
+    assert data["available"] is True and data["total"] == 2
+    assert [i["agent_code"] for i in data["items"]] == ["G-TARGET", "G-TARGET"]
+    assert [i["status"] for i in data["items"]] == ["failed", "succeeded"]
+    assert data["scanned"] == 152 and data["truncated"] is False
+
+    status_only = client.get(
+        f"/admin/api/v1/tenants/{tid}/agent-runs", params={"status": "failed"},
+    ).json()["data"]
+    assert status_only["total"] == 1 and status_only["items"][0]["agent_code"] == "G-TARGET"
+
+    # pagination with small pages: collect 5 matches sitting on the last page
+    with app.state.session_factory() as db:
+        asset = db.query(PackInstalledAsset).filter_by(
+            tenant_id=tid, asset_type="table", asset_key="base_agent_run", status="active",
+        ).one()
+        ref = dict(asset.platform_ref)
+    table_ref = TableRef(table_id=ref["table_id"], name=ref["name"], key=ref["key"])
+    tid2 = _create_tenant(client, "ar-page2")["id"]
+    _install(client, tid2)
+    with app.state.session_factory() as db:
+        asset2 = db.query(PackInstalledAsset).filter_by(
+            tenant_id=tid2, asset_type="table", asset_key="base_agent_run", status="active",
+        ).one()
+        ref2 = dict(asset2.platform_ref)
+    ctx2 = AdapterContext(tenant_id=tid2, platform="dingtalk")
+    table_ref2 = TableRef(table_id=ref2["table_id"], name=ref2["name"], key=ref2["key"])
+
+    async def seed2():
+        for i in range(95):
+            await adapter.create_record(ctx2, table_ref2, {
+                "agent_code": "G-OTHER", "status": "succeeded",
+                "started_at": f"2026-02-01T00:{i // 60:02d}:{i % 60:02d}",
+            })
+        for idx in range(1, 6):
+            await adapter.create_record(ctx2, table_ref2, {
+                "agent_code": "G-TARGET", "status": "succeeded",
+                "started_at": f"2026-01-0{idx}T00:00:00",
+            })
+
+    asyncio.run(seed2())
+    monkeypatch.setattr(console_admin_module, "AGENT_RUN_PAGE_SIZE", 40)
+    paged = client.get(
+        f"/admin/api/v1/tenants/{tid2}/agent-runs",
+        params={"agent_code": "G-TARGET", "limit": 5},
+    ).json()["data"]
+    assert paged["total"] == 5 and len(paged["items"]) == 5
+    assert all(i["agent_code"] == "G-TARGET" for i in paged["items"])
+    assert paged["scanned"] == 100 and paged["truncated"] is False
+
+    monkeypatch.setattr(console_admin_module, "AGENT_RUN_PAGE_SIZE", 30)
+    monkeypatch.setattr(console_admin_module, "AGENT_RUN_SCAN_LIMIT", 50)
+    capped = client.get(
+        f"/admin/api/v1/tenants/{tid2}/agent-runs",
+        params={"agent_code": "NO-SUCH", "limit": 5},
+    ).json()["data"]
+    assert capped["total"] == 0 and capped["items"] == []
+    assert capped["scanned"] == 50 and capped["truncated"] is True
+
+
 # ---------------------------------------------------------------- console pages
 
 
@@ -857,6 +951,9 @@ def test_console_admin_pages_scoping_and_forms(app, client):
         assert r.status_code == 303
         assert r.headers["location"].startswith("/console/tenants?error=")
         assert tenant_browser.get(f"/console/tenants/{tid_a}/agent-runs").status_code == 200
+        error_page = tenant_browser.get("/console/audit", params={"error": "显式错误提示"})
+        assert error_page.status_code == 200
+        assert '<div class="error">显式错误提示</div>' in error_page.text
 
     with app.state.session_factory() as db:
         assert db.query(PlatformCredential).filter_by(credential_key="denied.key").count() == 0

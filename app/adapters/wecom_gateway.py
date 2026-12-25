@@ -8,7 +8,7 @@ coverage is limited; see capability matrix). Smartsheet actions live under
 ``/cgi-bin/wedoc/smartsheet``:
 
   POST   .../add_sheet, .../delete_sheet, .../add_fields, .../add_view, .../add_form
-  PUT    .../update_fields
+  PUT    .../update_sheet, .../update_fields
   DELETE .../delete_fields, .../views/{view_id}, .../forms/{form_id}
   GET|POST .../records; GET|PUT|DELETE .../records/{record_id}
   PUT|DELETE .../resources/{resource_id}/permissions
@@ -80,9 +80,11 @@ class InMemoryWeComGateway:
     def __init__(self, memory: Optional[MemoryAdapter] = None) -> None:
         self.memory = memory if memory is not None else MemoryAdapter(platform="wecom")
         self.token_requests = 0
+        self.request_count = 0
         self._routes = [
             ("POST", r"/cgi-bin/gettoken", self._token),
             ("POST", r"/cgi-bin/wedoc/smartsheet/add_sheet", self._add_sheet),
+            ("PUT", r"/cgi-bin/wedoc/smartsheet/update_sheet", self._update_sheet),
             ("POST", r"/cgi-bin/wedoc/smartsheet/delete_sheet", self._delete_sheet),
             ("POST", r"/cgi-bin/wedoc/smartsheet/add_fields", self._add_fields),
             ("PUT", r"/cgi-bin/wedoc/smartsheet/update_fields", self._update_fields),
@@ -123,8 +125,14 @@ class InMemoryWeComGateway:
         table_id = str(ident or "")
         return TableRef(table_id, "", table_id)
 
+    async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict:
+        tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
+        return await self.memory.inspect_assets(
+            AdapterContext(tenant_id=tenant_id, platform="wecom"))
+
     async def request(self, method: str, path: str, json: dict | None = None,
                       params: dict | None = None) -> dict:
+        self.request_count += 1
         body = json if isinstance(json, dict) else {}
         query = params or {}
         for route_method, pattern, handler in self._compiled:
@@ -147,6 +155,12 @@ class InMemoryWeComGateway:
                          label=body.get("label", ""), fields=fields, meta=dict(body.get("meta") or {}))
         ref = await self.memory.create_table(self._ctx(), spec)
         return {"table_id": ref.table_id, "name": ref.name, "key": ref.key}
+
+    async def _update_sheet(self, match, body, params) -> dict:
+        label = body.get("name", "")
+        ref = await self.memory.update_table(
+            self._ctx(), self._table_ref(body.get("table_id")), label)
+        return {"table_id": ref.table_id, "name": ref.name, "key": ref.key, "label": label}
 
     async def _delete_sheet(self, match, body, params) -> dict:
         await self.memory.delete_table(self._ctx(), self._table_ref(body.get("table_id")))
@@ -326,7 +340,9 @@ class HttpWeComGateway:
     ``env:WECOM_SECRET``); a ``httpx.MockTransport`` can be injected for tests
     via ``transport=``. Access tokens are fetched from ``POST /cgi-bin/gettoken``
     with ``corpid``/``corpsecret`` params and sent as the ``access_token`` query
-    param. Secrets and tokens are never logged.
+    param. Secrets and tokens are never logged. Limited: no asset snapshot/
+    list-all call is implemented, so ``inspect_assets`` is unavailable and
+    DriftService/health report ADAPTER_INSPECTION_FAILED.
     """
 
     TOKEN_PATH = "/cgi-bin/gettoken"

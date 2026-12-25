@@ -1,4 +1,4 @@
-"""Admin API for B16 data requests and tenant backup / verify / restore dry-run."""
+"""Admin API for B16 data requests and tenant backup / verify / restore apply."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -52,6 +52,10 @@ class DataRequestDecisionRequest(BaseModel):
 
 class DataRequestRejectRequest(BaseModel):
     comment: str | None = None
+
+
+class RestoreConfirmRequest(BaseModel):
+    confirm_token: str
 
 
 @router.post("/tenants/{tenant_id}/data-requests")
@@ -153,4 +157,22 @@ async def restore_dry_run(
     if row.tenant_id != tenant_id:
         raise AppError(ErrorCode.FORBIDDEN, "snapshot does not belong to tenant", 403)
     data = await _backup_service(request, db).restore_dry_run(tenant_id, snapshot_id)
+    return api_ok(request, data)
+
+
+@router.post("/tenants/{tenant_id}/backup/{snapshot_id}/restore")
+async def restore_apply(
+    tenant_id: int, snapshot_id: int, body: RestoreConfirmRequest, request: Request,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    ensure_tenant_access(user, tenant_id)
+    _ensure_role(user, APPROVER_ROLES, "仅租户负责人或平台管理员可执行租户恢复")
+    row = db.get(PackSnapshot, snapshot_id)
+    if row is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"snapshot {snapshot_id} not found", 404)
+    if row.tenant_id != tenant_id:
+        raise AppError(ErrorCode.FORBIDDEN, "snapshot does not belong to tenant", 403)
+    data = await _backup_service(request, db).restore_apply(
+        tenant_id, snapshot_id, body.confirm_token, user.username,
+    )
     return api_ok(request, data)

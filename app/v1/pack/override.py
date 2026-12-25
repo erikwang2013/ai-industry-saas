@@ -4,11 +4,13 @@
 metadata through ``PlatformAdapter.update_field`` (label/type/required/options/meta)
 in addition to B20 asset metadata and cached installed definitions
 (``pack_installed_definition``). ``add_field`` creates a real platform field
-through ``create_fields``. Entity/table label renames (the adapter contract has
-no table-rename API) and form/dashboard/agent label renames still update cached
-installed definitions only; other form/dashboard overrides update the cached
-installed definitions consumed by the service layer. Upgrade-time compatibility
-is informational (``needs_review``) and never blocks an upgrade.
+through ``create_fields``. Entity/table label renames update the platform table
+label through ``PlatformAdapter.update_table`` and installed table asset
+metadata when the adapter supports it; otherwise they fall back to override
+metadata only. Form/dashboard/agent label renames update cached installed
+definitions only; other form/dashboard overrides update the cached installed
+definitions consumed by the service layer. Upgrade-time compatibility is
+informational (``needs_review``) and never blocks an upgrade.
 """
 from __future__ import annotations
 
@@ -109,6 +111,10 @@ def _state_context(manifest: dict, defs: dict) -> tuple[str | None, str | None, 
     if main_key is None and isinstance(states.get("main_object"), str):
         main_key = states.get("main_object")
     return state_entity, main_entity, main_key
+
+
+def _is_table_rename_unsupported(exc: PlatformError) -> bool:
+    return exc.code == "PLATFORM_OPERATION_FAILED" and "not supported" in exc.message.lower()
 
 
 def _resolve_rename_target(manifest: dict, defs: dict, target_ref: str) -> tuple[str | None, dict | None]:
@@ -699,7 +705,46 @@ class OverrideService:
             else:
                 applied["before_label"] = registry_field.get("label")
         elif info and kind == "entity":
-            applied["before_label"] = (info.get("entity") or {}).get("label")
+            entity = info.get("entity") or {}
+            entity_label = entity.get("label")
+            applied["before_label"] = entity_label
+            table_asset = (
+                self.db.query(PackInstalledAsset)
+                .filter(
+                    PackInstalledAsset.tenant_id == row.tenant_id,
+                    PackInstalledAsset.asset_type == "table",
+                    PackInstalledAsset.asset_key == row.target_ref,
+                    PackInstalledAsset.status == "active",
+                )
+                .first()
+            )
+            if table_asset is None or adapter is None:
+                return
+            ref = dict(table_asset.platform_ref or {})
+            before_meta = copy.deepcopy(table_asset.meta or {})
+            table_label = ref.get("label") or before_meta.get("label") or entity_label
+            table_ref = TableRef(
+                table_id=str(ref.get("table_id") or ""),
+                name=str(ref.get("name") or entity.get("name") or row.target_ref),
+                key=str(ref.get("key") or row.target_ref),
+            )
+            try:
+                updated = await adapter.update_table(ctx, table_ref, str(value))
+            except PlatformError as exc:
+                if not _is_table_rename_unsupported(exc):
+                    raise
+                applied["before_label"] = table_label
+                return
+            table_asset.platform_ref = json_safe({**ref, "label": value})
+            table_asset.meta = json_safe({**before_meta, "label": value})
+            applied.update({
+                "adapter_rename_supported": True,
+                "table_asset_key": table_asset.asset_key,
+                "table_id": updated.table_id,
+                "before_label": table_label,
+                "after_label": value,
+                "before_meta": json_safe(before_meta),
+            })
 
     async def _apply_form_layout(self, row: TenantPackOverride, binding: TenantPackBinding,
                                  adapter: Any, ctx: AdapterContext, applied: dict) -> None:
@@ -778,6 +823,40 @@ class OverrideService:
             asset.platform_ref = json_safe(
                 {**ref, "name": applied.get("before_label") or ref.get("name")})
 
+    async def _rollback_table_update(self, row: TenantPackOverride, adapter: Any,
+                                     ctx: AdapterContext, applied: dict) -> None:
+        asset = (
+            self.db.query(PackInstalledAsset)
+            .filter_by(tenant_id=row.tenant_id, asset_type="table",
+                       asset_key=applied["table_asset_key"])
+            .first()
+        )
+        if asset is None:
+            return
+        before_label = applied.get("before_label")
+        ref = dict(asset.platform_ref or {})
+        if adapter is not None and before_label is not None:
+            table_ref = TableRef(
+                table_id=str(applied.get("table_id") or ref.get("table_id") or ""),
+                name=str(ref.get("name") or asset.asset_key),
+                key=str(ref.get("key") or asset.asset_key),
+            )
+            try:
+                await adapter.update_table(ctx, table_ref, str(before_label))
+            except PlatformError as exc:
+                if (exc.code != "NOT_FOUND" and exc.raw_status != 404
+                        and not _is_table_rename_unsupported(exc)):
+                    raise
+        restored_ref = dict(ref)
+        if before_label is None:
+            restored_ref.pop("label", None)
+        else:
+            restored_ref["label"] = before_label
+        asset.platform_ref = json_safe(restored_ref)
+        before_meta = applied.get("before_meta")
+        if isinstance(before_meta, dict):
+            asset.meta = json_safe(before_meta)
+
     async def rollback(self, override_id: int, actor: str) -> dict[str, Any]:
         row = self._load(override_id)
         if row.status != "effective":
@@ -807,6 +886,8 @@ class OverrideService:
             "add_enum_option", "rename_label",
         ):
             await self._rollback_field_update(row, binding, adapter, ctx, applied)
+        if applied.get("table_asset_key") and applied.get("adapter_rename_supported"):
+            await self._rollback_table_update(row, adapter, ctx, applied)
         override_assets = (
             self.db.query(PackInstalledAsset)
             .filter(

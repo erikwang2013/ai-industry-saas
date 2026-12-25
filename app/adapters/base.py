@@ -205,6 +205,10 @@ class PlatformAdapter(ABC):
         raise PlatformError(code="PLATFORM_OPERATION_FAILED",
                             message="update_field not supported by this adapter", retryable=False)
 
+    async def update_table(self, ctx: AdapterContext, table_ref: TableRef, label: str) -> TableRef:
+        raise PlatformError(code="PLATFORM_OPERATION_FAILED",
+                            message="update_table not supported", retryable=False)
+
     @abstractmethod
     async def list_records(self, ctx: AdapterContext, table_ref: TableRef, query: QuerySpec) -> Page: ...
 

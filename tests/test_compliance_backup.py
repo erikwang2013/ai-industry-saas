@@ -245,6 +245,8 @@ async def test_backup_export_verify_restore_dry_run_and_drift(db, tmp_path):
     assert dry["ok"] is True, dry["differences"]
     assert dry["differences"] == []
     assert dry["checked_at"]
+    assert dry["confirm_token"]
+    assert dry["expires_at"]
 
     actions = [r.action for r in db.query(RuntimeAuditLog)
                .filter(RuntimeAuditLog.tenant_id == tenant.id).all()]
@@ -319,6 +321,12 @@ def test_cli_parser_includes_backup_commands():
     dry = parser.parse_args(["tenant", "restore-dry-run", "7", "3"])
     assert dry.tenant_command == "restore-dry-run"
     assert dry.tenant_id == 7 and dry.snapshot_id == 3
+    restore = parser.parse_args(["tenant", "restore", "7", "3", "--confirm-token", "tok-abc"])
+    assert restore.tenant_command == "restore"
+    assert restore.tenant_id == 7 and restore.snapshot_id == 3
+    assert restore.confirm_token == "tok-abc"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["tenant", "restore", "7", "3"])
 
 
 # ------------------------------------------------------------------ API

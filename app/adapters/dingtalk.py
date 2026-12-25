@@ -8,6 +8,7 @@ against current DingTalk open-platform docs/scopes before production use:
 
   POST   /v1.0/oauth2/accessToken
   POST   /v1.0/aiTable/tables
+  PUT    /v1.0/aiTable/tables/{tableId}
   DELETE /v1.0/aiTable/tables/{tableId}
   POST   /v1.0/aiTable/tables/{tableId}/fields
   PUT    /v1.0/aiTable/tables/{tableId}/fields/{fieldId}
@@ -143,9 +144,11 @@ class InMemoryDingTalkGateway:
     def __init__(self, memory: Optional[MemoryAdapter] = None) -> None:
         self.memory = memory if memory is not None else MemoryAdapter(platform="dingtalk")
         self.token_requests = 0
+        self.request_count = 0
         self._routes = [
             ("POST", r"/v1\.0/oauth2/accessToken", self._token),
             ("POST", r"/v1\.0/aiTable/tables", self._create_table),
+            ("PUT", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)", self._update_table),
             ("DELETE", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)", self._delete_table),
             ("POST", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/fields", self._create_fields),
             ("PUT", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/fields/(?P<field_id>[^/]+)", self._update_field),
@@ -183,8 +186,14 @@ class InMemoryDingTalkGateway:
     def _ctx(self) -> AdapterContext:
         return AdapterContext(tenant_id=_CURRENT_TENANT.get(), platform="dingtalk")
 
+    async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict:
+        tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
+        return await self.memory.inspect_assets(
+            AdapterContext(tenant_id=tenant_id, platform="dingtalk"))
+
     async def request(self, method: str, path: str, json: dict | None = None,
                       params: dict | None = None) -> dict:
+        self.request_count += 1
         body = json if isinstance(json, dict) else {}
         query = params or {}
         for route_method, pattern, handler in self._compiled:
@@ -211,6 +220,12 @@ class InMemoryDingTalkGateway:
                          label=body.get("label", ""), fields=fields, meta=dict(body.get("meta") or {}))
         ref = await self.memory.create_table(self._ctx(), spec)
         return {"tableId": ref.table_id, "name": ref.name, "key": ref.key}
+
+    async def _update_table(self, match, body, params) -> dict:
+        label = body.get("label", "")
+        ref = await self.memory.update_table(
+            self._ctx(), TableRef(match["table_id"], "", ""), label)
+        return {"tableId": ref.table_id, "name": ref.name, "key": ref.key, "label": label}
 
     async def _delete_table(self, match, body, params) -> dict:
         await self.memory.delete_table(self._ctx(), TableRef(match["table_id"], "", match["table_id"]))
@@ -409,7 +424,9 @@ class HttpDingTalkGateway:
 
     Credentials default to env refs from app.config (``env:DINGTALK_APP_KEY`` /
     ``env:DINGTALK_APP_SECRET``); a ``httpx.MockTransport`` can be injected for
-    tests via ``transport=``. Endpoint paths are P0-PoC to verify.
+    tests via ``transport=``. Endpoint paths are P0-PoC to verify. Limited:
+    no asset snapshot/list-all call is implemented, so ``inspect_assets`` is
+    unavailable and DriftService/health report ADAPTER_INSPECTION_FAILED.
     """
 
     TOKEN_PATH = "/v1.0/oauth2/accessToken"
@@ -632,6 +649,15 @@ class DingTalkAdapter(PlatformAdapter):
         if spec.fields:
             await self.create_fields(ctx, ref, spec.fields)
         return ref
+
+    async def update_table(self, ctx: AdapterContext, table_ref: TableRef, label: str) -> TableRef:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "PUT", f"/v1.0/aiTable/tables/{table_id}", {"label": label})
+        return TableRef(
+            table_id=res.get("tableId", table_id),
+            name=res.get("name", table_ref.name),
+            key=res.get("key", table_ref.key),
+        )
 
     async def delete_table(self, ctx: AdapterContext, ref: TableRef) -> None:
         await self._delete(ctx, f"/v1.0/aiTable/tables/{_ref_get(ref, 'table_id', 'id', 'key')}")
@@ -874,6 +900,19 @@ class DingTalkAdapter(PlatformAdapter):
         else:
             raise PlatformError(code="VALIDATION_ERROR", message=f"unknown asset_type: {asset_type}",
                                 retryable=False, raw_status=400)
+
+    async def inspect_assets(self, ctx: AdapterContext) -> dict[str, Any]:
+        """Snapshot platform assets when the gateway supports inspection.
+
+        The P0-PoC HTTP gateway has no list-all endpoints, so drift/health
+        report ADAPTER_INSPECTION_FAILED for it; in-memory gateway supports it.
+        """
+        inspector = getattr(self.gateway, "inspect_assets", None)
+        if not callable(inspector):
+            raise PlatformError(code="PLATFORM_OPERATION_FAILED",
+                                message="inspect_assets not supported by this gateway",
+                                retryable=False)
+        return await inspector(ctx)
 
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:

@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.adapters.base import (
-    AdapterContext, AutomationSpec, DashboardSpec, FormSpec, PlatformError, QuerySpec,
+    AdapterContext, AutomationSpec, DashboardSpec, FieldSpec, FormSpec, PlatformError, QuerySpec,
     RoleSpec, TableRef, TableSpec, ViewSpec,
 )
 from app.config import get_settings
@@ -59,11 +59,14 @@ def _entity_fields(entities: dict[str, dict[str, Any]]) -> dict[str, dict[str, d
 
 def _field_attrs(field: dict[str, Any]) -> dict[str, Any]:
     options = field.get("options")
+    meta = field.get("meta")
     return {
         "type": field.get("type") or "string",
         "required": bool(field.get("required")),
         "unique": bool(field.get("unique")),
         "options": list(options) if isinstance(options, list) else [],
+        "label": field.get("label") or field.get("name") or field.get("key") or "",
+        "meta": json_safe(meta) if isinstance(meta, dict) else {},
     }
 
 
@@ -92,11 +95,13 @@ def compute_upgrade_diff(old_defs: dict[str, Any], new_defs: dict[str, Any]) -> 
         removed_fields += [f"{ekey}.{k}" for k in sorted(set(of) - set(nf))]
         for fkey in sorted(set(of) & set(nf)):
             oa, na = _field_attrs(of[fkey]), _field_attrs(nf[fkey])
-            changes = [k for k in ("type", "required", "unique", "options") if oa[k] != na[k]]
+            changes = [k for k in ("type", "required", "unique", "options", "label", "meta")
+                       if _canon(oa[k]) != _canon(na[k])]
             if changes:
                 fields_changed.append({
                     "entity": ekey, "field": fkey, "changes": changes,
-                    "from": {k: oa[k] for k in changes}, "to": {k: na[k] for k in changes},
+                    "from": json_safe({k: oa[k] for k in changes}),
+                    "to": json_safe({k: na[k] for k in changes}),
                 })
 
     maps = {
@@ -621,7 +626,8 @@ class UpgradeService:
         report = op.preview_report or {}
         return report.get("_execution_idempotency_key") == idempotency_key and op.status in TERMINAL_STATUSES
 
-    def _snapshot_data(self, tenant: Tenant, binding: TenantPackBinding) -> tuple[dict[str, Any], list[PackInstalledAsset], list[PackInstalledDefinition]]:
+    def _snapshot_data(self, tenant: Tenant, binding: TenantPackBinding,
+                       old_defs: dict[str, Any] | None = None) -> tuple[dict[str, Any], list[PackInstalledAsset], list[PackInstalledDefinition]]:
         assets = (
             self.db.query(PackInstalledAsset)
             .filter(PackInstalledAsset.tenant_id == tenant.id, PackInstalledAsset.pack_id == binding.pack_id)
@@ -633,6 +639,11 @@ class UpgradeService:
                     PackInstalledDefinition.pack_id == binding.pack_id)
             .order_by(PackInstalledDefinition.id.asc()).all()
         )
+        old_fields = _entity_fields(_index(_items(old_defs or {}, "entities")))
+        field_docs = {
+            f"{ekey}.{fkey}": json_safe(fdef)
+            for ekey, fields in old_fields.items() for fkey, fdef in fields.items()
+        }
         data = {
             "assets": [{
                 "pack_id": a.pack_id, "pack_version": a.pack_version, "asset_type": a.asset_type,
@@ -645,6 +656,7 @@ class UpgradeService:
                 "pack_id": d.pack_id, "pack_version": d.pack_version, "def_type": d.def_type,
                 "code": d.code, "body_json": json_safe(d.body_json or {}), "checksum": d.checksum,
             } for d in defs],
+            "field_docs": field_docs,
             "binding": {"pack_version": binding.pack_version,
                         "config_snapshot": json_safe(binding.config_snapshot or {})},
             "tenant": {"current_pack_id": tenant.current_pack_id,
@@ -710,6 +722,7 @@ class UpgradeService:
         adapter = self.engine._get_adapter(tenant)
 
         op_id = op.id
+        progress: dict[str, Any] = {"updated_fields": [], "retired": []}
         lock_row, lock_owner = self.engine._acquire_lock(tenant_id)
         lock_status = "failed"
         try:
@@ -721,7 +734,7 @@ class UpgradeService:
                 raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token has already been used", 409)
             binding = self._require_binding(tenant_id, op)
             tenant = self.engine._load_tenant(tenant_id)
-            snapshot_data, snapshot_assets, snapshot_defs = self._snapshot_data(tenant, binding)
+            snapshot_data, snapshot_assets, snapshot_defs = self._snapshot_data(tenant, binding, old_defs)
             old_config = json_safe(binding.config_snapshot or {})
             preview_report = dict(op.preview_report or {})
             preview_report["_execution_idempotency_key"] = idempotency_key
@@ -740,6 +753,7 @@ class UpgradeService:
                 definitions=new_defs, matrix=matrix, adapter=adapter, ctx=ctx,
                 namespace=binding.resource_namespace or f"t{tenant.id}_{op.from_pack_id.lower()}",
             )
+            progress["namespace"] = state.namespace
             try:
                 binding.binding_status = "frozen"
                 tenant.status = "frozen"
@@ -757,7 +771,7 @@ class UpgradeService:
                                         assets=len(snapshot_assets), definitions=len(snapshot_defs))
                 self.db.commit()
                 await self._apply_upgrade(op, state, diff, new_defs, tenant, binding,
-                                          new_pack, preview_report, actor, matrix)
+                                          new_pack, preview_report, actor, matrix, progress)
                 self.db.commit()
                 lock_status = "succeeded"
                 self.db.expire_all()
@@ -767,7 +781,7 @@ class UpgradeService:
             except Exception as exc:  # noqa: BLE001 - compensated and re-raised
                 self.db.rollback()
                 await self._fail_upgrade(op_id, snapshot_data, old_config, state.created,
-                                         adapter, ctx, exc, idempotency_key)
+                                         adapter, ctx, exc, idempotency_key, progress)
                 raise
         finally:
             self.engine._release_lock(lock_row.id, lock_owner, lock_status)
@@ -776,8 +790,12 @@ class UpgradeService:
     async def _apply_upgrade(self, op: PackOperationRecord, state: _InstallState, diff: dict[str, Any],
                              new_defs: dict[str, Any], tenant: Tenant, binding: TenantPackBinding,
                              new_pack: PackRegistry, preview_report: dict[str, Any],
-                             actor: str, matrix: dict[str, str]) -> None:
+                             actor: str, matrix: dict[str, str],
+                             progress: dict[str, Any] | None = None) -> None:
         db, engine, adapter, ctx = self.db, self.engine, state.adapter, state.ctx
+        progress = progress if progress is not None else {}
+        progress.setdefault("updated_fields", [])
+        progress.setdefault("retired", [])
         pack_id, from_version, to_version = state.pack_id, op.from_version, state.version
         assets = (db.query(PackInstalledAsset)
                   .filter(PackInstalledAsset.tenant_id == tenant.id, PackInstalledAsset.pack_id == pack_id).all())
@@ -847,14 +865,48 @@ class UpgradeService:
             specs = [engine._field_spec(fdef)]
             out = await adapter.create_fields(ctx, ref, specs)
             engine._record_field_assets(state, ekey, ref, [fdef], specs, out)
+        field_warnings: list[dict[str, Any]] = []
+        fields_updated = 0
         for fc in diff["fields_changed"]:
-            fdef = new_fields.get(fc["entity"], {}).get(fc["field"])
-            asset = asset_map.get(("field", f"{fc['entity']}.{fc['field']}"))
-            if fdef is not None and asset is not None:
-                asset.checksum = _sha(fdef)
-                asset.meta = {"type": fdef.get("type") or "string", "required": bool(fdef.get("required")),
-                              "unique": bool(fdef.get("unique")), "ref": fdef.get("ref")}
+            ekey, fkey = fc["entity"], fc["field"]
+            asset_key = f"{ekey}.{fkey}"
+            fdef = new_fields.get(ekey, {}).get(fkey)
+            asset = asset_map.get(("field", asset_key))
+            if fdef is None or asset is None:
+                continue
+            spec = engine._field_spec(fdef)
+            ref = dict(asset.platform_ref or {})
+            field_id = str(ref.get("field_id") or "")
+            unsupported = not hasattr(adapter, "update_field")
+            new_name = spec.label
+            if not unsupported:
+                try:
+                    res = await adapter.update_field(ctx, self._field_table_ref(ekey, ref), field_id, spec)
+                    new_name = (res.get("name") if isinstance(res, dict) else getattr(res, "name", None)) or spec.label
+                    progress["updated_fields"].append(
+                        {"asset_key": asset_key, "entity": ekey, "field_id": field_id})
+                    fields_updated += 1
+                except NotImplementedError:
+                    unsupported = True
+                except PlatformError as exc:
+                    if self._is_update_field_unsupported(adapter, exc):
+                        unsupported = True
+                    else:
+                        raise
+            if unsupported:
+                field_warnings.append({
+                    "code": "FIELD_UPDATE_UNSUPPORTED", "field": asset_key,
+                    "message": "platform adapter does not support update_field; field metadata updated in DB only",
+                })
+                new_name = spec.label
+            ref["name"] = new_name
+            asset.platform_ref = json_safe(ref)
+            asset.checksum = _sha(fdef)
+            asset.meta = self._field_asset_meta(fdef)
         engine._append_log(op, "tables", "done", tables=len(diff["tables_added"]), fields=len(diff["fields_added"]))
+        if diff["fields_changed"]:
+            engine._append_log(op, "fields", "partial" if field_warnings else "done",
+                               updated=fields_updated, warnings=field_warnings)
         db.commit()
 
         # 2. dictionary items
@@ -1215,6 +1267,7 @@ class UpgradeService:
             try:
                 await adapter.delete_asset(ctx, atype, ref)
                 retired += 1
+                progress["retired"].append({"asset_type": atype, "asset_key": akey})
             except Exception as exc:  # noqa: BLE001 - obsolete cleanup is best effort
                 retire_orphans.append({"asset_type": atype, "asset_key": akey, "error": str(exc)})
         engine._append_log(op, "remove_obsolete", "partial" if retire_orphans else "done",
@@ -1234,8 +1287,7 @@ class UpgradeService:
                 fasset = asset_map.get(("field", f"{ekey}.{fkey}"))
                 if fasset is not None:
                     fasset.checksum = _sha(fdef)
-                    fasset.meta = {"type": fdef.get("type") or "string", "required": bool(fdef.get("required")),
-                                   "unique": bool(fdef.get("unique")), "ref": fdef.get("ref")}
+                    fasset.meta = self._field_asset_meta(fdef)
         for rkey, role in new_roles.items():
             asset = asset_map.get(("role", rkey))
             if asset is not None:
@@ -1374,10 +1426,273 @@ class UpgradeService:
                 pass
         return restored
 
+    # --- field metadata / platform resource restore helpers ----------------
+    @staticmethod
+    def _field_asset_meta(fdef: dict[str, Any]) -> dict[str, Any]:
+        options = fdef.get("options")
+        return {
+            "type": fdef.get("type") or "string",
+            "required": bool(fdef.get("required")),
+            "unique": bool(fdef.get("unique")),
+            "ref": fdef.get("ref"),
+            "options": list(options) if isinstance(options, list) else [],
+        }
+
+    @staticmethod
+    def _field_table_ref(entity: str, ref: dict[str, Any]) -> TableRef:
+        table_key = str(ref.get("table_key") or entity)
+        return TableRef(table_id=str(ref.get("table_id") or ""), name=table_key, key=table_key)
+
+    @staticmethod
+    def _is_update_field_unsupported(adapter: Any, exc: PlatformError) -> bool:
+        if not hasattr(adapter, "update_field"):
+            return True
+        return exc.code == "PLATFORM_OPERATION_FAILED" and "not supported" in (exc.message or "").lower()
+
+    @staticmethod
+    def _unsupported_field_keys(log: list[dict[str, Any]] | None) -> set[str]:
+        keys: set[str] = set()
+        for entry in log or []:
+            if not isinstance(entry, dict):
+                continue
+            for warning in entry.get("warnings") or []:
+                if isinstance(warning, dict) and warning.get("code") == "FIELD_UPDATE_UNSUPPORTED" \
+                        and isinstance(warning.get("field"), str):
+                    keys.add(warning["field"])
+        return keys
+
+    @staticmethod
+    def _snapshot_field_specs(snapshot_data: dict[str, Any]) -> dict[str, FieldSpec]:
+        field_docs = snapshot_data.get("field_docs") or {}
+        specs: dict[str, FieldSpec] = {}
+        for asset in snapshot_data.get("assets") or []:
+            if asset.get("asset_type") != "field":
+                continue
+            key = str(asset.get("asset_key") or "")
+            if not key:
+                continue
+            ref = asset.get("platform_ref") or {}
+            meta_doc = asset.get("meta") or {}
+            fkey = key.split(".", 1)[-1]
+            raw = field_docs.get(key)
+            if isinstance(raw, dict) and raw:
+                spec = PackEngine._field_spec({**raw, "key": raw.get("key") or fkey})
+            else:
+                spec = FieldSpec(
+                    key=fkey, label=str(ref.get("name") or fkey),
+                    type=str(meta_doc.get("type") or "string"),
+                    required=bool(meta_doc.get("required")),
+                    options=list(meta_doc["options"]) if isinstance(meta_doc.get("options"), list) else [],
+                    meta={**({"unique": True} if meta_doc.get("unique") else {}),
+                          **({"ref": meta_doc["ref"]} if meta_doc.get("ref") else {})},
+                )
+            if ref.get("name"):
+                spec.label = str(ref["name"])
+            if isinstance(meta_doc.get("options"), list):
+                spec.options = list(meta_doc["options"])
+            specs[key] = spec
+        return specs
+
+    async def _compensate_fields(self, adapter: Any, ctx: AdapterContext | None,
+                                 snapshot_data: dict[str, Any],
+                                 updated_fields: list[dict[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {"restored": [], "failures": []}
+        if not updated_fields or adapter is None or ctx is None:
+            return result
+        old_specs = self._snapshot_field_specs(snapshot_data)
+        snap_assets = {
+            a["asset_key"]: a for a in snapshot_data.get("assets") or [] if a.get("asset_type") == "field"
+        }
+        for entry in reversed(updated_fields):
+            key = str(entry.get("asset_key") or "")
+            asset = snap_assets.get(key)
+            spec = old_specs.get(key)
+            ref = (asset or {}).get("platform_ref") or {}
+            if asset is None or spec is None or not ref.get("field_id"):
+                continue
+            entity = str(entry.get("entity") or key.split(".", 1)[0])
+            try:
+                await adapter.update_field(ctx, self._field_table_ref(entity, ref),
+                                           str(ref["field_id"]), spec)
+                result["restored"].append(key)
+            except Exception as exc:  # noqa: BLE001 - best effort compensation
+                result["failures"].append({"field": key, "error": str(exc)})
+        return result
+
+    async def _restore_field_metadata(self, adapter: Any, ctx: AdapterContext | None,
+                                      snapshot_data: dict[str, Any],
+                                      current_assets: list[PackInstalledAsset],
+                                      unsupported_keys: set[str]) -> dict[str, Any]:
+        result: dict[str, Any] = {"restored": [], "skipped": [], "failures": []}
+        current_map = {(a.asset_type, a.asset_key): a for a in current_assets}
+        old_specs = self._snapshot_field_specs(snapshot_data)
+        for asset in snapshot_data.get("assets") or []:
+            if asset.get("asset_type") != "field":
+                continue
+            key = str(asset.get("asset_key") or "")
+            current = current_map.get(("field", key))
+            if current is not None and current.checksum == asset.get("checksum"):
+                continue
+            if key in unsupported_keys or adapter is None or not hasattr(adapter, "update_field"):
+                result["skipped"].append(key)
+                continue
+            spec = old_specs.get(key)
+            ref = asset.get("platform_ref") or {}
+            if spec is None or not ref.get("field_id"):
+                continue
+            entity = key.split(".", 1)[0]
+            try:
+                await adapter.update_field(ctx, self._field_table_ref(entity, ref),
+                                           str(ref["field_id"]), spec)
+                result["restored"].append(key)
+            except PlatformError as exc:
+                if (self._is_update_field_unsupported(adapter, exc)
+                        or exc.code == "NOT_FOUND" or exc.raw_status == 404):
+                    result["skipped"].append(key)
+                else:
+                    result["failures"].append({"field": key, "error": str(exc)})
+            except Exception as exc:  # noqa: BLE001 - rollback keeps going
+                result["failures"].append({"field": key, "error": str(exc)})
+        return result
+
+    @staticmethod
+    def _resource_id(atype: str, ref: dict[str, Any] | None) -> str | None:
+        ref = ref or {}
+        id_key = "automation_id" if atype == "automation" else "dashboard_id"
+        value = ref.get(id_key) if ref.get(id_key) is not None else ref.get("id")
+        return str(value) if value is not None else None
+
+    @staticmethod
+    def _snapshot_resource_native(asset: dict[str, Any], snapshot_data: dict[str, Any]) -> bool:
+        atype, akey = asset.get("asset_type"), asset.get("asset_key")
+        field = "trigger_owner" if atype == "automation" else "mode"
+        expected = "platform" if atype == "automation" else "native"
+        value = (asset.get("meta") or {}).get(field)
+        if not value:
+            for row in snapshot_data.get("definitions") or []:
+                if row.get("def_type") == atype and row.get("code") == akey:
+                    value = (row.get("body_json") or {}).get(field)
+                    break
+        return value == expected
+
+    @staticmethod
+    def _retire_orphan_keys(log: list[dict[str, Any]] | None) -> set[tuple[str, str]]:
+        keys: set[tuple[str, str]] = set()
+        for entry in log or []:
+            if not isinstance(entry, dict) or entry.get("step") != "remove_obsolete":
+                continue
+            for orphan in entry.get("orphans") or []:
+                if isinstance(orphan, dict) and orphan.get("asset_type") and orphan.get("asset_key"):
+                    keys.add((str(orphan["asset_type"]), str(orphan["asset_key"])))
+        return keys
+
+    @staticmethod
+    def _namespace_for(binding: TenantPackBinding | None, tenant_id: int, pack_id: str) -> str:
+        namespace = binding.resource_namespace if binding is not None else None
+        return namespace or f"t{tenant_id}_{pack_id.lower()}"
+
+    async def _resurrect_platform_resources(self, adapter: Any, ctx: AdapterContext | None,
+                                            pack_id: str, namespace: str,
+                                            snapshot_data: dict[str, Any],
+                                            keys: set[tuple[str, str]]) -> tuple[list[dict], list[dict]]:
+        resurrected: list[dict[str, Any]] = []
+        failures: list[dict[str, Any]] = []
+        if not keys or adapter is None or ctx is None:
+            return resurrected, failures
+        defs = {
+            (d.get("def_type"), d.get("code")): d
+            for d in snapshot_data.get("definitions") or []
+        }
+        for asset in snapshot_data.get("assets") or []:
+            atype, akey = asset.get("asset_type"), asset.get("asset_key")
+            if (atype, akey) not in keys or atype not in ("automation", "dashboard"):
+                continue
+            drow = defs.get((atype, akey))
+            body = dict((drow or {}).get("body_json") or {})
+            meta = dict(asset.get("meta") or {})
+            if drow is None or not body:
+                failures.append({"asset_type": atype, "asset_key": akey,
+                                 "error": "snapshot definition missing"})
+                continue
+            name = body.get("name") or meta.get("name") or akey
+            try:
+                if atype == "automation":
+                    trigger = body.get("trigger")
+                    actions = body.get("actions")
+                    spec = AutomationSpec(
+                        key=akey, name=name,
+                        trigger=trigger if isinstance(trigger, dict) else ({"type": trigger} if trigger else {}),
+                        actions=list(actions) if isinstance(actions, list) else [],
+                        config={"pack_id": pack_id, "namespace": namespace,
+                                "notify_roles": body.get("notify_roles") or [],
+                                "capabilities": body.get("capabilities") or []},
+                    )
+                    ref = _as_ref_dict(await adapter.create_automation(ctx, spec))
+                    meta.update({"trigger_owner": "platform", "name": name})
+                    body["trigger_owner"] = "platform"
+                else:
+                    spec = DashboardSpec(
+                        key=akey, name=name,
+                        config={"pack_id": pack_id, "namespace": namespace,
+                                "widgets": body.get("widgets") or []},
+                    )
+                    ref = _as_ref_dict(await adapter.create_dashboard(ctx, spec))
+                    meta.update({"mode": "native", "name": name})
+                    body["mode"] = "native"
+            except Exception as exc:  # noqa: BLE001 - resurrection failures are reported
+                failures.append({"asset_type": atype, "asset_key": akey, "error": str(exc)})
+                continue
+            asset["platform_ref"] = json_safe(ref)
+            asset["meta"] = json_safe(meta)
+            body["platform_ref"] = json_safe(ref)
+            if drow is not None:
+                drow["body_json"] = json_safe(body)
+                drow["checksum"] = _sha(drow["body_json"])
+            resurrected.append({"asset_type": atype, "asset_key": akey,
+                                "platform_ref": json_safe(ref)})
+        return resurrected, failures
+
+    def _rollback_resource_plan(self, snapshot_data: dict[str, Any],
+                                current_assets: list[PackInstalledAsset],
+                                orphan_keys: set[tuple[str, str]]
+                                ) -> tuple[list[tuple[str, str, dict[str, Any]]], set[tuple[str, str]]]:
+        current_map = {(a.asset_type, a.asset_key): a for a in current_assets}
+        cleanup: list[tuple[str, str, dict[str, Any]]] = []
+        resurrect: set[tuple[str, str]] = set()
+        for s in snapshot_data.get("assets") or []:
+            atype, akey = s.get("asset_type"), s.get("asset_key")
+            if atype not in ("automation", "dashboard"):
+                continue
+            old_id = self._resource_id(atype, s.get("platform_ref"))
+            cur = current_map.get((atype, akey))
+            cur_ref = (cur.platform_ref or {}) if cur is not None else {}
+            cur_id = self._resource_id(atype, cur_ref)
+            if cur is not None and cur_id and old_id and cur_id != old_id:
+                cleanup.append((atype, akey, cur_ref))
+            if not old_id or (atype, akey) in orphan_keys:
+                continue
+            if self._snapshot_resource_native(s, snapshot_data) and (cur is None or cur_id != old_id):
+                resurrect.add((atype, akey))
+        return cleanup, resurrect
+
+    def _resurrect_keys_from_retired(self, snapshot_data: dict[str, Any],
+                                     retired: list[dict[str, Any]]) -> set[tuple[str, str]]:
+        keys: set[tuple[str, str]] = set()
+        wanted = {(str(r.get("asset_type")), str(r.get("asset_key"))) for r in retired or []}
+        for s in snapshot_data.get("assets") or []:
+            atype, akey = s.get("asset_type"), s.get("asset_key")
+            if (atype, akey) not in wanted or atype not in ("automation", "dashboard"):
+                continue
+            if self._snapshot_resource_native(s, snapshot_data) and self._resource_id(atype, s.get("platform_ref")):
+                keys.add((atype, akey))
+        return keys
+
     async def _fail_upgrade(self, op_id: int, snapshot_data: dict[str, Any], old_config: dict[str, Any],
                             created: list[dict[str, Any]], adapter, ctx: AdapterContext,
-                            exc: Exception, idempotency_key: str) -> None:
+                            exc: Exception, idempotency_key: str,
+                            progress: dict[str, Any] | None = None) -> None:
         self.db.expire_all()
+        progress = progress if progress is not None else {}
         op = self.db.get(PackOperationRecord, op_id)
         if op is None:
             raise exc
@@ -1387,6 +1702,15 @@ class UpgradeService:
         orphans: list[dict[str, Any]] = []
         if adapter is not None and created:
             deleted, orphans = await self.engine._compensate(adapter, ctx, created)
+        field_comp = await self._compensate_fields(
+            adapter, ctx, snapshot_data, progress.get("updated_fields") or [])
+        binding_pre = (self.db.query(TenantPackBinding)
+                       .filter(TenantPackBinding.tenant_id == tenant_id, TenantPackBinding.pack_id == pack_id)
+                       .order_by(TenantPackBinding.id.desc()).first())
+        namespace = progress.get("namespace") or self._namespace_for(binding_pre, tenant_id, pack_id)
+        resurrect_keys = self._resurrect_keys_from_retired(snapshot_data, progress.get("retired") or [])
+        resurrected, resurrect_failures = await self._resurrect_platform_resources(
+            adapter, ctx, pack_id, namespace, snapshot_data, resurrect_keys)
         await self._cleanup_dict_records(adapter, ctx, tenant_id, pack_id, snapshot_data)
         self._replace_db_state(tenant_id, pack_id, snapshot_data, fallback_version=from_version)
         await self._restore_permissions(adapter, ctx, snapshot_data)
@@ -1414,6 +1738,14 @@ class UpgradeService:
                               "error_type": type(exc).__name__}))
         log.append(json_safe({"step": "compensate", "status": "partial" if orphans else "done",
                               "deleted": len(deleted), "orphans": orphans}))
+        if field_comp["restored"] or field_comp["failures"]:
+            log.append(json_safe({"step": "compensate_fields",
+                                  "status": "partial" if field_comp["failures"] else "done",
+                                  "restored": field_comp["restored"], "failures": field_comp["failures"]}))
+        if resurrected or resurrect_failures:
+            log.append(json_safe({"step": "resurrect",
+                                  "status": "partial" if resurrect_failures else "done",
+                                  "resurrected": resurrected, "failures": resurrect_failures}))
         op.migration_log = log
         op.status = "failed"
         op.error_message = f"{type(exc).__name__}: {exc}"
@@ -1504,6 +1836,28 @@ class UpgradeService:
             else:
                 orphans = [{"asset_type": c["asset_type"], "asset_key": c["asset_key"],
                             "platform_ref": c["platform_ref"], "error": "adapter unavailable"} for c in created]
+            op_log = list(op.migration_log or [])
+            cleanup, resurrect_keys = self._rollback_resource_plan(
+                snapshot_data, current_assets, self._retire_orphan_keys(op_log))
+            for atype, akey, old_current_ref in cleanup:
+                if adapter is None:
+                    orphans.append({"asset_type": atype, "asset_key": akey,
+                                    "platform_ref": old_current_ref, "error": "adapter unavailable"})
+                    continue
+                try:
+                    await adapter.delete_asset(ctx, atype, old_current_ref)
+                    deleted.append({"asset_type": atype, "asset_key": akey})
+                except Exception as exc:  # noqa: BLE001 - superseded resource cleanup is best effort
+                    orphans.append({"asset_type": atype, "asset_key": akey,
+                                    "platform_ref": old_current_ref, "error": str(exc)})
+            field_restore = await self._restore_field_metadata(
+                adapter, ctx, snapshot_data, current_assets, self._unsupported_field_keys(op_log))
+            binding_pre = (self.db.query(TenantPackBinding)
+                           .filter(TenantPackBinding.tenant_id == tenant_id, TenantPackBinding.pack_id == pack_id)
+                           .order_by(TenantPackBinding.id.desc()).first())
+            namespace = self._namespace_for(binding_pre, tenant_id, pack_id)
+            resurrected, resurrect_failures = await self._resurrect_platform_resources(
+                adapter, ctx, pack_id, namespace, snapshot_data, resurrect_keys)
             await self._cleanup_dict_records(adapter, ctx, tenant_id, pack_id, snapshot_data)
             self._replace_db_state(tenant_id, pack_id, snapshot_data, fallback_version=from_version)
             await self._restore_permissions(adapter, ctx, snapshot_data)
@@ -1529,6 +1883,14 @@ class UpgradeService:
             op.finished_at = now
             op.executed_by = actor or op.executed_by
             log = list(op.migration_log or [])
+            if field_restore["restored"] or field_restore["skipped"] or field_restore["failures"]:
+                log.append(json_safe({"step": "restore_fields",
+                                      "status": "partial" if field_restore["failures"] else "done",
+                                      **field_restore}))
+            if resurrected or resurrect_failures:
+                log.append(json_safe({"step": "resurrect",
+                                      "status": "partial" if resurrect_failures else "done",
+                                      "resurrected": resurrected, "failures": resurrect_failures}))
             log.append(json_safe({"step": "rollback", "status": "partial" if orphans else "done",
                                   "deleted": len(deleted), "orphans": orphans, "actor": actor}))
             op.migration_log = log
@@ -1549,6 +1911,8 @@ class UpgradeService:
             report = self.engine._serialize_operation(out_op, out_binding)
             report["deleted"] = len(deleted)
             report["orphans"] = orphans
+            report["resurrected"] = resurrected
+            report["field_restore"] = field_restore
             return report
         except Exception:
             self.db.rollback()

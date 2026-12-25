@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     smtp_password_ref: str = ""
     smtp_from: str = ""
     smtp_starttls: bool = True
+    smtp_use_ssl: bool = False
     smtp_timeout_seconds: float = 10.0
     sms_api_url: str = ""
     sms_api_key_ref: str = ""
