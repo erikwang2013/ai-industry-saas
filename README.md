@@ -3,6 +3,8 @@
 > 钉钉 / 企业微信 / 飞书 三平台同构；后台选行业，自动套用该行业的表结构、流程、角色、表单、自动化、Agent 与看板
 >
 > 项目站点：<https://package.erik.xyz/ai-industry-saas/>（中英双语 · 项目宠物 · 搜索 · 图片放大）
+>
+> 语言：[中文](README.md) · [English](README_EN.md)
 
 ## 简介
 
@@ -119,6 +121,7 @@
 
 ```text
 ai-industry-saas/
+├── README.md / README_EN.md      # 中文 / English 项目说明
 ├── app/                          # Python 3.12 + FastAPI 服务
 │   ├── main.py                   # 应用工厂、路由挂载、/healthz、/metrics、Console 页面
 │   ├── config.py / db.py / models.py / errors.py / constants.py

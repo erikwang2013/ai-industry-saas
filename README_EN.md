@@ -1,0 +1,311 @@
+# Universal Collaborative Management AI Agent Workflow — Universal Base + Industry Packs (Multi-platform)
+
+> Same architecture on DingTalk / WeCom / Feishu; pick an industry in the admin console and it applies that industry's tables, flows, roles, forms, automations, Agents and dashboards
+>
+> Project site: <https://package.erik.xyz/ai-industry-saas/> (Chinese & English · project pet · search · image zoom)
+>
+> [中文](README.md) | **English**
+
+## Introduction
+
+This project is a **collaborative management blueprint for multiple industries**, containing the overall blueprint, development-grade detailed design and development task plan, built on a **Universal Base + Industry Packs** architecture:
+
+- **Universal Base**: tenants and organizations, roles and permissions, audit, notifications, approvals, Agent tool gateway and runtime, pack engine, universal tables B1-B20, admin Console, plus **admin industry onboarding** and **controlled industry switch/upgrade**.
+- **Industry Packs**: declaratively define the industry's main object, tables, state machine flows, roles, forms, automations, Agents, dashboards, dictionaries/coding and poka-yoke rules. A tenant chooses an industry once during onboarding; the system previews, validates and applies it automatically. Later industry switches or pack upgrades follow controlled flows (freeze → snapshot/archive → install → verify → activate → audit).
+- **Control plane and data plane**: the control plane (tenants, pack registry/bindings/operation records, job idempotency, tenant overrides, platform asset mapping, platform credentials, etc.) lives in the service runtime DB (PostgreSQL 16; SQLite for single-host/development); the data plane (business data) lives in platform AI tables (universal B tables + pack D tables).
+- **Platform principle**: "platform AI tables are the business system" (DingTalk AI Tables/Bitable, WeCom smart sheets, Feishu Bitable); no traditional business software backend and no separate core business database. The service handles the AI Agent tool gateway, pack engine, control-plane runtime and admin Console; capabilities missing or restricted on a platform fall back to scheduled scans, API write-back and service-hosted forms/read-only dashboards/Q&A pages/message center.
+- **Entry points**: frontline staff use platform cards/forms/scan/photo (or hosted H5/Web forms when native capabilities are restricted); management uses views/dashboards and AI Q&A; AI Agents inspect, remind, summarize, answer questions and give advice in the background.
+- **Human fallback**: AI only identifies, advises, reminds and summarizes; decisions requiring human confirmation in each pack (change approval, make/outsource decisions, project closure, responsibility rulings, etc.) must be confirmed by people; Agents never bypass permissions or approvals, and every write-back is logged as "Source: AI Agent" and enters the operation log.
+
+## Architecture
+
+```
+Admin Console (tenants / industry onboarding / packs & upgrade/switch / overrides / audit / health / capability matrix)
+        │ HTTPS
+Universal Base (platform-agnostic, single source)
+  ├─ B1-B20 universal tables (tenants/users/roles/pack registry & binding/attachments/notifications/approvals/audit/Agent runs/system params & coding/work calendar/data requests/partner master/dictionaries/overrides, etc.)
+  ├─ Meta-model: main object / tables & fields / state machine / roles & permissions / form actions / automations / Agents / dashboards & Q&A / dictionaries, coding, poka-yoke
+  ├─ Pack engine IP1-IP12 + admin onboarding INIT1-INIT9 + controlled switch/upgrade SW1-SW10
+  └─ Tool gateway S1-S10 / notification & approval framework / dashboard & AI Q&A framework / technical baseline T1-T18 / security & compliance SEC1-SEC19
+        │ Loads industry packs (manifest / version / checksum / signature)
+Industry Packs (plug-in, 7 initial packs)
+  ├─ 01 Mold MOLD     ├─ 02 Textile TEXT   ├─ 03 3C CONS
+  ├─ 04 Charger CHGR  ├─ 05 Lighting LIGHT ├─ 06 Furniture FURN  └─ 07 Design DSGN
+  └─ Each pack: entity dictionary D / state machine / roles R / forms F / automations A / Agents G / dashboards DB / poka-yoke PY
+        │ Same adapter contract S9
+Platform Adapter Layer
+  ├─ Table adapter / View-form adapter / Message adapter / Approval adapter / Identity adapter / Automation adapter / Dashboard adapter / Pack installer adapter
+        │
+   DingTalk  │   WeCom   │   Feishu
+        │ Data plane: platform AI tables (universal B tables + pack D tables)
+   Control plane: service runtime DB (PostgreSQL 16 / single-host SQLite; B1/B4/B5/B6/B18/B20, etc.)
+```
+
+**Tech stack**: Python 3.12 monolith (FastAPI + httpx + pydantic v2 + SQLAlchemy/Alembic + APScheduler/system cron); admin Console uses Jinja2 + HTMX hosted by the service; business data (data plane) lives in platform AI tables, and the service keeps only the control-plane runtime DB (PostgreSQL 16, SQLite for single-host/development). Modules are split by "universal base / industry pack definitions / platform adapters (DingTalk, WeCom, Feishu) / LLM / scheduler", so modules can later be replaced with Go/Rust.
+
+**Implementation principles**: base first, then packs; single source for base and pack definitions; declarative packs (cannot bypass security or audit); platform-native first with fallbacks when missing; configurable parameters; full audit trail; security shifted left; one active industry binding per tenant (chosen once at onboarding; switching is controlled).
+
+## Initial Industry Packs
+
+| No. | Industry Pack | Pack ID | Main Object (key) | Document |
+|-----|---------------|---------|-------------------|----------|
+| 01 | Mold | MOLD | Mold No. (mold_no) | [`docs/行业包/01-模具行业包.md`](docs/行业包/01-模具行业包.md) |
+| 02 | Textile | TEXT | Fabric No. / Order No. (fabric_no/order_no) | [`docs/行业包/02-纺织行业包.md`](docs/行业包/02-纺织行业包.md) |
+| 03 | 3C | CONS | Work Order No. (work_order_no) | [`docs/行业包/03-3C行业包.md`](docs/行业包/03-3C行业包.md) |
+| 04 | Charger | CHGR | Batch No. (batch_no) / Order No. | [`docs/行业包/04-充电器行业包.md`](docs/行业包/04-充电器行业包.md) |
+| 05 | Lighting | LIGHT | Order No. (order_no) / Product Model | [`docs/行业包/05-照明灯具行业包.md`](docs/行业包/05-照明灯具行业包.md) |
+| 06 | Furniture | FURN | Order No. (order_no) | [`docs/行业包/06-家具行业包.md`](docs/行业包/06-家具行业包.md) |
+| 07 | Design | DSGN | Project No. (project_no) | [`docs/行业包/07-设计行业包.md`](docs/行业包/07-设计行业包.md) |
+
+Every industry pack follows the same detailed template: positioning, end-to-end flow and state machine, entity dictionary (D series, universal support mapped to B tables), roles and entry points (R series), forms and cards (F series), automation triggers (A series), AI Agents (G series), dashboards and AI Q&A (DB series), coding rules/dictionaries/sample data, poka-yoke rules (PY series), onboarding & acceptance checklist, industry default parameters and decisions, phase-two extensions and repository rollout differences.
+
+## Core Capabilities
+
+### Universal Base
+
+| Module | Capabilities |
+|--------|--------------|
+| Tenants & packs | Tenant onboarding, pack registry/version/signature, compatibility checks, install preview, transactional install & rollback, single active industry binding per tenant, overrides (non-breaking customisation) |
+| Admin industry onboarding | Select pack → install preview (tables/roles/forms/automations/Agents/dashboards/dictionaries) → parameters → confirm & approve → transactional install → initial import → self-check → activate; failed installs roll back with no partial state |
+| Controlled switch & upgrade | Same-pack upgrade (preview → snapshot → migrate → verify → rollback); cross-pack switch (request → impact report → approval → freeze → snapshot/export → archive old pack read-only → install new pack → data mapping → verify → activate → audit → retention cleanup) |
+| Universal tables & meta-model | B1-B20: tenants, users & orgs, roles & permissions, pack registry/binding/operations, attachments, notification templates/outbox/preferences, approval records, operation log, Agent runs, system params & coding rules, work calendar, data requests & destruction, partner master data, job runs & idempotency, enumerations, tenant overrides |
+| Notifications & approvals | Templated notifications, outbox retry/receipts, escalation/reminders, quiet hours & digests, fallback channels, personal preferences; approval routing, transfer/withdraw/timeout reminders, platform approval adapter |
+| Audit & security | Append-only operation log (tenant/pack version/platform/ before-after values/request ID/sensitive operations); Agent security, LLM data minimisation & redaction, tenant isolation, attachment & drawing protection, indirect prompt-injection defence, retention & destruction, supply-chain & pack signing |
+| Agent runtime | Unified tool gateway S1-S10, structured output schema validation, write allowlist, human confirmation gates, run records & human feedback, LLM evaluation gates |
+| Dashboards & AI Q&A | Dashboard framework and read-only fallback page, management AI Q&A (answers cite main object and record evidence) |
+| Admin Console | Tenant and industry onboarding wizard, pack catalog, upgrade/switch console, tenant overrides, capability matrix, platform credentials, audit query, jobs/alerts, health/drift, export/archive & retention cleanup, read-only dashboard/Q&A entry |
+| Service-hosted fallback | Capabilities missing or restricted on a platform fall back to hosted H5/Web forms, read-only dashboards, Q&A pages, message center, approval actions and scheduled scans without changing pack trigger semantics or acceptance criteria |
+
+### Industry Packs (included in every pack)
+
+- **Entity dictionary**: 25-35 tables (core business tables + industry support/base tables), fields/enums/relations/validation/views, universal support mapped to B tables
+- **Flows and roles**: end-to-end flow, main state machine and exception paths, 14-18 roles with entry points/data scope/dynamic grants
+- **Forms and automations**: 26-32 forms/cards, 22-27 automation triggers, notification and approval loops
+- **AI Agents**: 8-9 industry Agents (inspection, reminders, summaries, advice, retrospective, Q&A)
+- **Dashboards and poka-yoke**: 9-11 dashboards, 24-28 poka-yoke rules (coding/master data/attachments/numbers/dates/scan/state machine/approval/permissions/AI, etc.)
+- **Onboarding**: preview checklist, default parameters, install checklist and acceptance checklist when selecting an industry in the admin console
+
+## Applicable Industries
+
+Seven initial industry packs, each independently enabled:
+
+1. **Mold**: injection/die-cast/stamping/blow molding mold manufacturing; mold number as main key; design-purchase-machining-outsourcing-delivery end-to-end
+2. **Textile**: weaving/dyeing/finishing; fabric/order as main keys; sampling-purchase-weaving-dyeing-fabric inspection-shipping
+3. **3C**: consumer electronics/accessories/smart hardware manufacturing; work order as main key; NPI-BOM-purchase-IQC-SMT/assembly-test-shipping-ECN/traceability
+4. **Charger**: power adapters/chargers/fast chargers/wireless charging; batch as main key; spec review-purchase-IQC-assembly-burn-in/safety-shipping-certification traceability
+5. **Lighting**: LED fixtures/commercial/outdoor/home lighting; order as main key; design/selection-purchase-assembly-burn-in/photometric testing-shipping-engineering installation
+6. **Furniture**: custom/panel/solid-wood/upholstered furniture; order as main key; measurement-splitting-cutting/edge-banding/drilling-finishing/assembly-packing-delivery/installation
+7. **Design**: brand/graphic/industrial/spatial/UI design services; project as main key; lead-proposal-contract-kickoff-design review-delivery/acceptance-payment
+
+More industries can be added via the pack spec (hardware, packaging, medical devices, apparel, etc.).
+
+## Project Phase Plan
+
+| Phase | Goal | Suggested Window |
+|-------|------|------------------|
+| P0 | Scope, platform PoC and meta-model/pack spec v1 (7-pack baseline) | Weeks 1-3 |
+| P1 | Universal base (B1-B20) and pack engine (IP1-IP12), DingTalk reference implementation | Weeks 2-6 |
+| P2 | Pack flow framework (forms/automations/notifications/approvals) + full Mold reference pack | Weeks 4-9 |
+| P3 | Tool gateway S1-S10, Agent runtime, dashboards & AI Q&A framework | Weeks 7-11 |
+| P4 | Admin industry onboarding (INIT1-INIT9) and controlled switch/upgrade (SW1-SW10) | Weeks 8-12 |
+| P5 | Remaining 6 industry pack definitions and first-platform rollout | Weeks 10-16 |
+| P6 | Feishu adapter and 7 packs on Feishu | Weeks 11-17 (parallel) |
+| P7 | WeCom adapter and 7 packs on WeCom | Weeks 12-18 (parallel) |
+| P8 | Multi-platform integration, security and acceptance | Weeks 17-22 |
+
+Total duration about **22 weeks (11 bi-weekly sprints; recommended 20-24 weeks)**; refined effort about **315 person-days** (about **300-340 person-days** including 15% buffer), recommended 7-8 person team. Scope can be trimmed if only one platform or some packs are enabled (single platform saves about 25-35%).
+
+> Current implementation progress: **v2.2.0 (P0-P3 core + API versioning)**, see [`docs/实现进度.md`](docs/实现进度.md).
+
+## Project Directory
+
+```text
+ai-industry-saas/
+├── README.md / README_EN.md      # Chinese / English project README
+├── app/                          # Python 3.12 + FastAPI service
+│   ├── main.py                   # App factory, router registration, /healthz, /metrics, Console pages
+│   ├── config.py / db.py / models.py / errors.py / constants.py
+│   │                             # Settings, SQLAlchemy session, B1-B20 control-plane models, error codes, constants
+│   ├── security.py / audit.py / tenants.py
+│   │                             # Console password/session/RBAC, runtime audit, tenant service
+│   ├── api/                      # HTTP APIs
+│   │   ├── auth.py               # /admin/api/v1/auth/* login/logout/me
+│   │   ├── admin.py              # Pack validate/publish, tenants, preview/install/activate/health, capability matrix
+│   │   ├── forms.py              # Hosted forms/attachments/dictionaries/work calendar/dashboard/Q&A pages + /api/v1/* endpoints
+│   │   ├── callbacks.py          # POST /api/v1/platform/{platform}/callback unified callback entry
+│   │   └── qa.py                 # POST /api/v1/qa/ask, /api/v1/qa/feedback
+│   ├── adapters/                 # Platform adapter layer S9 contracts & implementations
+│   │   ├── base.py               # PlatformAdapter unified interface and data structures
+│   │   ├── memory.py             # In-memory adapter (default for dev/test/demo)
+│   │   ├── dingtalk.py           # DingTalk reference adapter (injectable InMemory/HTTP gateway)
+│   │   ├── feishu.py / wecom.py  # Feishu/WeCom placeholder adapters (P6/P7)
+│   │   ├── capabilities.py       # Default three-platform capability matrix
+│   │   └── registry.py           # Adapter registration/factory/override
+│   ├── pack/                     # Pack engine S10
+│   │   ├── manifest.py           # Manifest loading, version constraints, checksum/signature, table naming
+│   │   ├── validator.py          # Pack definitions/cross-reference/count/platform capability validation
+│   │   ├── registry.py           # B4 registry, validation, publish, deprecate, definition loading
+│   │   ├── installer.py          # Preview/transactional install/compensating rollback/lock/idempotency/self-check/activate/rollback
+│   │   ├── base_tables.py        # Platform base table specs (B2/B3/B7-B17/B19)
+│   │   └── snapshot.py           # Snapshot index and JSON export
+│   ├── flow/                     # Flow & write-back framework
+│   │   ├── state_machine.py      # Guard DSL safe parser and state machine
+│   │   ├── write_gate.py         # WriteGate S6 (binding/permissions/fields/state machine/idempotency)
+│   │   ├── records.py            # RecordService forms/actions/logical delete/events/B12 audit
+│   │   ├── notifications.py      # Notification engine (B8/B9/B10, retries/fallback/escalation/digest)
+│   │   ├── approval.py           # Approval framework (routing/self-approval block/transfer/withdraw/timeout)
+│   │   ├── automation.py         # Automation engine (trigger_owner/events/scans/dedupe)
+│   │   └── callbacks.py          # Unified callback signature verification/event dedupe/dispatch
+│   ├── agents/                   # Agent runtime & tool gateway
+│   │   ├── tools.py              # ToolGateway S1-S10 (read/write allowlist/redaction/audit/aggregation)
+│   │   ├── providers.py          # LLM providers (Anthropic / OpenAI-compatible / Mock)
+│   │   ├── runner.py             # AgentRunner (tool loop/schema validation/B13)
+│   │   └── qa.py                 # QAService (qa_roles/citation validation/no-evidence refusal)
+│   └── console_templates/        # Jinja2 pages (Console + hosted form/dashboard/Q&A pages)
+├── packs/MOLD/                   # Mold industry pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke rules)
+│   ├── manifest.yaml             # Pack ID, version, main object, platform capability declarations, entrypoints
+│   ├── entities.yaml / states.yaml / roles.yaml / forms.yaml
+│   ├── automations.yaml / agents.yaml / dashboards.yaml
+│   ├── dictionaries.yaml / coding_rules.yaml / poka_yoke.yaml
+│   ├── prompts/                  # G1-G8 Agent prompts
+│   ├── seed/ / migrations/ / tests/
+│   └── README.md                 # MOLD pack notes and conventions
+├── alembic/                      # Alembic environment and initial control-plane migration 0001
+├── tests/                        # 249 tests (contract, engine, flow, API, MOLD E2E)
+├── docs/                         # Blueprint / detailed design / dev task plan / implementation progress
+├── assets/pet/                   # Independent project pet assets (zh/ and en/, separate from site/)
+├── site/                         # Bilingual static project site
+├── Dockerfile / docker-compose.yml
+├── requirements.txt / requirements-dev.txt / pyproject.toml
+├── .env.example / .gitignore
+└── .github/workflows/ci.yml
+```
+
+## Usage
+
+### 1. Environment and Startup
+
+Requires Python 3.12 (`uv` recommended for virtualenv management). By default it uses SQLite + the `memory` adapter, so the full flow can be exercised without platform accounts.
+
+```bash
+# Install dependencies
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -r requirements-dev.txt
+
+# Run the full test suite (expect 249 passed)
+.venv/bin/pytest -q
+
+# Start the service (default http://127.0.0.1:8000)
+cp .env.example .env          # adjust SECRET_KEY / BOOTSTRAP_ADMIN_PASSWORD etc. as needed
+.venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000
+```
+
+On first startup the service creates tables, seeds the platform capability matrix and creates platform admin `admin` (default password `admin123456` from `.env.example`; change it immediately). For production or Docker, set `DATABASE_URL=postgresql+psycopg://...`, `SECRET_KEY`, `BOOTSTRAP_ADMIN_PASSWORD`; or simply:
+
+```bash
+docker compose up --build
+```
+
+### 2. First-Time Flow (Industry Onboarding)
+
+Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP API:
+
+1. **Validate and publish an industry pack** (MOLD as example):
+   ```bash
+   .venv/bin/python -m app.cli pack validate packs/MOLD
+   .venv/bin/python -m app.cli pack publish packs/MOLD
+   ```
+2. **Create a tenant** (platform can be `dingtalk` / `wecom` / `feishu`; `data.id` in the response is the `<TENANT_ID>` below):
+   ```bash
+   curl -s -c /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/auth/login \
+     -H 'Content-Type: application/json' \
+     -d '{"username":"admin","password":"admin123456"}'
+   curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants \
+     -H 'Content-Type: application/json' \
+     -d '{"tenant_code":"demo","name":"Demo Tenant","platform":"dingtalk","platform_tenant_key":"corp-demo"}'
+   ```
+3. **Install preview** (returns `confirm_token`, resource plan, fallback items and rollback plan; no platform writes):
+   ```bash
+   curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/pack-preview \
+     -H 'Content-Type: application/json' -d '{"pack_id":"MOLD","version":"1.0.0"}'
+   ```
+4. **Confirm install** (replace `<CONFIRM_TOKEN>`; requires an idempotency key):
+   ```bash
+   curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/pack-install \
+     -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-install-1' \
+     -d '{"pack_id":"MOLD","version":"1.0.0","params":{},"confirm_token":"<CONFIRM_TOKEN>","idempotency_key":"demo-install-1"}'
+   ```
+5. **Self-check and activate** (`<OPERATION_ID>` is `operation_id` from the install response):
+   ```bash
+   curl -s -b /tmp/aiis.cookie http://127.0.0.1:8000/admin/api/v1/pack-operations/<OPERATION_ID>/health
+   curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/activate \
+     -H 'Content-Type: application/json' -d '{"operation_id": <OPERATION_ID>}'
+   ```
+   After activation the tenant becomes `active`, bound to `MOLD@1.0.0`; inspect health via
+   `GET /admin/api/v1/tenants/<TENANT_ID>/health`.
+
+### 3. Entry Points and APIs
+
+> **API versioning**: all JSON APIs carry a version prefix — service APIs are `/api/v1/*`, Console admin APIs are `/admin/api/v1/*` (constants `API_PREFIX` / `ADMIN_API_PREFIX` in `app/constants.py`). `/healthz`, `/metrics`, Console pages (`/console/*`) and hosted HTML pages (`/f/*`, `/dashboard/*`, `/qa/*`) are unversioned.
+
+- **Console**: `/console/login`; after login view tenants, packs and operations (`/console/`, `/console/tenants`, `/console/packs`, `/console/operations`).
+- **Service-hosted pages** (form token required; platform OAuth SSO pending):
+  - Form: `/f/{tenant_code}/{form_code}?token=...`
+  - Read-only dashboard: `/dashboard/{tenant_code}/{dashboard_code}?token=...`
+  - AI Q&A: `/qa/{tenant_code}?token=...`
+- **Service APIs**:
+  - Form schema/submit/action: `GET /api/v1/forms/{form_code}/schema`, `POST /api/v1/forms/{form_code}/submit`, `POST /api/v1/forms/{form_code}/actions/{action}`
+  - Attachments: `POST /api/v1/attachments`, `GET /api/v1/attachments/{id}/download`
+  - Dictionaries/work calendar/meta/dashboards: `/api/v1/meta/*`, `/api/v1/work-calendar`, `/api/v1/dashboards/{code}/data`
+  - Platform callback: `POST /api/v1/platform/{platform}/callback`
+  - AI Q&A: `POST /api/v1/qa/ask`, `POST /api/v1/qa/feedback` (`X-Form-Token` or `Authorization: Bearer <token>`)
+  - Health and metrics: `GET /healthz`, `GET /metrics`
+- **CLI**:
+  ```bash
+  .venv/bin/python -m app.cli pack validate packs/MOLD
+  .venv/bin/python -m app.cli pack publish packs/MOLD
+  .venv/bin/python -m app.cli pack health <tenant_id>
+  .venv/bin/python -m app.cli tenant list
+  ```
+
+### 4. Configuration and Adapters
+
+- Environment variables are listed in [`.env.example`](.env.example): `DATABASE_URL`, `SECRET_KEY`, `CONFIRM_TOKEN_TTL_SECONDS`, platform credential references, `ADAPTER_MODE`, `LLM_PROVIDER`, etc.
+- `ADAPTER_MODE=memory` (default): local in-memory adapter for development/testing/demo; tenant data is namespace-isolated.
+- `ADAPTER_MODE=dingtalk`: DingTalk reference adapter (real open-platform API endpoints and signing must be verified against the P0 capability matrix); Feishu/WeCom adapters are placeholders (P6/P7).
+- Capability boundaries and remaining gaps: see [`docs/实现进度.md`](docs/实现进度.md); this milestone is P0-P3 core; real platform sandbox, real LLM channels and P4-P8 remain for later iterations.
+
+## Project Pet · Leilei
+
+<img src="assets/pet/en/leilei-onduty.svg" width="150" alt="Leilei on-duty form">
+
+**Leilei** is the ai-industry-saas beaver: wearing a base-blue hard hat (hexagon emblem) with seven industry-pack cubes on the tool belt — steadying the universal base and plugging the seven packs on one by one. Five forms follow platform scenarios; twelve expressions follow your clicks. On the [project site](https://package.erik.xyz/ai-industry-saas/) it is the hero character, inline notes, the 404 inspector and the image-only back-to-top button (no text). The project keeps its own pet asset set (`assets/pet/zh/` and `assets/pet/en/`), separate from the site copy.
+
+| On Duty `(⌐■_■)` | Packing `(＾▽＾)` | Switching `(・_・)?` | Inspecting `(⌐■_■)🔍` | Dozing `(-_-)zZ` |
+|---|---|---|---|---|
+| <img src="assets/pet/en/leilei-onduty.svg" width="80" alt="On Duty"> | <img src="assets/pet/en/leilei-packs.svg" width="80" alt="Packing"> | <img src="assets/pet/en/leilei-switch.svg" width="80" alt="Switching"> | <img src="assets/pet/en/leilei-agent.svg" width="80" alt="Inspecting"> | <img src="assets/pet/en/leilei-dozing.svg" width="80" alt="Dozing"> |
+| Holding the universal base module, ready | Plugging 7 industry-pack cubes onto the base | Two-arrow card for controlled switch and upgrade | Headset and magnifier for dashboards and Q&A | Resting quietly off duty |
+
+Twelve expressions (`assets/pet/zh/expressions/*.svg`, English version under `assets/pet/en/expressions/`): Smile, Joy, Cry, Depressed, Terrified, Angry, Coquettish, Cute, Pleasing, Knocking, Facepalm, Tongue Out. Each SVG carries its own emotion effects and looping motion and respects `prefers-reduced-motion`.
+
+## Documentation
+
+- [`docs/通用底座-项目规划与功能拆分.md`](docs/通用底座-项目规划与功能拆分.md): complete universal base plan (meta-model, B1-B20, pack spec & mechanisms, admin onboarding, controlled switch & upgrade, multi-platform adaptation, tool gateway S1-S10, acceptance checklist, phase-two extensions, poka-yoke GP1-GP15)
+- `docs/行业包/01-模具行业包.md` ~ `docs/行业包/07-设计行业包.md`: full configuration for the 7 initial industry packs
+- [`docs/详细功能设计/`](docs/详细功能设计/): development-grade detailed design in 5 documents:
+  - [`00-总体架构与平台适配.md`](docs/详细功能设计/00-总体架构与平台适配.md): service architecture, control/data plane boundary, adapter contracts, three-platform capability matrix & fallbacks, field mapping, request and event chains
+  - [`01-数据模型与运行态存储.md`](docs/详细功能设计/01-数据模型与运行态存储.md): control-plane runtime table schema, data-plane table conventions, platform resource mapping, consistency and reconciliation
+  - [`02-行业包引擎与选行业切换.md`](docs/详细功能设计/02-行业包引擎与选行业切换.md): manifest spec, pack registry/validation/publish, industry onboarding, same-pack upgrade, controlled switch, overrides
+  - [`03-流程表单通知审批与工具网关.md`](docs/详细功能设计/03-流程表单通知审批与工具网关.md): forms and write gate, state machine, automations, notifications, approvals, tool gateway S1-S10, hosted pages and Console API
+  - [`04-Agent看板安全测试与7个行业包配置开发.md`](docs/详细功能设计/04-Agent看板安全测试与7个行业包配置开发.md): Agent runtime, dashboards & queries, security & compliance, testing & acceptance, 7-pack configuration
+- [`docs/开发任务规划.md`](docs/开发任务规划.md): phased task list (0.5-5 person-day granularity), dependencies, milestones, 22-week/11-sprint schedule, role allocation, effort summary and acceptance gates
+- [`docs/实现进度.md`](docs/实现进度.md): v2.2.0 implementation progress (P0-P3 core modules, task ID mapping, local run & tests, known gaps)
+- Related repository: [`../ai-industry`](../ai-industry) (self-hosted edition: Laravel + Filament + Vue3 H5 + PostgreSQL)
+
+## License
+
+This project's code and documentation are open-sourced under [Apache-2.0](LICENSE).
+
+- Repository contents such as `app/`, `packs/`, `docs/`, `site/`, `tests/` and `alembic/` are licensed under Apache-2.0 unless otherwise noted.
+- Third-party dependencies follow their respective licenses; the bundled three.js license is at `site/assets/js/THREE-LICENSE.txt`.
+- The project pet "Leilei" asset set (`assets/pet/` and `site/assets/img/{zh,en}/pet/`) is original artwork for this project and is open-sourced with the project.
