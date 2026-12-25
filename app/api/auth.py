@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.audit import audit_action
 from app.config import Settings
 from app.db import utcnow
+from app.constants import ADMIN_API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.models import ConsoleSession, ConsoleUser
 from app.security import (
@@ -19,7 +20,7 @@ from app.security import (
 from app.api.deps import get_current_user, get_db, get_settings_from_app
 from app.api.utils import api_ok
 
-router = APIRouter(prefix="/admin/api/auth", tags=["auth"])
+router = APIRouter(prefix=f"{ADMIN_API_PREFIX}/auth", tags=["auth"])
 
 # Used to equalize timing when the username does not exist.
 _DUMMY_HASH = "pbkdf2_sha256$260000$" + "00" * 16 + "$" + "00" * 32

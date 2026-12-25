@@ -355,7 +355,7 @@ def test_router_callback_signature_and_webhook_test(db_context):
     body = _body(event_id="api-evt-1", event_type="form.submit",
                  tenant_key="api-corp", value=7)
     with TestClient(app) as client:
-        ok = client.post("/api/platform/test/callback", content=body, headers=_headers(body))
+        ok = client.post("/api/v1/platform/test/callback", content=body, headers=_headers(body))
         assert ok.status_code == 200
         data = ok.json()
         assert data["code"] == 0
@@ -364,14 +364,14 @@ def test_router_callback_signature_and_webhook_test(db_context):
         assert data["tenant_id"] == tenant.id
         assert data["result"] == {"received": 7, "tenant": tenant.id}
 
-        bad = client.post("/api/platform/test/callback", content=body,
+        bad = client.post("/api/v1/platform/test/callback", content=body,
                           headers={"x-signature": "sha256=bad"})
         assert bad.status_code == 401
         assert bad.json()["code"] == ErrorCode.PLATFORM_AUTH_FAILED
 
         test_body = _body(event_id="wh-evt-1", event_type="form.submit",
                           tenant_key="api-corp", value=1)
-        unauth = client.post("/api/platform/test/webhook/test", content=test_body,
+        unauth = client.post("/api/v1/platform/test/webhook/test", content=test_body,
                              headers=_headers(test_body))
         assert unauth.status_code == 401
 
@@ -379,7 +379,7 @@ def test_router_callback_signature_and_webhook_test(db_context):
     with TestClient(app) as client:
         test_body = _body(event_id="wh-evt-2", event_type="form.submit",
                           tenant_key="api-corp", value=2)
-        verified = client.post("/api/platform/test/webhook/test", content=test_body,
+        verified = client.post("/api/v1/platform/test/webhook/test", content=test_body,
                                headers=_headers(test_body))
         assert verified.status_code == 200
         payload = verified.json()

@@ -1,7 +1,7 @@
 """Hosted form API + HTML fallback routes (design 03 §6.3-6.5).
 
 Mounted separately from app/main.py; wire with ``app.include_router(forms.router)``.
-The platform callback route (/api/platform/{platform}/callback) belongs to the
+The platform callback route (/api/v1/platform/{platform}/callback) belongs to the
 workflow-services module and is intentionally not implemented here.
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_settings_from_app
 from app.api.utils import api_ok, get_request_id
+from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.flow.records import IdempotencyGuard
 from app.flow.write_gate import MAX_ATTACHMENT_BYTES
@@ -224,7 +225,7 @@ async def hosted_qa_page(tenant_code: str, request: Request,
 # Form APIs
 # ---------------------------------------------------------------------------
 
-@router.get("/api/forms/{form_code}/schema")
+@router.get(API_PREFIX + "/forms/{form_code}/schema")
 async def form_schema(
     form_code: str, request: Request,
     tenant_code: str | None = Query(default=None),
@@ -238,7 +239,7 @@ async def form_schema(
     return api_ok(request, schema)
 
 
-@router.post("/api/forms/{form_code}/submit")
+@router.post(API_PREFIX + "/forms/{form_code}/submit")
 async def form_submit(
     form_code: str, request: Request, body: FormSubmitBody = Body(...),
     service: HostedFormService = Depends(_service),
@@ -258,7 +259,7 @@ async def form_submit(
     return api_ok(request, result)
 
 
-@router.post("/api/forms/{form_code}/actions/{action}")
+@router.post(API_PREFIX + "/forms/{form_code}/actions/{action}")
 async def form_action(
     form_code: str, action: str, request: Request, body: FormActionBody = Body(...),
     service: HostedFormService = Depends(_service),
@@ -277,7 +278,7 @@ async def form_action(
 # Attachments
 # ---------------------------------------------------------------------------
 
-@router.post("/api/attachments")
+@router.post(API_PREFIX + "/attachments")
 async def upload_attachment(
     request: Request,
     file: UploadFile = File(...),
@@ -303,7 +304,7 @@ async def upload_attachment(
     return api_ok(request, meta)
 
 
-@router.get("/api/attachments/{attachment_id}/download")
+@router.get(API_PREFIX + "/attachments/{attachment_id}/download")
 async def download_attachment(
     attachment_id: str, request: Request,
     tenant_code: str | None = Query(default=None),
@@ -321,7 +322,7 @@ async def download_attachment(
 # Meta / lookup APIs
 # ---------------------------------------------------------------------------
 
-@router.get("/api/lookup/{entity}")
+@router.get(API_PREFIX + "/lookup/{entity}")
 async def lookup_entity(
     entity: str, request: Request,
     tenant_code: str | None = Query(default=None),
@@ -340,7 +341,7 @@ async def lookup_entity(
     return api_ok(request, data)
 
 
-@router.get("/api/meta/manifest")
+@router.get(API_PREFIX + "/meta/manifest")
 async def manifest_meta(
     request: Request,
     tenant_code: str | None = Query(default=None),
@@ -352,7 +353,7 @@ async def manifest_meta(
     return api_ok(request, data)
 
 
-@router.get("/api/meta/dictionaries/{dict_code}")
+@router.get(API_PREFIX + "/meta/dictionaries/{dict_code}")
 async def dictionary_items(
     dict_code: str, request: Request,
     tenant_code: str | None = Query(default=None),
@@ -364,7 +365,7 @@ async def dictionary_items(
     return api_ok(request, data)
 
 
-@router.get("/api/work-calendar")
+@router.get(API_PREFIX + "/work-calendar")
 async def work_calendar(
     request: Request,
     tenant_code: str | None = Query(default=None),
@@ -381,7 +382,7 @@ async def work_calendar(
     return api_ok(request, data)
 
 
-@router.get("/api/dashboards/{code}/data")
+@router.get(API_PREFIX + "/dashboards/{code}/data")
 async def dashboard_data(
     code: str, request: Request,
     tenant_code: str | None = Query(default=None),

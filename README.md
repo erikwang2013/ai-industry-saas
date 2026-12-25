@@ -113,6 +113,165 @@
 
 总工期约 **22 周（11 个双周 Sprint，建议周期 20-24 周）**；细化工作量约 **315 人天**（含 15% 缓冲约 **300-340 人天**），建议 7-8 人团队；若只启用一个平台或部分行业包，可按对应范围裁剪（单平台约减 25-35%）。
 
+> 当前实现进度：**v2.2.0（P0-P3 核心 + API 版本化）**，详见 [`docs/实现进度.md`](docs/实现进度.md)。
+
+## 项目目录说明
+
+```text
+ai-industry-saas/
+├── app/                          # Python 3.12 + FastAPI 服务
+│   ├── main.py                   # 应用工厂、路由挂载、/healthz、/metrics、Console 页面
+│   ├── config.py / db.py / models.py / errors.py / constants.py
+│   │                             # 配置、SQLAlchemy 会话、B1-B20 控制面模型、错误码、常量
+│   ├── security.py / audit.py / tenants.py
+│   │                             # Console 密码/会话/RBAC、运行态审计、租户服务
+│   ├── api/                      # HTTP API
+│   │   ├── auth.py               # /admin/api/v1/auth/* 登录/登出/当前用户
+│   │   ├── admin.py              # 行业包校验/发布、租户、预览/安装/激活/健康检查、能力矩阵
+│   │   ├── forms.py              # 托管表单/附件/字典/厂历/看板/问答页面与 /api/v1/* 接口
+│   │   ├── callbacks.py          # POST /api/v1/platform/{platform}/callback 统一回调入口
+│   │   └── qa.py                 # POST /api/v1/qa/ask、/api/v1/qa/feedback
+│   ├── adapters/                 # 平台适配层 S9 契约与实现
+│   │   ├── base.py               # PlatformAdapter 统一接口与数据结构
+│   │   ├── memory.py             # 内存适配器（开发/测试/演示默认）
+│   │   ├── dingtalk.py           # 钉钉参考适配器（可注入 InMemory/HTTP 网关）
+│   │   ├── feishu.py / wecom.py  # 飞书/企业微信占位适配器（P6/P7）
+│   │   ├── capabilities.py       # 三平台能力矩阵默认基线
+│   │   └── registry.py           # 适配器注册/工厂/覆盖
+│   ├── pack/                     # 行业包引擎 S10
+│   │   ├── manifest.py           # manifest 加载、版本约束、校验和/签名、表名规则
+│   │   ├── validator.py          # 包定义/交叉引用/计数/平台能力校验
+│   │   ├── registry.py           # B4 注册、校验、发布、弃用、定义读取
+│   │   ├── installer.py          # 预览/事务安装/补偿回滚/锁/幂等/自检/激活/回滚
+│   │   ├── base_tables.py        # 平台底座表规格（B2/B3/B7-B17/B19）
+│   │   └── snapshot.py           # 快照索引与 JSON 导出
+│   ├── flow/                     # 流程与写回框架
+│   │   ├── state_machine.py      # Guard DSL 安全解析与状态机
+│   │   ├── write_gate.py         # WriteGate S6（绑定/权限/字段/状态机/幂等）
+│   │   ├── records.py            # RecordService 表单/动作/逻辑删除/事件/B12 审计
+│   │   ├── notifications.py      # 通知引擎（B8/B9/B10、重试/降级/升级/汇总）
+│   │   ├── approval.py           # 审批框架（路由/自批拦截/转交/撤回/超时）
+│   │   ├── automation.py         # 自动化引擎（trigger_owner/事件/扫描/去重）
+│   │   └── callbacks.py          # 统一回调验签/事件去重/分发
+│   ├── agents/                   # Agent 运行时与工具网关
+│   │   ├── tools.py              # ToolGateway S1-S10（读写白名单/脱敏/审计/聚合）
+│   │   ├── providers.py          # LLM Provider（Anthropic / OpenAI 兼容 / Mock）
+│   │   ├── runner.py             # AgentRunner（工具循环/schema 校验/B13）
+│   │   └── qa.py                 # QAService（qa_roles/引用校验/无依据拒答）
+│   └── console_templates/        # Jinja2 页面（Console + 托管表单/看板/问答页）
+├── packs/MOLD/                   # 模具行业包（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
+│   ├── manifest.yaml             # 包标识、版本、主对象、平台能力声明、入口
+│   ├── entities.yaml / states.yaml / roles.yaml / forms.yaml
+│   ├── automations.yaml / agents.yaml / dashboards.yaml
+│   ├── dictionaries.yaml / coding_rules.yaml / poka_yoke.yaml
+│   ├── prompts/                  # G1-G8 Agent 提示词
+│   ├── seed/ / migrations/ / tests/
+│   └── README.md                 # MOLD 包说明与约定
+├── alembic/                      # Alembic 环境与初始控制面迁移 0001
+├── tests/                        # 249 项测试（契约、引擎、流程、API、MOLD E2E）
+├── docs/                         # 方案/详细设计/开发任务规划/实现进度
+├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/，与 site/ 分开）
+├── site/                         # 中英双语静态项目站点
+├── Dockerfile / docker-compose.yml
+├── requirements.txt / requirements-dev.txt / pyproject.toml
+├── .env.example / .gitignore
+└── .github/workflows/ci.yml
+```
+
+## 使用说明
+
+### 1. 环境与启动
+
+要求 Python 3.12（推荐 `uv` 管理虚拟环境）；默认使用 SQLite + `memory` 适配器，无需平台账号即可体验完整流程。
+
+```bash
+# 安装依赖
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -r requirements-dev.txt
+
+# 运行全量测试（应有 249 passed）
+.venv/bin/pytest -q
+
+# 启动服务（默认 http://127.0.0.1:8000）
+cp .env.example .env          # 按需修改 SECRET_KEY / BOOTSTRAP_ADMIN_PASSWORD 等
+.venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000
+```
+
+首次启动会自动建表、写入平台能力矩阵，并创建平台管理员 `admin`（默认密码 `admin123456`，来自 `.env.example`，请立即修改）。生产或 Docker 环境请设置 `DATABASE_URL=postgresql+psycopg://...`、`SECRET_KEY`、`BOOTSTRAP_ADMIN_PASSWORD`；也可直接：
+
+```bash
+docker compose up --build
+```
+
+### 2. 首次使用流程（选行业开通）
+
+服务启动后打开 `http://127.0.0.1:8000/console/login`，或使用 CLI/HTTP API：
+
+1. **校验并发布行业包**（以 MOLD 为例）：
+   ```bash
+   .venv/bin/python -m app.cli pack validate packs/MOLD
+   .venv/bin/python -m app.cli pack publish packs/MOLD
+   ```
+2. **创建租户**（平台可选 `dingtalk` / `wecom` / `feishu`；响应中的 `data.id` 即后续 `<TENANT_ID>`）：
+   ```bash
+   curl -s -c /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/auth/login \
+     -H 'Content-Type: application/json' \
+     -d '{"username":"admin","password":"admin123456"}'
+   curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants \
+     -H 'Content-Type: application/json' \
+     -d '{"tenant_code":"demo","name":"演示租户","platform":"dingtalk","platform_tenant_key":"corp-demo"}'
+   ```
+3. **安装预览**（返回 `confirm_token`、资源清单、能力兜底项与回滚计划；不写平台）：
+   ```bash
+   curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/pack-preview \
+     -H 'Content-Type: application/json' -d '{"pack_id":"MOLD","version":"1.0.0"}'
+   ```
+4. **确认安装**（替换 `<CONFIRM_TOKEN>`；需要幂等键）：
+   ```bash
+   curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/pack-install \
+     -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-install-1' \
+     -d '{"pack_id":"MOLD","version":"1.0.0","params":{},"confirm_token":"<CONFIRM_TOKEN>","idempotency_key":"demo-install-1"}'
+   ```
+5. **自检并激活**（`<OPERATION_ID>` 取安装响应中的 `operation_id`）：
+   ```bash
+   curl -s -b /tmp/aiis.cookie http://127.0.0.1:8000/admin/api/v1/pack-operations/<OPERATION_ID>/health
+   curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/activate \
+     -H 'Content-Type: application/json' -d '{"operation_id": <OPERATION_ID>}'
+   ```
+   激活后租户状态变为 `active`，绑定 `MOLD@1.0.0`，可查看健康检查：
+   `GET /admin/api/v1/tenants/<TENANT_ID>/health`。
+
+### 3. 业务入口与接口
+
+> **API 版本化**：所有 JSON API 统一带版本前缀——服务 API 为 `/api/v1/*`，Console 管理 API 为 `/admin/api/v1/*`（版本常量见 `app/constants.py` 的 `API_PREFIX` / `ADMIN_API_PREFIX`）。`/healthz`、`/metrics`、Console 页面（`/console/*`）与服务托管 HTML 页面（`/f/*`、`/dashboard/*`、`/qa/*`）不带版本前缀。
+
+- **Console**：`/console/login` 登录后查看租户、行业包、操作记录（`/console/`、`/console/tenants`、`/console/packs`、`/console/operations`）。
+- **服务托管页面**（需表单令牌，平台 OAuth 免登待接入）：
+  - 表单：`/f/{tenant_code}/{form_code}?token=...`
+  - 只读看板：`/dashboard/{tenant_code}/{dashboard_code}?token=...`
+  - AI 问答：`/qa/{tenant_code}?token=...`
+- **服务 API**：
+  - 表单 schema/提交/动作：`GET /api/v1/forms/{form_code}/schema`、`POST /api/v1/forms/{form_code}/submit`、`POST /api/v1/forms/{form_code}/actions/{action}`
+  - 附件：`POST /api/v1/attachments`、`GET /api/v1/attachments/{id}/download`
+  - 字典/厂历/元数据/看板：`/api/v1/meta/*`、`/api/v1/work-calendar`、`/api/v1/dashboards/{code}/data`
+  - 平台回调：`POST /api/v1/platform/{platform}/callback`
+  - AI 问答：`POST /api/v1/qa/ask`、`POST /api/v1/qa/feedback`（`X-Form-Token` 或 `Authorization: Bearer <token>`）
+  - 健康与指标：`GET /healthz`、`GET /metrics`
+- **CLI**：
+  ```bash
+  .venv/bin/python -m app.cli pack validate packs/MOLD
+  .venv/bin/python -m app.cli pack publish packs/MOLD
+  .venv/bin/python -m app.cli pack health <tenant_id>
+  .venv/bin/python -m app.cli tenant list
+  ```
+
+### 4. 配置与适配器
+
+- 环境变量见 [`.env.example`](.env.example)：`DATABASE_URL`、`SECRET_KEY`、`CONFIRM_TOKEN_TTL_SECONDS`、平台凭据引用、`ADAPTER_MODE`、`LLM_PROVIDER` 等。
+- `ADAPTER_MODE=memory`（默认）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
+- `ADAPTER_MODE=dingtalk`：钉钉参考适配器（真实开放平台 API 端点与签名需按 P0 能力矩阵核实后配置）；飞书/企业微信适配器目前为占位（P6/P7）。
+- 当前能力边界与未完成项见 [`docs/实现进度.md`](docs/实现进度.md)；本阶段为 P0-P3 核心，真实平台沙箱、真实 LLM 通道、P4-P8 待后续迭代。
+
 ## 项目宠物 · 垒垒（Leilei）
 
 <img src="assets/pet/zh/leilei-onduty.svg" width="150" alt="垒垒（Leilei）值守形态">

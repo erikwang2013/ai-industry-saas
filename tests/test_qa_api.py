@@ -1,4 +1,4 @@
-"""QA API integration: MOLD pack install -> /api/qa/ask + /api/qa/feedback."""
+"""QA API integration: MOLD pack install -> /api/v1/qa/ask + /api/v1/qa/feedback."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -24,27 +24,27 @@ def _settings(tmp_path):
 
 
 def _install_mold(client: TestClient) -> int:
-    r = client.post("/admin/api/auth/login", json={"username": "admin", "password": "AdminPass123"})
+    r = client.post("/admin/api/v1/auth/login", json={"username": "admin", "password": "AdminPass123"})
     assert r.status_code == 200, r.text
-    r = client.post("/admin/api/packs/publish", json={"pack_dir": str(MOLD_DIR)})
+    r = client.post("/admin/api/v1/packs/publish", json={"pack_dir": str(MOLD_DIR)})
     assert r.status_code == 200, r.text
-    r = client.post("/admin/api/tenants", json={
+    r = client.post("/admin/api/v1/tenants", json={
         "tenant_code": "qa-mold", "name": "QA MOLD", "platform": "dingtalk",
         "platform_tenant_key": "corp-qa-mold",
     })
     assert r.status_code == 200, r.text
     tid = r.json()["data"]["id"]
-    r = client.post(f"/admin/api/tenants/{tid}/pack-preview", json={"pack_id": "MOLD", "version": "1.0.0"})
+    r = client.post(f"/admin/api/v1/tenants/{tid}/pack-preview", json={"pack_id": "MOLD", "version": "1.0.0"})
     assert r.status_code == 200, r.text
     preview = r.json()["data"]
-    r = client.post(f"/admin/api/tenants/{tid}/pack-install", json={
+    r = client.post(f"/admin/api/v1/tenants/{tid}/pack-install", json={
         "pack_id": "MOLD", "version": "1.0.0", "params": {},
         "confirm_token": preview["confirm_token"],
         "idempotency_key": "qa-api-install-mold",
     }, headers={"Idempotency-Key": "qa-api-install-mold"})
     assert r.status_code == 200, r.text
     op_id = r.json()["data"]["operation_id"]
-    r = client.post(f"/admin/api/tenants/{tid}/activate", json={"operation_id": op_id})
+    r = client.post(f"/admin/api/v1/tenants/{tid}/activate", json={"operation_id": op_id})
     assert r.status_code == 200, r.text
     return tid
 
@@ -58,7 +58,7 @@ def test_qa_api_ask_feedback_role_gate(tmp_path):
         token = issue_form_token(settings.secret_key, {
             "tenant_id": tid, "tenant_code": "qa-mold", "user_id": "mgr1", "roles": ["R1"],
         })
-        r = client.post("/api/qa/ask", json={"question": "M-2026-0001 现在什么状态？"},
+        r = client.post("/api/v1/qa/ask", json={"question": "M-2026-0001 现在什么状态？"},
                         headers={"X-Form-Token": token})
         assert r.status_code == 200, r.text
         body = r.json()
@@ -69,7 +69,7 @@ def test_qa_api_ask_feedback_role_gate(tmp_path):
         assert data["agent_run_id"]
         run_id = data["agent_run_id"]
 
-        r = client.post("/api/qa/feedback", json={
+        r = client.post("/api/v1/qa/feedback", json={
             "run_id": run_id, "feedback_type": "accept", "note": "ok",
         }, headers={"Authorization": f"Bearer {token}"})
         assert r.status_code == 200, r.text
@@ -78,10 +78,10 @@ def test_qa_api_ask_feedback_role_gate(tmp_path):
         deny_token = issue_form_token(settings.secret_key, {
             "tenant_id": tid, "tenant_code": "qa-mold", "user_id": "worker1", "roles": ["R5"],
         })
-        r = client.post("/api/qa/ask", json={"question": "hi"},
+        r = client.post("/api/v1/qa/ask", json={"question": "hi"},
                         headers={"X-Form-Token": deny_token})
         assert r.status_code == 403, r.text
         assert r.json()["code"] == "FORBIDDEN"
 
-        r = client.post("/api/qa/ask", json={"question": "hi"})
+        r = client.post("/api/v1/qa/ask", json={"question": "hi"})
         assert r.status_code == 401

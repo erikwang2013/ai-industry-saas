@@ -216,7 +216,7 @@ async def test_messages_and_callbacks(adapter, ctx):
     assert app_msg.message_id and app_msg.delivered is True
     assert card.message_id != app_msg.message_id
 
-    assert await adapter.register_callback(ctx, "https://example.com/api/platform/dingtalk/callback") is None
+    assert await adapter.register_callback(ctx, "https://example.com/api/v1/platform/dingtalk/callback") is None
 
     body = json.dumps({
         "event_id": "evt-1", "event_type": "form.submit",

@@ -108,40 +108,40 @@ def _extract(data, *keys):
 
 
 def _login(client: TestClient) -> None:
-    resp = client.post("/admin/api/auth/login", json={"username": "admin", "password": "AdminPass123"})
+    resp = client.post("/admin/api/v1/auth/login", json={"username": "admin", "password": "AdminPass123"})
     assert resp.status_code == 200, resp.text
 
 
 def _publish_test_pack(client: TestClient, tmp_path: Path) -> dict:
     pack_dir = write_pack(tmp_path / "pack", docs_overrides=_pack_docs())
-    resp = client.post("/admin/api/packs/publish", json={"pack_dir": str(pack_dir)})
+    resp = client.post("/admin/api/v1/packs/publish", json={"pack_dir": str(pack_dir)})
     assert resp.status_code == 200, resp.text
     return resp.json()["data"]
 
 
 def _onboard(client: TestClient, tenant_code: str) -> dict:
-    resp = client.post("/admin/api/tenants", json={
+    resp = client.post("/admin/api/v1/tenants", json={
         "tenant_code": tenant_code, "name": f"租户 {tenant_code}",
         "platform": "dingtalk", "platform_tenant_key": f"corp-{tenant_code}",
     })
     assert resp.status_code == 200, resp.text
     tenant = resp.json()["data"]
     tid = tenant["id"]
-    preview = client.post(f"/admin/api/tenants/{tid}/pack-preview", json={
+    preview = client.post(f"/admin/api/v1/tenants/{tid}/pack-preview", json={
         "pack_id": PACK_ID, "version": PACK_VERSION,
     })
     assert preview.status_code == 200, preview.text
     confirm = _extract(preview.json()["data"], "confirm_token")
     assert confirm
     install = client.post(
-        f"/admin/api/tenants/{tid}/pack-install",
+        f"/admin/api/v1/tenants/{tid}/pack-install",
         json={"pack_id": PACK_ID, "version": PACK_VERSION, "confirm_token": confirm},
         headers={"Idempotency-Key": f"install-{tenant_code}"},
     )
     assert install.status_code == 200, install.text
     op_id = _extract(install.json()["data"], "operation_id", "op_id", "id")
     assert op_id is not None
-    activate = client.post(f"/admin/api/tenants/{tid}/activate", json={"operation_id": op_id})
+    activate = client.post(f"/admin/api/v1/tenants/{tid}/activate", json={"operation_id": op_id})
     assert activate.status_code == 200, activate.text
     return tenant
 
@@ -164,7 +164,7 @@ def _auth(token: str, **extra_headers) -> dict:
 
 
 def _create_project(client: TestClient, token: str, data: dict, tenant_code: str = "acme") -> dict:
-    resp = client.post("/api/forms/F1/submit", headers=_auth(token), json={
+    resp = client.post("/api/v1/forms/F1/submit", headers=_auth(token), json={
         "tenant_code": tenant_code, "data": data,
     })
     assert resp.status_code == 200, resp.text
@@ -249,7 +249,7 @@ def test_schema_submit_action_validation_and_permissions(client, settings, app, 
     tenant = _setup(client, tmp_path)
     token = _token(settings, tenant, ["R1"])
 
-    schema_resp = client.get("/api/forms/F1/schema", headers=_auth(token))
+    schema_resp = client.get("/api/v1/forms/F1/schema", headers=_auth(token))
     assert schema_resp.status_code == 200, schema_resp.text
     schema = schema_resp.json()["data"]
     assert schema["form"]["name"] == "新建项目"
@@ -268,11 +268,11 @@ def test_schema_submit_action_validation_and_permissions(client, settings, app, 
     assert schema["user"]["roles"] == ["R1"]
 
     # Bearer auth is accepted too
-    bearer = client.get("/api/forms/F1/schema", headers={"Authorization": f"Bearer {token}"})
+    bearer = client.get("/api/v1/forms/F1/schema", headers={"Authorization": f"Bearer {token}"})
     assert bearer.status_code == 200, bearer.text
 
     # create
-    created = client.post("/api/forms/F1/submit", headers=_auth(token, **{"Idempotency-Key": "k-create-1"}),
+    created = client.post("/api/v1/forms/F1/submit", headers=_auth(token, **{"Idempotency-Key": "k-create-1"}),
                           json={"data": {"test_no": "TP-1", "title": "首个项目"}})
     assert created.status_code == 200, created.text
     data = created.json()["data"]
@@ -284,43 +284,43 @@ def test_schema_submit_action_validation_and_permissions(client, settings, app, 
     assert any(a["action"] == "complete" for a in data["allowed_actions"])
 
     # replay with the same key returns the same record (no duplicate)
-    replay = client.post("/api/forms/F1/submit", headers=_auth(token, **{"Idempotency-Key": "k-create-1"}),
+    replay = client.post("/api/v1/forms/F1/submit", headers=_auth(token, **{"Idempotency-Key": "k-create-1"}),
                          json={"data": {"test_no": "TP-1", "title": "首个项目"}})
     assert replay.status_code == 200, replay.text
     assert replay.json()["data"]["record"]["record_id"] == rid
-    lookup = client.get("/api/lookup/test_project", headers=_auth(token))
+    lookup = client.get("/api/v1/lookup/test_project", headers=_auth(token))
     assert lookup.json()["data"]["total"] == 1
 
     # schema with record_id includes record + allowed_actions
-    with_record = client.get("/api/forms/F1/schema", headers=_auth(token), params={"record_id": rid})
+    with_record = client.get("/api/v1/forms/F1/schema", headers=_auth(token), params={"record_id": rid})
     assert with_record.status_code == 200, with_record.text
     wschema = with_record.json()["data"]
     assert wschema["record"]["test_no"] == "TP-1"
     assert [a["action"] for a in wschema["allowed_actions"]] == ["complete"]
 
     # update via submit
-    updated = client.post("/api/forms/F1/submit", headers=_auth(token),
+    updated = client.post("/api/v1/forms/F1/submit", headers=_auth(token),
                           json={"record_id": rid, "data": {"title": "更新后的标题"}})
     assert updated.status_code == 200, updated.text
     assert updated.json()["data"]["record"]["title"] == "更新后的标题"
     assert updated.json()["data"]["record"]["test_no"] == "TP-1"
 
     # unknown field -> 422
-    bad_field = client.post("/api/forms/F1/submit", headers=_auth(token),
+    bad_field = client.post("/api/v1/forms/F1/submit", headers=_auth(token),
                             json={"data": {"test_no": "TP-X", "bogus": 1}})
     assert bad_field.status_code == 422
     assert bad_field.json()["code"] == "VALIDATION_ERROR"
     assert "bogus" in bad_field.json()["data"]["errors"]
 
     # action complete -> done; repeating yields 409 INVALID_TRANSITION
-    action = client.post(f"/api/forms/F1/actions/complete", headers=_auth(token),
+    action = client.post(f"/api/v1/forms/F1/actions/complete", headers=_auth(token),
                          json={"record_id": rid})
     assert action.status_code == 200, action.text
     action_data = action.json()["data"]
     assert action_data["record"]["status"] == "done"
     assert action_data["allowed_actions"] == []
 
-    again = client.post(f"/api/forms/F1/actions/complete", headers=_auth(token),
+    again = client.post(f"/api/v1/forms/F1/actions/complete", headers=_auth(token),
                         json={"record_id": rid})
     assert again.status_code == 409
     assert again.json()["code"] == "INVALID_TRANSITION"
@@ -328,47 +328,47 @@ def test_schema_submit_action_validation_and_permissions(client, settings, app, 
 
     # unknown action on fresh draft -> 409
     fresh = _create_project(client, token, {"test_no": "TP-2", "title": "第二个"})
-    bad_action = client.post("/api/forms/F1/actions/nope", headers=_auth(token),
+    bad_action = client.post("/api/v1/forms/F1/actions/nope", headers=_auth(token),
                              json={"record_id": fresh["record"]["record_id"]})
     assert bad_action.status_code == 409
     assert bad_action.json()["code"] == "INVALID_TRANSITION"
 
     # submit with action performs the transition
     fresh2 = _create_project(client, token, {"test_no": "TP-3", "title": "第三个"})
-    via_submit = client.post("/api/forms/F1/submit", headers=_auth(token),
+    via_submit = client.post("/api/v1/forms/F1/submit", headers=_auth(token),
                              json={"record_id": fresh2["record"]["record_id"], "action": "complete", "data": {}})
     assert via_submit.status_code == 200, via_submit.text
     assert via_submit.json()["data"]["record"]["status"] == "done"
 
     # role denial: R2 cannot use F1 (schema or submit); R1 cannot use F2
     r2 = _token(settings, tenant, ["R2"], user_id="u2")
-    assert client.get("/api/forms/F1/schema", headers=_auth(r2)).status_code == 403
-    denied_submit = client.post("/api/forms/F1/submit", headers=_auth(r2),
+    assert client.get("/api/v1/forms/F1/schema", headers=_auth(r2)).status_code == 403
+    denied_submit = client.post("/api/v1/forms/F1/submit", headers=_auth(r2),
                                 json={"data": {"test_no": "NOPE"}})
     assert denied_submit.status_code == 403
     assert denied_submit.json()["code"] == "FORBIDDEN"
 
-    f2_schema = client.get("/api/forms/F2/schema", headers=_auth(r2))
+    f2_schema = client.get("/api/v1/forms/F2/schema", headers=_auth(r2))
     assert f2_schema.status_code == 200, f2_schema.text
     f2_data = f2_schema.json()["data"]
     assert f2_data["form"]["entity"] == "test_item"
     assert f2_data["initial_state"] is None
-    f2_submit = client.post("/api/forms/F2/submit", headers=_auth(r2),
+    f2_submit = client.post("/api/v1/forms/F2/submit", headers=_auth(r2),
                             json={"data": {"item_no": "I-1", "kind": "a"}})
     assert f2_submit.status_code == 200, f2_submit.text
     assert f2_submit.json()["data"]["record"]["item_no"] == "I-1"
-    assert client.post("/api/forms/F2/submit", headers=_auth(token),
+    assert client.post("/api/v1/forms/F2/submit", headers=_auth(token),
                        json={"data": {"item_no": "I-2"}}).status_code == 403
 
     # token form claim mismatch
     scoped = _token(settings, tenant, ["R1"], form_code="F2")
-    mismatch = client.get("/api/forms/F1/schema", headers=_auth(scoped))
+    mismatch = client.get("/api/v1/forms/F1/schema", headers=_auth(scoped))
     assert mismatch.status_code == 403
     assert mismatch.json()["code"] == "FORBIDDEN"
 
     # missing / bad token
-    assert client.get("/api/forms/F1/schema").status_code == 401
-    assert client.get("/api/forms/F1/schema", headers=_auth("not-a-token")).status_code == 401
+    assert client.get("/api/v1/forms/F1/schema").status_code == 401
+    assert client.get("/api/v1/forms/F1/schema", headers=_auth("not-a-token")).status_code == 401
 
 
 def test_frozen_tenant_and_binding_and_cross_tenant_isolation(client, settings, app, tmp_path):
@@ -382,12 +382,12 @@ def test_frozen_tenant_and_binding_and_cross_tenant_isolation(client, settings, 
     # create a record in acme and in beta; same idempotency key must not leak across tenants
     rec_a = _create_project(client, acme_token, {"test_no": "A-1", "title": "Alpha"}, "acme")
     assert rec_a["record"]["test_no"] == "A-1"
-    replay_a = client.post("/api/forms/F1/submit",
+    replay_a = client.post("/api/v1/forms/F1/submit",
                            headers=_auth(acme_token, **{"Idempotency-Key": "shared-key"}),
                            json={"tenant_code": "acme", "data": {"test_no": "A-2", "title": "Alpha2"}})
     assert replay_a.status_code == 200, replay_a.text
     assert replay_a.json()["data"]["record"]["test_no"] == "A-2"
-    other = client.post("/api/forms/F1/submit",
+    other = client.post("/api/v1/forms/F1/submit",
                         headers=_auth(beta_token, **{"Idempotency-Key": "shared-key"}),
                         json={"tenant_code": "beta", "data": {"test_no": "B-1", "title": "Beta"}})
     assert other.status_code == 200, other.text
@@ -396,10 +396,10 @@ def test_frozen_tenant_and_binding_and_cross_tenant_isolation(client, settings, 
     assert b_record["record_id"] != replay_a.json()["data"]["record"]["record_id"]
 
     # tenant_code mismatch between token and request -> 403
-    cross_body = client.post("/api/forms/F1/submit", headers=_auth(acme_token),
+    cross_body = client.post("/api/v1/forms/F1/submit", headers=_auth(acme_token),
                              json={"tenant_code": "beta", "data": {"test_no": "X-1"}})
     assert cross_body.status_code == 403
-    cross_query = client.get("/api/lookup/test_project", headers=_auth(acme_token),
+    cross_query = client.get("/api/v1/lookup/test_project", headers=_auth(acme_token),
                              params={"tenant_code": "beta"})
     assert cross_query.status_code == 403
     cross_page = client.get("/f/beta/F1", headers=_auth(acme_token))
@@ -409,11 +409,11 @@ def test_frozen_tenant_and_binding_and_cross_tenant_isolation(client, settings, 
     forged_claims = issue_form_token(settings.secret_key, {
         "tenant_id": acme["id"], "tenant_code": "beta", "user_id": "u-x", "roles": ["R1"],
     })
-    mismatch = client.get("/api/forms/F1/schema", headers=_auth(forged_claims))
+    mismatch = client.get("/api/v1/forms/F1/schema", headers=_auth(forged_claims))
     assert mismatch.status_code == 403
 
     # acme record not visible through beta token lookup
-    beta_lookup = client.get("/api/lookup/test_project", headers=_auth(beta_token), params={"q": "Alpha"})
+    beta_lookup = client.get("/api/v1/lookup/test_project", headers=_auth(beta_token), params={"q": "Alpha"})
     assert beta_lookup.status_code == 200
     assert beta_lookup.json()["data"]["total"] == 0
 
@@ -422,7 +422,7 @@ def test_frozen_tenant_and_binding_and_cross_tenant_isolation(client, settings, 
         row = db.get(Tenant, acme["id"])
         row.status = "frozen"
         db.commit()
-    frozen = client.post("/api/forms/F1/submit", headers=_auth(acme_token),
+    frozen = client.post("/api/v1/forms/F1/submit", headers=_auth(acme_token),
                          json={"data": {"test_no": "A-9", "title": "冻结"}})
     assert frozen.status_code == 423
     assert frozen.json()["code"] == "TENANT_FROZEN"
@@ -438,7 +438,7 @@ def test_frozen_tenant_and_binding_and_cross_tenant_isolation(client, settings, 
                    .order_by(TenantPackBinding.id.desc()).first())
         binding.binding_status = "frozen"
         db.commit()
-    frozen_binding = client.post("/api/forms/F1/submit", headers=_auth(acme_token),
+    frozen_binding = client.post("/api/v1/forms/F1/submit", headers=_auth(acme_token),
                                  json={"data": {"test_no": "A-10", "title": "冻结绑定"}})
     assert frozen_binding.status_code == 423
     assert frozen_binding.json()["code"] == "PACK_SWITCH_FROZEN_VIOLATION"
@@ -450,7 +450,7 @@ def test_frozen_tenant_and_binding_and_cross_tenant_isolation(client, settings, 
         db.commit()
 
     # reads still work after unfreeze; tenant-scoped lookup only sees own records
-    own = client.get("/api/lookup/test_project", headers=_auth(acme_token), params={"q": "Alpha"})
+    own = client.get("/api/v1/lookup/test_project", headers=_auth(acme_token), params={"q": "Alpha"})
     assert own.status_code == 200
     assert own.json()["data"]["total"] == 2
 
@@ -469,7 +469,7 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     content = b"%PDF-1.4 attachment payload"
     digest = hashlib.sha256(content).hexdigest()
     resp = client.post(
-        "/api/attachments", headers=_auth(token, **{"X-Request-ID": "req-upload-1"}),
+        "/api/v1/attachments", headers=_auth(token, **{"X-Request-ID": "req-upload-1"}),
         data={"tenant_code": "acme", "form_code": "F1", "business_type": "test_project",
               "business_id": rid, "field_code": "files"},
         files={"file": ("report.pdf", content, "application/pdf")},
@@ -481,7 +481,7 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     assert meta["sha256"] == digest
     assert meta["size_bytes"] == len(content)
     assert meta["mime"] == "application/pdf"
-    assert meta["download_url"] == f"/api/attachments/{att_id}/download"
+    assert meta["download_url"] == f"/api/v1/attachments/{att_id}/download"
 
     stored = Path(meta["cloud_link"])
     assert stored.is_file()
@@ -491,7 +491,7 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
 
     # path traversal filename is sanitized and stays inside the tenant dir
     trav = client.post(
-        "/api/attachments", headers=_auth(token),
+        "/api/v1/attachments", headers=_auth(token),
         data={"tenant_code": "acme", "form_code": "F1", "business_type": "test_project",
               "business_id": rid, "field_code": "files"},
         files={"file": ("../../evil.txt", b"safe", "text/plain")},
@@ -506,7 +506,7 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
 
     # extension whitelist
     bad_ext = client.post(
-        "/api/attachments", headers=_auth(token),
+        "/api/v1/attachments", headers=_auth(token),
         data={"tenant_code": "acme", "form_code": "F1", "business_type": "test_project",
               "business_id": rid, "field_code": "files"},
         files={"file": ("payload.exe", b"MZ", "application/octet-stream")},
@@ -518,7 +518,7 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     # oversized file (>20MB)
     huge = b"a" * (MAX_BYTES + 1)
     too_big = client.post(
-        "/api/attachments", headers=_auth(token),
+        "/api/v1/attachments", headers=_auth(token),
         data={"tenant_code": "acme", "form_code": "F1", "business_type": "test_project",
               "business_id": rid, "field_code": "files"},
         files={"file": ("big.txt", huge, "text/plain")},
@@ -529,14 +529,14 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     # count limit per (business, field)
     for i in range(ATTACHMENT_MAX_COUNT):
         item = client.post(
-            "/api/attachments", headers=_auth(token),
+            "/api/v1/attachments", headers=_auth(token),
             data={"tenant_code": "acme", "form_code": "F1", "business_type": "test_project",
                   "business_id": rid, "field_code": "bulk"},
             files={"file": (f"f{i}.txt", b"x", "text/plain")},
         )
         assert item.status_code == 200, item.text
     over = client.post(
-        "/api/attachments", headers=_auth(token),
+        "/api/v1/attachments", headers=_auth(token),
         data={"tenant_code": "acme", "form_code": "F1", "business_type": "test_project",
               "business_id": rid, "field_code": "bulk"},
         files={"file": ("f-over.txt", b"x", "text/plain")},
@@ -545,7 +545,7 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     assert over.json()["code"] == "VALIDATION_ERROR"
 
     # download with header token: bytes + filename + audit record
-    dl = client.get(f"/api/attachments/{att_id}/download",
+    dl = client.get(f"/api/v1/attachments/{att_id}/download",
                     headers=_auth(token, **{"X-Request-ID": "req-dl-1"}))
     assert dl.status_code == 200, dl.text
     assert dl.content == content
@@ -553,7 +553,7 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     assert "report.pdf" in dl.headers.get("content-disposition", "")
 
     # download with query token also works (links opened in browser)
-    dl_q = client.get(f"/api/attachments/{att_id}/download", params={"token": token})
+    dl_q = client.get(f"/api/v1/attachments/{att_id}/download", params={"token": token})
     assert dl_q.status_code == 200
     assert dl_q.content == content
 
@@ -574,7 +574,7 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     # role denial: R2 cannot upload via F1
     r2 = _token(settings, tenant, ["R2"], user_id="u2")
     denied_upload = client.post(
-        "/api/attachments", headers=_auth(r2),
+        "/api/v1/attachments", headers=_auth(r2),
         data={"tenant_code": "acme", "form_code": "F1", "business_type": "test_project",
               "business_id": rid, "field_code": "files"},
         files={"file": ("r2.txt", b"x", "text/plain")},
@@ -582,18 +582,18 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     assert denied_upload.status_code == 403
 
     # R2 cannot download a test_project attachment uploaded by R1
-    denied_dl = client.get(f"/api/attachments/{att_id}/download", headers=_auth(r2))
+    denied_dl = client.get(f"/api/v1/attachments/{att_id}/download", headers=_auth(r2))
     assert denied_dl.status_code == 403
 
     # cross-tenant download -> 404 (own namespace only)
     beta = _onboard(client, "beta")
     beta_token = _token(settings, beta, ["R1"], user_id="u-beta")
-    cross_dl = client.get(f"/api/attachments/{att_id}/download", headers=_auth(beta_token))
+    cross_dl = client.get(f"/api/v1/attachments/{att_id}/download", headers=_auth(beta_token))
     assert cross_dl.status_code == 404
 
     # missing/malformed ids
-    assert client.get("/api/attachments/rec_missing/download", headers=_auth(token)).status_code == 404
-    assert client.get("/api/attachments/x/download").status_code == 401
+    assert client.get("/api/v1/attachments/rec_missing/download", headers=_auth(token)).status_code == 404
+    assert client.get("/api/v1/attachments/x/download").status_code == 401
 
 
 # ---------------------------------------------------------------------------
@@ -617,7 +617,7 @@ def test_meta_lookup_calendar_dashboard_and_pages(client, settings, app, tmp_pat
         projects[no] = created["record"]
 
     # manifest meta filtered by roles
-    meta_r1 = client.get("/api/meta/manifest", headers=_auth(token))
+    meta_r1 = client.get("/api/v1/meta/manifest", headers=_auth(token))
     assert meta_r1.status_code == 200, meta_r1.text
     meta = meta_r1.json()["data"]
     assert meta["tenant"]["tenant_code"] == "acme"
@@ -628,7 +628,7 @@ def test_meta_lookup_calendar_dashboard_and_pages(client, settings, app, tmp_pat
     assert [d["code"] for d in meta["dictionaries"]] == ["DICT1"]
     assert [r["key"] for r in meta["roles"]] == ["R1"]
 
-    meta_r2 = client.get("/api/meta/manifest", headers=_auth(r2))
+    meta_r2 = client.get("/api/v1/meta/manifest", headers=_auth(r2))
     assert meta_r2.status_code == 200, meta_r2.text
     m2 = meta_r2.json()["data"]
     assert [f["key"] for f in m2["forms"]] == ["F2"]
@@ -636,14 +636,14 @@ def test_meta_lookup_calendar_dashboard_and_pages(client, settings, app, tmp_pat
     assert [r["key"] for r in m2["roles"]] == ["R2"]
 
     # dictionaries
-    dict_resp = client.get("/api/meta/dictionaries/DICT1", headers=_auth(token))
+    dict_resp = client.get("/api/v1/meta/dictionaries/DICT1", headers=_auth(token))
     assert dict_resp.status_code == 200, dict_resp.text
     ddata = dict_resp.json()["data"]
     assert ddata["dict_code"] == "DICT1"
     assert ddata["label"] == "类型字典"
     assert [(i["code"], i["label"]) for i in ddata["items"]] == [("a", "甲"), ("b", "乙")]
     assert ddata["source"] == "base_dictionary_item"
-    assert client.get("/api/meta/dictionaries/NOPE", headers=_auth(token)).status_code == 404
+    assert client.get("/api/v1/meta/dictionaries/NOPE", headers=_auth(token)).status_code == 404
 
     # work calendar from base_work_calendar records
     async def _seed_calendar():
@@ -658,35 +658,35 @@ def test_meta_lookup_calendar_dashboard_and_pages(client, settings, app, tmp_pat
         return table
 
     asyncio.run(_seed_calendar())
-    cal = client.get("/api/work-calendar", headers=_auth(token))
+    cal = client.get("/api/v1/work-calendar", headers=_auth(token))
     assert cal.status_code == 200, cal.text
     cal_data = cal.json()["data"]
     assert cal_data["count"] == 2
     assert [i["date"] for i in cal_data["items"]] == ["2026-12-25", "2026-12-27"]
     assert cal_data["items"][0]["is_workday"] is True
     assert cal_data["items"][0]["available_hours"] == 8
-    cal_filtered = client.get("/api/work-calendar", headers=_auth(token),
+    cal_filtered = client.get("/api/v1/work-calendar", headers=_auth(token),
                               params={"start_date": "2026-12-26"})
     assert [i["date"] for i in cal_filtered.json()["data"]["items"]] == ["2026-12-27"]
 
     # lookup with query/field filters + role denial
-    look = client.get("/api/lookup/test_project", headers=_auth(token), params={"q": "alp"})
+    look = client.get("/api/v1/lookup/test_project", headers=_auth(token), params={"q": "alp"})
     assert look.status_code == 200, look.text
     assert look.json()["data"]["total"] == 1
     assert look.json()["data"]["items"][0]["test_no"] == "TP-1"
-    by_status = client.get("/api/lookup/test_project", headers=_auth(token),
+    by_status = client.get("/api/v1/lookup/test_project", headers=_auth(token),
                            params={"field": "status", "value": "doing"})
     assert [r["test_no"] for r in by_status.json()["data"]["items"]] == ["TP-3"]
-    limited = client.get("/api/lookup/test_project", headers=_auth(token), params={"limit": 2})
+    limited = client.get("/api/v1/lookup/test_project", headers=_auth(token), params={"limit": 2})
     assert limited.json()["data"]["total"] == 4
     assert len(limited.json()["data"]["items"]) == 2
-    assert client.get("/api/lookup/test_project", headers=_auth(r2)).status_code == 403
-    item_look = client.get("/api/lookup/test_item", headers=_auth(r2))
+    assert client.get("/api/v1/lookup/test_project", headers=_auth(r2)).status_code == 403
+    item_look = client.get("/api/v1/lookup/test_item", headers=_auth(r2))
     assert item_look.status_code == 200
-    assert client.get("/api/lookup/nope", headers=_auth(token)).status_code == 404
+    assert client.get("/api/v1/lookup/nope", headers=_auth(token)).status_code == 404
 
     # dashboard aggregation
-    dash = client.get("/api/dashboards/D1/data", headers=_auth(token))
+    dash = client.get("/api/v1/dashboards/D1/data", headers=_auth(token))
     assert dash.status_code == 200, dash.text
     ddata = dash.json()["data"]
     assert ddata["dashboard"]["name"] == "项目看板"
@@ -700,11 +700,11 @@ def test_meta_lookup_calendar_dashboard_and_pages(client, settings, app, tmp_pat
     assert widgets["非跳过项目"]["data"] == {"n": 3}
 
     # dashboard roles check
-    assert client.get("/api/dashboards/D2/data", headers=_auth(token)).status_code == 403
-    d2 = client.get("/api/dashboards/D2/data", headers=_auth(r2))
+    assert client.get("/api/v1/dashboards/D2/data", headers=_auth(token)).status_code == 403
+    d2 = client.get("/api/v1/dashboards/D2/data", headers=_auth(r2))
     assert d2.status_code == 200, d2.text
     assert d2.json()["data"]["widgets"][0]["data"] == {"count": 0}
-    assert client.get("/api/dashboards/NOPE/data", headers=_auth(token)).status_code == 404
+    assert client.get("/api/v1/dashboards/NOPE/data", headers=_auth(token)).status_code == 404
 
     # hosted form page renders schema + record
     rid = projects["TP-1"]["record_id"]

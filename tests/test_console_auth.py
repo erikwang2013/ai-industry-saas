@@ -39,7 +39,7 @@ def client(app):
 
 
 def _login(client: TestClient, username: str = "admin", password: str = "AdminPass123"):
-    return client.post("/admin/api/auth/login", json={"username": username, "password": password})
+    return client.post("/admin/api/v1/auth/login", json={"username": username, "password": password})
 
 
 def test_password_hash_format_and_verify():
@@ -72,15 +72,15 @@ def test_login_me_logout_flow(client, app):
     assert "HttpOnly" in set_cookie
     assert "samesite=lax" in set_cookie.lower()
 
-    me = client.get("/admin/api/auth/me")
+    me = client.get("/admin/api/v1/auth/me")
     assert me.status_code == 200
     assert me.json()["data"]["username"] == "admin"
 
-    logout = client.post("/admin/api/auth/logout")
+    logout = client.post("/admin/api/v1/auth/logout")
     assert logout.status_code == 200
     assert logout.json()["data"]["logged_out"] is True
 
-    me_after = client.get("/admin/api/auth/me")
+    me_after = client.get("/admin/api/v1/auth/me")
     assert me_after.status_code == 401
     assert me_after.json()["code"] == "UNAUTHORIZED"
 
@@ -98,7 +98,7 @@ def test_login_creates_hashed_session_only(client, app):
 
 
 def test_request_id_propagation(client):
-    resp = client.get("/admin/api/auth/me", headers={"X-Request-ID": "req-abc-123"})
+    resp = client.get("/admin/api/v1/auth/me", headers={"X-Request-ID": "req-abc-123"})
     assert resp.status_code == 401
     assert resp.headers["X-Request-ID"] == "req-abc-123"
     body = resp.json()
@@ -154,7 +154,7 @@ def test_expired_session_rejected(client, app):
         session = db.query(ConsoleSession).one()
         session.expires_at = utcnow() - timedelta(seconds=5)
         db.commit()
-    me = client.get("/admin/api/auth/me")
+    me = client.get("/admin/api/v1/auth/me")
     assert me.status_code == 401
     with app.state.session_factory() as db:
         assert db.query(ConsoleSession).count() == 0
@@ -167,7 +167,7 @@ def test_disabled_user_session_rejected(client, app):
         user = db.query(ConsoleUser).filter(ConsoleUser.username == "admin").one()
         user.status = "disabled"
         db.commit()
-    assert client.get("/admin/api/auth/me").status_code == 401
+    assert client.get("/admin/api/v1/auth/me").status_code == 401
     assert _login(client).status_code == 401
 
 
@@ -195,15 +195,15 @@ def test_tenant_user_login_and_session(client, app):
     assert data["role"] == "tenant_owner"
     assert data["tenant_id"] == tenant_id
 
-    tenants = client.get("/admin/api/tenants")
+    tenants = client.get("/admin/api/v1/tenants")
     assert tenants.status_code == 200
     assert [t["id"] for t in tenants.json()["data"]] == [tenant_id]
 
     # tenant user cannot create tenants or manage packs
-    forbidden_create = client.post("/admin/api/tenants", json={
+    forbidden_create = client.post("/admin/api/v1/tenants", json={
         "tenant_code": "x2", "name": "X", "platform": "dingtalk", "platform_tenant_key": "k2",
     })
     assert forbidden_create.status_code == 403
     assert forbidden_create.json()["code"] == "FORBIDDEN"
-    forbidden_validate = client.post("/admin/api/packs/validate", json={"pack_dir": "/tmp/none"})
+    forbidden_validate = client.post("/admin/api/v1/packs/validate", json={"pack_dir": "/tmp/none"})
     assert forbidden_validate.status_code == 403

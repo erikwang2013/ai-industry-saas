@@ -15,10 +15,11 @@ from app.agents.providers import get_llm_provider
 from app.agents.qa import QAService
 from app.api.deps import get_db, get_settings_from_app
 from app.api.utils import api_ok, get_request_id
+from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.hosted_forms import HostedFormService, verify_form_token
 
-router = APIRouter(prefix="/api/qa", tags=["qa"])
+router = APIRouter(prefix=f"{API_PREFIX}/qa", tags=["qa"])
 
 
 class AskRequest(BaseModel):

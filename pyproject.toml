@@ -1,6 +1,6 @@
 [project]
 name = "ai-industry-saas"
-version = "2.1.0"
+version = "2.2.0"
 description = "Multi-platform universal base + industry packs collaborative management service"
 requires-python = ">=3.12"
 dependencies = [

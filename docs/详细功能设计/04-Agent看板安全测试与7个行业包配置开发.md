@@ -14,7 +14,7 @@
 
 ### 1.2 运行流程（`AgentRunner`）
 
-1. **触发**：Scheduler（cron 扫描/每日 08:30 汇总/按行业包配置）、平台事件回调（表单提交/审批完成/交付确认等，经 `/api/platform/{platform}/callback`）、QA 请求（机器人 `/api/bot/{platform}/message` 或 `/qa` 页/`/api/qa/ask`）。
+1. **触发**：Scheduler（cron 扫描/每日 08:30 汇总/按行业包配置）、平台事件回调（表单提交/审批完成/交付确认等，经 `/api/v1/platform/{platform}/callback`）、QA 请求（机器人 `/api/v1/bot/{platform}/message` 或 `/qa` 页/`/api/v1/qa/ask`）。
 2. **上下文**：按 `read_entities` 通过 `TableAdapter` 读取当前租户平台数据（脱敏敏感字段、限制字段/行数）；拼接系统提示（规则、人工闸门、输出 schema、时区、引用必须来自工具结果的主对象编码/记录 ID）；创建 B13（status=running）。
 3. **LLM 调用**：Provider 适配（Anthropic/OpenAI 兼容），超时 30s、重试≤2（超时/5xx 指数退避）；工具循环≤`max_tool_rounds`（QA 最多 8；定时任务默认 3）；记录 token/成本到 B13；预算/频率按租户配置限制。
 4. **工具调用**：仅允许定义中的工具；`TableAdapter` 读写平台表；写工具经 WriteGate（白名单字段/人工闸门/权限/状态机/审计）。工具调用参数校验失败/平台错误返回结构化错误给模型（不崩溃）。
@@ -27,7 +27,7 @@
 - 权限：仅 `qa_roles`（通常 R1/管理层）；身份由平台通讯录/角色映射校验；非管理层返回拒绝提示并记录（不调用 LLM）。
 - 流程：问题 → B13（qa）→ 工具循环（`read_entity`/`query_aggregate`/`search_records`/`get_record_detail`/`get_work_calendar`）→ 答案 + 引用 `[{entity, record_id, main_object_code, platform_link}]`；引用必须来自工具实际读取的记录集合（未读取的剔除/触发重答）；无依据时输出"无相关记录"；敏感字段脱敏后送 LLM；答案渲染白名单（防 XSS/危险链接）。
 - 平台交互：机器人收到问题 → 服务处理 → 回复平台消息卡片（含主对象编码与记录链接，链接指向平台表格记录/服务看板）；`/qa` 页同接口。
-- 反馈：平台卡片反馈按钮或 `/api/qa/feedback` → B13.feedback（采纳/驳回/修正）；纳入评测集。
+- 反馈：平台卡片反馈按钮或 `/api/v1/qa/feedback` → B13.feedback（采纳/驳回/修正）；纳入评测集。
 
 ### 1.4 工具契约
 
@@ -48,7 +48,7 @@
 ## 2. 看板与查询服务
 
 - 行业包 `dashboards.yaml` 定义（同自建版 DSL：widgets/type/query group_by/aggregates/filters/order/limit/drilldown）。
-- 数据来源：平台表。三平台优先使用平台原生看板/仪表盘（由适配器创建，数据绑定平台表）；能力不足时使用服务只读看板页（`GET /dashboard/{tenant}/{code}` 与 `/api/dashboards/{code}/data`）：服务通过 TableAdapter 只读拉取平台数据聚合（不建核心业务库），缓存 60s（按租户+用户范围+参数哈希），数据范围/字段裁剪与平台角色一致。
+- 数据来源：平台表。三平台优先使用平台原生看板/仪表盘（由适配器创建，数据绑定平台表）；能力不足时使用服务只读看板页（`GET /dashboard/{tenant}/{code}` 与 `/api/v1/dashboards/{code}/data`）：服务通过 TableAdapter 只读拉取平台数据聚合（不建核心业务库），缓存 60s（按租户+用户范围+参数哈希），数据范围/字段裁剪与平台角色一致。
 - 指标一致性：同一 manifest 定义在三平台展示一致；每日巡检核对平台看板与查询定义（漂移告警）。
 - 钻取：widget 声明 drilldown 路由到平台表格视图/服务列表页（按能力）。
 - 性能：只读聚合分页/字段裁剪；大表使用过滤后计数/聚合，避免全量；平台 API 配额池限流。

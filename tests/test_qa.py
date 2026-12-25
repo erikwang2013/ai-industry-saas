@@ -65,7 +65,7 @@ async def test_qa_management_role_answer_evidence_citations_b13_and_feedback():
         assert citation["entity"] == "mold_project" and citation["main_object_code"] == code
         assert env["refs"]["mold_project"].table_id in citation["platform_link"]
         assert rid in citation["platform_link"]
-        assert citation["platform_link"].startswith("/api/platform/dingtalk/")
+        assert citation["platform_link"].startswith("/api/v1/platform/dingtalk/")
     assert result["agent_run_id"].startswith("run_")
 
     assert len(provider.calls) == 2

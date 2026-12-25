@@ -95,7 +95,7 @@
         {% endfor %}
       </div>
     </form>
-    <div class="meta">令牌已内嵌于页面；表单提交至 /api/forms/{{ form_code }}/submit</div>
+    <div class="meta">令牌已内嵌于页面；表单提交至 /api/v1/forms/{{ form_code }}/submit</div>
   </div>
   {% endif %}
 </main>
@@ -144,7 +144,7 @@
     try {
       const payload = {tenant_code: CFG.tenant_code, data: collect()};
       if (recordIdInput.value) payload.record_id = recordIdInput.value;
-      const data = await call('/api/forms/' + encodeURIComponent(CFG.form_code) + '/submit', payload);
+      const data = await call('/api/v1/forms/' + encodeURIComponent(CFG.form_code) + '/submit', payload);
       if (data.record && data.record.record_id) recordIdInput.value = data.record.record_id;
       show('ok', '提交成功');
     } catch (err) { show('bad', err.message || String(err)); }
@@ -156,7 +156,7 @@
       if (!recordId) { show('bad', '请先保存记录后再执行动作'); return; }
       btn.disabled = true;
       try {
-        const data = await call('/api/forms/' + encodeURIComponent(CFG.form_code) + '/actions/' + encodeURIComponent(btn.dataset.action),
+        const data = await call('/api/v1/forms/' + encodeURIComponent(CFG.form_code) + '/actions/' + encodeURIComponent(btn.dataset.action),
           {tenant_code: CFG.tenant_code, record_id: recordId, data: collect()});
         if (data.record) {
           const statusField = form.querySelector('[data-field="status"]');
@@ -182,7 +182,7 @@
       fd.append('field_code', field);
       fd.append('file', file);
       try {
-        const res = await fetch('/api/attachments', {method: 'POST', headers: {'X-Form-Token': CFG.token}, body: fd});
+        const res = await fetch('/api/v1/attachments', {method: 'POST', headers: {'X-Form-Token': CFG.token}, body: fd});
         const body = await res.json();
         if (!res.ok || !body || body.code !== 0) throw new Error((body && body.message) || ('上传失败: ' + res.status));
         const target = form.querySelector('[data-field="' + field + '"]');

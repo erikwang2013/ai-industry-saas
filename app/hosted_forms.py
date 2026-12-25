@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.base import AdapterContext, PlatformAdapter, PlatformError, QuerySpec, Record, TableRef
 from app.adapters.registry import get_adapter
+from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.flow.records import IdempotencyGuard, RecordService
 from app.flow.state_machine import StateMachine
@@ -885,7 +886,7 @@ class HostedFormService:
         except PlatformError as exc:
             target.unlink(missing_ok=True)
             raise _platform_to_app_error(exc) from exc
-        download_url = f"/api/attachments/{rec.id}/download"
+        download_url = f"{API_PREFIX}/attachments/{rec.id}/download"
         meta = {
             "id": rec.id,
             "attachment_id": rec.id,

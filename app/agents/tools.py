@@ -24,6 +24,7 @@ from app.adapters.base import (
     AdapterContext, FieldSpec, PlatformAdapter, PlatformError, QuerySpec, Record,
     TableRef,
 )
+from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.flow.write_gate import WriteGate
 from app.pack.base_tables import BASE_TABLE_MAP, BASE_TABLE_SPECS
@@ -874,7 +875,7 @@ class ToolGateway:
         ref = self.table_refs.get(entity)
         table_id = ref.table_id if ref else entity
         platform = getattr(self.adapter, "platform", None) or self.ctx.platform or "platform"
-        return f"/api/platform/{platform}/tenants/{self.ctx.tenant_id}/tables/{table_id}/records/{record_id}"
+        return f"{API_PREFIX}/platform/{platform}/tenants/{self.ctx.tenant_id}/tables/{table_id}/records/{record_id}"
 
     # --- agent / role / entity checks ----------------------------------
     def _guard_role(self, role: str | None) -> None:

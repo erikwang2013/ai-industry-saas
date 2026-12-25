@@ -19,10 +19,11 @@ from app.api.deps import (
     get_db, get_settings_from_app, resolve_session_user,
 )
 from app.api.utils import api_ok, error_envelope, get_request_id
+from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.flow.callbacks import CallbackService, verify_platform_callback
 
-router = APIRouter(prefix="/api/platform", tags=["callbacks"])
+router = APIRouter(prefix=f"{API_PREFIX}/platform", tags=["callbacks"])
 
 
 def _adapter_factory(request: Request):

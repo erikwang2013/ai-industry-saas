@@ -15,11 +15,12 @@ from app.api.utils import api_ok, get_request_id
 from app.audit import audit_action
 from app.constants import CAPABILITY_LEVELS, PACK_STATUSES, PLATFORMS
 from app.db import utcnow
+from app.constants import ADMIN_API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.models import PackOperationRecord, PackRegistry, PlatformCapability
 from app import tenants as tenant_service
 
-router = APIRouter(prefix="/admin/api", tags=["admin"])
+router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["admin"])
 
 
 def _registry(db: Session):

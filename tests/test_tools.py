@@ -522,7 +522,7 @@ async def test_search_records_detail_and_work_calendar():
     assert ("base_partner_master", "P-001") in ev_by_code
     assert env["ids"]["p1"] in ev_by_code[("mold_project", "M-001")]["platform_link"]
     assert env["refs"]["mold_project"].table_id in ev_by_code[("mold_project", "M-001")]["platform_link"]
-    assert "/api/platform/dingtalk/" in ev_by_code[("mold_project", "M-001")]["platform_link"]
+    assert "/api/v1/platform/dingtalk/" in ev_by_code[("mold_project", "M-001")]["platform_link"]
 
     missing = await gw.call_tool("get_record_detail", {"entity": "mold_project", "id": "rec_missing"})
     assert missing["ok"] is False and missing["error"]["code"] == "NOT_FOUND"
