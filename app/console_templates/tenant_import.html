@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}初始数据导入 · {{ tenant.name }}{% endblock %}
+{% block content %}
+<h1>初始数据导入 <span class="muted" style="font-size:13px;">{{ tenant.name }} · {{ tenant.tenant_code }}</span></h1>
+<p><a href="/console/tenants/{{ tenant.id }}">← 返回租户详情</a></p>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel" style="background:#dcfce7;border-color:#86efac;color:#15803d;">{{ message }}</div>{% endif %}
+{% if entities %}
+<div class="panel">
+  <h2 style="margin-top:0;">1. 选择实体与模板</h2>
+  <table>
+    <thead><tr><th>实体</th><th>名称</th><th>字段数</th><th>模板</th></tr></thead>
+    <tbody>
+      {% for e in entities %}
+      <tr>
+        <td><code>{{ e.key }}</code>{% if e.main_object %} <span class="badge">主对象</span>{% endif %}</td>
+        <td>{{ e.label }}</td>
+        <td>{{ e.fields|length }}</td>
+        <td>
+          <a href="/admin/api/v1/tenants/{{ tenant.id }}/import/template/{{ e.key }}?format=json">JSON</a> ·
+          <a href="/admin/api/v1/tenants/{{ tenant.id }}/import/template/{{ e.key }}?format=csv">CSV</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if selected_fields %}
+  <p class="muted" style="margin:14px 0 6px;">当前实体 <code>{{ entity }}</code> 字段：</p>
+  <table>
+    <thead><tr><th>字段</th><th>名称</th><th>类型</th><th>必填</th><th>唯一</th><th>约束</th></tr></thead>
+    <tbody>
+      {% for f in selected_fields %}
+      <tr>
+        <td><code>{{ f.key }}</code></td>
+        <td>{{ f.label }}</td>
+        <td>{{ f.type }}</td>
+        <td>{{ '是' if f.required else '否' }}</td>
+        <td>{{ '是' if f.unique else '否' }}</td>
+        <td class="muted">{% if f.options %}{{ f.options|join(', ') }}{% elif f.ref %}ref: {{ f.ref }}{% else %}-{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+<div class="panel">
+  <h2 style="margin-top:0;">2. 上传数据并校验 / 导入</h2>
+  <form method="post" action="/console/tenants/{{ tenant.id }}/import">
+    <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+    <label class="field" style="max-width:320px;">实体
+      <select name="entity">
+        {% for e in entities %}
+        <option value="{{ e.key }}" {% if e.key == entity %}selected{% endif %}>{{ e.label }}（{{ e.key }}）</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p class="muted">支持带表头的 CSV 文本（首行字段 key），或 JSON 对象数组（如 <code>[{"test_no": "TP-0001", "title": "示例"}]</code>）。单次最多 1000 行；建议先“干跑校验”再执行导入。</p>
+    <label class="field">导入数据
+      <textarea name="rows_text" rows="12" style="width:100%;border:1px solid #cbd5e1;border-radius:6px;padding:8px;font-family:monospace;font-size:13px;" placeholder="test_no,title,status,owner&#10;TP-0001,示例项目,draft,u001">{{ rows_text }}</textarea>
+    </label>
+    <div style="display:flex;gap:10px;margin-top:10px;">
+      <button class="primary" type="submit" formaction="/console/tenants/{{ tenant.id }}/import/dry-run">干跑校验</button>
+      <button class="primary" type="submit">执行导入</button>
+    </div>
+  </form>
+</div>
+{% if report %}
+<div class="panel">
+  <h2 style="margin-top:0;">3. 校验报告</h2>
+  <p>
+    实体 <strong>{{ report.entity }}</strong> · 总行数 {{ report.total }} · 通过 {{ report.valid_rows }} ·
+    {% if report.valid %}<span class="badge ok">校验通过</span>{% else %}<span class="badge bad">发现 {{ report.errors|length }} 个错误</span>{% endif %}
+  </p>
+  {% if report.errors %}
+  <table>
+    <thead><tr><th>行号</th><th>字段</th><th>错误码</th><th>原因</th></tr></thead>
+    <tbody>
+      {% for e in report.errors %}
+      <tr>
+        <td>{{ e.row }}</td>
+        <td><code>{{ e.field }}</code></td>
+        <td><span class="badge bad">{{ e.code }}</span></td>
+        <td>{{ e.message }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if report.warnings %}
+  <table style="margin-top:12px;">
+    <thead><tr><th>字段</th><th>告警码</th><th>说明</th></tr></thead>
+    <tbody>
+      {% for w in report.warnings %}
+      <tr>
+        <td><code>{{ w.field }}</code></td>
+        <td><span class="badge warn">{{ w.code }}</span></td>
+        <td>{{ w.message }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endif %}
+{% else %}
+<div class="panel"><div class="empty">当前租户没有可导入的行业包实体，或租户/行业包已冻结。</div></div>
+{% endif %}
+{% endblock %}

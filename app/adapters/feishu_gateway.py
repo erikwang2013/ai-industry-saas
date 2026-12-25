@@ -9,7 +9,7 @@ against current Feishu Open Platform docs/scopes before production use:
   POST      /open-apis/auth/v3/tenant_access_token/internal
   bitable app prefix /open-apis/bitable/v1/apps/{app_token}:
     POST|DELETE   /tables[/{table_id}]
-    POST|DELETE   /tables/{table_id}/fields[/{field_id}]
+    POST|PUT|DELETE /tables/{table_id}/fields[/{field_id}]
     GET|POST      /tables/{table_id}/records
     GET|PUT|DELETE /tables/{table_id}/records/{record_id}
     POST          /tables/{table_id}/views          ; DELETE /views/{view_id}
@@ -88,6 +88,7 @@ class InMemoryFeishuGateway:
             ("POST", _BITABLE + r"/tables", self._create_table),
             ("DELETE", _BITABLE + r"/tables/(?P<table_id>[^/]+)", self._delete_table),
             ("POST", _BITABLE + r"/tables/(?P<table_id>[^/]+)/fields", self._create_fields),
+            ("PUT", _BITABLE + r"/tables/(?P<table_id>[^/]+)/fields/(?P<field_id>[^/]+)", self._update_field),
             ("DELETE", _BITABLE + r"/tables/(?P<table_id>[^/]+)/fields/(?P<field_id>[^/]+)", self._delete_field),
             ("GET", _BITABLE + r"/tables/(?P<table_id>[^/]+)/records", self._list_records),
             ("POST", _BITABLE + r"/tables/(?P<table_id>[^/]+)/records", self._create_record),
@@ -155,6 +156,12 @@ class InMemoryFeishuGateway:
         specs = [_field_spec_from_json(f) for f in (body.get("fields") or [])]
         refs = await self.memory.create_fields(self._ctx(), TableRef(match["table_id"], "", ""), specs)
         return {"fields": [{"fieldId": r.field_id, "key": r.key, "name": r.name} for r in refs.values()]}
+
+    async def _update_field(self, match, body, params) -> dict:
+        ref = await self.memory.update_field(
+            self._ctx(), TableRef(match["table_id"], "", ""), match["field_id"],
+            _field_spec_from_json(body))
+        return {"fieldId": ref.field_id, "key": ref.key, "name": ref.name}
 
     async def _delete_field(self, match, body, params) -> dict:
         await self.memory.delete_asset(self._ctx(), "field", {

@@ -1,4 +1,4 @@
-"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list, serve}."""
+"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|verify-backup|restore-dry-run, serve}."""
 from __future__ import annotations
 
 import argparse
@@ -50,6 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
     tenant = sub.add_parser("tenant", help="租户管理")
     tenant_sub = tenant.add_subparsers(dest="tenant_command", required=True)
     tenant_sub.add_parser("list", help="列出全部租户")
+    p = tenant_sub.add_parser("backup", help="导出租户运行态配置与平台数据备份")
+    p.add_argument("tenant_id", type=int)
+    p = tenant_sub.add_parser("verify-backup", help="校验备份快照文件与校验和")
+    p.add_argument("snapshot_id", type=int)
+    p = tenant_sub.add_parser("restore-dry-run", help="恢复演练：对比备份快照与当前租户状态（只读）")
+    p.add_argument("tenant_id", type=int)
+    p.add_argument("snapshot_id", type=int)
 
     serve = sub.add_parser("serve", help="启动 HTTP 服务")
     serve.add_argument("--host", default="127.0.0.1")
@@ -108,9 +115,22 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     _print(data)
                     return 0
-            if args.command == "tenant" and args.tenant_command == "list":
-                _print([serialize_tenant(t) for t in list_tenants(db)])
-                return 0
+            if args.command == "tenant":
+                if args.tenant_command == "list":
+                    _print([serialize_tenant(t) for t in list_tenants(db)])
+                    return 0
+                from app.v1.compliance import BackupService
+
+                service = BackupService(db)
+                if args.tenant_command == "backup":
+                    _print(asyncio.run(service.export_tenant(args.tenant_id, actor="cli")))
+                    return 0
+                if args.tenant_command == "verify-backup":
+                    _print(service.verify_backup(args.snapshot_id))
+                    return 0
+                if args.tenant_command == "restore-dry-run":
+                    _print(asyncio.run(service.restore_dry_run(args.tenant_id, args.snapshot_id)))
+                    return 0
         return 0
     except AppError as exc:
         print(

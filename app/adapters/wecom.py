@@ -120,6 +120,15 @@ class WeComAdapter(PlatformAdapter):
             for item in res.get("fields", [])
         }
 
+    async def update_field(self, ctx: AdapterContext, table_ref: TableRef, field_id: str,
+                           spec: FieldSpec) -> FieldRef:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "PUT", "/cgi-bin/wedoc/smartsheet/update_fields", {
+            "table_id": table_id, "field_id": field_id, "field": _field_spec_to_json(spec),
+        })
+        return FieldRef(field_id=res.get("field_id", field_id), key=res.get("key", spec.key),
+                        name=res.get("name", spec.label or spec.key))
+
     async def list_records(self, ctx: AdapterContext, table_ref: TableRef, query: QuerySpec) -> Page:
         table_id = _ref_get(table_ref, "table_id", "id")
         params: dict[str, Any] = {

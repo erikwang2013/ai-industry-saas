@@ -2,7 +2,11 @@
 {% block title %}租户 {{ tenant.name }}{% endblock %}
 {% block content %}
 <h1>租户：{{ tenant.name }} <span class="muted" style="font-size:13px;">#{{ tenant.id }} · {{ tenant.tenant_code }}</span></h1>
-<p><a href="/console/tenants">← 返回租户列表</a></p>
+<p>
+  <a href="/console/tenants">← 返回租户列表</a>
+  · <a href="/console/tenants/{{ tenant.id }}/agent-runs">Agent 运行记录</a>
+  · <a href="/console/tenants/{{ tenant.id }}/import">初始数据导入</a>
+</p>
 {% if error %}<div class="error">{{ error }}</div>{% endif %}
 
 <div class="cards">

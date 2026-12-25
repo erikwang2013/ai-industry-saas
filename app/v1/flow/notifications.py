@@ -16,8 +16,10 @@ from dataclasses import replace
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
-from app.adapters.base import AdapterContext, PlatformAdapter, Record, TableRef
+from app.adapters.base import AdapterContext, PlatformAdapter, PlatformError, Record, TableRef
+from app.config import get_settings
 from app.errors import AppError, ErrorCode
+from app.v1.flow.channels import resolve_channel_senders
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +28,11 @@ OUTBOX_KEYS = ("base_notification_outbox", "notification_outbox", "outbox", "b9"
 PREFERENCE_KEYS = ("base_notification_preference", "notification_preference", "preferences", "b10")
 CONFIG_KEYS = ("base_sys_config", "sys_config", "config", "b14")
 APPROVAL_KEYS = ("base_approval_record", "approval_record", "approvals", "b11")
+
+# Payload keys that describe routing/envelope, not user-facing message content.
+_CHANNEL_INTERNAL_PAYLOAD_KEYS = frozenset({
+    "channel", "dedupe_key", "rule_id", "actions", "simulated_channel", "recipient_address",
+})
 
 # 1m / 5m / 15m / 60m / 240m
 RETRY_BACKOFF_SECONDS = (60, 300, 900, 3600, 14400)
@@ -441,11 +448,19 @@ class NotificationService:
     def __init__(self, adapter: PlatformAdapter, ctx: AdapterContext,
                  table_refs: Mapping[str, Any] | None = None, *,
                  tables: Mapping[str, Any] | None = None,
-                 tenant: Any = None, binding: Any = None):
+                 tenant: Any = None, binding: Any = None,
+                 channel_senders: Mapping[str, Any] | None = None):
         self.adapter = adapter
         self.ctx = ctx
         self.tenant = tenant
         self.binding = binding
+        if channel_senders is None:
+            try:
+                channel_senders = resolve_channel_senders(get_settings())
+            except Exception:
+                logger.warning("failed to resolve notification channel senders", exc_info=True)
+                channel_senders = {}
+        self.channel_senders: dict[str, Any] = dict(channel_senders)
         raw: dict[str, TableRef] = {}
         for mapping in (table_refs, tables):
             if mapping:
@@ -1027,6 +1042,24 @@ class NotificationService:
         actions = data.get("actions") if isinstance(data.get("actions"), list) else None
         ctx = self._ctx_for(str(fields.get("dedupe_key") or "") or None)
         if channel in ("email", "sms", "mail", "text"):
+            kind = "email" if channel in ("email", "mail") else "sms"
+            sender = self.channel_senders.get(kind)
+            if sender is not None:
+                address = await self._recipient_address(recipient, channel)
+                if not address or not str(address).strip():
+                    raise PlatformError(code=ErrorCode.PLATFORM_OPERATION_FAILED,
+                                        message=f"recipient {kind} address missing",
+                                        retryable=False)
+                subject, body = self._channel_message(payload, template)
+                sent = sender.send(to=address, subject=subject, body=body,
+                                   template=template, data=data)
+                if hasattr(sent, "__await__"):
+                    sent = await sent
+                normalized = self._normalize_send_result(sent)
+                detail = dict(normalized.get("detail") or {})
+                detail.setdefault("provider", getattr(sender, "provider", type(sender).__name__))
+                normalized["detail"] = detail
+                return normalized
             data["simulated_channel"] = channel
             address = await self._recipient_address(recipient, channel)
             if address:
@@ -1054,6 +1087,24 @@ class NotificationService:
                 return user.get("email")
             return user.get("mobile") or user.get("phone")
         return None
+
+    @staticmethod
+    def _channel_message(payload: Mapping[str, Any], template: str) -> tuple[str, str]:
+        """Subject/body for real channels.
+
+        ``resolve_recipients`` renders B8 templates into ``payload["title"]`` /
+        ``payload["body"]``; payload aliases (subject/content/text/message) and a
+        sorted JSON fallback of remaining fields cover manual outbox rows.
+        """
+        subject = payload.get("title") or payload.get("subject") or template
+        body = (payload.get("body") or payload.get("content") or payload.get("text")
+                or payload.get("message"))
+        if body is None or (isinstance(body, str) and not body.strip()):
+            extra = {k: v for k, v in payload.items()
+                     if k not in _CHANNEL_INTERNAL_PAYLOAD_KEYS}
+            body = (json.dumps(extra, ensure_ascii=False, sort_keys=True, default=str)
+                    if extra else subject)
+        return _stringify(subject), _stringify(body)
 
     @staticmethod
     def _normalize_send_result(result: Any) -> dict[str, Any]:

@@ -8,6 +8,7 @@ coverage is limited; see capability matrix). Smartsheet actions live under
 ``/cgi-bin/wedoc/smartsheet``:
 
   POST   .../add_sheet, .../delete_sheet, .../add_fields, .../add_view, .../add_form
+  PUT    .../update_fields
   DELETE .../delete_fields, .../views/{view_id}, .../forms/{form_id}
   GET|POST .../records; GET|PUT|DELETE .../records/{record_id}
   PUT|DELETE .../resources/{resource_id}/permissions
@@ -84,6 +85,7 @@ class InMemoryWeComGateway:
             ("POST", r"/cgi-bin/wedoc/smartsheet/add_sheet", self._add_sheet),
             ("POST", r"/cgi-bin/wedoc/smartsheet/delete_sheet", self._delete_sheet),
             ("POST", r"/cgi-bin/wedoc/smartsheet/add_fields", self._add_fields),
+            ("PUT", r"/cgi-bin/wedoc/smartsheet/update_fields", self._update_fields),
             ("DELETE", r"/cgi-bin/wedoc/smartsheet/delete_fields", self._delete_fields),
             ("GET", r"/cgi-bin/wedoc/smartsheet/records", self._list_records),
             ("POST", r"/cgi-bin/wedoc/smartsheet/records", self._create_record),
@@ -155,6 +157,13 @@ class InMemoryWeComGateway:
         refs = await self.memory.create_fields(
             self._ctx(), self._table_ref(body.get("table_id")), specs)
         return {"fields": [{"field_id": r.field_id, "key": r.key, "name": r.name} for r in refs.values()]}
+
+    async def _update_fields(self, match, body, params) -> dict:
+        spec = _field_spec_from_json(body.get("field") or body)
+        ref = await self.memory.update_field(
+            self._ctx(), self._table_ref(body.get("table_id")),
+            str(body.get("field_id") or ""), spec)
+        return {"field_id": ref.field_id, "key": ref.key, "name": ref.name}
 
     async def _delete_fields(self, match, body, params) -> dict:
         field_id = body.get("field_id")

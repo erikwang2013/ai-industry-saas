@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Agent 运行记录{% endblock %}
+{% block content %}
+<h1>Agent 运行记录 <span class="muted" style="font-size:13px;">{{ tenant.name }} #{{ tenant.id }}</span></h1>
+<p><a href="/console/tenants/{{ tenant.id }}">← 返回租户详情</a></p>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<div class="panel">
+  <form class="inline" method="get" action="/console/tenants/{{ tenant.id }}/agent-runs">
+    <label class="field">Agent 编码<input name="agent_code" value="{{ filters.agent_code }}"></label>
+    <label class="field">状态<input name="status" value="{{ filters.status }}" placeholder="running / succeeded / failed"></label>
+    <button class="primary" type="submit">筛选</button>
+  </form>
+  {% if not available %}
+  <div class="empty">{{ reason or 'Agent 运行记录暂不可用' }}</div>
+  {% else %}
+  <p class="muted" style="margin-top:10px;">共 {{ total }} 条</p>
+  {% if runs %}
+  <table>
+    <thead><tr><th>记录 ID</th><th>Agent</th><th>触发</th><th>模型 / Prompt</th><th>状态</th><th>报告类型</th><th>错误</th><th>Token (入/出)</th><th>成本</th><th>反馈</th><th>开始 / 结束</th><th>输入摘要</th><th>输出 JSON</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr>
+        <td>{{ r.record_id }}</td>
+        <td>{{ r.agent_code or '-' }}</td>
+        <td>{{ r.trigger_type or '-' }}{% if r.trigger_source %}<br><span class="muted">{{ r.trigger_source }}</span>{% endif %}</td>
+        <td>{{ r.model or '-' }}{% if r.prompt_version %}<br><span class="muted">{{ r.prompt_version }}</span>{% endif %}</td>
+        <td><span class="badge {{ 'ok' if r.status == 'succeeded' else ('bad' if r.status in ['failed', 'error'] else 'warn') }}">{{ r.status or '-' }}</span></td>
+        <td>{{ r.report_type or '-' }}</td>
+        <td class="muted" style="word-break:break-all;">{{ r.error or '-' }}</td>
+        <td>{{ r.token_input if r.token_input is not none else '-' }} / {{ r.token_output if r.token_output is not none else '-' }}</td>
+        <td>{{ r.cost if r.cost is not none else '-' }}</td>
+        <td class="muted">{{ r.feedback_type or '-' }}{% if r.feedback_note %}<br>{{ r.feedback_note }}{% endif %}</td>
+        <td class="muted">{{ r.started_at or '-' }}{% if r.finished_at %}<br>{{ r.finished_at }}{% endif %}</td>
+        <td class="muted" style="word-break:break-all;font-size:12px;">{{ r.input_summary or '-' }}</td>
+        <td class="muted" style="word-break:break-all;font-size:12px;"><code>{{ r.output_json or '-' }}</code></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">暂无 Agent 运行记录。</div>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

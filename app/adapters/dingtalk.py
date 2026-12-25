@@ -10,6 +10,7 @@ against current DingTalk open-platform docs/scopes before production use:
   POST   /v1.0/aiTable/tables
   DELETE /v1.0/aiTable/tables/{tableId}
   POST   /v1.0/aiTable/tables/{tableId}/fields
+  PUT    /v1.0/aiTable/tables/{tableId}/fields/{fieldId}
   DELETE /v1.0/aiTable/tables/{tableId}/fields/{fieldId}
   GET    /v1.0/aiTable/tables/{tableId}/records
   POST   /v1.0/aiTable/tables/{tableId}/records
@@ -147,6 +148,7 @@ class InMemoryDingTalkGateway:
             ("POST", r"/v1\.0/aiTable/tables", self._create_table),
             ("DELETE", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)", self._delete_table),
             ("POST", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/fields", self._create_fields),
+            ("PUT", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/fields/(?P<field_id>[^/]+)", self._update_field),
             ("DELETE", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/fields/(?P<field_id>[^/]+)", self._delete_field),
             ("GET", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/records", self._list_records),
             ("POST", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/records", self._create_record),
@@ -222,6 +224,12 @@ class InMemoryDingTalkGateway:
             {"fieldId": ref.field_id, "key": ref.key, "name": ref.name}
             for ref in refs.values()
         ]}
+
+    async def _update_field(self, match, body, params) -> dict:
+        ref = await self.memory.update_field(
+            self._ctx(), TableRef(match["table_id"], "", ""), match["field_id"],
+            _field_spec_from_json(body))
+        return {"fieldId": ref.field_id, "key": ref.key, "name": ref.name}
 
     async def _delete_field(self, match, body, params) -> dict:
         await self.memory.delete_asset(self._ctx(), "field", {
@@ -639,6 +647,15 @@ class DingTalkAdapter(PlatformAdapter):
                                   name=item.get("name", item["key"]))
             for item in res.get("fields", [])
         }
+
+    async def update_field(self, ctx: AdapterContext, table_ref: TableRef, field_id: str,
+                           spec: FieldSpec) -> FieldRef:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "PUT",
+                                  f"/v1.0/aiTable/tables/{table_id}/fields/{field_id}",
+                                  _field_spec_to_json(spec))
+        return FieldRef(field_id=res.get("fieldId", field_id), key=res.get("key", spec.key),
+                        name=res.get("name", spec.label or spec.key))
 
     async def list_records(self, ctx: AdapterContext, table_ref: TableRef, query: QuerySpec) -> Page:
         table_id = _ref_get(table_ref, "table_id", "id")

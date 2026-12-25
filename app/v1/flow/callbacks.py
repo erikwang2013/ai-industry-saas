@@ -73,7 +73,8 @@ def _platform_error_to_app_error(exc: Exception) -> AppError:
         return AppError(ErrorCode.PLATFORM_AUTH_FAILED, message or "invalid callback signature", 401,
                         {"raw_status": raw_status})
     if code == "PLATFORM_RATE_LIMITED":
-        return AppError(ErrorCode.PLATFORM_RATE_LIMITED, message, 429, {"raw_status": raw_status})
+        return AppError(ErrorCode.PLATFORM_RATE_LIMITED, message, 429, {"raw_status": raw_status},
+                        headers={"Retry-After": "5"})
     if code in ("VALIDATION_ERROR", "INVALID_PARAM"):
         return AppError(ErrorCode.VALIDATION_ERROR, message, 400, {"raw_status": raw_status})
     if code.startswith("PLATFORM_"):

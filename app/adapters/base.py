@@ -201,6 +201,10 @@ class PlatformAdapter(ABC):
     @abstractmethod
     async def create_fields(self, ctx: AdapterContext, table_ref: TableRef, fields: list[FieldSpec]) -> dict[str, FieldRef]: ...
 
+    async def update_field(self, ctx: AdapterContext, table_ref: TableRef, field_id: str, spec: FieldSpec) -> FieldRef:
+        raise PlatformError(code="PLATFORM_OPERATION_FAILED",
+                            message="update_field not supported by this adapter", retryable=False)
+
     @abstractmethod
     async def list_records(self, ctx: AdapterContext, table_ref: TableRef, query: QuerySpec) -> Page: ...
 
