@@ -1,0 +1,28 @@
+pack_id: CHGR
+name: 充电器行业包
+version: "1.0.0"
+core_version: ">=1.0 <2.0"
+main_object: {key: "batch_no", label: "批次号", entity: "charger_batch"}
+counts: {tables: 32, roles: 18, forms: 32, automations: 27, agents: 9, dashboards: 11}
+platforms:
+  dingtalk:
+    min_api: "v1"
+    capabilities_required: [table.create, form.view, robot.card, approval, dashboard]
+  feishu:
+    min_api: "v1"
+    capabilities_required: [bitable.create, form.view, card.message, approval, dashboard]
+  wecom:
+    min_api: "v1"
+    capabilities_required: [smart_sheet.manage, app_message, approval]
+  fallback_allow: [automation.native, form.callback, dashboard.native, table.create]
+entrypoints:
+  entities: entities.yaml
+  states: states.yaml
+  roles: roles.yaml
+  forms: forms.yaml
+  automations: automations.yaml
+  agents: agents.yaml
+  dashboards: dashboards.yaml
+  dictionaries: dictionaries.yaml
+  coding_rules: coding_rules.yaml
+  poka_yoke: poka_yoke.yaml

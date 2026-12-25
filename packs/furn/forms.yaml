@@ -1,0 +1,266 @@
+forms:
+  - key: F1
+    name: 订单创建表单
+    entity: furniture_order
+    roles: [R2]
+    requires_server_validation: true
+    fields: [order_no, customer, store_channel, order_type, product_category, order_date, promise_date, delivery_address, customer_contact, customer_phone, need_measure, notes]
+    required: [customer, store_channel, order_type, product_category, order_date, promise_date, delivery_address, customer_contact, customer_phone, need_measure]
+
+  - key: F2
+    name: 量尺任务分配视图 + 量尺卡片
+    entity: measure_record
+    roles: [R6, R3]
+    requires_server_validation: true
+    fields: [order_no, measure_type, measurer, appointment_time, measure_date, finish_time, abnormal_note, record_status]
+    required: [order_no, measure_type, measurer, appointment_time]
+
+  - key: F3
+    name: 量尺记录表单
+    entity: measure_record
+    action: measure_complete
+    roles: [R3]
+    requires_server_validation: true
+    fields: [order_no, measure_type, measure_date, finish_time, size_list_attachment, site_photos, site_note, abnormal_flags, abnormal_note]
+    required: [order_no, measure_type, measure_date, size_list_attachment, site_photos]
+
+  - key: F4
+    name: 设计任务分配视图 + 设计任务卡片
+    entity: design_split
+    roles: [R6, R4]
+    requires_server_validation: true
+    fields: [order_no, design_version, designer, design_submit_time, confirm_status, record_status]
+    required: [order_no, design_version, designer]
+
+  - key: F5
+    name: 设计方案上传与客户确认表单
+    entity: design_split
+    action: submit_design
+    roles: [R4, R2]
+    requires_server_validation: true
+    fields: [order_no, design_version, design_attachments, color_material, quote, confirm_status, confirm_time, confirm_attachment]
+    required: [order_no, design_version, design_attachments, color_material, confirm_status]
+
+  - key: F6
+    name: 拆单工作台（拆单录入 + 批量导入）
+    entity: design_split
+    action: submit_split
+    roles: [R5]
+    requires_server_validation: true
+    fields: [order_no, design_version, splitter, split_time, split_version, panel_count, total_area, hardware_count, process_note, review_status]
+    required: [order_no, design_version, splitter, process_note]
+
+  - key: F7
+    name: 板件明细表视图 + 板件条码打印
+    entity: panel_detail
+    roles: [R5, R11, R12]
+    requires_server_validation: true
+    fields: [order_no, design_version, panel_code, panel_barcode, cabinet_room, panel_name, material, color_code, thickness_mm, length_mm, width_mm, area_m2, quantity, edge_banding, edge_band_code, process_type, cn_files, is_irregular, irregular_note, record_status]
+    required: [order_no, design_version, panel_code, panel_name, material, color_code, thickness_mm, length_mm, width_mm, quantity, edge_banding, process_type]
+
+  - key: F8
+    name: 拆单审核表单
+    entity: design_split
+    action: approve_split
+    roles: [R6]
+    requires_server_validation: true
+    fields: [order_no, design_version, splitter, panel_count, total_area, hardware_count, review_status, reviewer, review_time, review_opinion, ai_split_summary, ai_risk_flags]
+    required: [order_no, design_version, review_status, reviewer]
+
+  - key: F9
+    name: 采购拆单视图
+    entity: purchase_order
+    roles: [R7]
+    requires_server_validation: true
+    fields: [order_no, purchase_category, buyer, material_code, material_name, spec, color_code, quantity, unit, plan_delivery_date, record_status]
+    required: [purchase_category, buyer, quantity, unit]
+
+  - key: F10
+    name: 我的采购视图 / 采购下单表单
+    entity: purchase_order
+    roles: [R8, R7]
+    requires_server_validation: true
+    fields: [purchase_no, order_no, purchase_category, buyer, supplier, material_code, material_name, spec, color_code, quantity, unit, order_date, plan_delivery_date, attachment, record_status]
+    required: [supplier, material_code, material_name, quantity, unit, order_date, plan_delivery_date]
+
+  - key: F11
+    name: 收货与来料检验表单
+    entity: iqc_record
+    roles: [R9]
+    requires_server_validation: true
+    fields: [purchase_no, order_no, supplier, material_code, material_name, batch_no, arrival_qty, sample_qty, qualified_qty, defective_qty, color_compare_result, delta_e, measured_thickness_mm, measured_moisture_pct, inspection_items, inspection_result, defect_handling, inspector, inspection_date, attachment]
+    required: [purchase_no, material_code, batch_no, arrival_qty, sample_qty, qualified_qty, defective_qty, color_compare_result, inspection_result, inspector, inspection_date, attachment]
+
+  - key: F12
+    name: 生产任务分配/排程视图
+    entity: production_task
+    action: start_schedule
+    roles: [R10, R11]
+    requires_server_validation: true
+    fields: [task_no, order_no, process_code, process_segment, product_cabinet_batch, team, equipment_no, owner, plan_start, plan_finish, planned_qty, is_last_process, status, record_status]
+    required: [order_no, process_code, process_segment, owner, planned_qty]
+
+  - key: F13
+    name: 工序报工表单 / 任务卡片
+    entity: process_report
+    roles: [R12, R11]
+    requires_server_validation: true
+    fields: [order_no, task_no, panel_batch_barcode, process_code, reporter, start_time, end_time, output_qty, qualified_qty, defective_qty, rework_qty, actual_hours, equipment_no, is_backfill, backfill_reason, abnormal_note, abnormal_photo, used_sheet_qty, used_sheet_spec, offcut_area_m2, utilization_rate]
+    required: [order_no, task_no, reporter, start_time, output_qty, qualified_qty]
+
+  - key: F14
+    name: 质检记录表单
+    entity: qc_record
+    action: qc_passed
+    roles: [R13, R10]
+    requires_server_validation: true
+    fields: [qc_no, order_no, qc_type, related_task_batch, sample_qty, qualified_qty, defective_qty, inspection_items, result, defect_description, defect_type, responsibility_type, responsible_party, disposition, inspector, inspection_time, attachment]
+    required: [order_no, qc_type, sample_qty, qualified_qty, defective_qty, inspection_items, result, inspector, inspection_time]
+
+  - key: F15
+    name: 返工补件表单
+    entity: rework_replacement
+    roles: [R13, R16, R5, R10]
+    requires_server_validation: true
+    fields: [order_no, rework_type, source, qc_ref, acceptance_ref, panel_ref, hardware_ref, outsourcing_ref, reason, defect_type, responsibility_type, responsible_party, quantity, plan_finish, status, cost_bearer, attachment, record_status]
+    required: [order_no, rework_type, source, reason, quantity]
+
+  - key: F16
+    name: 外协记录表单 + 外协更新
+    entity: outsourcing_task
+    roles: [R10]
+    requires_server_validation: true
+    fields: [outsource_no, order_no, outsource_type, outsource_content, supplier, issue_date, plan_return_date, actual_return_date, owner, quantity, status, qc_result, abnormal_note, attachment, record_status]
+    required: [order_no, outsource_type, outsource_content, supplier, issue_date, owner, quantity]
+
+  - key: F17
+    name: 包装发货表单
+    entity: packing_delivery
+    action: ship_packing
+    roles: [R9, R12]
+    requires_server_validation: true
+    fields: [shipping_no, order_no, packing_list_attachment, package_count, package_no, volume_m3, weight_kg, packing_material, packer, packing_date, is_full_pack, ship_date, logistics_method, carrier, tracking_no, delivery_address, delivery_status, signer, sign_time, abnormal_note, attachment, record_status]
+    required: [order_no, packing_list_attachment, package_count, packer, packing_date]
+
+  - key: F18
+    name: 安装派工视图 + 安装任务卡片
+    entity: install_acceptance
+    action: install_complete
+    roles: [R14, R15]
+    requires_server_validation: true
+    fields: [install_no, order_no, install_type, install_supervisor, installer, appointment_time, actual_arrival_time, install_finish_time, acceptance_status, record_status]
+    required: [order_no, install_type, installer, appointment_time]
+
+  - key: F19
+    name: 安装验收表单
+    entity: install_acceptance
+    action: accept_pass
+    roles: [R15, R14, R2, R16]
+    requires_server_validation: true
+    fields: [install_no, order_no, install_finish_time, acceptance_status, customer_acceptor, customer_sign_time, acceptance_attachment, site_photos, found_issues, rectify_deadline, rectify_finish_time, recheck_time, rework_ref, change_ref]
+    required: [order_no, install_finish_time, acceptance_status, customer_acceptor, customer_sign_time, acceptance_attachment, site_photos]
+
+  - key: F20
+    name: 计划外变更申请 + 审批卡片
+    entity: unplanned_change
+    roles: [R1, R2, R4, R5, R7, R10, R12, R17]
+    requires_server_validation: true
+    fields: [change_no, change_type, related_object, reason, before_value, after_value, impact_assessment, initiator, approver, approval_status, approval_ref, attachment]
+    required: [change_type, related_object, reason, initiator]
+
+  - key: F21
+    name: 交期变更申请/审批表单
+    entity: furn_delivery_change
+    roles: [R7, R8, R10, R14]
+    requires_server_validation: true
+    fields: [change_no, business_type, business_id, order_no, old_plan_date, new_plan_date, delay_reason, applicant, impact_assessment, approval_status, approval_ref, attachment, effective_time]
+    required: [business_type, business_id, old_plan_date, new_plan_date, delay_reason, applicant]
+
+  - key: F22
+    name: 责任判定确认表单
+    entity: furn_responsibility_record
+    roles: [R10, R1, R13, R16]
+    requires_server_validation: true
+    fields: [order_no, related_object, responsibility_type, responsibility_party_type, responsible_party, basis, attachment, judge, confirm_status, confirm_time, confirmer, change_ref]
+    required: [related_object, responsibility_type, responsibility_party_type, responsible_party, basis, judge]
+
+  - key: F23
+    name: 主数据维护页
+    entity: base_partner_master
+    roles: [R17]
+    requires_server_validation: true
+    fields: [code, name, partner_type, category, contact, contact_info, enabled, cooperation_stats]
+    required: [code, name, partner_type, category]
+
+  - key: F24
+    name: 通知规则与模板配置页
+    entity: furn_notification_rule
+    roles: [R17]
+    requires_server_validation: true
+    fields: [rule_code, trigger_node, receiver_roles, receiver_users, channels, enabled, template_code, quiet_hours, digest_strategy, advance_days, threshold, escalate_roles, escalate_hours, need_receipt, fallback_channel, channel_alert]
+    required: [rule_code, trigger_node, receiver_roles, channels, template_code, digest_strategy]
+
+  - key: F25
+    name: 系统参数、编码规则、审批路由与枚举字典配置页
+    entity: base_sys_config
+    roles: [R17]
+    requires_server_validation: true
+    fields: [scope, config_type, config_key, value_json, description, version, effective_at]
+    required: [scope, config_type, config_key, value_json]
+
+  - key: F26
+    name: 归档解冻、重开与更正
+    entity: furniture_order
+    action: reopen_order
+    roles: [R17]
+    requires_server_validation: true
+    fields: [order_no, status, frozen, freeze_note, notes, current_plan_date]
+    required: [order_no, freeze_note]
+
+  - key: F27
+    name: 初始化导入工具
+    entity: furniture_order
+    roles: [R17]
+    requires_server_validation: true
+    fields: [order_no, customer, store_channel, order_type, product_category, order_date, promise_date, delivery_address, customer_contact, customer_phone, need_measure, notes]
+    required: [order_no, customer, order_type, product_category]
+
+  - key: F28
+    name: 个人通知偏好设置
+    entity: base_notification_preference
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18]
+    requires_server_validation: false
+    fields: [user, rule_node, subscribed, quiet_hours, preferred_channel, fallback_channel, mandatory_locked]
+    required: [user, rule_node, preferred_channel]
+
+  - key: F29
+    name: 数据请求与销毁处理页
+    entity: base_data_request
+    roles: [R17, R1]
+    requires_server_validation: true
+    fields: [request_type, target_object, applicant, process_steps, approver, completed_time, deletion_proof, result]
+    required: [request_type, target_object, applicant, approver]
+
+  - key: F30
+    name: 归档导出与到期清理
+    entity: furniture_order
+    roles: [R17, R1]
+    requires_server_validation: true
+    fields: [order_no, status, actual_delivery_date, notes, current_plan_date]
+    required: [order_no]
+
+  - key: F31
+    name: 站内消息中心（自建版）
+    entity: base_notification_outbox
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18]
+    requires_server_validation: false
+    fields: [recipient, channel, template_code, content, status, read_status, read_at, object_ref, order_no, sent_at]
+    required: [recipient, status]
+
+  - key: F32
+    name: 个人中心与账号安全（自建版）
+    entity: base_operation_log
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18]
+    requires_server_validation: true
+    fields: [actor, actor_type, action, result, occurred_at, platform, request_id]
+    required: [actor, action]

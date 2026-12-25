@@ -8,7 +8,7 @@
 
 ## Introduction
 
-This project is a **collaborative management blueprint for multiple industries**, containing the overall blueprint, development-grade detailed design and development task plan, built on a **Universal Base + Industry Packs** architecture:
+This project is a **collaborative management solution with a runnable service implementation (v2.3.0)** for multiple industries, including the blueprint, development-grade detailed design, dev task plan, plus the FastAPI service, 7 industry pack definitions and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
 
 - **Universal Base**: tenants and organizations, roles and permissions, audit, notifications, approvals, Agent tool gateway and runtime, pack engine, universal tables B1-B20, admin Console, plus **admin industry onboarding** and **controlled industry switch/upgrade**.
 - **Industry Packs**: declaratively define the industry's main object, tables, state machine flows, roles, forms, automations, Agents, dashboards, dictionaries/coding and poka-yoke rules. A tenant chooses an industry once during onboarding; the system previews, validates and applies it automatically. Later industry switches or pack upgrades follow controlled flows (freeze → snapshot/archive → install → verify → activate → audit).
@@ -58,6 +58,8 @@ Platform Adapter Layer
 | 07 | Design | DSGN | Project No. (project_no) | [`docs/行业包/07-设计行业包.md`](docs/行业包/07-设计行业包.md) |
 
 Every industry pack follows the same detailed template: positioning, end-to-end flow and state machine, entity dictionary (D series, universal support mapped to B tables), roles and entry points (R series), forms and cards (F series), automation triggers (A series), AI Agents (G series), dashboards and AI Q&A (DB series), coding rules/dictionaries/sample data, poka-yoke rules (PY series), onboarding & acceptance checklist, industry default parameters and decisions, phase-two extensions and repository rollout differences.
+
+All 7 pack definitions have landed under `packs/{mold,text,cons,chgr,light,furn,dsgn}/` (manifest + definition YAML + prompts + seed + tests) and pass validation plus MemoryAdapter preview → install → health → activate tests on DingTalk/WeCom capability profiles.
 
 ## Core Capabilities
 
@@ -115,7 +117,7 @@ More industries can be added via the pack spec (hardware, packaging, medical dev
 
 Total duration about **22 weeks (11 bi-weekly sprints; recommended 20-24 weeks)**; refined effort about **315 person-days** (about **300-340 person-days** including 15% buffer), recommended 7-8 person team. Scope can be trimmed if only one platform or some packs are enabled (single platform saves about 25-35%).
 
-> Current implementation progress: **v2.2.0 (P0-P3 core + API versioning)**, see [`docs/实现进度.md`](docs/实现进度.md).
+> Current implementation progress: **v2.3.0 (P0-P4 core + 7 industry packs + DingTalk/Feishu/WeCom adapters)**, see [`docs/实现进度.md`](docs/实现进度.md).
 
 ## Project Directory
 
@@ -125,53 +127,49 @@ ai-industry-saas/
 ├── app/                          # Python 3.12 + FastAPI service
 │   ├── main.py                   # App factory, router registration, /healthz, /metrics, Console pages
 │   ├── config.py / db.py / models.py / errors.py / constants.py
-│   │                             # Settings, SQLAlchemy session, B1-B20 control-plane models, error codes, constants
-│   ├── security.py / audit.py / tenants.py
-│   │                             # Console password/session/RBAC, runtime audit, tenant service
-│   ├── api/                      # HTTP APIs
-│   │   ├── auth.py               # /admin/api/v1/auth/* login/logout/me
-│   │   ├── admin.py              # Pack validate/publish, tenants, preview/install/activate/health, capability matrix
-│   │   ├── forms.py              # Hosted forms/attachments/dictionaries/work calendar/dashboard/Q&A pages + /api/v1/* endpoints
-│   │   ├── callbacks.py          # POST /api/v1/platform/{platform}/callback unified callback entry
-│   │   └── qa.py                 # POST /api/v1/qa/ask, /api/v1/qa/feedback
-│   ├── adapters/                 # Platform adapter layer S9 contracts & implementations
-│   │   ├── base.py               # PlatformAdapter unified interface and data structures
+│   │                             # Settings, SQLAlchemy session, B1-B20 control-plane models, error codes, constants (incl. API version)
+│   ├── security.py / audit.py    # Console password/session/RBAC, runtime audit (shared across versions)
+│   ├── adapters/                 # Platform adapter layer S9 contracts & implementations (shared across versions)
+│   │   ├── base.py / capabilities.py / registry.py
 │   │   ├── memory.py             # In-memory adapter (default for dev/test/demo)
 │   │   ├── dingtalk.py           # DingTalk reference adapter (injectable InMemory/HTTP gateway)
-│   │   ├── feishu.py / wecom.py  # Feishu/WeCom placeholder adapters (P6/P7)
-│   │   ├── capabilities.py       # Default three-platform capability matrix
-│   │   └── registry.py           # Adapter registration/factory/override
-│   ├── pack/                     # Pack engine S10
-│   │   ├── manifest.py           # Manifest loading, version constraints, checksum/signature, table naming
-│   │   ├── validator.py          # Pack definitions/cross-reference/count/platform capability validation
-│   │   ├── registry.py           # B4 registry, validation, publish, deprecate, definition loading
-│   │   ├── installer.py          # Preview/transactional install/compensating rollback/lock/idempotency/self-check/activate/rollback
-│   │   ├── base_tables.py        # Platform base table specs (B2/B3/B7-B17/B19)
-│   │   └── snapshot.py           # Snapshot index and JSON export
-│   ├── flow/                     # Flow & write-back framework
-│   │   ├── state_machine.py      # Guard DSL safe parser and state machine
-│   │   ├── write_gate.py         # WriteGate S6 (binding/permissions/fields/state machine/idempotency)
-│   │   ├── records.py            # RecordService forms/actions/logical delete/events/B12 audit
-│   │   ├── notifications.py      # Notification engine (B8/B9/B10, retries/fallback/escalation/digest)
-│   │   ├── approval.py           # Approval framework (routing/self-approval block/transfer/withdraw/timeout)
-│   │   ├── automation.py         # Automation engine (trigger_owner/events/scans/dedupe)
-│   │   └── callbacks.py          # Unified callback signature verification/event dedupe/dispatch
-│   ├── agents/                   # Agent runtime & tool gateway
-│   │   ├── tools.py              # ToolGateway S1-S10 (read/write allowlist/redaction/audit/aggregation)
-│   │   ├── providers.py          # LLM providers (Anthropic / OpenAI-compatible / Mock)
-│   │   ├── runner.py             # AgentRunner (tool loop/schema validation/B13)
-│   │   └── qa.py                 # QAService (qa_roles/citation validation/no-evidence refusal)
+│   │   ├── feishu.py / feishu_gateway.py   # Feishu adapter (injectable InMemory/HTTP gateway)
+│   │   └── wecom.py / wecom_gateway.py     # WeCom adapter (smart sheet workaround + capability fallbacks)
+│   ├── v1/                       # v1 business directory (matches /api/v1 and /admin/api/v1; v2 adds app/v2 in parallel)
+│   │   ├── __init__.py           # v1 version marker
+│   │   ├── api/                  # v1 HTTP APIs
+│   │   │   ├── auth.py           # /admin/api/v1/auth/* login/logout/me
+│   │   │   ├── admin.py          # /admin/api/v1/*: pack validate/publish, tenants, preview/install/activate/health, capability matrix
+│   │   │   ├── pack_lifecycle.py # /admin/api/v1/*: overrides, same-pack upgrade, controlled switch, archive cleanup, drift
+│   │   │   ├── forms.py          # Hosted forms/attachments/dictionaries/work calendar/dashboard/Q&A pages + /api/v1/* endpoints
+│   │   │   ├── callbacks.py      # POST /api/v1/platform/{platform}/callback unified callback entry
+│   │   │   ├── qa.py             # POST /api/v1/qa/ask, /api/v1/qa/feedback
+│   │   │   └── deps.py / utils.py
+│   │   ├── pack/                 # Pack engine S10
+│   │   │   ├── manifest.py / validator.py / registry.py / installer.py / base_tables.py / snapshot.py
+│   │   │   ├── override.py       # B20 tenant override layer (validate/approve/apply/rollback/upgrade compatibility)
+│   │   │   ├── upgrade.py        # IP7 same-pack upgrade (diff/snapshot/incremental apply/compensation/rollback)
+│   │   │   ├── switch.py         # SW1-SW10 controlled switch and archive cleanup
+│   │   │   └── drift.py          # health drift inspection / reconcile / repair plan
+│   │   ├── flow/                 # Flow & write-back framework
+│   │   │   ├── state_machine.py / write_gate.py / records.py
+│   │   │   └── notifications.py / approval.py / automation.py / callbacks.py
+│   │   ├── agents/               # Agent runtime & tool gateway
+│   │   │   ├── tools.py / providers.py / runner.py / qa.py
+│   │   ├── tenants.py            # Tenant service
+│   │   ├── hosted_forms.py       # Service-hosted forms/dashboards/Q&A pages
+│   │   └── console_lifecycle.py  # Console tenant wizard/detail/upgrade/switch/override/archive/drift routes
 │   └── console_templates/        # Jinja2 pages (Console + hosted form/dashboard/Q&A pages)
-├── packs/mold/                   # Mold industry pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke rules)
-│   ├── manifest.yaml             # Pack ID, version, main object, platform capability declarations, entrypoints
-│   ├── entities.yaml / states.yaml / roles.yaml / forms.yaml
-│   ├── automations.yaml / agents.yaml / dashboards.yaml
-│   ├── dictionaries.yaml / coding_rules.yaml / poka_yoke.yaml
-│   ├── prompts/                  # G1-G8 Agent prompts
-│   ├── seed/ / migrations/ / tests/
-│   └── README.md                 # MOLD pack notes and conventions
-├── alembic/                      # Alembic environment and initial control-plane migration 0001
-├── tests/                        # 249 tests (contract, engine, flow, API, MOLD E2E)
+├── packs/                        # 7 industry packs (uniform layout: manifest + definition YAML + prompts + tests)
+│   ├── mold/                     # MOLD mold pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke)
+│   ├── text/                     # TEXT textile pack (31 / 16 / 32 / 24 / 8 / 9 / 24)
+│   ├── cons/                     # CONS 3C pack (35 / 17 / 30 / 26 / 9 / 10 / 28)
+│   ├── chgr/                     # CHGR charger pack (32 / 18 / 32 / 27 / 9 / 11 / 26)
+│   ├── light/                    # LIGHT lighting pack (29 / 17 / 30 / 26 / 9 / 10 / 28)
+│   ├── furn/                     # FURN furniture pack (31 / 18 / 32 / 27 / 9 / 11 / 28)
+│   └── dsgn/                     # DSGN design pack (26 / 14 / 29 / 25 / 9 / 10 / 26)
+├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive)
+├── tests/                        # 354 tests (contract, engine, P4 lifecycle, flow, API, 7-pack install E2E)
 ├── docs/                         # Blueprint / detailed design / dev task plan / implementation progress
 ├── assets/pet/                   # Independent project pet assets (zh/ and en/, separate from site/)
 ├── site/                         # Bilingual static project site
@@ -219,14 +217,17 @@ Key settings:
 | `DATABASE_URL` | `sqlite:///./data/runtime.db` | Runtime control-plane DB; production example `postgresql+psycopg://aiis:aiis@localhost:5432/aiis` |
 | `SECRET_KEY` | `change-me-in-production` | Session/signature secret; must be changed in production |
 | `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` | `admin` / `admin123456` | Platform admin created on first startup; change immediately |
-| `ADAPTER_MODE` | `memory` | `memory` local in-memory adapter / `dingtalk` DingTalk adapter |
+| `ADAPTER_MODE` | `memory` | `memory` in-memory adapter / `dingtalk` DingTalk / `feishu` Feishu / `wecom` WeCom adapter |
 | `LLM_PROVIDER` | `anthropic` | Agent model provider adapter |
 
 ### 3. Start and Verify
 
 ```bash
-# Run the full test suite (expect 249 passed)
+# Run the full test suite (expect 354 passed)
 .venv/bin/pytest -q
+
+# Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive; SQLite by default)
+.venv/bin/alembic upgrade head
 
 # Start the service (default http://127.0.0.1:8000)
 .venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000
@@ -303,9 +304,9 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 
 ### 6. Entry Points and APIs
 
-> **API versioning**: all JSON APIs carry a version prefix — service APIs are `/api/v1/*`, Console admin APIs are `/admin/api/v1/*` (constants `API_PREFIX` / `ADMIN_API_PREFIX` in `app/constants.py`). `/healthz`, `/metrics`, Console pages (`/console/*`) and hosted HTML pages (`/f/*`, `/dashboard/*`, `/qa/*`) are unversioned.
+> **API versioning**: all JSON APIs carry a version prefix — service APIs are `/api/v1/*`, Console admin APIs are `/admin/api/v1/*` (constants `API_PREFIX` / `ADMIN_API_PREFIX` in `app/constants.py`). Business directories are versioned in lockstep: v1 API routers live in `app/v1/api/`, v1 business services in `app/v1/pack/`, `app/v1/flow/` and `app/v1/agents/`, while the shared kernel (config/models/adapters/audit) stays in `app/`; a future v2 adds `app/v2/` in parallel. `/healthz`, `/metrics`, Console pages (`/console/*`) and hosted HTML pages (`/f/*`, `/dashboard/*`, `/qa/*`) are unversioned.
 
-- **Console**: `/console/login`; after login view tenants, packs and operations (`/console/`, `/console/tenants`, `/console/packs`, `/console/operations`).
+- **Console**: `/console/login`; after login view overview, tenants, packs and operation records (`/console/`, `/console/tenants`, `/console/packs`, `/console/operations`). The tenant detail page `/console/tenants/{id}` integrates the onboarding wizard, install progress & self-check, same-pack upgrade, controlled switch, tenant overrides, archive cleanup and drift inspection.
 - **Service-hosted pages** (form token required; platform OAuth SSO pending):
   - Form: `/f/{tenant_code}/{form_code}?token=...`
   - Read-only dashboard: `/dashboard/{tenant_code}/{dashboard_code}?token=...`
@@ -317,11 +318,19 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
   - Platform callback: `POST /api/v1/platform/{platform}/callback`
   - AI Q&A: `POST /api/v1/qa/ask`, `POST /api/v1/qa/feedback` (`X-Form-Token` or `Authorization: Bearer <token>`)
   - Health and metrics: `GET /healthz`, `GET /metrics`
+- **Console admin APIs (pack lifecycle, P4)**:
+  - Tenant overrides: `GET/POST /admin/api/v1/tenants/{tenant_id}/pack-overrides`, `POST /admin/api/v1/pack-overrides/{id}/approve|rollback`, `GET /admin/api/v1/tenants/{tenant_id}/pack-overrides/upgrade-compat`
+  - Same-pack upgrade: `POST /admin/api/v1/tenants/{tenant_id}/pack-upgrade/preview|execute`, `POST /admin/api/v1/tenants/{tenant_id}/pack-upgrade/{op_id}/rollback`
+  - Controlled switch: `POST /admin/api/v1/tenants/{tenant_id}/pack-switch/requests`, `GET|POST /admin/api/v1/pack-switch/{op_id}/impact`, `POST /admin/api/v1/pack-switch/{op_id}/approve|reject|freeze|snapshot|archive|install|mapping-preview|migrate|activate|rollback`
+  - Archives & cleanup: `GET /admin/api/v1/archives`, `POST /admin/api/v1/archives/{id}/cleanup-request|cleanup-approve|cleanup`
+  - Drift & reconcile: `GET /admin/api/v1/tenants/{tenant_id}/drift`, `POST /admin/api/v1/tenants/{tenant_id}/drift/inspect`, `GET|POST /admin/api/v1/tenants/{tenant_id}/reconcile`
 - **CLI**:
   ```bash
   .venv/bin/python -m app.cli pack validate packs/mold
   .venv/bin/python -m app.cli pack publish packs/mold
   .venv/bin/python -m app.cli pack health <tenant_id>
+  .venv/bin/python -m app.cli pack drift <tenant_id>
+  .venv/bin/python -m app.cli pack reconcile <tenant_id>
   .venv/bin/python -m app.cli tenant list
   ```
 
@@ -329,8 +338,8 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 
 - Environment variables are listed in [`.env.example`](.env.example): `DATABASE_URL`, `SECRET_KEY`, `CONFIRM_TOKEN_TTL_SECONDS`, platform credential references, `ADAPTER_MODE`, `LLM_PROVIDER`, etc.
 - `ADAPTER_MODE=memory` (default): local in-memory adapter for development/testing/demo; tenant data is namespace-isolated.
-- `ADAPTER_MODE=dingtalk`: DingTalk reference adapter (real open-platform API endpoints and signing must be verified against the P0 capability matrix); Feishu/WeCom adapters are placeholders (P6/P7).
-- Current implementation covers P0-P3 core capabilities; real platform sandbox and real LLM channels are not yet integrated.
+- `ADAPTER_MODE=dingtalk|feishu|wecom`: the corresponding platform adapter (all provide injectable InMemory/HTTP gateways and pass the same S9 contract suite; real open-platform endpoints, signing/event encryption and credentials must be verified against the P0 capability matrix and live sandboxes).
+- Current implementation covers the P0-P4 core, all 7 industry pack definitions and first increments of the DingTalk / Feishu / WeCom adapters (354 tests passing); real platform sandboxes, real LLM channel, P6/P7 per-pack acceptance and P8 security/performance/live acceptance remain pending — see [`docs/实现进度.md`](docs/实现进度.md).
 
 ## Project Pet · Leilei
 
@@ -356,7 +365,7 @@ Twelve expressions (`assets/pet/zh/expressions/*.svg`, English version under `as
   - [`03-流程表单通知审批与工具网关.md`](docs/详细功能设计/03-流程表单通知审批与工具网关.md): forms and write gate, state machine, automations, notifications, approvals, tool gateway S1-S10, hosted pages and Console API
   - [`04-Agent看板安全测试与7个行业包配置开发.md`](docs/详细功能设计/04-Agent看板安全测试与7个行业包配置开发.md): Agent runtime, dashboards & queries, security & compliance, testing & acceptance, 7-pack configuration
 - [`docs/开发任务规划.md`](docs/开发任务规划.md): phased task list (0.5-5 person-day granularity), dependencies, milestones, 22-week/11-sprint schedule, role allocation, effort summary and acceptance gates
-- [`docs/实现进度.md`](docs/实现进度.md): v2.2.0 implementation progress (P0-P3 core modules, task ID mapping, local run & tests, known gaps)
+- [`docs/实现进度.md`](docs/实现进度.md): v2.3.0 implementation progress (P0-P4 core, 7 industry packs, three-platform adapters, task ID mapping, local run & tests, known gaps)
 - Related repository: [`../ai-industry`](../ai-industry) (self-hosted edition: Laravel + Filament + Vue3 H5 + PostgreSQL)
 
 ## License

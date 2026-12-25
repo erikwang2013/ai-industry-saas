@@ -1,0 +1,352 @@
+agents:
+  - key: G1
+    name: 订单总控 Agent
+    triggers: [schedule, qa]
+    qa_roles: [R1, R18]
+    read_entities: [furniture_order, measure_record, design_split, panel_detail, purchase_order, iqc_record, production_task, qc_record, packing_delivery, install_acceptance, material_master, base_work_calendar]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        risks:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              reason: {type: string}
+              level: {type: string, enum: [高, 中, 低]}
+            required: [order_no, reason]
+            additionalProperties: false
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              order_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G1.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G2
+    name: 量尺与设计进度 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [measure_record, design_split, furniture_order, base_work_calendar]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              record_no: {type: string}
+              reason: {type: string}
+            required: [order_no, reason]
+            additionalProperties: false
+        delay_summary: {type: string}
+        reassign_suggestions:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              suggested_assignee: {type: string}
+              reason: {type: string}
+            required: [order_no, reason]
+            additionalProperties: false
+      required: [reminders]
+      additionalProperties: false
+    prompt_file: prompts/G2.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G3
+    name: 拆单审核与板材优化 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [design_split, panel_detail, hardware_detail, material_master, product_template, furn_process_dict, furniture_order]
+    write_tools: [update_ai_summary]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        issues:
+          type: array
+          items:
+            type: object
+            properties:
+              panel_code: {type: string}
+              issue_type: {type: string}
+              detail: {type: string}
+            required: [issue_type, detail]
+            additionalProperties: false
+        optimization_suggestions:
+          type: array
+          items: {type: string}
+        template_reuse_suggestions:
+          type: array
+          items: {type: string}
+        risk_flags:
+          type: array
+          items: {type: string}
+      required: [summary, issues, risk_flags]
+      additionalProperties: false
+    prompt_file: prompts/G3.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G4
+    name: 采购齐套 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [purchase_order, iqc_record, furniture_order, base_partner_master, furn_delivery_change, outsourcing_task]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        kitting_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              missing_items: {type: array, items: {type: string}}
+              reason: {type: string}
+            required: [order_no, reason]
+            additionalProperties: false
+        overdue_reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              purchase_no: {type: string}
+              reason: {type: string}
+            required: [purchase_no, reason]
+            additionalProperties: false
+        shortage_summary: {type: string}
+        supplier_suggestions:
+          type: array
+          items: {type: string}
+      required: [kitting_risks]
+      additionalProperties: false
+    prompt_file: prompts/G4.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G5
+    name: 来料与色号批次 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [iqc_record, purchase_order, material_master, rework_replacement]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        abnormal_summary: {type: string}
+        color_batch_issues:
+          type: array
+          items:
+            type: object
+            properties:
+              iqc_id: {type: string}
+              batch_no: {type: string}
+              issue: {type: string}
+            required: [batch_no, issue]
+            additionalProperties: false
+        supplier_quality:
+          type: array
+          items:
+            type: object
+            properties:
+              supplier: {type: string}
+              defect_rate: {type: number}
+              summary: {type: string}
+            required: [supplier, summary]
+            additionalProperties: false
+        batch_trace_tips:
+          type: array
+          items: {type: string}
+      required: [abnormal_summary]
+      additionalProperties: false
+    prompt_file: prompts/G5.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G6
+    name: 生产产能 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [production_task, process_report, equipment, base_work_calendar, furn_process_dict, outsourcing_task]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        capacity_gaps:
+          type: array
+          items:
+            type: object
+            properties:
+              workshop: {type: string}
+              gap_hours: {type: number}
+              reason: {type: string}
+            required: [reason]
+            additionalProperties: false
+        equipment_load:
+          type: array
+          items:
+            type: object
+            properties:
+              equipment_no: {type: string}
+              load_rate: {type: number}
+            required: [equipment_no]
+            additionalProperties: false
+        bottlenecks:
+          type: array
+          items: {type: string}
+        make_or_buy_suggestions:
+          type: array
+          items: {type: string}
+        schedule_conflicts:
+          type: array
+          items: {type: string}
+      required: [capacity_gaps, bottlenecks]
+      additionalProperties: false
+    prompt_file: prompts/G6.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G7
+    name: 质量与返工 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [qc_record, unplanned_change, rework_replacement, furn_responsibility_record, panel_detail]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        defect_summary: {type: string}
+        overdue_rework_reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              doc_no: {type: string}
+              reason: {type: string}
+            required: [doc_no, reason]
+            additionalProperties: false
+        responsibility_suggestions:
+          type: array
+          items:
+            type: object
+            properties:
+              related_object: {type: string}
+              suggested_party: {type: string}
+              basis: {type: string}
+            required: [related_object, basis]
+            additionalProperties: false
+        quality_weekly: {type: string}
+      required: [defect_summary]
+      additionalProperties: false
+    prompt_file: prompts/G7.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G8
+    name: 安装交付 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [packing_delivery, install_acceptance, rework_replacement, furn_delivery_change, furniture_order]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        delivery_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              order_no: {type: string}
+              reason: {type: string}
+            required: [order_no, reason]
+            additionalProperties: false
+        schedule_conflicts:
+          type: array
+          items: {type: string}
+        acceptance_overdue:
+          type: array
+          items:
+            type: object
+            properties:
+              install_no: {type: string}
+              days_overdue: {type: integer}
+            required: [install_no]
+            additionalProperties: false
+        partial_pack_reminders:
+          type: array
+          items: {type: string}
+      required: [delivery_risks]
+      additionalProperties: false
+    prompt_file: prompts/G8.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G9
+    name: 交付复盘 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [furniture_order, unplanned_change, rework_replacement, qc_record, install_acceptance, furn_responsibility_record, panel_detail]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        report_summary: {type: string}
+        stage_durations:
+          type: array
+          items:
+            type: object
+            properties:
+              stage: {type: string}
+              hours: {type: number}
+            required: [stage]
+            additionalProperties: false
+        exceptions:
+          type: array
+          items:
+            type: object
+            properties:
+              object_no: {type: string}
+              summary: {type: string}
+            required: [summary]
+            additionalProperties: false
+        improvement_suggestions:
+          type: array
+          items: {type: string}
+        after_sales_risks:
+          type: array
+          items: {type: string}
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              order_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [report_summary]
+      additionalProperties: false
+    prompt_file: prompts/G9.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}

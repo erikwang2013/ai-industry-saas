@@ -1,0 +1,130 @@
+expected_counts:
+  tables: 31
+  roles: 16
+  forms: 32
+  automations: 24
+  agents: 8
+  dashboards: 9
+
+required_entities:
+  - fabric_master
+  - process_design
+  - sample_record
+  - material_purchase
+  - material_receipt
+  - production_schedule
+  - weaving_record
+  - outsourcing_record
+  - dyeing_record
+  - inspection_record
+  - physical_test_record
+  - packing_inbound
+  - shipment_settlement
+  - unplanned_change
+  - textile_notification_rule
+  - textile_equipment
+  - textile_process_dict
+  - textile_material_dict
+  - dyeing_recipe
+  - dye_lot_roll
+  - textile_responsibility_record
+  - textile_delivery_change
+  - base_approval_record
+  - base_notification_outbox
+  - base_agent_run
+  - base_partner_master
+  - base_operation_log
+  - base_sys_config
+  - base_work_calendar
+  - base_data_request
+  - base_notification_preference
+
+required_roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16]
+required_forms: [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, F25, F26, F27, F28, F29, F30, F31, F32]
+required_automations: [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24]
+required_agents: [G1, G2, G3, G4, G5, G6, G7, G8]
+required_dashboards: [DB1, DB2, DB3, DB4, DB5, DB6, DB7, DB8, DB9]
+required_poka_yoke: [PY1, PY2, PY3, PY4, PY5, PY6, PY7, PY8, PY9, PY10, PY11, PY12, PY13, PY14, PY15, PY16, PY17, PY18, PY19, PY20, PY21, PY22, PY23, PY24]
+
+assertions:
+  - id: TEXT-A01
+    type: entity_field
+    entity: fabric_master
+    field: fabric_no
+    required: true
+    unique: true
+
+  - id: TEXT-A02
+    type: entity_field
+    entity: fabric_master
+    field: status
+    options: [已受理, 工艺设计中, 打样确认中, 采购中, 待排产, 织造中, 坯布待检, 印染中, 待成品检验, 待包装入库, 待出货, 待对账, 已完成, 已暂停, 已终止, 返工中]
+
+  - id: TEXT-A03
+    type: state_initial
+    entity: fabric_master
+    initial_state: 已受理
+
+  - id: TEXT-A04
+    type: state_transition
+    entity: fabric_master
+    from: 已受理
+    to: 工艺设计中
+    action: accept_order
+    roles: [R2]
+
+  - id: TEXT-A05
+    type: state_transition
+    entity: fabric_master
+    from: 待排产
+    to: 织造中
+    action: start_weaving
+    roles: [R8, R9]
+    guard: processing_mode_valid
+
+  - id: TEXT-A06
+    type: form_validation
+    form: F1
+    entity: fabric_master
+    requires_server_validation: true
+    required_contains: sample_attachment
+
+  - id: TEXT-A07
+    type: form_action
+    form: F4
+    entity: sample_record
+    action: sample_confirmed
+    roles: [R2]
+
+  - id: TEXT-A08
+    type: form_action
+    form: F19
+    entity: shipment_settlement
+    action: settlement_confirmed
+    roles: [R13]
+
+  - id: TEXT-A09
+    type: agent_write_tools
+    agent: G1
+    allowed: [update_ai_summary, update_ai_impact_summary, create_outbox_notification]
+
+  - id: TEXT-A10
+    type: agent_qa_roles
+    agent: G1
+    qa_roles: [R1, R16]
+
+  - id: TEXT-A11
+    type: state_transition
+    entity: fabric_master
+    from: 坯布待检
+    to: 待成品检验
+    action: grey_inspection_dye_free
+    roles: [R11, R10]
+    guard: is_dye_free
+
+  - id: TEXT-A12
+    type: entity_field
+    entity: dye_lot_roll
+    field: dye_lot_no
+    required: true
+    unique: true

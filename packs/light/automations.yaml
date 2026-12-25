@@ -1,0 +1,286 @@
+automations:
+  - key: A1
+    name: 订单登记
+    trigger: {type: event, event: lighting_order.created, entity: lighting_order}
+    actions:
+      - {type: create_record, entity: lighting_design_task, fields: {task_type: 配置选型, task_status: 待接收}, detail: 按订单产品生成选型/设计任务}
+      - {type: update_record, entity: lighting_order, fields: {status: 设计中, bom_version: ""}, detail: 写订单主表、按 B14 生成订单号、初始化 BOM 版本为空}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送"新订单待选型设计"卡片给设计主管与生产计划}
+    notify_roles: [R3, R9]
+    capabilities: [automation.native]
+    description: 写订单主表、按类型生成选型/设计任务、订单状态→设计中、初始化 BOM 版本为空；通知设计主管/生产计划（3.1）
+
+  - key: A2
+    name: 设计任务分配
+    trigger: {type: event, event: lighting_design_task.assigned, entity: lighting_design_task}
+    actions:
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送设计任务卡片给设计师}
+      - {type: update_record, entity: lighting_design_task, detail: 记录接收/开始/完成时间与任务状态}
+    notify_roles: [R4]
+    capabilities: [automation.native]
+    description: 推送选型/设计任务卡片给设计师，记录接收/开始/完成时间（3.2/3.3）
+
+  - key: A3
+    name: 设计输出提交
+    trigger: {type: event, event: lighting_design_task.completed, entity: lighting_design_task}
+    actions:
+      - {type: validate_attachment, entity: lighting_design_task, detail: 校验设计输出附件齐全（IES/LDT/DXF/STEP/规格书），缺失阻止完成}
+      - {type: update_record, entity: lighting_order, fields: {design_finish_time: "$now"}, detail: 设计完成时间同步回订单主表}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 设计输出提交通知设计主管评审}
+    notify_roles: [R3]
+    capabilities: [automation.native]
+    description: 设计输出附件齐全校验、设计完成时间同步回订单主表、通知设计主管评审（3.3）
+
+  - key: A4
+    name: 配置/BOM 锁版
+    trigger: {type: event, event: lighting_bom.locked, entity: lighting_bom}
+    actions:
+      - {type: update_record, entity: lighting_bom, fields: {lock_status: 已锁版}, detail: 写 BOM 版本+1，旧版本只读；校验灯珠 BIN 档位完整}
+      - {type: update_record, entity: lighting_order, fields: {bom_version: "$bom_version", status: 采购中}, detail: 订单状态→采购中并生成/锁定产品型号}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 采购拆单通知采购经理}
+    notify_roles: [R5]
+    capabilities: [automation.native]
+    description: 写 BOM 版本+1、旧版本只读、灯珠 BIN 完整性校验、订单状态→采购中；通知采购经理（3.4）
+
+  - key: A5
+    name: 采购拆单
+    trigger: {type: event, event: lighting_purchase_order.split, entity: lighting_purchase_order}
+    actions:
+      - {type: create_record, entity: lighting_purchase_order, fields: {arrival_status: 未到, record_status: 有效}, detail: 按物料类别（灯珠/驱动/散热器/透镜/灯罩/五金/包材）生成采购单并分配采购员}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 采购任务通知采购员}
+    notify_roles: [R6]
+    capabilities: [automation.native]
+    description: 按物料类别生成采购单、分配采购员、生成采购单号；通知采购员（3.5）
+
+  - key: A6
+    name: 采购交期跟踪
+    trigger: {type: schedule, cron: "30 8 * * *", entity: lighting_purchase_order}
+    actions:
+      - {type: scan_overdue, entity: lighting_purchase_order, detail: 按 B15 厂历计算临期（计划交期前 3 天）与超期}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 临期/超期提醒采购员与仓库}
+    notify_roles: [R6, R8]
+    capabilities: [automation.native]
+    description: 计算临期/超期（按 B15 厂历），临期/超期提醒采购员与仓库（3.6）
+
+  - key: A7
+    name: 仓库收货
+    trigger: {type: event, event: lighting_receipt.created, entity: lighting_receipt}
+    actions:
+      - {type: update_record, entity: lighting_purchase_order, detail: 回写采购单到货状态（未到/部分到货/已到齐）与累计实收，支持一单多收分批}
+      - {type: create_record, entity: lighting_iqc, fields: {inspection_result: 待检}, detail: 创建 IQC 待检记录并关联收货批次}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送"IQC 待检"卡片给质检员}
+    notify_roles: [R7]
+    capabilities: [automation.native]
+    description: 写收货表、回写采购单到货状态、创建 IQC 待检记录；IQC 待检卡片→质检员（3.7）
+
+  - key: A8
+    name: IQC 检验结果
+    trigger: {type: event, event: lighting_iqc.inspected, entity: lighting_iqc}
+    actions:
+      - {type: validate_and_route, entity: lighting_iqc, detail: 校验灯珠/驱动实测值与 BIN，合格放行；不合格生成退换货待办；让步接收/特采转审批（品质经理+生产经理）}
+      - {type: update_record, entity: lighting_iqc, fields: {inspection_result: "$result"}, detail: 写入实测 CCT/CRI/光通量/Vf 与实测 BIN 档}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 结果通知采购员/仓库；不合格通知供应商（按规则）与品质经理}
+    notify_roles: [R6, R8, R16]
+    capabilities: [automation.native]
+    description: 灯珠/驱动实测值与 BIN 写入、合格放行/不合格退换货/让步特采审批；结果通知采购员/仓库，不合格通知供应商与品质经理（3.8）
+
+  - key: A9
+    name: 齐套判断
+    trigger: {type: event, event: lighting_order.kitting_complete, entity: lighting_order}
+    actions:
+      - {type: compute_kitting, entity: lighting_order, detail: 按订单 BOM 汇总收货批次中 IQC 合格/特采放行数量判断齐套}
+      - {type: transition_state, entity: lighting_order, action: kitting_complete, detail: 齐套后订单状态→待生产}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送"待排产"卡片给生产计划}
+    notify_roles: [R9]
+    capabilities: [automation.native]
+    description: 按 BOM 汇总 IQC 合格/特采放行数量判断齐套；齐套后状态→待生产并推送"待排产"卡片（3.9）
+
+  - key: A10
+    name: 生产工单下发
+    trigger: {type: event, event: lighting_work_order.issued, entity: lighting_work_order}
+    actions:
+      - {type: update_record, entity: lighting_work_order, fields: {production_status: 生产中}, detail: 写 D7 并按 D20 工序路线默认顺序生成工序任务}
+      - {type: transition_state, entity: lighting_order, action: issue_work_order, detail: 订单状态→生产中}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 工单卡片推送给产线线长}
+    notify_roles: [R10]
+    capabilities: [automation.native]
+    description: 写生产工单（带订单/产品/数量/产线/工序路线）、按 D20 生成工序任务、订单状态→生产中；工单卡片→产线线长（3.9）
+
+  - key: A11
+    name: 工序报工
+    trigger: {type: event, event: lighting_process_record.reported, entity: lighting_process_record}
+    actions:
+      - {type: update_record, entity: lighting_work_order, detail: 累计完成/不良数并计算不良率}
+      - {type: detect_abnormal, entity: lighting_process_record, detail: 工序在制超 2 小时无报工、不良率超 5% 异常提醒；校验工序顺序与前置齐套}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 异常提醒线长与生产经理}
+    notify_roles: [R10, R9]
+    capabilities: [automation.native]
+    description: 写工序报工表、累计完成/不良数、计算不良率；异常提醒：工序在制超 2 小时无报工、不良率超 5%（3.10）
+
+  - key: A12
+    name: 老化测试
+    trigger: {type: event, event: lighting_aging_test.updated, entity: lighting_aging_test}
+    actions:
+      - {type: validate_aging, entity: lighting_aging_test, detail: 记录老化开始/结束/时长/温度/电压，自动计算时长；不足标准（默认 ≥4h，J6 可配 2-24h）不可转入光电测试}
+      - {type: transition_state, entity: lighting_order, action: start_aging, detail: 老化开始/完成流转订单状态→老化测试中}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 老化完成→待光电测试待办；老化超时未结束、温度超限提醒}
+    notify_roles: [R12, R9]
+    capabilities: [automation.native]
+    description: 记录老化开始/结束/时长/温度，老化时长不足标准不可转入光电测试；老化完成→待光电测试待办、超时/温度超限提醒（3.11）
+
+  - key: A13
+    name: 光电测试判定
+    trigger: {type: event, event: lighting_photometric_test.judged, entity: lighting_photometric_test}
+    actions:
+      - {type: update_record, entity: lighting_photometric_test, detail: 写 D10 测试值（色温/显指/光通量/光效/功率/PF/光衰/SDCM）、判定依据与复测次数}
+      - {type: validate_calibration, entity: lighting_equipment, detail: 校验积分球校准有效期，过期拒绝判定并告警}
+      - {type: transition_state, entity: lighting_order, action: photometric_pass, detail: 合格→订单状态→待包装出货；不合格→返工待办 F17；临界值仅复测 1 次并填原因}
+      - {type: create_record, entity: lighting_unplanned_change, fields: {change_type: 返工}, detail: 不合格生成返工待办}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 判定结果通知生产经理/线长/品质经理}
+    notify_roles: [R9, R10, R12, R16]
+    capabilities: [automation.native]
+    description: 写光电测试记录；合格→待包装出货通知线长/仓库，不合格→返工待办通知生产经理，临界值复测 1 次，校准过期拒绝判定并告警（3.12）
+
+  - key: A14
+    name: 包装出货
+    trigger: {type: event, event: lighting_shipment.created, entity: lighting_shipment}
+    actions:
+      - {type: update_record, entity: lighting_order, fields: {shipped_qty: "$sum"}, detail: 回写订单已出货数量（累计不超过订单数量）}
+      - {type: transition_state, entity: lighting_order, action: ship_order, detail: 订单状态→已出货（工程类→待安装验收）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 出货通知销售跟单；工程类通知工程安装负责人}
+    notify_roles: [R2, R14]
+    capabilities: [automation.native]
+    description: 写出货表、回写已出货数量、订单状态→已出货（工程类→待安装验收）；通知销售跟单/工程安装负责人（3.15）
+
+  - key: A15
+    name: 工程安装与验收
+    trigger: {type: event, event: lighting_installation.accepted, entity: lighting_installation}
+    actions:
+      - {type: scan_overdue, entity: lighting_installation, detail: 安装计划临期/超期提醒、验收申请通知、整改项闭环跟踪}
+      - {type: update_record, entity: lighting_order, fields: {status: 已完成}, detail: 验收通过→订单状态→已完成并写质保起止}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 验收结果通知销售跟单/工程负责人}
+    notify_roles: [R14, R2, R17]
+    capabilities: [automation.native]
+    description: 安装计划临期/超期、验收申请通知、整改项闭环、验收通过→订单已完成并写质保起止；通知工程负责人/销售跟单（3.16）
+
+  - key: A16
+    name: 外协更新
+    trigger: {type: event, event: lighting_outsourcing_record.updated, entity: lighting_outsourcing_record}
+    actions:
+      - {type: compute_outsourcing_status, entity: lighting_outsourcing_record, detail: 记录发出/接回/质检，计算交期与超期状态}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 计划完成前 3 天提醒、超期告警}
+    notify_roles: [R13, R9]
+    capabilities: [automation.native]
+    description: 记录发出/接回/质检，计算交期与超期状态；计划完成前 3 天提醒、超期告警（3.13）
+
+  - key: A17
+    name: 变更审批通过
+    trigger: {type: event, event: base_approval_record.approved, entity: base_approval_record}
+    actions:
+      - {type: apply_change_effect, entity: lighting_unplanned_change, detail: 设计/BOM/采购/数量/状态变更生效（含暂停/终止、恢复/重开、取消/作废逻辑删除）}
+      - {type: transition_state, entity: lighting_order, action: suspend_order, detail: 暂停→已暂停、终止→已终止、重开/恢复→原状态}
+      - {type: write_audit_log, entity: base_operation_log, detail: 变更生效写入审计（变更前后值、请求 ID）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 审批结果通知发起人/相关人}
+    notify_roles: [R2, R3, R5, R9]
+    capabilities: [automation.native]
+    description: 设计/BOM/采购/数量/状态变更生效（含暂停/终止、恢复/重开、取消/作废逻辑删除+审计）；审批结果通知发起人/相关人（3.14）
+
+  - key: A18
+    name: 订单完成与归档
+    trigger: {type: event, event: lighting_order.completed, entity: lighting_order}
+    actions:
+      - {type: update_record, entity: lighting_order, fields: {status: 已完成}, detail: 标准品签收确认或工程验收通过→已完成}
+      - {type: freeze_project, entity: lighting_order, detail: 冻结关键数据并生成归档视图}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 订单完成归档通知销售跟单/管理层}
+    notify_roles: [R2, R1]
+    capabilities: [automation.native]
+    description: 标准品签收确认或工程验收通过→已完成、冻结关键数据、生成归档视图（3.16）
+
+  - key: A19
+    name: 通用写操作审计
+    trigger: {type: event, event: entity.written, entity: base_operation_log}
+    actions:
+      - {type: write_audit_log, entity: base_operation_log, detail: 所有人工/自动化/Agent 写操作写操作日志（B12，含变更前后值、请求 ID）；敏感查询/下载/导出/打印同样记录}
+    notify_roles: []
+    capabilities: [automation.native]
+    description: 所有写操作统一写操作日志（B12，含变更前后值、请求 ID）（通用）
+
+  - key: A20
+    name: 通知升级/催办
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: base_notification_outbox}
+    actions:
+      - {type: escalate_unhandled, entity: lighting_unplanned_change, detail: 待审批超 24h 提醒、48h 升级至上级/管理员}
+      - {type: escalate_unhandled, entity: lighting_design_task, detail: 任务超时催办与升级；记录 B9}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 超 24h 提醒、超 48h 升级通知}
+    notify_roles: [R9, R1, R15]
+    capabilities: [automation.native]
+    description: 待审批/任务超 24h 提醒、超 48h 升级，记录 B9（通用）
+
+  - key: A21
+    name: 交期变更审批通过
+    trigger: {type: event, event: lighting_delivery_change.approved, entity: lighting_delivery_change}
+    actions:
+      - {type: update_record, entity: lighting_order, fields: {planned_ship_date: "$change.new_plan_date"}, detail: 更新订单当前计划出货日期}
+      - {type: update_record, entity: lighting_purchase_order, fields: {plan_delivery: "$change.new_plan_date"}, detail: 更新采购单当前计划交期}
+      - {type: update_record, entity: lighting_outsourcing_record, fields: {plan_finish: "$change.new_plan_date"}, detail: 更新外协记录当前计划完成}
+      - {type: update_record, entity: lighting_installation, fields: {plan_finish: "$change.new_plan_date"}, detail: 更新工程安装当前计划完成}
+      - {type: update_record, entity: lighting_delivery_change, fields: {effective_time: "$now", approval_status: 已通过}, detail: 写 D23 生效时间}
+      - {type: recompute_risk, entity: lighting_order, detail: 重算临期/超期、齐套/出货/安装影响}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 变更生效通知销售跟单/采购员/生产计划/外协负责人/安装负责人}
+    notify_roles: [R2, R6, R9, R13, R14]
+    capabilities: [automation.native]
+    description: 写 D23、更新 D1/D4/D11/D13 当前计划日期、重算临期/超期/齐套/出货/安装影响；通知相关角色（3.6/3.13/3.15/3.16）
+
+  - key: A22
+    name: 设备校准到期提醒
+    trigger: {type: schedule, cron: "30 8 * * *", entity: lighting_equipment}
+    actions:
+      - {type: scan_calibration_expiry, entity: lighting_equipment, detail: 按 D22 校准有效期计算到期前 30 天提醒}
+      - {type: mark_equipment_status, entity: lighting_equipment, detail: 过期锁定设备用于判定并告警（J25）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 到期前 30 天提醒系统管理员/品质经理，过期告警}
+    notify_roles: [R15, R16]
+    capabilities: [automation.native]
+    description: 校准到期前 30 天提醒系统管理员/品质经理，过期锁定（老化架/积分球不可用于判定）并告警（通用）
+
+  - key: A23
+    name: 返工闭环
+    trigger: {type: event, event: lighting_unplanned_change.rework_closed, entity: lighting_unplanned_change}
+    actions:
+      - {type: update_record, entity: lighting_work_order, detail: 返工次数回写 D7}
+      - {type: validate_recheck, entity: lighting_photometric_test, detail: 返工完成触发复检（重走老化/光电测试或指定工序）}
+      - {type: transition_state, entity: lighting_order, action: rework_pass_to_ship, detail: 复检合格回原状态或待包装出货，不合格再次返工}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 返工待办→线长/测试员；返工超 2 次预警品质经理/生产经理}
+    notify_roles: [R10, R12, R16, R9]
+    capabilities: [automation.native]
+    description: 返工完成触发复检，合格回原状态或待包装出货，不合格再次返工；返工次数回写 D7，>2 次预警品质经理/生产经理（3.14）
+
+  - key: A24
+    name: 责任判定确认
+    trigger: {type: event, event: lighting_responsibility_record.confirmed, entity: lighting_responsibility_record}
+    actions:
+      - {type: update_record, entity: lighting_responsibility_record, fields: {confirm_status: 已确认}, detail: 写 D24、关联 D14/异常并写审计}
+      - {type: link_related, entity: lighting_unplanned_change, detail: 关联责任判定记录到变更单}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 判定结果通知相关人}
+    notify_roles: [R9, R2]
+    capabilities: [automation.native]
+    description: 写责任判定、关联变更/异常、通知相关人、写审计（3.14）
+
+  - key: A25
+    name: 归档到期清理
+    trigger: {type: schedule, cron: "0 2 * * *", entity: lighting_order}
+    actions:
+      - {type: scan_retention_expiry, entity: lighting_order, detail: 按 B14 留存期限扫描到期订单/日志/临时文件，生成清理待办}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 清理待办通知系统管理员/审批人；人工确认后归档导出或删除，写审计与 B16}
+    notify_roles: [R15, R1]
+    capabilities: [automation.native]
+    description: 按 B14 留存期限扫描到期数据生成清理待办，人工确认后归档导出/删除并写审计/B16（F27）
+
+  - key: A26
+    name: 数据请求与删除到期提醒
+    trigger: {type: schedule, cron: "0 9 * * *", entity: base_data_request}
+    actions:
+      - {type: scan_request_deadline, entity: base_data_request, detail: 按法定期限提醒处理人；完成后写 B16 与审计}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 到期提醒通知系统管理员/审批人}
+    notify_roles: [R15, R1]
+    capabilities: [automation.native]
+    description: 数据请求/删除按法定期限提醒，写 B16 与审计（F26）

@@ -11,15 +11,15 @@ from fastapi.testclient import TestClient
 
 from app.adapters.base import AdapterContext, QuerySpec, TableSpec
 from app.adapters.memory import MemoryAdapter
-from app.api.callbacks import require_admin
-from app.api.callbacks import router as callbacks_router
+from app.v1.api.callbacks import require_admin
+from app.v1.api.callbacks import router as callbacks_router
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
-from app.flow.approval import ApprovalService
-from app.flow.callbacks import CallbackService
-from app.flow.notifications import NotificationService
+from app.v1.flow.approval import ApprovalService
+from app.v1.flow.callbacks import CallbackService
+from app.v1.flow.notifications import NotificationService
 from app.models import JobRunState, RuntimeAuditLog, Tenant, TenantPackBinding
-from app.pack.base_tables import BASE_TABLE_SPECS
+from app.v1.pack.base_tables import BASE_TABLE_SPECS
 
 SECRET = "callback-secret"
 

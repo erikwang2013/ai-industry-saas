@@ -282,3 +282,24 @@ class RuntimeAuditLog(Base):
     result: Mapped[str] = mapped_column(String(16), default="ok", nullable=False)
     reason: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
+class PackArchive(TimestampMixin, Base):
+    __tablename__ = "pack_archive"
+    __table_args__ = (Index("idx_archive_tenant_status", "tenant_id", "status"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    binding_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenant_pack_binding.id", ondelete="SET NULL"))
+    operation_id: Mapped[Optional[int]] = mapped_column(ForeignKey("pack_operation_record.id", ondelete="SET NULL"))
+    pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    pack_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    archive_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="archived", nullable=False)
+    snapshot_id: Mapped[Optional[int]] = mapped_column(ForeignKey("pack_snapshot.id", ondelete="SET NULL"))
+    retention_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    requested_by: Mapped[Optional[str]] = mapped_column(String(128))
+    first_approver: Mapped[Optional[str]] = mapped_column(String(128))
+    second_approver: Mapped[Optional[str]] = mapped_column(String(128))
+    cleaned_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    proof_json: Mapped[Optional[dict]] = mapped_column(JSON)

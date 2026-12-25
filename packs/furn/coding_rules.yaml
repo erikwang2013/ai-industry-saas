@@ -1,0 +1,128 @@
+coding_rules:
+  - key: order_no
+    name: 订单号
+    entity: furniture_order
+    field: order_no
+    prefix: "DD{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: design_version_no
+    name: 设计/拆单版本号
+    entity: design_split
+    field: design_version
+    prefix: "{order_no}-V"
+    seq_length: 2
+    reset: none
+
+  - key: panel_code
+    name: 板件编码
+    entity: panel_detail
+    field: panel_code
+    prefix: "{order_no}-C01-P"
+    seq_length: 2
+    reset: none
+
+  - key: batch_no
+    name: 批次号
+    entity: iqc_record
+    field: batch_no
+    prefix: "BT{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: production_task_no
+    name: 生产任务编号
+    entity: production_task
+    field: task_no
+    prefix: "PT{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: purchase_no
+    name: 采购单号
+    entity: purchase_order
+    field: purchase_no
+    prefix: "PO{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: outsourcing_no
+    name: 外协单号
+    entity: outsourcing_task
+    field: outsource_no
+    prefix: "OS{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: qc_no
+    name: 质检单号
+    entity: qc_record
+    field: qc_no
+    prefix: "QC{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: shipping_no
+    name: 发货单号
+    entity: packing_delivery
+    field: shipping_no
+    prefix: "SH{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: install_no
+    name: 安装单号
+    entity: install_acceptance
+    field: install_no
+    prefix: "IN{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: change_no
+    name: 计划外变更单号
+    entity: unplanned_change
+    field: change_no
+    prefix: "CHG{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: delivery_change_no
+    name: 交期变更单号
+    entity: furn_delivery_change
+    field: change_no
+    prefix: "DC{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: rework_no
+    name: 返工补件单号
+    entity: rework_replacement
+    field: doc_no
+    prefix: "RW{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: material_code
+    name: 物料编码
+    entity: material_master
+    field: material_code
+    prefix: "B"
+    seq_length: 5
+    reset: none
+
+  - key: template_code
+    name: 产品模板编码
+    entity: product_template
+    field: template_code
+    prefix: "TPL"
+    seq_length: 4
+    reset: none
+
+  - key: partner_no
+    name: 客户/供应商编码
+    entity: base_partner_master
+    field: code
+    prefix: "BP"
+    seq_length: 5
+    reset: none

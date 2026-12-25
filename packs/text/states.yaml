@@ -1,0 +1,56 @@
+entity: fabric_master
+main_object: fabric_no
+initial_state: 已受理
+states:
+  - {key: 已受理, label: 已受理, terminal: false}
+  - {key: 工艺设计中, label: 工艺设计中, terminal: false}
+  - {key: 打样确认中, label: 打样确认中, terminal: false}
+  - {key: 采购中, label: 采购中, terminal: false}
+  - {key: 待排产, label: 待排产, terminal: false}
+  - {key: 织造中, label: 织造中, terminal: false}
+  - {key: 坯布待检, label: 坯布待检, terminal: false}
+  - {key: 印染中, label: 印染中, terminal: false}
+  - {key: 待成品检验, label: 待成品检验, terminal: false}
+  - {key: 待包装入库, label: 待包装入库, terminal: false}
+  - {key: 待出货, label: 待出货, terminal: false}
+  - {key: 待对账, label: 待对账, terminal: false}
+  - {key: 已完成, label: 已完成, terminal: false}
+  - {key: 已暂停, label: 已暂停, terminal: false}
+  - {key: 已终止, label: 已终止, terminal: true}
+  - {key: 返工中, label: 返工中, terminal: false}
+guards:
+  has_process_design: "process_design_ref != None"
+  processing_mode_valid: "processing_mode in ['自产', '外发', '混合']"
+  needs_dyeing: "dye_free == False"
+  is_dye_free: "dye_free == True"
+transitions:
+  - {from: 已受理, to: 工艺设计中, action: accept_order, label: 订单受理, roles: [R2]}
+  - {from: 工艺设计中, to: 打样确认中, action: confirm_process, label: 工艺设计确认, roles: [R3], guard: has_process_design}
+  - {from: 打样确认中, to: 采购中, action: sample_confirmed, label: 小样确认通过, roles: [R2]}
+  - {from: 采购中, to: 待排产, action: materials_kitted, label: 原料齐套, roles: [R7, R8]}
+  - {from: 待排产, to: 织造中, action: start_weaving, label: 首道工序开工, roles: [R8, R9], guard: processing_mode_valid}
+  - {from: 织造中, to: 坯布待检, action: weaving_completed, label: 织造完工, roles: [R9, R8]}
+  - {from: 坯布待检, to: 印染中, action: grey_inspection_passed, label: 坯布检验合格, roles: [R11, R10], guard: needs_dyeing}
+  - {from: 坯布待检, to: 待成品检验, action: grey_inspection_dye_free, label: 免印染放行, roles: [R11, R10], guard: is_dye_free}
+  - {from: 印染中, to: 待成品检验, action: dyeing_completed, label: 印染完工, roles: [R10, R8]}
+  - {from: 待成品检验, to: 待包装入库, action: inspection_passed, label: 成品检验合格, roles: [R11]}
+  - {from: 待包装入库, to: 待出货, action: packing_inbound, label: 包装入库完成, roles: [R12]}
+  - {from: 待出货, to: 待对账, action: shipment_delivered, label: 出货交付, roles: [R2, R13]}
+  - {from: 待对账, to: 已完成, action: settlement_confirmed, label: 对账确认关闭, roles: [R13, R1]}
+  - {from: 待成品检验, to: 返工中, action: rework_approved, label: 返工/让步审批通过, roles: [R8, R3]}
+  - {from: 返工中, to: 待包装入库, action: rework_passed, label: 返工复检合格, roles: [R11]}
+  - {from: 工艺设计中, to: 已暂停, action: suspend_process, label: 暂停工艺设计, roles: [R8, R2]}
+  - {from: 打样确认中, to: 已暂停, action: suspend_sampling, label: 暂停打样确认, roles: [R8, R2]}
+  - {from: 采购中, to: 已暂停, action: suspend_purchasing, label: 暂停采购, roles: [R8, R2]}
+  - {from: 待排产, to: 已暂停, action: suspend_scheduling, label: 暂停排产, roles: [R8, R2]}
+  - {from: 织造中, to: 已暂停, action: suspend_fabric, label: 暂停布号, roles: [R8, R2]}
+  - {from: 坯布待检, to: 已暂停, action: suspend_grey_inspection, label: 暂停坯布检验, roles: [R8, R2]}
+  - {from: 印染中, to: 已暂停, action: suspend_dyeing, label: 暂停印染, roles: [R8, R2]}
+  - {from: 待成品检验, to: 已暂停, action: suspend_final_inspection, label: 暂停成品检验, roles: [R8, R2]}
+  - {from: 待包装入库, to: 已暂停, action: suspend_packing, label: 暂停包装入库, roles: [R8, R2]}
+  - {from: 待出货, to: 已暂停, action: suspend_shipping, label: 暂停出货, roles: [R8, R2]}
+  - {from: 待对账, to: 已暂停, action: suspend_settlement, label: 暂停对账, roles: [R8, R2]}
+  - {from: 已暂停, to: 已终止, action: terminate_fabric, label: 终止布号, roles: [R1, R2, R8]}
+  - {from: 已受理, to: 已终止, action: cancel_order, label: 受理取消, roles: [R2, R1]}
+  - {from: 已暂停, to: 工艺设计中, action: resume_fabric, label: 恢复/重开, roles: [R14, R8]}
+  - {from: 已完成, to: 工艺设计中, action: reopen_fabric, label: 重开布号, roles: [R14]}

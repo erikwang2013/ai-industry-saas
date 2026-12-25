@@ -1,0 +1,384 @@
+agents:
+  - key: G1
+    name: 项目总控 Agent
+    triggers: [schedule, qa]
+    qa_roles: [R1, R14]
+    read_entities: [design_project, payment_milestone, design_task, design_version, review_record, revision_round, scope_change, delivery_acceptance, project_review, base_work_calendar]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        risks:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              reason: {type: string}
+              level: {type: string, enum: [高, 中, 低]}
+              evidence: {type: string}
+            required: [project_no, reason, level]
+            additionalProperties: false
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              project_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G1.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G2
+    name: 设计进度与负荷 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [design_task, design_project, design_version, base_work_calendar, base_sys_config]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              task_no: {type: string}
+              project_no: {type: string}
+              reason: {type: string}
+            required: [task_no, reason]
+            additionalProperties: false
+        reassign_suggestions:
+          type: array
+          items:
+            type: object
+            properties:
+              task_no: {type: string}
+              suggested_assignee: {type: string}
+              reason: {type: string}
+            required: [task_no, reason]
+            additionalProperties: false
+        urgent_conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              task_no: {type: string}
+              project_no: {type: string}
+              conflict: {type: string}
+            required: [task_no, conflict]
+            additionalProperties: false
+        load_summary: {type: string}
+      required: [reminders]
+      additionalProperties: false
+    prompt_file: prompts/G2.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G3
+    name: 评审与修改轮次 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [design_version, review_record, revision_round, design_project, scope_change, base_work_calendar]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        overdue_reviews:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              review_no: {type: string}
+              reason: {type: string}
+            required: [project_no, review_no, reason]
+            additionalProperties: false
+        open_opinions:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              review_no: {type: string}
+              open_count: {type: integer}
+              reason: {type: string}
+            required: [project_no, review_no, open_count]
+            additionalProperties: false
+        over_round_warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              round_no: {type: integer}
+              reason: {type: string}
+            required: [project_no, reason]
+            additionalProperties: false
+        rework_category_summary: {type: string}
+        reminders: {type: array, items: {type: string}}
+      required: [overdue_reviews, over_round_warnings]
+      additionalProperties: false
+    prompt_file: prompts/G3.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G4
+    name: 合同与回款风险 Agent
+    triggers: [schedule, qa]
+    qa_roles: [R1, R14]
+    read_entities: [design_contract, payment_milestone, design_project, design_lead, base_partner_master, base_work_calendar]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        prepayment_pending:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              contract_no: {type: string}
+              reason: {type: string}
+            required: [project_no, contract_no, reason]
+            additionalProperties: false
+        overdue_receivables:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              milestone_no: {type: string}
+              overdue_days: {type: integer}
+              reason: {type: string}
+            required: [project_no, milestone_no, reason]
+            additionalProperties: false
+        invoice_reminders: {type: array, items: {type: string}}
+        lead_conversion_summary: {type: string}
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              project_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [prepayment_pending, overdue_receivables, lead_conversion_summary]
+      additionalProperties: false
+    prompt_file: prompts/G4.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G5
+    name: 报价与工时估算 Agent
+    triggers: [event, on_demand]
+    qa_roles: []
+    read_entities: [design_service_dict, deliverable_item, design_project, design_contract, design_task, scope_change, project_review]
+    write_tools: []
+    output_schema:
+      type: object
+      properties:
+        quote_suggestion: {type: string}
+        quote_range:
+          type: object
+          properties:
+            min: {type: number}
+            max: {type: number}
+            currency: {type: string}
+          required: [min, max]
+          additionalProperties: false
+        person_days:
+          type: array
+          items:
+            type: object
+            properties:
+              service_code: {type: string}
+              days: {type: number}
+            required: [service_code, days]
+            additionalProperties: false
+        similar_projects:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              reason: {type: string}
+            required: [project_no, reason]
+            additionalProperties: false
+        margin_risk: {type: string}
+        basis: {type: array, items: {type: string}}
+      required: [quote_suggestion, person_days, basis]
+      additionalProperties: false
+    prompt_file: prompts/G5.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G6
+    name: 范围变更影响 Agent
+    triggers: [event]
+    qa_roles: []
+    read_entities: [scope_change, design_project, payment_milestone, design_task, design_version, review_record, revision_round, base_work_calendar]
+    write_tools: [update_ai_impact_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        impact_scope: {type: string}
+        approval_summary: {type: string}
+        amount_impact: {type: number}
+        schedule_impact_days: {type: integer}
+        payment_impact: {type: string}
+        urgency_conflict: {type: string}
+        basis: {type: array, items: {type: string}}
+      required: [impact_scope, approval_summary, amount_impact, schedule_impact_days]
+      additionalProperties: false
+    prompt_file: prompts/G6.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G7
+    name: 外包与交付风险 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [outsourcing_task, delivery_acceptance, deliverable_item, design_version, design_project, base_partner_master]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        advance_reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              outsource_no: {type: string}
+              reason: {type: string}
+            required: [project_no, reason]
+            additionalProperties: false
+        overdue_alerts:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              outsource_no: {type: string}
+              reason: {type: string}
+            required: [project_no, reason]
+            additionalProperties: false
+        missing_deliverables:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              deliverable_code: {type: string}
+              reason: {type: string}
+            required: [project_no, deliverable_code]
+            additionalProperties: false
+        source_handover_gaps:
+          type: array
+          items:
+            type: object
+            properties:
+              project_no: {type: string}
+              delivery_no: {type: string}
+              reason: {type: string}
+            required: [project_no, reason]
+            additionalProperties: false
+        acceptance_readiness: {type: string}
+      required: [overdue_alerts, missing_deliverables]
+      additionalProperties: false
+    prompt_file: prompts/G7.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G8
+    name: 复盘与毛利 Agent
+    triggers: [event, qa]
+    qa_roles: [R1, R14]
+    read_entities: [design_project, design_contract, payment_milestone, design_task, review_record, revision_round, scope_change, outsourcing_task, project_review]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        retro_report: {type: string}
+        hours_cost_margin:
+          type: object
+          properties:
+            planned_hours: {type: number}
+            actual_hours: {type: number}
+            outsourcing_cost: {type: number}
+            estimated_profit: {type: number}
+            profit_rate: {type: number}
+          required: [planned_hours, actual_hours, outsourcing_cost]
+          additionalProperties: false
+        revision_stats:
+          type: object
+          properties:
+            total_rounds: {type: integer}
+            rework_count: {type: integer}
+            over_round_count: {type: integer}
+          required: [total_rounds, rework_count]
+          additionalProperties: false
+        suggestions: {type: array, items: {type: string}}
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              project_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [retro_report, hours_cost_margin, revision_stats]
+      additionalProperties: false
+    prompt_file: prompts/G8.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G9
+    name: 商机与客户洞察 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [design_lead, design_project, design_contract, base_partner_master]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        follow_up_overdue:
+          type: array
+          items:
+            type: object
+            properties:
+              lead_no: {type: string}
+              customer_name: {type: string}
+              reason: {type: string}
+            required: [lead_no, reason]
+            additionalProperties: false
+        revisit_suggestions:
+          type: array
+          items:
+            type: object
+            properties:
+              customer: {type: string}
+              last_project_no: {type: string}
+              reason: {type: string}
+            required: [customer, reason]
+            additionalProperties: false
+        lost_reason_summary: {type: string}
+        demand_preference: {type: string}
+        reminders: {type: array, items: {type: string}}
+      required: [follow_up_overdue, lost_reason_summary]
+      additionalProperties: false
+    prompt_file: prompts/G9.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}

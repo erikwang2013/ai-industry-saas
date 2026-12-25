@@ -19,10 +19,10 @@ from app.models import (
     JobRunState, PackInstalledAsset, PackInstalledDefinition, PackOperationRecord,
     PackRegistry, PackSnapshot, PlatformCapability, RuntimeAuditLog, Tenant, TenantPackBinding,
 )
-from app.pack.installer import PackEngine
-from app.pack.manifest import canonical_json
-from app.pack.registry import PackRegistryService
-from app.pack.snapshot import write_snapshot
+from app.v1.pack.installer import PackEngine
+from app.v1.pack.manifest import canonical_json
+from app.v1.pack.registry import PackRegistryService
+from app.v1.pack.snapshot import write_snapshot
 from test_manifest import default_docs, default_platforms, write_pack
 
 

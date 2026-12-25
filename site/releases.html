@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>版本日志 · ai-industry-saas — 从模具专用方案到通用底座 + 行业包</title>
-<meta name="description" content="ai-industry-saas 版本日志：v1.0.0 模具专用多平台方案基线；v2.0.0 重构为通用底座 + 行业包与 7 个行业包；详细功能设计 00-04 与开发任务规划 v1.0；v2.0.1 项目更名 ai-industry-saas 与静态站点上线。">
-<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.0.0, v2.0.1, 通用底座, 行业包, 详细功能设计, 开发任务规划">
+<title>版本日志 · ai-industry-saas — 从方案到可运行服务</title>
+<meta name="description" content="ai-industry-saas 版本日志：v2.3.0 P4 生命周期、7 个行业包、三平台适配器与业务目录版本化；v2.2.0 API 版本化（/api/v1、/admin/api/v1）；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包；v2.0.1 静态站点上线。">
+<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.3.0, v2.2.0, v2.1.0, P4, 行业包, 飞书, 企业微信, 目录版本化">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -17,23 +17,23 @@
 <meta property="og:site_name" content="ai-industry-saas">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
-<meta property="og:title" content="版本日志 · ai-industry-saas — 从模具专用方案到通用底座 + 行业包">
-<meta property="og:description" content="ai-industry-saas 版本日志：v1.0.0 模具专用多平台方案基线；v2.0.0 重构为通用底座 + 行业包与 7 个行业包；详细功能设计 00-04 与开发任务规划 v1.0；v2.0.1 项目更名 ai-industry-saas 与静态站点上线。">
+<meta property="og:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
+<meta property="og:description" content="ai-industry-saas 版本日志：v2.3.0 P4 生命周期、7 个行业包、三平台适配器与业务目录版本化；v2.2.0 API 版本化（/api/v1、/admin/api/v1）；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包；v2.0.1 静态站点上线。">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/releases.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="版本日志 · ai-industry-saas — 从模具专用方案到通用底座 + 行业包">
-<meta name="twitter:description" content="ai-industry-saas 版本日志：v1.0.0 模具专用多平台方案基线；v2.0.0 重构为通用底座 + 行业包与 7 个行业包；详细功能设计 00-04 与开发任务规划 v1.0；v2.0.1 项目更名 ai-industry-saas 与静态站点上线。">
+<meta name="twitter:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
+<meta name="twitter:description" content="ai-industry-saas 版本日志：v2.3.0 P4 生命周期、7 个行业包、三平台适配器与业务目录版本化；v2.2.0 API 版本化（/api/v1、/admin/api/v1）；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包；v2.0.1 静态站点上线。">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
-  "name": "版本日志 · ai-industry-saas — 从模具专用方案到通用底座 + 行业包",
-  "description": "ai-industry-saas 版本日志：v1.0.0 模具专用多平台方案基线；v2.0.0 重构为通用底座 + 行业包与 7 个行业包；详细功能设计 00-04 与开发任务规划 v1.0；v2.0.1 项目更名 ai-industry-saas 与静态站点上线。",
+  "name": "版本日志 · ai-industry-saas — 从方案到可运行服务",
+  "description": "ai-industry-saas 版本日志：v2.3.0 P4 生命周期、7 个行业包、三平台适配器与业务目录版本化；v2.2.0 API 版本化（/api/v1、/admin/api/v1）；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包；v2.0.1 静态站点上线。",
   "url": "https://package.erik.xyz/ai-industry-saas/releases.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -77,28 +77,73 @@
 <section class="release-hero">
   <div class="container">
     <p class="eyebrow">版本日志</p>
-    <h1>从模具专用方案，到通用底座 + 行业包</h1>
-    <p class="lead">记录方案与设计文档的版本演进。当前处于方案与设计文档阶段（v2.0，2026-12-25），尚无应用代码发布；版本号与文档头保持一致。</p>
+    <h1>从方案与设计，到可运行的服务实现</h1>
+    <p class="lead">记录项目从方案、设计文档到可运行服务的版本演进。当前最新版本 v2.3.0（2026-12-26）：P0-P4 核心、7 个行业包定义与钉钉 / 飞书 / 企业微信适配器首增，354 项测试通过；真实平台沙箱、P6/P7 逐包验收与 P8 安全 / 实机验收待后续。</p>
     <div class="release-meta">
-      <span class="badge badge--honey">最新 v2.0.1 · 站点上线</span>
-      <span class="badge">通用底座规划 v2.0</span>
-      <span class="badge badge--cyan">详细功能设计 00-04 v1.0</span>
-      <span class="badge">开发任务规划 v1.0</span>
+      <span class="badge badge--honey">最新 v2.3.0 · P4 + 7 包 + 三平台适配器</span>
+      <span class="badge">业务目录版本化 app/v1</span>
+      <span class="badge badge--cyan">354 项测试通过</span>
+      <span class="badge">实现进度 v2.3.0</span>
     </div>
-    <span class="section-cameo"><img src="assets/img/zh/pet/leilei-dozing.svg" alt="垒垒打盹形态" width="48" height="48" loading="lazy"><span>垒垒：文档阶段，服务还在打盹；P0 开工后它就去巡检。</span></span>
+    <span class="section-cameo"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒值守形态" width="48" height="48" loading="lazy"><span>垒垒：已上岗巡检——底座、7 个行业包与三平台适配器都已就位，真实平台沙箱联调还在路上。</span></span>
   </div>
 </section>
 <div class="container">
   <div class="release-list">
-    ['<article class="release-item reveal"><div class="release-head"><span class="ver">v2.0.1</span><span class="date">2026-12-25</span><span class="latest">最新</span></div><h2 class="rel-title">项目更名与静态站点上线</h2><p class="rel-summary">项目名称统一为 ai-industry-saas（多平台版）与 ai-industry（自建版）；README 项目简介与规划表同步详细设计/开发任务；中英双语静态站点上线：项目宠物垒垒、站内搜索、图片弹窗放大、打赏二维码、404 页与 SEO。</p><a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a> </article>', '<article class="release-item reveal"><div class="release-head"><span class="ver">v2.0 详细设计</span><span class="date">2026-12-23</span></div><h2 class="rel-title">详细功能设计 00-04 与开发任务规划 v1.0</h2><p class="rel-summary">新增 5 份可开发级详细功能设计（总体架构与平台适配、数据模型与运行态存储、行业包引擎与选行业切换、流程表单通知审批与工具网关、Agent 看板安全测试与 7 包配置开发）；开发任务规划 v1.0：P0-P8、22 周 / 11 Sprint、约 315 人天（含 15% 缓冲 300-340 人天）、角色投入、质量门禁与 DoD。</p><a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%AF%A6%E7%BB%86%E5%8A%9F%E8%83%BD%E8%AE%BE%E8%AE%A1/00-%E6%80%BB%E4%BD%93%E6%9E%B6%E6%9E%84%E4%B8%8E%E5%B9%B3%E5%8F%B0%E9%80%82%E9%85%8D.md" target="_blank" rel="noopener">详细功能设计 00-04 ↗</a> <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">开发任务规划 ↗</a> </article>', '<article class="release-item reveal"><div class="release-head"><span class="ver">v2.0.0</span><span class="date">2026-12-22</span></div><h2 class="rel-title">重构为通用底座 + 行业包</h2><p class="rel-summary">由模具专用方案重构为通用底座 + 行业包：新增首批 7 个行业包（模具 MOLD / 纺织 TEXT / 3C CONS / 充电器 CHGR / 照明灯具 LIGHT / 家具 FURN / 设计 DSGN）；通用底座规划 v2.0：B1-B20、IP1-IP12、INIT1-INIT9、SW1-SW10、S1-S10、T1-T18、SEC1-SEC19、GP1-GP15；多平台版与自建版共享同一套业务定义。</p><a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">通用底座规划 ↗</a> <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85/01-%E6%A8%A1%E5%85%B7%E8%A1%8C%E4%B8%9A%E5%8C%85.md" target="_blank" rel="noopener">行业包文档 ↗</a> </article>', '<article class="release-item reveal"><div class="release-head"><span class="ver">v1.0.0</span><span class="date">2026-12-22</span></div><h2 class="rel-title">模具专用多平台方案基线（历史）</h2><p class="rel-summary">最初的「模具协同管理 AI Agent 工作流（多平台版）」方案文档；后被 v2.0.0 重构为通用底座 + 行业包，作为历史基线保留在 Git 标签 v1.0.0。</p></article>']
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.3.0</span><span class="date">2026-12-26</span><span class="latest">最新</span></div>
+      <h2 class="rel-title">P4 生命周期 + 7 个行业包 + 三平台适配器 + 业务目录版本化</h2>
+      <p class="rel-summary">P4 核心完成：租户覆盖层 B20（校验/审批/应用/回滚/升级兼容）、同包升级 IP7（diff/快照/增量应用/补偿/回滚）、受控切换 SW1-SW10、归档管理与留存清理（PackArchive + Alembic 0002）、健康漂移巡检与每日对账；新增 TEXT / CONS / CHGR / LIGHT / FURN / DSGN 6 个行业包，7 包 YAML 全部落地并通过校验与安装测试；飞书、企业微信适配器完整实现 S9 契约（内存/HTTP 网关 + 契约测试）；API 与业务目录同步版本化（app/v1/{api,pack,flow,agents}，共享内核保留 app/）；新增 Console 租户详情生命周期页与 CLI pack drift/reconcile；354 项测试通过。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">实现进度 ↗</a>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.2.0</span><span class="date">2026-12-25</span></div>
+      <h2 class="rel-title">API 接口版本化（/api/v1、/admin/api/v1）</h2>
+      <p class="rel-summary">服务 API 统一为 /api/v1/*，Console 管理 API 统一为 /admin/api/v1/*，旧无版本路径移除；托管页 JS、内部链接、设计文档/任务规划与测试同步更新；新增 API 版本化测试；README 补充项目目录、启动/测试、首次开通流程、接口与配置说明（249 项测试通过）。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.1.0</span><span class="date">2026-12-25</span></div>
+      <h2 class="rel-title">P0-P3 核心底座、行业包引擎、流程与 Agent 运行时</h2>
+      <p class="rel-summary">FastAPI 服务、控制面运行态模型与 Alembic 0001、Console 认证/RBAC/会话、行业包校验/发布/事务安装/补偿回滚/自检/激活、Guard DSL 状态机与 WriteGate、记录/通知/审批/自动化/回调框架、工具网关 S1-S10 / AgentRunner / QAService、服务托管表单/看板/问答页、MOLD 行业包完整 YAML、Docker / Compose / CI 与适配器契约测试（249 项测试通过）。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">实现进度 ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.0.1</span><span class="date">2026-12-25</span></div>
+      <h2 class="rel-title">项目更名与静态站点上线</h2>
+      <p class="rel-summary">项目名称统一为 ai-industry-saas（多平台版）与 ai-industry（自建版）；README 项目简介与规划表同步详细设计/开发任务；中英双语静态站点上线：项目宠物垒垒、站内搜索、图片弹窗放大、打赏二维码、404 页与 SEO。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.0 详细设计</span><span class="date">2026-12-23</span></div>
+      <h2 class="rel-title">详细功能设计 00-04 与开发任务规划 v1.0</h2>
+      <p class="rel-summary">新增 5 份可开发级详细功能设计（总体架构与平台适配、数据模型与运行态存储、行业包引擎与选行业切换、流程表单通知审批与工具网关、Agent 看板安全测试与 7 包配置开发）；开发任务规划 v1.0：P0-P8、22 周 / 11 Sprint、约 315 人天（含 15% 缓冲 300-340 人天）、角色投入、质量门禁与 DoD。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%AF%A6%E7%BB%86%E5%8A%9F%E8%83%BD%E8%AE%BE%E8%AE%A1/00-%E6%80%BB%E4%BD%93%E6%9E%B6%E6%9E%84%E4%B8%8E%E5%B9%B3%E5%8F%B0%E9%80%82%E9%85%8D.md" target="_blank" rel="noopener">详细功能设计 00-04 ↗</a>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">开发任务规划 ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.0.0</span><span class="date">2026-12-22</span></div>
+      <h2 class="rel-title">重构为通用底座 + 行业包</h2>
+      <p class="rel-summary">由模具专用方案重构为通用底座 + 行业包：新增首批 7 个行业包（模具 MOLD / 纺织 TEXT / 3C CONS / 充电器 CHGR / 照明灯具 LIGHT / 家具 FURN / 设计 DSGN）；通用底座规划 v2.0：B1-B20、IP1-IP12、INIT1-INIT9、SW1-SW10、S1-S10、T1-T18、SEC1-SEC19、GP1-GP15；多平台版与自建版共享同一套业务定义。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">通用底座规划 ↗</a>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">行业包文档 ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v1.0.0</span><span class="date">2026-12-22</span></div>
+      <h2 class="rel-title">模具专用多平台方案基线（历史）</h2>
+      <p class="rel-summary">最初的「模具协同管理 AI Agent 工作流（多平台版）」方案文档；后被 v2.0.0 重构为通用底座 + 行业包，作为历史基线保留在 Git 标签 v1.0.0。</p>
+    </article>
   </div>
   <div class="section-head reveal" style="margin-top:20px">
     <p class="eyebrow">下一步</p>
-    <h2>计划发布按 P0-P8 推进</h2>
-    <p class="lead">应用实现尚未开始：P0 平台 PoC 与包规范 → P1 通用底座与钉钉参考实现 → P2 流程框架与模具参考包 → P3 Agent/看板 → P4 选行业与切换 → P5 其余 6 包 → P6 飞书 → P7 企业微信 → P8 联调验收；总 22 周 / 11 Sprint，约 315 人天。</p>
+    <h2>平台沙箱验收与 P8 上线</h2>
+    <p class="lead">P6/P7 剩余：飞书 / 企业微信的 7 包安装自检与关键路径 E2E、企业微信模板导入向导、平台应用审核与授权材料；P8：三平台回归、安全 / 渗透、备份恢复、性能配额、生产部署与培训上线。真实平台沙箱与真实 LLM 通道待凭据接入后联调；实现细节与已知缺口见实现进度文档。</p>
     <div class="doc-actions">
-      <a class="btn" href="features.html#phases">查看 P0-P8 详情</a>
-      <a class="btn btn--ghost" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">开发任务规划 ↗</a>
+      <a class="btn" href="features.html#phases">查看 P0-P8 状态</a>
+      <a class="btn btn--ghost" href="install.html">本地启动与测试</a>
+      <a class="btn btn--ghost" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">实现进度 ↗</a>
     </div>
   </div>
 </div>
@@ -112,7 +157,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前为方案与设计文档阶段。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.3.0（P0-P4 核心 + 7 个行业包 + 三平台适配器）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -144,7 +189,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · 方案与设计文档阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.3.0 · 实现阶段</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>
   </div>

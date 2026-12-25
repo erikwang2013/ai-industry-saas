@@ -1,0 +1,114 @@
+coding_rules:
+  - key: order_no
+    name: 订单号
+    entity: lighting_order
+    field: order_no
+    prefix: "SO{yyMM}-"
+    seq_length: 4
+    reset: year
+
+  - key: design_task_no
+    name: 设计任务单号
+    entity: lighting_design_task
+    field: task_no
+    prefix: "DT{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: work_order_no
+    name: 生产工单号
+    entity: lighting_work_order
+    field: work_order_no
+    prefix: "WO{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: purchase_no
+    name: 采购单号
+    entity: lighting_purchase_order
+    field: purchase_no
+    prefix: "PO{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: outsource_no
+    name: 外协单号
+    entity: lighting_outsourcing_record
+    field: outsource_no
+    prefix: "OS{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: shipment_no
+    name: 出货单号
+    entity: lighting_shipment
+    field: shipment_no
+    prefix: "SH{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: installation_no
+    name: 安装验收单号
+    entity: lighting_installation
+    field: installation_no
+    prefix: "IN{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: change_no
+    name: 计划外变更单号
+    entity: lighting_unplanned_change
+    field: change_no
+    prefix: "CHG{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: rework_no
+    name: 返工单号
+    entity: lighting_unplanned_change
+    field: rework_no
+    prefix: "RW{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: delivery_change_no
+    name: 交期变更单号
+    entity: lighting_delivery_change
+    field: change_no
+    prefix: "DC{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: product_model
+    name: 产品型号
+    entity: lighting_order
+    field: product_model
+    prefix: "PL"
+    seq_length: 1
+    reset: none
+    meta: {pattern: "{series}-{power}W-{cct}K-{beam}-V{version}", generated_on: bom_lock, example: "PL-24W-4000K-60D-V1"}
+
+  - key: material_code
+    name: 物料编码
+    entity: lighting_material_master
+    field: material_code
+    prefix: "{category_code}"
+    seq_length: 4
+    reset: none
+    meta: {category_codes: {LED 灯珠: LB, 驱动电源: DR, 散热器: HS, 透镜: LN, 灯罩: CP, 反光杯: RC, PCB: PC, 五金: HD, 线材: WR, 包材: PK, 胶水: GL, 螺钉: SC, 智能模块: SM}}
+
+  - key: receipt_batch
+    name: 收货批次号
+    entity: lighting_receipt
+    field: receipt_batch
+    prefix: "IQC-{yyMMdd}-"
+    seq_length: 3
+    reset: day
+
+  - key: partner_no
+    name: 供应商/客户编码
+    entity: base_partner_master
+    field: code
+    prefix: "BP"
+    seq_length: 5
+    reset: none

@@ -18,10 +18,10 @@ from app.adapters.base import AdapterContext, TableRef
 from app.adapters.capabilities import seed_default_capabilities
 from app.adapters.memory import MemoryAdapter
 from app.db import Base
-from app.flow.records import RecordService
-from app.flow.state_machine import StateMachine
-from app.pack.installer import PackEngine
-from app.pack.registry import PackRegistryService
+from app.v1.flow.records import RecordService
+from app.v1.flow.state_machine import StateMachine
+from app.v1.pack.installer import PackEngine
+from app.v1.pack.registry import PackRegistryService
 
 MOLD_DIR = Path(__file__).resolve().parents[1] / "packs" / "mold"
 

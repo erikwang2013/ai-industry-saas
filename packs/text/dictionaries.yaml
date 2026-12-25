@@ -1,0 +1,491 @@
+dictionaries:
+  - code: fabric_status
+    label: 布号主状态
+    items:
+      - {code: 已受理, label: 已受理}
+      - {code: 工艺设计中, label: 工艺设计中}
+      - {code: 打样确认中, label: 打样确认中}
+      - {code: 采购中, label: 采购中}
+      - {code: 待排产, label: 待排产}
+      - {code: 织造中, label: 织造中}
+      - {code: 坯布待检, label: 坯布待检}
+      - {code: 印染中, label: 印染中}
+      - {code: 待成品检验, label: 待成品检验}
+      - {code: 待包装入库, label: 待包装入库}
+      - {code: 待出货, label: 待出货}
+      - {code: 待对账, label: 待对账}
+      - {code: 已完成, label: 已完成}
+      - {code: 已暂停, label: 已暂停}
+      - {code: 已终止, label: 已终止}
+      - {code: 返工中, label: 返工中}
+
+  - code: color
+    label: 颜色/色号
+    items:
+      - {code: 漂白, label: 漂白}
+      - {code: 本白, label: 本白}
+      - {code: 黑色, label: 黑色}
+      - {code: 白色, label: 白色}
+      - {code: 藏青, label: 藏青}
+      - {code: 灰色, label: 灰色}
+      - {code: 红色, label: 红色}
+      - {code: 蓝色, label: 蓝色}
+      - {code: 卡其, label: 卡其}
+      - {code: 米白, label: 米白}
+      - {code: 军绿, label: 军绿}
+      - {code: 其他, label: 其他}
+
+  - code: unit
+    label: 计量单位
+    items:
+      - {code: 米, label: 米}
+      - {code: 码, label: 码}
+      - {code: 公斤, label: 公斤}
+
+  - code: sample_type
+    label: 打样类型
+    items:
+      - {code: 小样, label: 小样}
+      - {code: 色样, label: 色样}
+      - {code: 缸样, label: 缸样}
+      - {code: 头缸, label: 头缸}
+
+  - code: confirm_result
+    label: 打样确认结果
+    items:
+      - {code: 待确认, label: 待确认}
+      - {code: 确认, label: 确认}
+      - {code: 修改, label: 修改}
+      - {code: 拒绝, label: 拒绝}
+
+  - code: purchase_category
+    label: 采购分类
+    items:
+      - {code: 纱线, label: 纱线}
+      - {code: 化纤, label: 化纤}
+      - {code: 助剂, label: 助剂}
+      - {code: 染料, label: 染料}
+      - {code: 包装, label: 包装}
+
+  - code: arrival_status
+    label: 到货状态
+    items:
+      - {code: 未到, label: 未到}
+      - {code: 部分到货, label: 部分到货}
+      - {code: 已到齐, label: 已到齐}
+
+  - code: inspection_result
+    label: 原料检验结果
+    items:
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+      - {code: 让步接收, label: 让步接收}
+      - {code: 待检, label: 待检}
+
+  - code: outsourcing_process
+    label: 外发工序类型
+    items:
+      - {code: 染色, label: 染色}
+      - {code: 印花, label: 印花}
+      - {code: 定型, label: 定型}
+      - {code: 预缩, label: 预缩}
+      - {code: 水洗, label: 水洗}
+      - {code: 磨毛, label: 磨毛}
+      - {code: 后整理, label: 后整理}
+
+  - code: color_check_result
+    label: 对色/验收结果
+    items:
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+      - {code: 让步接收, label: 让步接收}
+      - {code: 返修, label: 返修}
+
+  - code: fabric_processing_mode
+    label: 布号加工方式
+    items:
+      - {code: 自产, label: 自产}
+      - {code: 外发, label: 外发}
+      - {code: 混合, label: 混合}
+
+  - code: processing_mode
+    label: 印染加工方式
+    items:
+      - {code: 内部, label: 内部}
+      - {code: 外发, label: 外发}
+
+  - code: weaving_process
+    label: 织造工序
+    items:
+      - {code: 整经, label: 整经}
+      - {code: 浆纱, label: 浆纱}
+      - {code: 织造, label: 织造}
+
+  - code: dyeing_process
+    label: 印染工序类型
+    items:
+      - {code: 前处理, label: 前处理}
+      - {code: 染色, label: 染色}
+      - {code: 印花, label: 印花}
+      - {code: 定型, label: 定型}
+      - {code: 后整理, label: 后整理}
+
+  - code: inspection_stage
+    label: 检验阶段
+    items:
+      - {code: 坯布, label: 坯布}
+      - {code: 染后, label: 染后}
+      - {code: 成品, label: 成品}
+
+  - code: inspection_type
+    label: 检验类型
+    items:
+      - {code: 验布, label: 验布}
+      - {code: 四分制评分, label: 四分制评分}
+      - {code: 外观, label: 外观}
+
+  - code: grade_result
+    label: 等级判定
+    items:
+      - {code: 一等品, label: 一等品}
+      - {code: 二等品, label: 二等品}
+      - {code: 等外品, label: 等外品}
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+
+  - code: defect_type
+    label: 疵点类型
+    items:
+      - {code: 断经, label: 断经}
+      - {code: 断纬, label: 断纬}
+      - {code: 跳纱, label: 跳纱}
+      - {code: 破洞, label: 破洞}
+      - {code: 纬斜, label: 纬斜}
+      - {code: 色差, label: 色差}
+      - {code: 缸差, label: 缸差}
+      - {code: 污渍, label: 污渍}
+      - {code: 折痕, label: 折痕}
+      - {code: 边中差, label: 边中差}
+
+  - code: test_item
+    label: 物理测试项目
+    items:
+      - {code: 成分, label: 成分}
+      - {code: 克重, label: 克重}
+      - {code: 门幅, label: 门幅}
+      - {code: 密度, label: 密度}
+      - {code: 断裂强力, label: 断裂强力}
+      - {code: 撕破强力, label: 撕破强力}
+      - {code: 色牢度, label: 色牢度}
+      - {code: 缩水率, label: 缩水率}
+      - {code: 起球, label: 起球}
+      - {code: 甲醛, label: 甲醛}
+      - {code: pH, label: pH}
+
+  - code: test_result
+    label: 物理测试判定
+    items:
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+
+  - code: sign_status
+    label: 客户签收状态
+    items:
+      - {code: 待签收, label: 待签收}
+      - {code: 已签收, label: 已签收}
+      - {code: 部分签收, label: 部分签收}
+      - {code: 拒收, label: 拒收}
+
+  - code: settlement_status
+    label: 对账状态
+    items:
+      - {code: 待对账, label: 待对账}
+      - {code: 已对账, label: 已对账}
+      - {code: 有差异, label: 有差异}
+      - {code: 已确认, label: 已确认}
+
+  - code: responsibility_type
+    label: 责任类型
+    items:
+      - {code: 原料, label: 原料}
+      - {code: 织造, label: 织造}
+      - {code: 染整, label: 染整}
+      - {code: 外发, label: 外发}
+      - {code: 包装, label: 包装}
+      - {code: 仓储, label: 仓储}
+      - {code: 其他, label: 其他}
+
+  - code: responsible_party_type
+    label: 责任方类型
+    items:
+      - {code: 部门, label: 部门}
+      - {code: 个人, label: 个人}
+      - {code: 供应商, label: 供应商}
+
+  - code: responsibility_confirm_status
+    label: 责任判定确认状态
+    items:
+      - {code: 待确认, label: 待确认}
+      - {code: 已确认, label: 已确认}
+      - {code: 已驳回, label: 已驳回}
+
+  - code: record_status
+    label: 记录状态
+    items:
+      - {code: 有效, label: 有效}
+      - {code: 取消, label: 取消}
+      - {code: 作废, label: 作废}
+
+  - code: change_type
+    label: 计划外变更类型
+    items:
+      - {code: 计划外变更, label: 计划外变更}
+      - {code: 订单暂停, label: 订单暂停}
+      - {code: 订单终止, label: 订单终止}
+      - {code: 交期变更, label: 交期变更}
+      - {code: 数量变更, label: 数量变更}
+      - {code: 工艺变更, label: 工艺变更}
+      - {code: 外发转自产, label: 外发转自产}
+      - {code: 返工, label: 返工}
+      - {code: 让步接收, label: 让步接收}
+      - {code: 更正, label: 更正}
+      - {code: 取消/作废, label: 取消/作废}
+
+  - code: approval_status
+    label: 审批状态
+    items:
+      - {code: 待审批, label: 待审批}
+      - {code: 审批中, label: 审批中}
+      - {code: 已通过, label: 已通过}
+      - {code: 已驳回, label: 已驳回}
+      - {code: 已撤回, label: 已撤回}
+
+  - code: review_status
+    label: 工艺评审状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 待评审, label: 待评审}
+      - {code: 已通过, label: 已通过}
+      - {code: 已驳回, label: 已驳回}
+
+  - code: recipe_approval_status
+    label: 配方审批状态
+    items:
+      - {code: 草稿, label: 草稿}
+      - {code: 待审批, label: 待审批}
+      - {code: 已通过, label: 已通过}
+      - {code: 已驳回, label: 已驳回}
+
+  - code: recipe_type
+    label: 配方工艺类型
+    items:
+      - {code: 染色, label: 染色}
+      - {code: 印花, label: 印花}
+      - {code: 定型, label: 定型}
+      - {code: 后整理, label: 后整理}
+
+  - code: equipment_type
+    label: 机台类型
+    items:
+      - {code: 整经机, label: 整经机}
+      - {code: 浆纱机, label: 浆纱机}
+      - {code: 织机, label: 织机}
+      - {code: 染缸, label: 染缸}
+      - {code: 定型机, label: 定型机}
+      - {code: 验布机, label: 验布机}
+
+  - code: equipment_status
+    label: 机台当前状态
+    items:
+      - {code: 运行, label: 运行}
+      - {code: 待机, label: 待机}
+      - {code: 维护, label: 维护}
+      - {code: 停用, label: 停用}
+
+  - code: maintenance_status
+    label: 机台维护状态
+    items:
+      - {code: 正常, label: 正常}
+      - {code: 待保养, label: 待保养}
+      - {code: 维修中, label: 维修中}
+
+  - code: process_type
+    label: 工序类型
+    items:
+      - {code: 织造, label: 织造}
+      - {code: 染整, label: 染整}
+      - {code: 质检, label: 质检}
+      - {code: 包装, label: 包装}
+
+  - code: lot_diff_grade
+    label: 缸差等级
+    items:
+      - {code: A, label: A}
+      - {code: B, label: B}
+      - {code: C, label: C}
+      - {code: D, label: D}
+      - {code: 未评, label: 未评}
+
+  - code: lot_status
+    label: 缸号/卷号状态
+    items:
+      - {code: 在制, label: 在制}
+      - {code: 已回厂, label: 已回厂}
+      - {code: 已入库, label: 已入库}
+      - {code: 已出货, label: 已出货}
+      - {code: 取消, label: 取消}
+
+  - code: delivery_change_biz_type
+    label: 交期变更业务类型
+    items:
+      - {code: 采购单, label: 采购单}
+      - {code: 外发单, label: 外发单}
+      - {code: 订单交期, label: 订单交期}
+
+  - code: packing_mode
+    label: 包装方式
+    items:
+      - {code: 卷装, label: 卷装}
+      - {code: 折叠, label: 折叠}
+
+  - code: rework_source
+    label: 返工来源
+    items:
+      - {code: 验布, label: 验布}
+      - {code: 物理测试, label: 物理测试}
+      - {code: 坯布检验, label: 坯布检验}
+      - {code: 回厂验收, label: 回厂验收}
+
+  - code: rework_type
+    label: 返工类型
+    items:
+      - {code: 回染, label: 回染}
+      - {code: 返修, label: 返修}
+      - {code: 降等, label: 降等}
+      - {code: 让步接收, label: 让步接收}
+
+  - code: rework_unit
+    label: 返工单位
+    items:
+      - {code: 内部, label: 内部}
+      - {code: 外发, label: 外发}
+
+  - code: approval_action
+    label: 审批动作
+    items:
+      - {code: 同意, label: 同意}
+      - {code: 驳回, label: 驳回}
+      - {code: 转交, label: 转交}
+      - {code: 撤回, label: 撤回}
+      - {code: 超时提醒, label: 超时提醒}
+
+  - code: notification_channel
+    label: 通知通道
+    items:
+      - {code: 钉钉, label: 钉钉}
+      - {code: 企业微信, label: 企业微信}
+      - {code: 飞书, label: 飞书}
+      - {code: 站内, label: 站内}
+      - {code: 邮件, label: 邮件}
+      - {code: 短信, label: 短信}
+
+  - code: outbox_status
+    label: 通知发件箱状态
+    items:
+      - {code: 待发, label: 待发}
+      - {code: 已发, label: 已发}
+      - {code: 送达, label: 送达}
+      - {code: 失败, label: 失败}
+
+  - code: read_status
+    label: 已读状态
+    items:
+      - {code: 未读, label: 未读}
+      - {code: 已读, label: 已读}
+
+  - code: agent_report_type
+    label: Agent 报告类型
+    items:
+      - {code: 日报, label: 日报}
+      - {code: 周报, label: 周报}
+      - {code: 风险摘要, label: 风险摘要}
+      - {code: 结案报告, label: 结案报告}
+      - {code: 摘要, label: 摘要}
+      - {code: 复盘, label: 复盘}
+      - {code: 问答, label: 问答}
+
+  - code: agent_run_status
+    label: Agent 运行状态
+    items:
+      - {code: 运行中, label: 运行中}
+      - {code: 成功, label: 成功}
+      - {code: 失败, label: 失败}
+      - {code: schema_failed, label: schema_failed}
+
+  - code: feedback_type
+    label: Agent 人工反馈
+    items:
+      - {code: 采纳, label: 采纳}
+      - {code: 驳回, label: 驳回}
+      - {code: 修正, label: 修正}
+
+  - code: partner_type
+    label: 往来方类型
+    items:
+      - {code: 供应商, label: 供应商}
+      - {code: 客户, label: 客户}
+      - {code: 合作方, label: 合作方}
+
+  - code: partner_category
+    label: 往来方类别
+    items:
+      - {code: 纱线厂, label: 纱线厂}
+      - {code: 化纤厂, label: 化纤厂}
+      - {code: 助剂染料商, label: 助剂染料商}
+      - {code: 坯布厂, label: 坯布厂}
+      - {code: 染厂, label: 染厂}
+      - {code: 印花厂, label: 印花厂}
+      - {code: 定型厂, label: 定型厂}
+      - {code: 包装材料商, label: 包装材料商}
+      - {code: 客户, label: 客户}
+
+  - code: sys_config_scope
+    label: 系统参数作用域
+    items:
+      - {code: 租户, label: 租户}
+      - {code: 行业包, label: 行业包}
+
+  - code: sys_config_type
+    label: 系统配置类型
+    items:
+      - {code: 编码规则, label: 编码规则}
+      - {code: 审批路由, label: 审批路由}
+      - {code: 阈值, label: 阈值}
+      - {code: 留存期限, label: 留存期限}
+      - {code: 通知默认, label: 通知默认}
+      - {code: 枚举字典, label: 枚举字典}
+      - {code: 其他, label: 其他}
+
+  - code: data_request_type
+    label: 数据请求类型
+    items:
+      - {code: 数据主体访问, label: 数据主体访问}
+      - {code: 数据主体更正, label: 数据主体更正}
+      - {code: 数据主体删除, label: 数据主体删除}
+      - {code: 退租删除, label: 退租删除}
+      - {code: 到期清理, label: 到期清理}
+
+  - code: data_request_status
+    label: 数据请求处理结果
+    items:
+      - {code: 待处理, label: 待处理}
+      - {code: 处理中, label: 处理中}
+      - {code: 已完成, label: 已完成}
+      - {code: 已驳回, label: 已驳回}
+
+  - code: day_type
+    label: 日期类型
+    items:
+      - {code: 工作日, label: 工作日}
+      - {code: 节假日, label: 节假日}
+      - {code: 休息日, label: 休息日}

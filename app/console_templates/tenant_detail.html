@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+{% block title %}租户 {{ tenant.name }}{% endblock %}
+{% block content %}
+<h1>租户：{{ tenant.name }} <span class="muted" style="font-size:13px;">#{{ tenant.id }} · {{ tenant.tenant_code }}</span></h1>
+<p><a href="/console/tenants">← 返回租户列表</a></p>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<div class="cards">
+  <div class="card"><div class="label">租户状态</div><div class="value" style="font-size:20px;">{{ tenant.status }}</div></div>
+  <div class="card"><div class="label">当前行业包</div><div class="value" style="font-size:18px;">{{ tenant.current_pack_id ~ '@' ~ tenant.current_pack_version if tenant.current_pack_id else '未安装' }}</div></div>
+  <div class="card"><div class="label">绑定状态</div><div class="value" style="font-size:18px;">{{ binding.binding_status if binding else '-' }}</div></div>
+  <div class="card"><div class="label">健康检查</div><div class="value" style="font-size:18px;"><span class="badge {{ 'ok' if health.ok else 'bad' }}">{{ '正常' if health.ok else '异常' }}</span></div></div>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">健康检查 / 漂移巡检</h2>
+  {% if health.issues %}
+  <table><thead><tr><th>级别</th><th>资产 / 编码</th><th>说明</th></tr></thead><tbody>
+  {% for issue in health.issues %}
+    <tr><td><span class="badge bad">问题</span></td><td>{{ issue.asset or issue.code }}</td><td>{{ issue.message }}</td></tr>
+  {% endfor %}
+  </tbody></table>
+  {% else %}<div class="empty">健康检查通过，无问题项。</div>{% endif %}
+  {% if drift %}
+    <p class="muted" style="margin-top:12px;">漂移巡检：{% if drift.ok %}<span class="badge ok">无漂移</span>{% else %}<span class="badge warn">发现 {{ drift.issues|length }} 项</span>{% endif %}（检查资产 {{ drift.checked_assets }} 个）</p>
+    {% if drift.issues %}
+    <table><thead><tr><th>级别</th><th>编码</th><th>说明</th><th>修复建议</th></tr></thead><tbody>
+    {% for issue in drift.issues %}
+      <tr>
+        <td><span class="badge {{ 'bad' if issue.severity == 'error' else 'warn' }}">{{ issue.severity }}</span></td>
+        <td>{{ issue.code }}{% if issue.asset %}<br><span class="muted">{{ issue.asset }}</span>{% endif %}</td>
+        <td>{{ issue.message }}</td>
+        <td class="muted">{{ issue.repair.action if issue.repair and issue.repair.action else '-' }}{% if issue.repair and issue.repair.description %}<br>{{ issue.repair.description }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+  {% endif %}
+  <form method="post" action="/console/tenants/{{ tenant.id }}/drift-inspect" style="margin-top:12px;">
+    <button class="primary" type="submit">运行漂移巡检与每日对账</button>
+  </form>
+</div>
+
+{% if not active_binding %}
+<div class="panel">
+  <h2 style="margin-top:0;">选行业安装向导</h2>
+  {% if not packs %}
+    <div class="empty">当前平台暂无可用的已发布行业包。</div>
+  {% elif not preview_op %}
+    <form class="inline" method="post" action="/console/tenants/{{ tenant.id }}/preview">
+      <label class="field">行业包
+        <select name="pack_id" required>
+          {% for p in packs %}
+          <option value="{{ p.pack_id }}">{{ p.name }}（{{ p.pack_id }}）</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">版本
+        <select name="version" required>
+          {% for p in packs %}
+          <option value="{{ p.version }}">{{ p.pack_id }}@{{ p.version }} · 表 {{ p.counts.tables }} / 角色 {{ p.counts.roles }} / 表单 {{ p.counts.forms }} / 自动化 {{ p.counts.automations }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="primary" type="submit">生成安装预览</button>
+    </form>
+  {% else %}
+    {% set pr = preview_op.preview_report %}
+    <p>行业包 <strong>{{ pr.pack.pack_id }}@{{ pr.pack.version }}</strong> 兼容性：
+      {% if pr.compatible %}<span class="badge ok">兼容</span>{% else %}<span class="badge bad">不兼容</span>{% endif %}
+    </p>
+    {% if pr.blockers %}
+      <div class="error">{% for b in pr.blockers %}{{ b.message }}；{% endfor %}</div>
+    {% endif %}
+    {% if pr.warnings %}
+      <p class="muted">警告：{% for w in pr.warnings %}{{ w.message }}；{% endfor %}</p>
+    {% endif %}
+    <table style="margin-bottom:12px;">
+      <thead><tr><th>平台资源</th><th>数量</th></tr></thead>
+      <tbody>
+        <tr><td>业务表</td><td>{{ pr.platform_resources.tables|length }}</td></tr>
+        <tr><td>字段</td><td>{{ pr.platform_resources.fields }}</td></tr>
+        <tr><td>表单 / 视图</td><td>{{ pr.platform_resources.forms }} / {{ pr.platform_resources.views }}</td></tr>
+        <tr><td>角色</td><td>{{ pr.platform_resources.roles }}</td></tr>
+        <tr><td>自动化（服务兜底 {{ pr.platform_resources.service_scheduler_rules }}）</td><td>{{ pr.platform_resources.automations }}</td></tr>
+        <tr><td>看板（服务兜底 {{ pr.platform_resources.dashboards_service }}）</td><td>{{ pr.platform_resources.dashboards }}</td></tr>
+        <tr><td>Agent</td><td>{{ pr.platform_resources.agents }}</td></tr>
+        <tr><td>字典</td><td>{{ pr.platform_resources.dictionaries }}</td></tr>
+      </tbody>
+    </table>
+    {% if pr.capabilities %}
+    <p class="muted">平台能力：{% for c in pr.capabilities %}{{ c.capability }}={{ c.level }}{% if not loop.last %}，{% endif %}{% endfor %}</p>
+    {% endif %}
+    <p class="muted">默认参数：{{ pr.defaults }}</p>
+    {% if pr.compatible %}
+    <form class="inline" method="post" action="/console/tenants/{{ tenant.id }}/install">
+      <input type="hidden" name="operation_id" value="{{ preview_op.id }}">
+      <input type="hidden" name="confirm_token" value="{{ pr.confirm_token }}">
+      <button class="primary" type="submit">确认安装</button>
+    </form>
+    {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
+{% if install_op %}
+<div class="panel">
+  <h2 style="margin-top:0;">安装进度（操作 #{{ install_op.id }}）</h2>
+  <p>行业包：<strong>{{ install_op.to_pack_id }}@{{ install_op.to_version }}</strong> ·
+     状态：<span class="badge {{ 'ok' if install_op.status == 'succeeded' else ('bad' if install_op.status == 'failed' else 'warn') }}">{{ install_op.status }}</span>
+     {% if install_op.error_message %}<br><span class="muted">{{ install_op.error_message }}</span>{% endif %}
+  </p>
+  {% if install_op.migration_log %}
+  <table><thead><tr><th>步骤</th><th>状态</th><th>明细</th></tr></thead><tbody>
+  {% for entry in install_op.migration_log %}
+    <tr><td>{{ entry.step }}</td><td>{{ entry.status }}</td><td class="muted"><code>{{ entry | tojson }}</code></td></tr>
+  {% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% if install_op.status == 'running' and health.ok %}
+  <form method="post" action="/console/tenants/{{ tenant.id }}/activate" style="margin-top:12px;">
+    <input type="hidden" name="operation_id" value="{{ install_op.id }}">
+    <button class="primary" type="submit">激活租户</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if active_binding %}
+<div class="panel">
+  <h2 style="margin-top:0;">同包升级</h2>
+  {% set upgrade_candidates = packs|selectattr('pack_id', 'equalto', active_binding.pack_id)|rejectattr('version', 'equalto', active_binding.pack_version)|list %}
+  {% if upgrade_candidates %}
+  <form class="inline" method="post" action="/console/tenants/{{ tenant.id }}/upgrade-preview">
+    <label class="field">目标版本
+      <select name="to_version" required>
+        {% for p in upgrade_candidates %}<option value="{{ p.version }}">{{ p.pack_id }}@{{ p.version }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="primary" type="submit">生成升级预览</button>
+  </form>
+  {% else %}
+  <div class="empty">暂无同包新版本可升级。</div>
+  {% endif %}
+  {% if upgrade_op %}
+    {% set ur = upgrade_op.preview_report %}
+    <p style="margin-top:12px;">升级操作 #{{ upgrade_op.id }}：{{ upgrade_op.from_pack_id }}@{{ upgrade_op.from_version }} → {{ upgrade_op.to_pack_id }}@{{ upgrade_op.to_version }} ·
+      状态：<span class="badge {{ 'ok' if upgrade_op.status == 'succeeded' else ('bad' if upgrade_op.status == 'failed' else 'warn') }}">{{ upgrade_op.status }}</span>
+      {% if upgrade_op.error_message %}<br><span class="muted">{{ upgrade_op.error_message }}</span>{% endif %}
+    </p>
+    {% if upgrade_op.status == 'previewed' %}
+      {% if ur.compatible %}
+        <p>变更预览：新增字段 {{ ur.diff.fields_added|length if ur.diff and ur.diff.fields_added else 0 }}，新增表 {{ ur.diff.tables_added|length if ur.diff and ur.diff.tables_added else 0 }}，新增表单 {{ ur.diff.forms_added|length if ur.diff and ur.diff.forms_added else 0 }}，字典变更 {{ ur.diff.dictionaries_added|length if ur.diff and ur.diff.dictionaries_added else 0 }}</p>
+        {% if ur.overrides %}
+          <p class="muted">租户定制兼容性：{% for o in ur.overrides %}{{ o.override_type }}:{{ o.target_ref }}={{ o.status }}{% if not loop.last %}，{% endif %}{% endfor %}</p>
+        {% endif %}
+        <form method="post" action="/console/tenants/{{ tenant.id }}/upgrade-execute">
+          <input type="hidden" name="operation_id" value="{{ upgrade_op.id }}">
+          <input type="hidden" name="confirm_token" value="{{ ur.confirm_token }}">
+          <button class="primary" type="submit">执行升级</button>
+        </form>
+      {% else %}
+        <div class="error">{% for b in ur.blockers %}{{ b.message }}；{% endfor %}</div>
+      {% endif %}
+    {% elif upgrade_op.status == 'succeeded' %}
+      <form method="post" action="/console/tenants/{{ tenant.id }}/upgrade-rollback">
+        <input type="hidden" name="operation_id" value="{{ upgrade_op.id }}">
+        <button class="primary" type="submit">回滚此次升级</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
+{% if active_binding or switch_op %}
+<div class="panel">
+  <h2 style="margin-top:0;">受控行业切换</h2>
+  {% if switch_op %}
+    {% set approvals = switch_op.preview_report.approvals or {} %}
+    <p>切换操作 #{{ switch_op.id }}：{{ switch_op.from_pack_id }}@{{ switch_op.from_version }} → {{ switch_op.to_pack_id }}@{{ switch_op.to_version }} ·
+      状态：<span class="badge {{ 'ok' if switch_op.status == 'succeeded' else ('bad' if switch_op.status in ['rejected', 'failed'] else 'warn') }}">{{ switch_op.status }}</span>
+      {% if switch_op.preview_report.reason %}<br><span class="muted">原因：{{ switch_op.preview_report.reason }}</span>{% endif %}
+      {% if switch_op.error_message %}<br><span class="muted">{{ switch_op.error_message }}</span>{% endif %}
+    </p>
+    <p class="muted">步骤：冻结 {{ '✓' if switch_state.frozen else '—' }} · 快照 {{ '✓' if switch_state.snapshot_id else '—' }} · 归档 {{ '✓' if switch_state.archived else '—' }} · 新包安装 {{ '✓' if switch_state.target_install_operation_id else '—' }} · 激活 {{ '✓' if switch_state.activated else '—' }}
+      · 审批：{% for role, info in approvals.items() %}{{ role }}={{ info.approver }}{% if not loop.last %}，{% endif %}{% endfor %}{% if not approvals %}无{% endif %}</p>
+    {% if switch_op.preview_report.impact %}
+      <p class="muted">影响报告：旧表总行数 {{ switch_op.preview_report.impact.total_rows }}；目标资源计划：表 {{ switch_op.preview_report.impact.target_resources.tables|length if switch_op.preview_report.impact.target_resources and switch_op.preview_report.impact.target_resources.tables else '-' }}</p>
+    {% endif %}
+    {% if switch_op.status == 'pending' %}
+      {% if not switch_op.preview_report.impact %}
+        <form method="post" action="/console/switch/{{ switch_op.id }}/impact"><button class="primary" type="submit">生成影响报告</button></form>
+      {% elif user.role in ['tenant_owner', 'platform_admin'] %}
+        <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/approve"><button class="primary" type="submit">同意切换</button></form>
+        <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/reject" style="margin-top:8px;"><button type="submit">驳回切换</button></form>
+      {% endif %}
+    {% elif switch_op.status == 'approved' %}
+      {% if not switch_state.frozen %}
+        <form method="post" action="/console/switch/{{ switch_op.id }}/freeze"><button class="primary" type="submit">冻结租户写入</button></form>
+      {% elif not switch_state.snapshot_id %}
+        <form method="post" action="/console/switch/{{ switch_op.id }}/snapshot"><button class="primary" type="submit">导出快照</button></form>
+      {% elif not switch_state.archived %}
+        <form method="post" action="/console/switch/{{ switch_op.id }}/archive"><button class="primary" type="submit">归档旧行业包</button></form>
+      {% elif not switch_state.target_install_operation_id %}
+        <form method="post" action="/console/switch/{{ switch_op.id }}/install"><button class="primary" type="submit">安装目标行业包</button></form>
+      {% else %}
+        <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/mapping-preview"><button type="submit">主数据映射预览</button></form>
+        <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/migrate"><button type="submit">迁移共享主数据</button></form>
+        <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/activate"><button class="primary" type="submit">激活新行业包</button></form>
+      {% endif %}
+      <form method="post" action="/console/switch/{{ switch_op.id }}/rollback" style="margin-top:10px;"><button type="submit">回滚切换</button></form>
+    {% endif %}
+  {% endif %}
+  {% if switch_candidates and user.role == 'tenant_owner' %}
+  <form class="inline" method="post" action="/console/tenants/{{ tenant.id }}/switch-request" style="margin-top:12px;">
+    <label class="field">目标行业包 / 版本
+      <select name="target" required>
+        {% for p in switch_candidates %}<option value="{{ p.pack_id }}@{{ p.version }}">{{ p.name }}（{{ p.pack_id }}@{{ p.version }}）</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">切换原因<input name="reason" placeholder="如 业务转型"></label>
+    <button class="primary" type="submit">发起切换申请</button>
+  </form>
+  {% elif switch_candidates %}
+    <p class="muted">仅租户负责人可发起行业切换申请。</p>
+  {% else %}
+    <div class="empty">暂无其他已发布行业包可供切换。</div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if active_binding %}
+<div class="panel">
+  <h2 style="margin-top:0;">行业包定制（租户覆盖层）</h2>
+  {% if overrides %}
+  <table><thead><tr><th>ID</th><th>类型</th><th>目标</th><th>版本</th><th>状态</th><th>申请/审批</th><th>操作</th></tr></thead><tbody>
+  {% for o in overrides %}
+    <tr>
+      <td>{{ o.id }}</td>
+      <td>{{ o.override_type }}</td>
+      <td>{{ o.target_ref }}</td>
+      <td>v{{ o.version }}</td>
+      <td><span class="badge">{{ o.status }}</span></td>
+      <td class="muted">{{ o.requested_by }} / {{ o.approved_by or '-' }}</td>
+      <td>
+        {% if o.status == 'requested' %}
+          <form class="inline" method="post" action="/console/overrides/{{ o.id }}/approve"><button class="primary" type="submit">通过</button></form>
+          <form class="inline" method="post" action="/console/overrides/{{ o.id }}/reject"><button type="submit">驳回</button></form>
+        {% elif o.status == 'effective' %}
+          <form class="inline" method="post" action="/console/overrides/{{ o.id }}/rollback"><button type="submit">回滚</button></form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody></table>
+  {% else %}<div class="empty">暂无定制项。</div>{% endif %}
+  <form method="post" action="/console/tenants/{{ tenant.id }}/override-submit" style="margin-top:12px;" class="inline">
+    <label class="field">类型
+      <select name="override_type">
+        <option value="add_field">add_field</option>
+        <option value="add_enum_option">add_enum_option</option>
+        <option value="rename_label">rename_label</option>
+        <option value="form_layout">form_layout</option>
+        <option value="form_default">form_default</option>
+        <option value="dashboard_filter">dashboard_filter</option>
+      </select>
+    </label>
+    <label class="field">目标<input name="target_ref" required placeholder="实体 / 实体.字段 / 表单 / 看板"></label>
+    <label class="field">JSON 内容<textarea name="override_json" rows="1" style="border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;"></textarea></label>
+    <button class="primary" type="submit">提交定制</button>
+  </form>
+</div>
+{% endif %}
+
+{% if archives %}
+<div class="panel">
+  <h2 style="margin-top:0;">归档管理</h2>
+  <table><thead><tr><th>ID</th><th>行业包</th><th>命名空间</th><th>状态</th><th>留存至</th><th>审批</th><th>操作</th></tr></thead><tbody>
+  {% for a in archives %}
+    <tr>
+      <td>{{ a.id }}</td>
+      <td>{{ a.pack_id }}@{{ a.pack_version }}</td>
+      <td>{{ a.archive_namespace }}</td>
+      <td><span class="badge">{{ a.status }}</span></td>
+      <td class="muted">{{ a.retention_until or '-' }}</td>
+      <td class="muted">{{ a.first_approver or '-' }} / {{ a.second_approver or '-' }}</td>
+      <td>
+        {% if a.status == 'archived' %}
+          <form class="inline" method="post" action="/console/archives/{{ a.id }}/request-cleanup"><button type="submit">申请清理</button></form>
+        {% elif a.status == 'cleanup_requested' %}
+          <form class="inline" method="post" action="/console/archives/{{ a.id }}/approve-cleanup"><button class="primary" type="submit">复核批准</button></form>
+        {% elif a.status == 'cleanup_approved' %}
+          <form class="inline" method="post" action="/console/archives/{{ a.id }}/cleanup"><button class="primary" type="submit">执行清理</button></form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2 style="margin-top:0;">最近操作</h2>
+  {% if operations %}
+  <table><thead><tr><th>ID</th><th>类型</th><th>原行业包</th><th>目标行业包</th><th>状态</th><th>发起人</th><th>创建时间</th></tr></thead><tbody>
+  {% for op in operations %}
+    <tr>
+      <td>{{ op.id }}</td><td>{{ op.op_type }}</td>
+      <td>{{ op.from_pack_id ~ '@' ~ op.from_version if op.from_pack_id else '-' }}</td>
+      <td>{{ op.to_pack_id }}@{{ op.to_version }}</td>
+      <td><span class="badge">{{ op.status }}</span></td>
+      <td>{{ op.requested_by }}</td>
+      <td class="muted">{{ op.created_at or '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody></table>
+  {% else %}<div class="empty">暂无操作记录。</div>{% endif %}
+</div>
+{% endblock %}

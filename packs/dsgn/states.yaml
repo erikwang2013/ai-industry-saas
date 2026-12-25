@@ -1,0 +1,40 @@
+entity: design_project
+main_object: project_no
+initial_state: 需求确认中
+states:
+  - {key: 需求确认中, label: 需求确认中, terminal: false}
+  - {key: 设计中, label: 设计中, terminal: false}
+  - {key: 内部评审中, label: 内部评审中, terminal: false}
+  - {key: 客户评审中, label: 客户评审中, terminal: false}
+  - {key: 修改中, label: 修改中, terminal: false}
+  - {key: 待定稿, label: 待定稿, terminal: false}
+  - {key: 已定稿, label: 已定稿, terminal: false}
+  - {key: 待交付, label: 待交付, terminal: false}
+  - {key: 待客户验收, label: 待客户验收, terminal: false}
+  - {key: 待结算, label: 待结算, terminal: false}
+  - {key: 已完成, label: 已完成, terminal: true}
+  - {key: 已暂停, label: 已暂停, terminal: false}
+  - {key: 已终止, label: 已终止, terminal: false}
+guards:
+  prepayment_cleared: "prepayment_received or prepayment_exempt"
+  final_review_cleared: "open_required_comments == 0 and customer_review_passed"
+  required_deliverables_complete: "all_required_deliverables_delivered"
+  source_handover_confirmed: "source_handover_status in ['已移交', '客户已确认']"
+  acceptance_attachment_present: "has_attachment('acceptance_attachment')"
+transitions:
+  - {from: 需求确认中, to: 设计中, action: confirm_requirement, label: 需求确认通过, roles: [R4, R7], guard: prepayment_cleared}
+  - {from: 设计中, to: 内部评审中, action: submit_design, label: 提交设计稿, roles: [R6, R5]}
+  - {from: 内部评审中, to: 客户评审中, action: internal_review_passed, label: 内部评审通过, roles: [R3]}
+  - {from: 内部评审中, to: 修改中, action: internal_review_rejected, label: 内部评审退回, roles: [R3, R13]}
+  - {from: 客户评审中, to: 待定稿, action: customer_review_passed, label: 客户评审通过, roles: [R4, R3]}
+  - {from: 客户评审中, to: 修改中, action: customer_review_revise, label: 客户评审需修改, roles: [R4, R3]}
+  - {from: 修改中, to: 内部评审中, action: resubmit_design, label: 修改稿重新送审, roles: [R6, R5]}
+  - {from: 待定稿, to: 已定稿, action: confirm_final, label: 定稿确认, roles: [R3, R13], guard: final_review_cleared}
+  - {from: 已定稿, to: 待交付, action: generate_delivery, label: 生成交付单, roles: [R4, R3]}
+  - {from: 待交付, to: 待客户验收, action: submit_delivery, label: 交付并确认源文件移交, roles: [R4], guard: source_handover_confirmed}
+  - {from: 待客户验收, to: 待结算, action: customer_acceptance_passed, label: 客户验收通过, roles: [R4, R10], guard: acceptance_attachment_present}
+  - {from: 待结算, to: 已完成, action: final_payment_received, label: 尾款到账完成, roles: [R9]}
+  - {from: 设计中, to: 已暂停, action: pause_project, label: 暂停项目, roles: [R1, R3, R4]}
+  - {from: 设计中, to: 已终止, action: terminate_project, label: 终止项目, roles: [R1, R3, R4]}
+  - {from: 已暂停, to: 设计中, action: resume_project, label: 恢复项目, roles: [R1, R3]}
+  - {from: 已终止, to: 设计中, action: reopen_project, label: 重开项目, roles: [R1]}

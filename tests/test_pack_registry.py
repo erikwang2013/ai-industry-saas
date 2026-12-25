@@ -11,7 +11,7 @@ import app.models  # noqa: F401
 from app.db import Base
 from app.errors import AppError, ErrorCode
 from app.models import PackRegistry, RuntimeAuditLog
-from app.pack.registry import PackRegistryService
+from app.v1.pack.registry import PackRegistryService
 from test_manifest import default_docs, default_platforms, write_pack
 
 

@@ -5,8 +5,21 @@ __pycache__/
 .ruff_cache/
 data/*.db
 data/*.sqlite*
+data/snapshots/
 .env
 *.egg-info/
 dist/
 build/
 *.lock
+
+# Ruflo local secrets and runtime data
+.env.local
+.env.*.local
+.claude-flow/data/
+.claude-flow/logs/
+.claude-flow/sessions/
+
+# Codex local configuration
+.codex/
+# Claude Flow runtime data
+# Environment variables

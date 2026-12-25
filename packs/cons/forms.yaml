@@ -1,0 +1,247 @@
+forms:
+  - key: F1
+    name: 客户订单/预测接收与工单申请表单
+    entity: work_order
+    roles: [R4]
+    requires_server_validation: true
+    fields: [work_order_no, work_order_type, npi_stage, customer, customer_order_no, forecast_no, product_code, customer_part_no, plan_qty, plan_start, plan_finish, priority, order_attachment, notes]
+    required: [work_order_no, work_order_type, customer, customer_order_no, product_code, plan_qty, plan_finish, order_attachment]
+
+  - key: F2
+    name: 工单立项评审视图 + 卡片
+    entity: work_order
+    action: approve_work_order
+    roles: [R2, R3]
+    requires_server_validation: true
+    fields: [work_order_no, work_order_type, npi_stage, customer, product_code, plan_qty, plan_start, plan_finish, priority, status, notes]
+    required: [work_order_no, status]
+
+  - key: F3
+    name: NPI 试产任务与关口评审表单/卡片
+    entity: npi_trial
+    roles: [R3, R11, R12]
+    requires_server_validation: true
+    fields: [work_order_no, stage, trial_qty, plan_trial_date, actual_trial_date, review_conclusion, open_issues, issue_close_rate, reviewer, review_time, attachment, record_status]
+    required: [work_order_no, stage, trial_qty, review_conclusion]
+
+  - key: F4
+    name: BOM 维护与版本发布表单
+    entity: bom_version
+    roles: [R11]
+    requires_server_validation: true
+    fields: [product_code, bom_version_no, version_status, effective_date, expire_date, source_ecn, bom_attachment, key_material_summary, substitute_rule, approval_ref, creator]
+    required: [product_code, bom_version_no, version_status, bom_attachment]
+
+  - key: F5
+    name: 采购拆单视图
+    entity: purchase_order
+    action: start_procurement
+    roles: [R5, R2]
+    requires_server_validation: true
+    fields: [po_no, work_order_no, purchase_category, material_code, supplier, buyer, order_qty, unit, plan_delivery, record_status]
+    required: [work_order_no, purchase_category, material_code, supplier, order_qty]
+
+  - key: F6
+    name: 我的采购视图 / 采购下单表单
+    entity: purchase_order
+    roles: [R6]
+    requires_server_validation: true
+    fields: [po_no, work_order_no, purchase_category, material_code, supplier, buyer, order_qty, unit, order_date, plan_delivery, is_urgent, attachment]
+    required: [po_no, work_order_no, purchase_category, material_code, supplier, buyer, order_qty, unit, order_date, plan_delivery]
+
+  - key: F7
+    name: 收货与批次扫码表单
+    entity: incoming_inspection
+    roles: [R7]
+    requires_server_validation: true
+    fields: [work_order_no, po_no, material_code, lot_no, supplier_batch, delivery_qty, inspection_items, inspection_result, msl_baking_record, attachment]
+    required: [work_order_no, po_no, material_code, lot_no, delivery_qty, inspection_result, attachment]
+
+  - key: F8
+    name: IQC 来料检验表单
+    entity: incoming_inspection
+    roles: [R8]
+    requires_server_validation: true
+    fields: [inspection_no, work_order_no, po_no, material_code, lot_no, supplier_batch, delivery_qty, sample_qty, pass_qty, defect_qty, aql_standard, inspection_items, inspection_result, defect_code, nonconforming_handling, handling_approval_ref, inspector, inspection_date, msl_baking_record, storage_qty, is_stored, attachment]
+    required: [inspection_no, work_order_no, po_no, material_code, lot_no, delivery_qty, sample_qty, pass_qty, defect_qty, inspection_result, inspector, attachment]
+
+  - key: F9
+    name: 生产排程与任务分配视图
+    entity: production_task
+    action: material_ready
+    roles: [R2, R9]
+    requires_server_validation: true
+    fields: [task_no, work_order_no, process_code, process_type, line_code, shift, plan_qty, plan_start, plan_end, first_article_status, operator, team_leader, process_params, record_status]
+    required: [task_no, work_order_no, process_code, plan_qty, plan_start, plan_end]
+
+  - key: F10
+    name: 过站报工表单/卡片
+    entity: sn_station_log
+    roles: [R10, R9]
+    requires_server_validation: true
+    fields: [station_log_no, sn, work_order_no, process_code, line_code, operator, station_time, bom_version, program_version, equipment_fixture, test_result, key_material_batch, rework_flag, station_status, abnormal_note]
+    required: [station_log_no, sn, work_order_no, process_code, test_result]
+
+  - key: F11
+    name: 首件确认与 IPQC 巡检表单
+    entity: production_task
+    action: first_article_confirm
+    roles: [R9, R12]
+    requires_server_validation: true
+    fields: [work_order_no, task_no, process_code, first_article_status, first_article_confirmer, first_article_time, plan_qty, input_qty, output_qty, good_qty, ng_qty, abnormal_flag, abnormal_note]
+    required: [work_order_no, task_no, process_code, first_article_status, first_article_confirmer, first_article_time]
+
+  - key: F12
+    name: FQC 成品检验表单
+    entity: ipqc_fqc_record
+    action: release_to_shipment
+    roles: [R12, R2]
+    requires_server_validation: true
+    fields: [inspection_no, work_order_no, task_no, inspection_type, aql_standard, inspection_items, sample_qty, defect_qty, defect_rate, defect_code, judgment, ncr_no, disposition_note, inspector, inspection_time, attachment, record_status]
+    required: [inspection_no, work_order_no, inspection_type, sample_qty, defect_qty, judgment, inspector, inspection_time, attachment]
+
+  - key: F13
+    name: 老化/可靠性测试表单
+    entity: reliability_test
+    roles: [R12]
+    requires_server_validation: true
+    fields: [test_no, work_order_no, task_no, test_type, sample_qty, sample_sn_list, test_condition, start_time, end_time, result, fail_qty, fail_phenomenon, defect_code, retest_count, tester, report_attachment, record_status]
+    required: [test_no, work_order_no, test_type, sample_qty, result, tester]
+
+  - key: F14
+    name: ECN 变更申请 + 审批卡片
+    entity: ecn_change
+    roles: [R11, R12, R9, R3, R1, R2, R4]
+    requires_server_validation: true
+    fields: [ecn_no, product_code, related_work_orders, current_bom_version, change_type, change_reason, before_value, after_value, impact_scope, affected_sn_batch, impact_assessment, initiator, approval_status, approval_ref, exec_method, exec_confirmer, exec_confirm_time, effective_time, attachment, ai_impact_summary, record_status]
+    required: [ecn_no, product_code, change_type, change_reason, before_value, after_value, impact_scope, exec_method, attachment]
+
+  - key: F15
+    name: 外协发出/回厂登记表单
+    entity: outsourcing_record
+    roles: [R14]
+    requires_server_validation: true
+    fields: [outsourcing_no, work_order_no, outsourcing_type, supplier, outsourcing_content, process_code, issue_qty, returned_qty, defect_return_qty, issue_batch_no, issue_date, plan_return_date, actual_return_date, return_inspection_no, return_inspection_result, defect_qty, reconcile_qty, owner, abnormal_note, attachment, record_status]
+    required: [outsourcing_no, work_order_no, outsourcing_type, supplier, outsourcing_content, issue_qty, issue_date, plan_return_date, owner]
+
+  - key: F16
+    name: 外协交期变更申请/审批表单
+    entity: cons_delivery_change
+    roles: [R14, R2, R5]
+    requires_server_validation: true
+    fields: [change_no, business_type, business_id, old_plan_date, new_plan_date, delay_reason, applicant, attachment, approval_status, approval_ref, impact_assessment, effective_time]
+    required: [change_no, business_type, business_id, old_plan_date, new_plan_date, delay_reason, applicant]
+
+  - key: F17
+    name: 返工指令/返工工单表单
+    entity: unplanned_change
+    action: start_rework
+    roles: [R9, R12, R2]
+    requires_server_validation: true
+    fields: [change_no, change_type, related_object, before_value, after_value, reason, impact_assessment, initiator, approver, approval_status, effective_time, attachment, record_status]
+    required: [change_no, change_type, related_object, reason, initiator]
+
+  - key: F18
+    name: 计划外变更申请 + 审批卡片
+    entity: unplanned_change
+    roles: [R11, R12, R9, R3, R2, R1, R4, R5]
+    requires_server_validation: true
+    fields: [change_no, change_type, related_object, before_value, after_value, reason, impact_assessment, initiator, approver, approval_status, approval_ref, effective_time, ai_impact_summary, attachment, record_status]
+    required: [change_no, change_type, related_object, reason, initiator]
+
+  - key: F19
+    name: 包装出货表单
+    entity: shipment_record
+    action: confirm_shipment
+    roles: [R13, R4]
+    requires_server_validation: true
+    fields: [shipment_no, work_order_no, customer, ship_qty, box_count, packaging_spec, sn_range, ship_date, logistics_method, tracking_no, sign_status, sign_time, signer, release_confirm, close_confirmer, close_time, attachment, record_status]
+    required: [shipment_no, work_order_no, customer, ship_qty, box_count, sn_range, release_confirm, attachment]
+
+  - key: F20
+    name: 售后返修/RMA 处理表单
+    entity: rma_repair
+    roles: [R12]
+    requires_server_validation: true
+    fields: [rma_no, source_work_order_no, sn, customer, complaint_no, fault_desc, fault_code, receive_date, judgment, responsibility_party, repair_action, replacement_material_batch, repair_hours, retest_result, return_date, status, is_charged, attachment, record_status]
+    required: [rma_no, source_work_order_no, sn, customer, fault_desc, fault_code, judgment, attachment]
+
+  - key: F21
+    name: 责任判定确认表单
+    entity: cons_responsibility_record
+    roles: [R12, R1]
+    requires_server_validation: true
+    fields: [related_object, responsibility_type, responsible_party_type, responsible_party, basis, attachment, judge, confirmer, confirm_status, confirm_time, claim_suggestion]
+    required: [related_object, responsibility_type, responsible_party_type, responsible_party, basis, judge]
+
+  - key: F22
+    name: 主数据维护页
+    entity: base_partner_master
+    roles: [R15]
+    requires_server_validation: true
+    fields: [code, name, partner_type, category, contact, contact_info, enabled, cooperation_stats]
+    required: [code, name, partner_type, category]
+
+  - key: F23
+    name: 系统参数、编码规则、审批路由与通知规则配置页
+    entity: base_sys_config
+    roles: [R15]
+    requires_server_validation: true
+    fields: [scope, config_type, param_key, param_value, description, version, updated_by, updated_time]
+    required: [scope, config_type, param_key, param_value]
+
+  - key: F24
+    name: 初始化导入工具
+    entity: work_order
+    roles: [R15]
+    requires_server_validation: true
+    fields: [work_order_no, work_order_type, npi_stage, customer, customer_order_no, product_code, plan_qty, plan_start, plan_finish, priority, notes]
+    required: [work_order_no, work_order_type, customer, product_code, plan_qty]
+
+  - key: F25
+    name: 归档解冻、重开与更正
+    entity: work_order
+    roles: [R15]
+    requires_server_validation: true
+    fields: [work_order_no, status, frozen, pause_terminate_reason, pmc_owner, rework_source_no, rework_count, current_bom_version, notes]
+    required: [work_order_no, notes]
+
+  - key: F26
+    name: 数据请求与销毁处理页
+    entity: base_data_request
+    roles: [R15, R1]
+    requires_server_validation: true
+    fields: [request_type, target_object, applicant, process_steps, approver, completed_time, deletion_proof, result]
+    required: [request_type, target_object, applicant, approver]
+
+  - key: F27
+    name: 归档导出与到期清理
+    entity: work_order
+    roles: [R15, R1]
+    requires_server_validation: true
+    fields: [work_order_no, status, frozen, pmc_owner, customer, notes]
+    required: [work_order_no]
+
+  - key: F28
+    name: 个人通知偏好设置
+    entity: base_notification_preference
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17]
+    requires_server_validation: true
+    fields: [user, rule_node, subscribed, quiet_hours, preferred_channel, fallback_channel, mandatory_locked]
+    required: [user, rule_node, preferred_channel]
+
+  - key: F29
+    name: 站内消息中心（自建版）
+    entity: base_notification_outbox
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17]
+    requires_server_validation: false
+    fields: [recipient, channel, template_code, content, status, scheduled_at, sent_at, read_status, read_at, object_ref]
+    required: [recipient]
+
+  - key: F30
+    name: 个人中心与账号安全（自建版）
+    entity: work_order
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17]
+    requires_server_validation: true
+    fields: [work_order_no, pmc_owner, status, frozen, notes]
+    required: [work_order_no]

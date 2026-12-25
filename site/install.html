@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>安装文档 · ai-industry-saas — 规划中的服务部署与三平台接入准备</title>
-<meta name="description" content="ai-industry-saas 安装文档：当前阶段为方案与设计文档（无服务代码）；规划中的服务栈（Python 3.12 + FastAPI + PostgreSQL 16/SQLite + Jinja2/HTMX）、三平台接入准备、交付物、冒烟检查与文档阅读顺序。">
-<meta name="keywords" content="ai-industry-saas 安装文档, 服务部署规划, Python 3.12, FastAPI, PostgreSQL 16, 钉钉, 企业微信, 飞书, 部署规划">
+<title>安装文档 · ai-industry-saas — 本地启动、测试与三平台接入</title>
+<meta name="description" content="ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（354 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。">
+<meta name="keywords" content="ai-industry-saas 安装文档, 本地启动, Python 3.12, FastAPI, Alembic, Docker, 钉钉, 飞书, 企业微信, 行业包安装">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -17,23 +17,23 @@
 <meta property="og:site_name" content="ai-industry-saas">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
-<meta property="og:title" content="安装文档 · ai-industry-saas — 规划中的服务部署与三平台接入准备">
-<meta property="og:description" content="ai-industry-saas 安装文档：当前阶段为方案与设计文档（无服务代码）；规划中的服务栈（Python 3.12 + FastAPI + PostgreSQL 16/SQLite + Jinja2/HTMX）、三平台接入准备、交付物、冒烟检查与文档阅读顺序。">
+<meta property="og:title" content="安装文档 · ai-industry-saas — 本地启动、测试与三平台接入">
+<meta property="og:description" content="ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（354 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/install.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="安装文档 · ai-industry-saas — 规划中的服务部署与三平台接入准备">
-<meta name="twitter:description" content="ai-industry-saas 安装文档：当前阶段为方案与设计文档（无服务代码）；规划中的服务栈（Python 3.12 + FastAPI + PostgreSQL 16/SQLite + Jinja2/HTMX）、三平台接入准备、交付物、冒烟检查与文档阅读顺序。">
+<meta name="twitter:title" content="安装文档 · ai-industry-saas — 本地启动、测试与三平台接入">
+<meta name="twitter:description" content="ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（354 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
-  "name": "安装文档 · ai-industry-saas — 规划中的服务部署与三平台接入准备",
-  "description": "ai-industry-saas 安装文档：当前阶段为方案与设计文档（无服务代码）；规划中的服务栈（Python 3.12 + FastAPI + PostgreSQL 16/SQLite + Jinja2/HTMX）、三平台接入准备、交付物、冒烟检查与文档阅读顺序。",
+  "name": "安装文档 · ai-industry-saas — 本地启动、测试与三平台接入",
+  "description": "ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（354 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。",
   "url": "https://package.erik.xyz/ai-industry-saas/install.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -77,8 +77,8 @@
 <section class="doc-hero">
   <div class="container">
     <p class="eyebrow">安装文档</p>
-    <h1>按图推进服务实现，<br>做好三平台接入准备</h1>
-    <p class="lead">当前仓库只包含方案与设计文档，尚无 FastAPI 服务代码。本文按详细功能设计 00/01 与开发任务规划 P0-P8，说明规划中的服务部署形态、三平台接入准备、交付物与冒烟检查。</p>
+    <h1>本地启动服务，<br>跑通行业包与测试</h1>
+    <p class="lead">仓库已包含可运行的 FastAPI 服务（v2.3.0）：P0-P4 核心、7 个行业包定义与钉钉 / 飞书 / 企业微信适配器首增。本页覆盖本地安装、数据库迁移、启动与测试、Docker 部署、首次选行业开通与三平台接入准备。</p>
     <div class="doc-actions">
       <a class="btn" href="index.html#quickstart">回到快速开始</a>
       <a class="btn btn--ghost" href="usage.html">使用说明</a>
@@ -87,58 +87,83 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-agent.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 巡检形态</b><p>服务实现按 P0-P8 推进：P0 先完成三平台能力矩阵与接口 PoC；P1 起逐步落地通用底座、行业包引擎与平台适配器。</p></div></aside>
+<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>默认 <code>ADAPTER_MODE=memory</code>，无需任何平台账号即可跑通 7 个行业包的预览、安装、自检与激活；354 项测试覆盖适配器契约、引擎、流程、P4 生命周期、API 与 7 包安装。真实平台沙箱与真实 LLM 通道待凭据后联调。</p></div></aside>
 <article class="doc">
 
 <h2 id="stage">1. 当前阶段与交付范围</h2>
 <table>
 <thead><tr><th>状态</th><th>内容</th></tr></thead>
 <tbody>
-<tr><td><strong>已有</strong></td><td>方案与设计文档：README、通用底座规划 v2.0、7 个行业包 v2.0、详细功能设计 00-04 v1.0、开发任务规划 v1.0；中英双语静态站点（含搜索、图片放大、项目宠物与 404）。</td></tr>
-<tr><td><strong>规划中</strong></td><td>服务端应用（Docker 镜像、Alembic 迁移、配置模板、CLI、管理 Console、调度任务）；三平台适配器与契约测试套件；7 个行业包 packs/ 定义目录与 B4 发布记录；三平台安装/切换/回滚/安全/性能验收报告与运维 runbook；平台能力矩阵、兜底清单与平台应用授权/上架材料。</td></tr>
+<tr><td><strong>已实现 v2.3.0</strong></td><td>FastAPI 服务（<code>app/main.py</code> 与 <code>app/v1/</code> 业务目录）、控制面模型与 Alembic 迁移 0001 / 0002、Console（登录 / 概览 / 租户 / 租户详情 / 行业包 / 操作记录）、行业包注册校验发布、预览 / 事务安装 / 补偿 / 自检 / 激活 / 回滚、覆盖层 B20、同包升级 IP7、受控切换 SW1-SW10、归档管理与留存清理、健康漂移巡检与每日对账；7 个行业包 <code>packs/{mold,text,cons,chgr,light,furn,dsgn}</code>；钉钉 / 飞书 / 企业微信适配器（可注入内存 / HTTP 网关）；354 项测试；Docker / Compose / CI。</td></tr>
+<tr><td><strong>待外部条件 / 后续</strong></td><td>真实平台沙箱与凭据（开放平台端点核对、飞书事件加密、企业微信 sha1+AES-XML 回调验签、应用授权 / 上架材料）、真实 LLM 通道、P6/P7 逐包安装自检与 E2E、企业微信模板导入向导、P8 安全 / 渗透 / 备份 / 性能 / 实机验收。</td></tr>
 </tbody>
 </table>
 
-<h2 id="service">2. 规划中的服务端部署</h2>
-<p>以下为详细功能设计 00 / 01 与开发任务规划 P1 的目标形态，尚未实现：</p>
+<h2 id="service">2. 本地安装与启动</h2>
+<pre><code>git clone https://github.com/erikwang2013/ai-industry-saas.git
+cd ai-industry-saas
+
+# 推荐：uv 创建虚拟环境并安装依赖（或 python3.12 -m venv .venv + pip install -r requirements-dev.txt）
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -r requirements-dev.txt
+
+cp .env.example .env
+mkdir -p data
+
+# 全量测试（应为 354 passed）
+.venv/bin/pytest -q
+
+# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive）
+.venv/bin/alembic upgrade head
+
+# 校验 / 发布行业包（示例：MOLD；其余 6 包同理）
+.venv/bin/python -m app.cli pack validate packs/mold
+.venv/bin/python -m app.cli pack publish packs/mold
+
+# 启动服务（默认 http://127.0.0.1:8000，SQLite + memory 适配器）
+.venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000</code></pre>
 <table>
-<thead><tr><th>组件</th><th>目标形态</th></tr></thead>
+<thead><tr><th>变量</th><th>默认值</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td><strong>服务进程</strong></td><td>Python 3.12 单体服务（FastAPI + httpx + pydantic v2 + SQLAlchemy/Alembic）；uvicorn/gunicorn；APScheduler 或系统 cron；无独立消息中间件</td></tr>
-<tr><td><strong>控制面运行态库</strong></td><td>PostgreSQL 16（开发/单机可用 SQLite）；Alembic 迁移；存 B1/B4/B5/B6/B18/B20 与控制面辅助表（console_user、pack_installed_asset、pack_snapshot、platform_credential、platform_capability）</td></tr>
-<tr><td><strong>管理后台 Console</strong></td><td>Jinja2 + HTMX（或轻量 SPA）由服务托管；14 个管理页面；HTTPS 管理会话 / SSO 预留</td></tr>
-<tr><td><strong>数据面</strong></td><td>钉钉 AI 表格/多维表格、企业微信智能表格、飞书多维表格（每租户一套 B 表 + 行业包 D 表）；平台云盘/云文档保存 3D/2D 与附件链接</td></tr>
-<tr><td><strong>凭据与密钥</strong></td><td>KMS / Secret Manager 或加密配置；运行态只存凭据引用；按租户/平台隔离；最小 scope；定期轮换</td></tr>
-<tr><td><strong>部署拓扑</strong></td><td>单服务容器 + 运行态 DB + 反向代理；dev / test / prod 隔离；可选 MinIO/S3 仅用于归档导出包/快照（不存核心业务数据）</td></tr>
+<tr><td><code>DATABASE_URL</code></td><td><code>sqlite:///./data/runtime.db</code></td><td>运行态库；生产示例 <code>postgresql+psycopg://aiis:aiis@localhost:5432/aiis</code></td></tr>
+<tr><td><code>SECRET_KEY</code></td><td><code>change-me-in-production</code></td><td>会话与签名密钥，生产环境必须替换</td></tr>
+<tr><td><code>BOOTSTRAP_ADMIN_USERNAME</code> / <code>BOOTSTRAP_ADMIN_PASSWORD</code></td><td><code>admin</code> / <code>admin123456</code></td><td>首次启动创建的平台管理员，请立即修改</td></tr>
+<tr><td><code>ADAPTER_MODE</code></td><td><code>memory</code></td><td><code>memory</code> 内存适配器 / <code>dingtalk</code> 钉钉 / <code>feishu</code> 飞书 / <code>wecom</code> 企业微信</td></tr>
+<tr><td><code>LLM_PROVIDER</code></td><td><code>anthropic</code></td><td>Agent 模型供应商适配（真实 LLM 通道待接入）</td></tr>
+<tr><td><code>CONFIRM_TOKEN_TTL_SECONDS</code></td><td><code>1800</code></td><td>预览 confirm_token 有效期（30 分钟一次性）</td></tr>
+<tr><td>平台凭据引用</td><td><code>env:DINGTALK_APP_KEY</code> 等</td><td>钉钉 / 飞书 / 企业微信凭据以引用方式配置，不落明文</td></tr>
 </tbody>
 </table>
-<pre><code># 规划中的运行态配置项（环境变量 / 密钥引用）
-DATABASE_URL=postgresql+psycopg://...          # 生产 PostgreSQL 16；开发可 sqlite:///./runtime.db
-PLATFORM_CALLBACK_BASE=https://...              # 平台回调统一入口，仅 HTTPS
-PLATFORM_CREDENTIAL_REF=...                     # 平台凭据引用（KMS/Secret Manager），不落明文
-LLM_PROVIDER=anthropic|openai-compatible        # 模型供应商适配；超时 30s、重试 ≤2
-SCHEDULER_MODE=apscheduler|cron                  # 扫描周期默认 10 分钟；每日 08:30 汇总
-REQUEST_TIMEOUT_SECONDS=10                      # 平台适配器调用超时默认 10s</code></pre>
+<p><strong>Docker 部署</strong>：<code>docker compose up --build -d</code> 启动 API（8000 端口）与 PostgreSQL 16，数据持久化在 <code>pgdata</code> 卷；也可单容器运行（默认 SQLite，挂载 <code>/app/data</code>）。<strong>首次使用</strong>：访问 <code>http://127.0.0.1:8000/console/login</code>（<code>admin</code> / <code>admin123456</code>）→ 租户 → 新建租户 → 租户详情：选行业预览 → 确认安装 → 自检 → 激活；也可按 README「首次使用流程」用 curl 调用 <code>/admin/api/v1/*</code>。</p>
 
-<h2 id="platforms-setup">3. 三平台接入准备（P0）</h2>
+<h2 id="platforms-setup">3. 三平台接入准备</h2>
+<table>
+<thead><tr><th>平台</th><th>当前适配器实现</th><th>真实沙箱待核实</th></tr></thead>
+<tbody>
+<tr><td><strong>钉钉</strong></td><td><code>DingTalkAdapter</code> + InMemory / Http 网关（参考实现），通过同一契约测试套件</td><td>开放平台端点路径、签名校验、批量建表 / 字段类型 / 限流与应用 scope 按 P0 核实</td></tr>
+<tr><td><strong>飞书</strong></td><td><code>FeishuAdapter</code> + <code>feishu_gateway.py</code>，完整 S9 契约，通过契约测试</td><td>响应 <code>data</code> 包裹、<code>X-Lark-Signature</code> + AES 事件解密、<code>app_token</code> 与字段映射按沙箱核实</td></tr>
+<tr><td><strong>企业微信</strong></td><td><code>WeComAdapter</code> + <code>wecom_gateway.py</code>，智能表格变通；默认能力矩阵下自动化 / 看板 / 表单回调由服务兜底</td><td>回调 sha1 + AES-XML 验签、token 接口形态、模板导入向导与真实字段映射按沙箱核实</td></tr>
+</tbody>
+</table>
 <ul>
   <li><strong>应用与授权</strong>：创建钉钉 / 企业微信 / 飞书应用，确认权限 scope、回调域名与 HTTPS 证书、沙箱租户与测试账号；记录到能力矩阵与授权材料。</li>
   <li><strong>能力 PoC（逐项核实）</strong>：表格/字段程序化创建、字段类型映射、表单视图、互动卡片与回调、审批、通讯录、看板、扫码/拍照、唯一/关联/附件限制、批量建表/视图、限流；每项定「原生 / 变通 / 服务层兜底」。</li>
   <li><strong>回调与安全</strong>：仅 HTTPS；回调验签、时间戳 + nonce 防重放、事件 ID 幂等；密钥不入日志与提示词；平台应用审核/上架材料准备。</li>
-  <li><strong>数据与测试</strong>：测试数据不得包含原始生产业务数据；准备合成/脱敏数据与沙箱租户；三平台契约测试使用同一套用例。</li>
+  <li><strong>数据与测试</strong>：测试数据不得包含原始生产业务数据；准备合成/脱敏数据与沙箱租户；三平台契约测试使用同一套用例（memory / dingtalk / feishu / wecom）。</li>
 </ul>
 
-<h2 id="deliverables">4. 交付物与冒烟检查（规划）</h2>
+<h2 id="deliverables">4. 验证与冒烟检查</h2>
 <ul>
-  <li><strong>启动与自检</strong>：<code>/healthz</code>、<code>/metrics</code>；行业包安装预览 ≤60s；安装失败补偿回滚无孤儿资源。</li>
-  <li><strong>请求性能</strong>：平台回调处理 P95 &lt; 1s（快速 ack）；写回 P95 &lt; 1.5s（不含平台限流退避）；通知送达 ≤5 分钟；扫描周期 10 分钟，超期提醒误差 ≤1 个周期；LLM 单次超时 30s、重试 ≤2。</li>
-  <li><strong>可靠性与恢复</strong>：可用性 ≥99.5%；RPO ≤24h、RTO ≤4h；运行态 DB pg_dump + 平台业务数据定期导出（JSON/CSV + 附件链接清单）加密存储；配置/提示词 Git 备份；恢复演练。</li>
-  <li><strong>发布门禁</strong>：三平台 7.1-7.15 验收清单通过、安全/渗透、备份恢复、切换演练、性能与配额、平台应用授权；上线后 1 周护航。</li>
+  <li><strong>自动化验证</strong>：<code>.venv/bin/pytest -q</code> → 354 passed；7 个行业包 <code>pack validate</code> 均 <code>valid=true</code>（errors / blockers 为空）；<code>alembic upgrade head</code> 生成 <code>pack_archive</code> 等控制面表。</li>
+  <li><strong>启动与自检</strong>：<code>GET /healthz</code>、<code>GET /metrics</code>；Console 登录；租户详情向导 preview → install → health → activate；CLI <code>pack health / drift / reconcile</code>；根因失败写入运行态审计并返回稳定错误码。</li>
+  <li><strong>P8 上线目标（尚未做真实平台与性能验收）</strong>：平台回调处理 P95 &lt; 1s（快速 ack）；写回 P95 &lt; 1.5s（不含平台限流退避）；通知送达 ≤5 分钟；扫描周期 10 分钟；LLM 单次超时 30s、重试 ≤2；可用性 ≥99.5%；RPO ≤24h、RTO ≤4h；备份恢复与切换演练。</li>
+  <li><strong>发布门禁</strong>：三平台 7.1-7.15 验收清单通过、安全 / 渗透、备份恢复、切换演练、性能与配额、平台应用授权；上线后 1 周护航。</li>
 </ul>
 
 <h2 id="reading">5. 文档阅读顺序</h2>
 <ol>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a> — 项目总览、架构与文档索引</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a> — 项目总览、安装/启动/首次开通流程、接口与配置、目录树</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">docs/实现进度.md</a> — v2.3.0 实现进度、任务编号对照与已知缺口</li>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">通用底座-项目规划与功能拆分.md</a> — 元模型、B1-B20、IP/INIT/SW/S/T/SEC/GP</li>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">docs/行业包/01~07</a> — 7 个行业包完整配置</li>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%AF%A6%E7%BB%86%E5%8A%9F%E8%83%BD%E8%AE%BE%E8%AE%A1" target="_blank" rel="noopener">docs/详细功能设计/00~04</a> — 可开发级详细功能设计</li>
@@ -156,7 +181,7 @@ REQUEST_TIMEOUT_SECONDS=10                      # 平台适配器调用超时默
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前为方案与设计文档阶段。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.3.0（P0-P4 核心 + 7 个行业包 + 三平台适配器）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -188,7 +213,7 @@ REQUEST_TIMEOUT_SECONDS=10                      # 平台适配器调用超时默
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · 方案与设计文档阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.3.0 · 实现阶段</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>
   </div>

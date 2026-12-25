@@ -1,0 +1,76 @@
+dashboards:
+  - key: DB1
+    name: 全流程总进度
+    description: 在制布号数、布号状态分布与交期风险清单
+    widgets:
+      - {type: kpi, title: 在制布号数, entity: fabric_master, query: {group_by: [], aggregates: [{field: fabric_no, op: count, alias: active_fabrics}], filters: [{field: status, op: not_in, value: [已完成, 已终止]}]}}
+      - {type: bar, title: 布号状态分布, entity: fabric_master, query: {group_by: [status], aggregates: [{field: fabric_no, op: count, alias: fabric_count}], filters: []}}
+      - {type: table, title: 交期风险清单, entity: fabric_master, query: {group_by: [fabric_no, order_no, customer, current_plan_delivery_date], aggregates: [{field: fabric_no, op: count, alias: risk_count}], filters: [{field: status, op: not_in, value: [已完成, 已终止]}, {field: current_plan_delivery_date, op: lt_today, value: ""}]}}
+
+  - key: DB2
+    name: 打样确认进度与超时
+    description: 待确认打样数、确认结果分布与待确认/修改/拒绝清单
+    widgets:
+      - {type: kpi, title: 待确认打样数, entity: sample_record, query: {group_by: [], aggregates: [{field: fabric_no, op: count, alias: pending_samples}], filters: [{field: confirm_result, op: eq, value: 待确认}, {field: record_status, op: eq, value: 有效}]}}
+      - {type: pie, title: 确认结果分布, entity: sample_record, query: {group_by: [confirm_result], aggregates: [{field: fabric_no, op: count, alias: sample_count}], filters: [{field: record_status, op: eq, value: 有效}]}}
+      - {type: table, title: 待确认/修改/拒绝清单, entity: sample_record, query: {group_by: [fabric_no, sample_type, round, confirm_result], aggregates: [{field: fabric_no, op: count, alias: sample_count}], filters: [{field: confirm_result, op: in, value: [待确认, 修改, 拒绝]}, {field: record_status, op: eq, value: 有效}]}}
+
+  - key: DB3
+    name: 原料采购齐套
+    description: 未到齐采购单数、到货状态分布与检验结果分布
+    widgets:
+      - {type: kpi, title: 未到齐采购单数, entity: material_purchase, query: {group_by: [], aggregates: [{field: purchase_no, op: count, alias: pending_purchases}], filters: [{field: arrival_status, op: in, value: [未到, 部分到货]}, {field: record_status, op: eq, value: 有效}]}}
+      - {type: pie, title: 到货状态分布, entity: material_purchase, query: {group_by: [arrival_status], aggregates: [{field: purchase_no, op: count, alias: order_count}], filters: [{field: record_status, op: eq, value: 有效}]}}
+      - {type: bar, title: 检验结果分布, entity: material_receipt, query: {group_by: [inspection_result], aggregates: [{field: received_qty, op: count, alias: receipt_count}], filters: []}}
+
+  - key: DB4
+    name: 织造产能与机台负荷
+    description: 机台每日可用工时、排程计划产量、织造实际产量与厂历可用工时
+    widgets:
+      - {type: bar, title: 机台每日可用工时, entity: textile_equipment, query: {group_by: [machine_no], aggregates: [{field: daily_available_hours, op: sum, alias: available_hours}], filters: [{field: status, op: neq, value: 停用}]}}
+      - {type: bar, title: 排程计划产量, entity: production_schedule, query: {group_by: [machine_no], aggregates: [{field: plan_qty, op: sum, alias: plan_qty}], filters: [{field: schedule_status, op: neq, value: 取消}]}}
+      - {type: bar, title: 织造实际产量, entity: weaving_record, query: {group_by: [machine_no], aggregates: [{field: output_qty, op: sum, alias: output_qty}], filters: [{field: record_status, op: eq, value: 有效}]}}
+      - {type: kpi, title: 厂历可用工时, entity: base_work_calendar, query: {group_by: [], aggregates: [{field: available_hours, op: sum, alias: calendar_hours}], filters: [{field: is_workday, op: eq, value: true}]}}
+
+  - key: DB5
+    name: 外发染整风险
+    description: 未回厂外发数、对色/验收结果分布与外发超期风险清单
+    widgets:
+      - {type: kpi, title: 未回厂外发数, entity: outsourcing_record, query: {group_by: [], aggregates: [{field: outsource_no, op: count, alias: open_outsourcing}], filters: [{field: record_status, op: eq, value: 有效}, {field: actual_return_date, op: is_null, value: true}]}}
+      - {type: bar, title: 对色/验收结果分布, entity: outsourcing_record, query: {group_by: [color_check_result], aggregates: [{field: outsource_no, op: count, alias: outsource_count}], filters: [{field: record_status, op: eq, value: 有效}]}}
+      - {type: table, title: 外发超期风险清单, entity: outsourcing_record, query: {group_by: [fabric_no, outsource_no, plan_return_date, owner], aggregates: [{field: outsource_no, op: count, alias: risk_count}], filters: [{field: record_status, op: eq, value: 有效}, {field: plan_return_date, op: lt_today, value: ""}]}}
+
+  - key: DB6
+    name: 质检质量
+    description: 等级判定分布、物理测试不合格数、返工/让步类型分布与等外/不合格清单
+    widgets:
+      - {type: bar, title: 等级判定分布, entity: inspection_record, query: {group_by: [grade_result], aggregates: [{field: fabric_no, op: count, alias: inspection_count}], filters: [{field: record_status, op: eq, value: 有效}]}}
+      - {type: kpi, title: 物理测试不合格数, entity: physical_test_record, query: {group_by: [], aggregates: [{field: test_batch, op: count, alias: failed_tests}], filters: [{field: result, op: eq, value: 不合格}]}}
+      - {type: pie, title: 返工/让步类型分布, entity: unplanned_change, query: {group_by: [change_type], aggregates: [{field: change_no, op: count, alias: change_count}], filters: [{field: change_type, op: in, value: [返工, 让步接收]}]}}
+      - {type: table, title: 等外/不合格清单, entity: inspection_record, query: {group_by: [fabric_no, inspection_stage, grade_result, four_point_score], aggregates: [{field: fabric_no, op: count, alias: defect_count}], filters: [{field: grade_result, op: in, value: [等外品, 不合格]}, {field: record_status, op: eq, value: 有效}]}}
+
+  - key: DB7
+    name: 包装入库与库存
+    description: 入库卷数、包装方式分布、缸差等级分布与库存卷号清单
+    widgets:
+      - {type: kpi, title: 入库卷数, entity: packing_inbound, query: {group_by: [], aggregates: [{field: roll_no, op: count, alias: inbound_rolls}], filters: [{field: record_status, op: eq, value: 有效}]}}
+      - {type: pie, title: 包装方式分布, entity: packing_inbound, query: {group_by: [packing_mode], aggregates: [{field: roll_no, op: count, alias: roll_count}], filters: [{field: record_status, op: eq, value: 有效}]}}
+      - {type: bar, title: 缸差等级分布, entity: dye_lot_roll, query: {group_by: [lot_diff_grade], aggregates: [{field: dye_lot_no, op: count, alias: lot_count}], filters: []}}
+      - {type: table, title: 库存卷号清单, entity: packing_inbound, query: {group_by: [fabric_no, roll_no, warehouse_location, inbound_date], aggregates: [{field: roll_no, op: count, alias: stock_count}], filters: [{field: record_status, op: eq, value: 有效}]}}
+
+  - key: DB8
+    name: 出货交付与对账
+    description: 待对账布号数、客户签收状态分布、对账状态分布与差异对账单清单
+    widgets:
+      - {type: kpi, title: 待对账布号数, entity: fabric_master, query: {group_by: [], aggregates: [{field: fabric_no, op: count, alias: pending_settlement}], filters: [{field: status, op: eq, value: 待对账}]}}
+      - {type: pie, title: 客户签收状态分布, entity: shipment_settlement, query: {group_by: [sign_status], aggregates: [{field: shipment_no, op: count, alias: shipment_count}], filters: []}}
+      - {type: bar, title: 对账状态分布, entity: shipment_settlement, query: {group_by: [settlement_status], aggregates: [{field: settlement_no, op: count, alias: settlement_count}], filters: []}}
+      - {type: table, title: 差异对账单清单, entity: shipment_settlement, query: {group_by: [fabric_no, shipment_no, settlement_no, diff_qty, diff_reason], aggregates: [{field: settlement_no, op: count, alias: diff_count}], filters: [{field: settlement_status, op: eq, value: 有差异}]}}
+
+  - key: DB9
+    name: 计划外变更与异常
+    description: 变更类型分布、审批状态分布与待确认责任判定清单
+    widgets:
+      - {type: pie, title: 变更类型分布, entity: unplanned_change, query: {group_by: [change_type], aggregates: [{field: change_no, op: count, alias: change_count}], filters: []}}
+      - {type: bar, title: 审批状态分布, entity: unplanned_change, query: {group_by: [approval_status], aggregates: [{field: change_no, op: count, alias: change_count}], filters: []}}
+      - {type: table, title: 待确认责任判定清单, entity: textile_responsibility_record, query: {group_by: [fabric_no, related_object, responsibility_type, responsible_party], aggregates: [{field: fabric_no, op: count, alias: pending_count}], filters: [{field: confirm_status, op: eq, value: 待确认}]}}

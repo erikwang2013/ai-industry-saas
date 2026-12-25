@@ -1,0 +1,258 @@
+automations:
+  - key: A1
+    name: 订单/来样受理
+    trigger: {type: event, event: fabric_master.accepted, entity: fabric_master}
+    actions:
+      - {type: create_record, entity: process_design, fields: {review_status: 草稿}, detail: 按布号创建工艺设计任务}
+      - {type: update_record, entity: fabric_master, fields: {status: 工艺设计中}, detail: 布号状态 已受理→工艺设计中，写审计 B12}
+    notify_roles: [R3]
+    capabilities: [automation.native]
+    description: 订单受理后自动建工艺设计任务并推动布号状态，通知工艺主管/工艺师。
+
+  - key: A2
+    name: 工艺设计完成/评审通过
+    trigger: {type: event, event: process_design.approved, entity: process_design}
+    actions:
+      - {type: create_record, entity: sample_record, fields: {round: 1, confirm_result: 待确认}, detail: 按工艺路线生成打样任务（小样/色样/缸样）}
+      - {type: update_record, entity: fabric_master, fields: {status: 打样确认中}, detail: 布号状态 工艺设计中→打样确认中}
+    notify_roles: [R4, R3]
+    capabilities: [automation.native]
+    description: 工艺设计评审通过后推送打样任务给打样员，工艺表评审批次可追溯。
+
+  - key: A3
+    name: 打样完成/送样
+    trigger: {type: event, event: sample_record.sent, entity: sample_record}
+    actions:
+      - {type: update_record, entity: sample_record, fields: {send_date: "$now"}, detail: 记录送样日期、轮次及坯布样/色卡附件}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 推送客户确认卡片；超 48h 未确认提醒跟单/打样员，超 72h 自动升级（按 D15/B15 厂历）}
+    notify_roles: [R2]
+    capabilities: [automation.native]
+    description: 打样完成即发客户确认卡片，超时提醒与升级按通知规则执行。
+
+  - key: A4
+    name: 小样/色样确认
+    trigger: {type: event, event: sample_record.confirmed, entity: sample_record}
+    actions:
+      - {type: update_record, entity: fabric_master, fields: {status: 采购中}, detail: 确认通过→布号状态 打样确认中→采购中}
+      - {type: create_record, entity: material_purchase, fields: {purchase_category: 纱线, arrival_status: 未到}, detail: 确认通过→按工艺设计与订单数量生成原料需求草稿（纱线/化纤/助剂/染料/包装）}
+      - {type: update_record, entity: sample_record, fields: {}, detail: 修改→轮次+1、返工提醒给打样员与跟单；拒绝→记录拒绝原因并提醒工艺主管}
+    notify_roles: [R5, R2, R4]
+    capabilities: [automation.native]
+    description: 客户确认结果分流：通过自动转采购、生成原料需求；修改/拒绝触发返工与提醒。
+
+  - key: A5
+    name: 原料需求拆单
+    trigger: {type: event, event: material_purchase.split, entity: material_purchase}
+    actions:
+      - {type: create_record, entity: material_purchase, fields: {arrival_status: 未到}, detail: 按纱线/化纤/助剂/染料/包装生成采购单并分配采购员，写采购单号}
+      - {type: update_record, entity: fabric_master, fields: {status: 采购中}, detail: 确认布号处于采购中}
+    notify_roles: [R6]
+    capabilities: [automation.native]
+    description: 采购经理拆单后自动生成采购单并按分类指派采购员。
+
+  - key: A6
+    name: 采购交期跟踪
+    trigger: {type: schedule, cron: "30 8 * * *", entity: material_purchase}
+    actions:
+      - {type: scan_overdue, entity: material_purchase, fields: {}, detail: 按 B15 厂历（工作日/节假日/班次）计算临期（交期前 3 天）与超期，标注计划交期}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 交期前 3 天提醒采购员；超期提醒采购员与仓库员并注明逾期天数}
+    notify_roles: [R6, R7]
+    capabilities: [automation.native]
+    description: 每日按厂历扫描采购交期，临期提醒、超期告警。
+
+  - key: A7
+    name: 原料到货检验
+    trigger: {type: event, event: material_receipt.created, entity: material_receipt}
+    actions:
+      - {type: update_record, entity: material_purchase, fields: {}, detail: 回写 D4 到货状态（未到/部分到货/已到齐），累计实收数量不得超过采购数量}
+      - {type: compute_kitting, entity: fabric_master, fields: {}, detail: 按采购单汇总判断该布号原料是否齐套}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 检验不合格→退货/让步接收提醒给采购经理与仓库员；到货汇总与齐套结果通知生产经理}
+    notify_roles: [R7, R5, R8]
+    capabilities: [automation.native]
+    description: 分批到货自动累计实收、更新采购与齐套状态，检验不合格触发提醒。
+
+  - key: A8
+    name: 原料齐套
+    trigger: {type: event, event: fabric_master.kitting_complete, entity: fabric_master}
+    actions:
+      - {type: transition_state, entity: fabric_master, fields: {status: 待排产}, detail: 齐套后布号状态 采购中→待排产（materials_kitted）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 推送排产卡片给生产经理/计划员}
+    notify_roles: [R8]
+    capabilities: [automation.native]
+    description: 原料齐套即转待排产并通知排产。
+
+  - key: A9
+    name: 排产保存
+    trigger: {type: event, event: production_schedule.saved, entity: production_schedule}
+    actions:
+      - {type: compute_conflict, entity: production_schedule, fields: {}, detail: 按工序/机台/班次计算占用、计划工时与排程冲突，回写 conflict_flag}
+      - {type: compute_delivery_impact, entity: fabric_master, fields: {}, detail: 按排程结束时间计算对当前计划交期的影响}
+      - {type: update_record, entity: fabric_master, fields: {status: 织造中}, detail: 首道工序开工确认→布号状态 待排产→织造中（并可回写 D6/D1 加工方式 自产/外发/混合）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 排程冲突或交期影响提醒生产经理/计划员}
+    notify_roles: [R8]
+    capabilities: [automation.native]
+    description: 排产保存自动做机台冲突与交期影响测算，并回写加工方式确认入口。
+
+  - key: A10
+    name: 织造工序报工
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: weaving_record}
+    actions:
+      - {type: create_record, entity: weaving_record, fields: {}, detail: 写 D7 报工：实际工时、产量、经密/纬密实测、补录标记与补录原因、异常状态}
+      - {type: scan_overdue, entity: weaving_record, fields: {}, detail: 扫描当日未报工、计划开始后 4h 无开工、停机超 2h、累计产量低于计划 90%}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 未报工/开工超 4h/停机超 2h/产量低于计划 90% 异常提醒给班长与生产经理}
+    notify_roles: [R9, R8]
+    capabilities: [automation.native]
+    description: 定时扫描织造报工，按 4h/2h/90% 阈值触发异常提醒。
+
+  - key: A11
+    name: 坯布检验入库
+    trigger: {type: event, event: inspection_record.created, entity: inspection_record}
+    actions:
+      - {type: create_record, entity: packing_inbound, fields: {packing_mode: 卷装}, detail: 写 D12 坯布仓记录，登记等级/数量/库位}
+      - {type: update_record, entity: fabric_master, fields: {status: 印染中}, detail: 合格→生成印染计划并状态 坯布待检→印染中（免印染→待成品检验；不合格→返工/降等提醒）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 不合格提醒生产经理/质检员；印染任务通知印染主管/外发负责人（超 8% 损耗提醒）}
+    notify_roles: [R8, R10, R11]
+    capabilities: [automation.native]
+    description: 坯布检验合格自动转印染/入库，不合格触发返工提醒与责任判定入口。
+
+  - key: A12
+    name: 外发加工跟踪
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: outsourcing_record}
+    actions:
+      - {type: scan_overdue, entity: outsourcing_record, fields: {}, detail: 记录外发单与发出登记、负责人动态授权，按计划回厂日期计算临期与超期}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 计划回厂前 3 天提醒、超期告警给外发负责人与生产经理}
+    notify_roles: [R10, R8]
+    capabilities: [automation.native]
+    description: 定时扫描外发计划回厂日期，临期提醒与超期告警。
+
+  - key: A13
+    name: 外发回厂验收
+    trigger: {type: event, event: outsourcing_record.returned, entity: outsourcing_record}
+    actions:
+      - {type: update_record, entity: outsourcing_record, fields: {}, detail: 写回厂日期、回厂数量、损耗率与超损耗说明、对色/验收结果}
+      - {type: update_record, entity: dye_lot_roll, fields: {}, detail: 写缸号台账 D20 与卷号关联、对色结果}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 超损耗（默认>8%）或验收不合格预警给生产经理；回厂信息通知印染主管}
+    notify_roles: [R8, R10]
+    capabilities: [automation.native]
+    description: 回厂验收自动登记缸号、损耗与对色结果，超损耗/不合格触发预警。
+
+  - key: A14
+    name: 印染/后整理完成
+    trigger: {type: event, event: dyeing_record.completed, entity: dyeing_record}
+    actions:
+      - {type: update_record, entity: fabric_master, fields: {status: 待成品检验}, detail: 该布号全部印染完工→状态 印染中→待成品检验}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 推送待成品检验质检任务卡片给质检员}
+    notify_roles: [R11]
+    capabilities: [automation.native]
+    description: 印染记录完成且布号全部工序完工后转待成品检验并通知质检。
+
+  - key: A15
+    name: 成品验布/物理测试完成
+    trigger: {type: event, event: inspection_record.final_completed, entity: inspection_record}
+    actions:
+      - {type: create_record, entity: physical_test_record, fields: {}, detail: 写 D10/D11 成品检验与物理测试结果、四分制评分与等级判定}
+      - {type: update_record, entity: fabric_master, fields: {status: 待包装入库}, detail: 合格→状态 待成品检验→待包装入库；不合格→返工提醒与 F16 入口}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 不合格/等外品提醒质检主管与生产经理；合格推送包装任务卡片给包装仓管员}
+    notify_roles: [R11, R8, R12]
+    capabilities: [automation.native]
+    description: 成品检验完成按结果转包装入库或触发返工/让步流程。
+
+  - key: A16
+    name: 包装入库完成
+    trigger: {type: event, event: packing_inbound.created, entity: packing_inbound}
+    actions:
+      - {type: update_record, entity: fabric_master, fields: {status: 待出货}, detail: 状态 待包装入库→待出货}
+      - {type: update_record, entity: dye_lot_roll, fields: {}, detail: 写/关联缸号卷号台账 D20，生成标签条码与库存数量}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 待出货提醒跟单与对账员}
+    notify_roles: [R2, R13]
+    capabilities: [automation.native]
+    description: 包装入库完成自动转待出货并登记卷号标签与库存。
+
+  - key: A17
+    name: 出货交付
+    trigger: {type: event, event: shipment_settlement.shipped, entity: shipment_settlement}
+    actions:
+      - {type: update_record, entity: dye_lot_roll, fields: {status: 已出货}, detail: 更新卷号/缸号状态为已出货}
+      - {type: update_record, entity: fabric_master, fields: {status: 待对账}, detail: 状态 待出货→待对账}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 签收异常（拒收/部分签收/超 3 天未签收）告警给跟单与业务总监；签收后推对账任务}
+    notify_roles: [R2, R16, R13]
+    capabilities: [automation.native]
+    description: 出货后更新追溯状态与布号状态，签收异常触发提醒。
+
+  - key: A18
+    name: 对账确认
+    trigger: {type: event, event: shipment_settlement.settlement_confirmed, entity: shipment_settlement}
+    actions:
+      - {type: update_record, entity: fabric_master, fields: {status: 已完成, frozen: true}, detail: 确认后状态 待对账→已完成并冻结关键数据、生成归档视图}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 对账差异超阈值（默认>1%）提醒/升级；完成通知跟单、财务与管理层}
+    notify_roles: [R2, R13, R1]
+    capabilities: [automation.native]
+    description: 对账确认关闭布号并冻结数据，差异超阈值提醒升级。
+
+  - key: A19
+    name: 变更审批通过
+    trigger: {type: event, event: base_approval_record.approved, entity: base_approval_record}
+    actions:
+      - {type: apply_change_effect, entity: unplanned_change, fields: {}, detail: 对应变更生效：订单暂停/终止、工艺变更、数量变更、外发转自产、返工/让步；取消/作废逻辑删除并留审计；重开回原状态}
+      - {type: transition_state, entity: fabric_master, fields: {}, detail: 按变更类型驱动状态机：暂停→已暂停、终止→已终止、返工→返工中、重开/恢复→工艺设计中或原状态}
+      - {type: write_audit_log, entity: base_operation_log, fields: {}, detail: 生效动作写审计 B12（操作人、变更前后值、审批单号、请求 ID）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 审批结果通知发起人与相关角色}
+    notify_roles: [R2, R8]
+    capabilities: [automation.native]
+    description: 审批通过后按变更类型生效对应状态机与业务记录，全程留审计。
+
+  - key: A20
+    name: 交期变更审批通过
+    trigger: {type: event, event: textile_delivery_change.approved, entity: textile_delivery_change}
+    actions:
+      - {type: update_record, entity: material_purchase, fields: {plan_delivery: "$change.new_date"}, detail: 采购单当前计划交期回写新交期并关联变更单号}
+      - {type: update_record, entity: outsourcing_record, fields: {plan_return_date: "$change.new_date"}, detail: 外发单当前计划回厂回写新日期并关联变更单号}
+      - {type: update_record, entity: fabric_master, fields: {current_plan_delivery_date: "$change.new_date"}, detail: 布号当前计划交期回写新交期}
+      - {type: update_record, entity: textile_delivery_change, fields: {effective_time: "$now"}, detail: 写 D22 生效时间}
+      - {type: recompute_risk, entity: fabric_master, fields: {}, detail: 按新交期与厂历重算临期/超期、齐套与交付影响}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 通知采购员、仓库员、外发负责人、跟单与生产经理}
+    notify_roles: [R6, R7, R10, R2, R8]
+    capabilities: [automation.native]
+    description: 交期变更审批通过后同步回写 D4/D8/D1 新交期并重算风险与通知相关人。
+
+  - key: A21
+    name: 通用写操作审计
+    trigger: {type: event, event: entity.written, entity: base_operation_log}
+    actions:
+      - {type: write_audit_log, entity: base_operation_log, fields: {}, detail: 所有人工/自动化/Agent 写操作写 B12（含变更前后值、请求 ID）；敏感查询/下载/导出/打印同样记录并标记 is_sensitive}
+    notify_roles: []
+    capabilities: [automation.native]
+    description: 全量写操作与敏感查询统一审计落 B12。
+
+  - key: A22
+    name: 通知升级/催办
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: base_notification_outbox}
+    actions:
+      - {type: escalate_unhandled, entity: unplanned_change, fields: {}, detail: 待审批超 24h 提醒、超 48h 升级（按 D15 规则与升级对象）}
+      - {type: escalate_unhandled, entity: textile_delivery_change, fields: {}, detail: 交期变更待审批催办与升级}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 升级通知发上级/管理员，记录 B9 发送与回执状态}
+    notify_roles: [R8, R1, R14]
+    capabilities: [automation.native]
+    description: 每 10 分钟扫描待审批事项，超 24h 提醒、超 48h 升级。
+
+  - key: A23
+    name: 责任判定确认
+    trigger: {type: event, event: textile_responsibility_record.confirmed, entity: textile_responsibility_record}
+    actions:
+      - {type: update_record, entity: textile_responsibility_record, fields: {confirm_status: 已确认}, detail: 写确认人、确认时间与结论}
+      - {type: link_related, entity: unplanned_change, fields: {}, detail: 关联 D14 变更/异常记录并写审计 B12}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 判定结果通知相关人}
+    notify_roles: [R8, R2]
+    capabilities: [automation.native]
+    description: 责任判定确认后关联变更/异常并通知相关人。
+
+  - key: A24
+    name: 归档到期清理与数据请求
+    trigger: {type: schedule, cron: "0 2 * * *", entity: fabric_master}
+    actions:
+      - {type: scan_retention_expiry, entity: fabric_master, fields: {}, detail: 按 B14 留存期限扫描到期布号/日志/临时文件，生成清理待办}
+      - {type: scan_request_deadline, entity: base_data_request, fields: {}, detail: 数据请求按法定期限提醒处理人与审批人}
+      - {type: create_outbox_notification, entity: base_notification_outbox, fields: {}, detail: 清理待办/到期提醒给系统管理员与审批人；人工确认后归档导出或删除，写审计与 B16}
+    notify_roles: [R14, R1]
+    capabilities: [automation.native]
+    description: 每日凌晨扫描归档到期与数据请求时限，生成待办并提醒。

@@ -1,0 +1,397 @@
+dashboards:
+  - key: DB1
+    name: 工单全流程总进度（D1+D2+D7）
+    widgets:
+      - type: kpi
+        title: 在制工单数
+        entity: work_order
+        query:
+          group_by: []
+          aggregates: [{field: work_order_no, op: count, alias: active_work_orders}]
+          filters: [{field: status, op: not_in, value: [已完成, 已终止]}]
+      - type: pie
+        title: 工单主状态分布
+        entity: work_order
+        query:
+          group_by: [status]
+          aggregates: [{field: work_order_no, op: count, alias: work_order_count}]
+          filters: []
+      - type: bar
+        title: 按产品型号工单数
+        entity: work_order
+        query:
+          group_by: [product_code]
+          aggregates: [{field: work_order_no, op: count, alias: work_order_count}]
+          filters: [{field: status, op: not_in, value: [已终止]}]
+      - type: bar
+        title: 生产任务工序类型分布
+        entity: production_task
+        query:
+          group_by: [process_type]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: NPI 试产任务数
+        entity: npi_trial
+        query:
+          group_by: []
+          aggregates: [{field: work_order_no, op: count, alias: npi_task_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB2
+    name: NPI 试产进度与关口（D2+D1）
+    widgets:
+      - type: bar
+        title: NPI 关口阶段分布
+        entity: npi_trial
+        query:
+          group_by: [stage]
+          aggregates: [{field: work_order_no, op: count, alias: trial_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: pie
+        title: 关口评审结论分布
+        entity: npi_trial
+        query:
+          group_by: [review_conclusion]
+          aggregates: [{field: work_order_no, op: count, alias: review_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 平均问题关闭率(%)
+        entity: npi_trial
+        query:
+          group_by: []
+          aggregates: [{field: issue_close_rate, op: avg, alias: avg_issue_close_rate}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 各阶段试产数量
+        entity: npi_trial
+        query:
+          group_by: [stage]
+          aggregates: [{field: trial_qty, op: sum, alias: trial_qty_total}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 关口评审明细
+        entity: npi_trial
+        query:
+          group_by: [work_order_no, stage, review_conclusion]
+          aggregates: [{field: trial_qty, op: sum, alias: trial_qty}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB3
+    name: 采购与齐套（D5+D6+D4+D1）
+    widgets:
+      - type: kpi
+        title: 有效采购单数
+        entity: purchase_order
+        query:
+          group_by: []
+          aggregates: [{field: po_no, op: count, alias: po_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 未到采购单数
+        entity: purchase_order
+        query:
+          group_by: []
+          aggregates: [{field: po_no, op: count, alias: not_arrived_count}]
+          filters: [{field: record_status, op: eq, value: 有效}, {field: arrival_status, op: eq, value: 未到}]
+      - type: bar
+        title: 到货状态分布
+        entity: purchase_order
+        query:
+          group_by: [arrival_status]
+          aggregates: [{field: po_no, op: count, alias: po_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 采购分类下单分布
+        entity: purchase_order
+        query:
+          group_by: [purchase_category]
+          aggregates: [{field: po_no, op: count, alias: po_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: pie
+        title: 来料检验结果分布
+        entity: incoming_inspection
+        query:
+          group_by: [inspection_result]
+          aggregates: [{field: inspection_no, op: count, alias: inspection_count}]
+          filters: []
+      - type: bar
+        title: 关键料 BOM 明细分布
+        entity: bom_item
+        query:
+          group_by: [material_category]
+          aggregates: [{field: material_code, op: count, alias: key_material_count}]
+          filters: [{field: is_key_material, op: eq, value: true}, {field: enabled, op: eq, value: true}]
+
+  - key: DB4
+    name: IQC 来料质量（D6+D22+D19）
+    widgets:
+      - type: pie
+        title: 来料检验结果分布
+        entity: incoming_inspection
+        query:
+          group_by: [inspection_result]
+          aggregates: [{field: inspection_no, op: count, alias: inspection_count}]
+          filters: []
+      - type: kpi
+        title: 不合格批次不良总数
+        entity: incoming_inspection
+        query:
+          group_by: []
+          aggregates: [{field: defect_qty, op: sum, alias: defect_qty_total}]
+          filters: [{field: inspection_result, op: eq, value: 不合格}]
+      - type: bar
+        title: 不合格物料不良数
+        entity: incoming_inspection
+        query:
+          group_by: [material_code]
+          aggregates: [{field: defect_qty, op: sum, alias: defect_qty}]
+          filters: [{field: inspection_result, op: eq, value: 不合格}]
+      - type: bar
+        title: 不合格缺陷代码分布
+        entity: incoming_inspection
+        query:
+          group_by: [defect_code]
+          aggregates: [{field: defect_qty, op: sum, alias: defect_qty}]
+          filters: [{field: inspection_result, op: eq, value: 不合格}]
+      - type: table
+        title: 来料检验台账
+        entity: incoming_inspection
+        query:
+          group_by: [inspection_no, material_code, lot_no, inspection_result]
+          aggregates: [{field: defect_qty, op: sum, alias: defect_qty}]
+          filters: []
+
+  - key: DB5
+    name: 生产进度与良率（D7+D14+D21）
+    widgets:
+      - type: kpi
+        title: 平均直通率(%)
+        entity: production_task
+        query:
+          group_by: []
+          aggregates: [{field: fpy, op: avg, alias: avg_fpy}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 工序类型任务分布
+        entity: production_task
+        query:
+          group_by: [process_type]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 产线任务分布
+        entity: production_task
+        query:
+          group_by: [line_code]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: pie
+        title: 过站测试结果分布
+        entity: sn_station_log
+        query:
+          group_by: [test_result]
+          aggregates: [{field: station_log_no, op: count, alias: station_count}]
+          filters: [{field: station_status, op: eq, value: 有效}]
+      - type: table
+        title: 生产任务明细
+        entity: production_task
+        query:
+          group_by: [task_no, work_order_no, process_code, first_article_status]
+          aggregates: [{field: fpy, op: avg, alias: fpy}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB6
+    name: 过程与成品质量（D8+D22）
+    widgets:
+      - type: pie
+        title: 检验判定分布
+        entity: ipqc_fqc_record
+        query:
+          group_by: [judgment]
+          aggregates: [{field: inspection_no, op: count, alias: inspection_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 检验类型分布
+        entity: ipqc_fqc_record
+        query:
+          group_by: [inspection_type]
+          aggregates: [{field: inspection_no, op: count, alias: inspection_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: FQC 不合格记录数
+        entity: ipqc_fqc_record
+        query:
+          group_by: []
+          aggregates: [{field: inspection_no, op: count, alias: fqc_fail_count}]
+          filters: [{field: inspection_type, op: eq, value: 成品FQC}, {field: judgment, op: eq, value: 不合格}]
+      - type: bar
+        title: 缺陷代码不良数
+        entity: ipqc_fqc_record
+        query:
+          group_by: [defect_code]
+          aggregates: [{field: defect_qty, op: sum, alias: defect_qty}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: IPQC/FQC 检验台账
+        entity: ipqc_fqc_record
+        query:
+          group_by: [inspection_no, work_order_no, inspection_type, judgment]
+          aggregates: [{field: defect_qty, op: sum, alias: defect_qty}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB7
+    name: 老化与可靠性（D9）
+    widgets:
+      - type: pie
+        title: 可靠性测试结果分布
+        entity: reliability_test
+        query:
+          group_by: [result]
+          aggregates: [{field: test_no, op: count, alias: test_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 测试类型分布
+        entity: reliability_test
+        query:
+          group_by: [test_type]
+          aggregates: [{field: test_no, op: count, alias: test_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 失败样本总数
+        entity: reliability_test
+        query:
+          group_by: []
+          aggregates: [{field: fail_qty, op: sum, alias: fail_qty_total}]
+          filters: [{field: result, op: eq, value: 失败}]
+      - type: table
+        title: 失败测试明细
+        entity: reliability_test
+        query:
+          group_by: [test_no, work_order_no, test_type, defect_code]
+          aggregates: [{field: fail_qty, op: sum, alias: fail_qty}]
+          filters: [{field: result, op: eq, value: 失败}]
+
+  - key: DB8
+    name: ECN 变更（D10+D3）
+    widgets:
+      - type: bar
+        title: ECN 审批状态分布
+        entity: ecn_change
+        query:
+          group_by: [approval_status]
+          aggregates: [{field: ecn_no, op: count, alias: ecn_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: ECN 变更类型分布
+        entity: ecn_change
+        query:
+          group_by: [change_type]
+          aggregates: [{field: ecn_no, op: count, alias: ecn_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: pie
+        title: ECN 执行方式分布
+        entity: ecn_change
+        query:
+          group_by: [exec_method]
+          aggregates: [{field: ecn_no, op: count, alias: ecn_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: BOM 版本状态分布
+        entity: bom_version
+        query:
+          group_by: [version_status]
+          aggregates: [{field: bom_version_no, op: count, alias: bom_count}]
+          filters: []
+      - type: table
+        title: ECN 台账
+        entity: ecn_change
+        query:
+          group_by: [ecn_no, product_code, change_type, approval_status]
+          aggregates: [{field: ecn_no, op: count, alias: ecn_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB9
+    name: 外协风险（D11）
+    widgets:
+      - type: kpi
+        title: 有效外协单数
+        entity: outsourcing_record
+        query:
+          group_by: []
+          aggregates: [{field: outsourcing_no, op: count, alias: outsourcing_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 外协类型分布
+        entity: outsourcing_record
+        query:
+          group_by: [outsourcing_type]
+          aggregates: [{field: outsourcing_no, op: count, alias: outsourcing_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: pie
+        title: 外协回厂检验结果分布
+        entity: outsourcing_record
+        query:
+          group_by: [return_inspection_result]
+          aggregates: [{field: outsourcing_no, op: count, alias: outsourcing_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 外协供应商回厂不良数
+        entity: outsourcing_record
+        query:
+          group_by: [supplier]
+          aggregates: [{field: defect_qty, op: sum, alias: defect_qty}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 外协跟踪台账
+        entity: outsourcing_record
+        query:
+          group_by: [outsourcing_no, work_order_no, outsourcing_type, plan_return_date]
+          aggregates: [{field: issue_qty, op: sum, alias: issue_qty}, {field: returned_qty, op: sum, alias: returned_qty}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB10
+    name: 出货交付与 RMA 返修（D12+D13+D15）
+    widgets:
+      - type: kpi
+        title: 已签收出货单数
+        entity: shipment_record
+        query:
+          group_by: []
+          aggregates: [{field: shipment_no, op: count, alias: signed_shipments}]
+          filters: [{field: sign_status, op: eq, value: 已签收}, {field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 出货数量合计
+        entity: shipment_record
+        query:
+          group_by: []
+          aggregates: [{field: ship_qty, op: sum, alias: shipped_qty_total}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: pie
+        title: 签收状态分布
+        entity: shipment_record
+        query:
+          group_by: [sign_status]
+          aggregates: [{field: shipment_no, op: count, alias: shipment_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: pie
+        title: RMA 状态分布
+        entity: rma_repair
+        query:
+          group_by: [status]
+          aggregates: [{field: rma_no, op: count, alias: rma_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: RMA 判定分布
+        entity: rma_repair
+        query:
+          group_by: [judgment]
+          aggregates: [{field: rma_no, op: count, alias: rma_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: SN 状态分布
+        entity: sn_master
+        query:
+          group_by: [current_status]
+          aggregates: [{field: sn, op: count, alias: sn_count}]
+          filters: []

@@ -15,9 +15,9 @@ from app.adapters.base import (
 )
 from app.adapters.capabilities import DEFAULT_CAPABILITY_MATRIX
 from app.adapters.dingtalk import DingTalkAdapter, HttpDingTalkGateway, InMemoryDingTalkGateway
-from app.adapters.feishu import FeishuAdapter
+from app.adapters.feishu import FeishuAdapter, InMemoryFeishuGateway
 from app.adapters.memory import MemoryAdapter
-from app.adapters.wecom import WeComAdapter
+from app.adapters.wecom import WeComAdapter, InMemoryWeComGateway
 from app.config import Settings
 
 TENANT = 1001
@@ -31,11 +31,15 @@ def _reset_registry():
     registry.reset_adapters()
 
 
-@pytest.fixture(params=["memory", "dingtalk"])
+@pytest.fixture(params=["memory", "dingtalk", "feishu", "wecom"])
 def adapter(request):
     if request.param == "memory":
         return MemoryAdapter(platform="dingtalk")
-    return DingTalkAdapter(gateway=InMemoryDingTalkGateway())
+    if request.param == "dingtalk":
+        return DingTalkAdapter(gateway=InMemoryDingTalkGateway())
+    if request.param == "feishu":
+        return FeishuAdapter(gateway=InMemoryFeishuGateway())
+    return WeComAdapter(gateway=InMemoryWeComGateway())
 
 
 @pytest.fixture
@@ -241,6 +245,8 @@ async def test_callback_signature_verification(ctx):
     for adapter in (
         MemoryAdapter(platform="dingtalk", callback_secret="s3cret"),
         DingTalkAdapter(gateway=InMemoryDingTalkGateway(), callback_secret="s3cret"),
+        FeishuAdapter(gateway=InMemoryFeishuGateway(), callback_secret="s3cret"),
+        WeComAdapter(gateway=InMemoryWeComGateway(), callback_secret="s3cret"),
     ):
         with pytest.raises(PlatformError) as exc:
             await adapter.verify_callback(ctx, {}, body)
@@ -400,14 +406,18 @@ async def test_memory_inspect_assets_reflects_state(ctx):
 
 async def test_capabilities_dingtalk_reference(adapter, ctx):
     caps = await adapter.capabilities(ctx)
-    assert caps == DEFAULT_CAPABILITY_MATRIX["dingtalk"]
-    assert caps["table.create"] == "native"
+    platform = getattr(adapter, "platform", "dingtalk")
+    assert caps == DEFAULT_CAPABILITY_MATRIX[platform]
     assert caps["unique.field"] == "service_fallback"
+    if platform == "dingtalk":
+        assert caps["table.create"] == "native"
 
 
-async def test_stub_adapters_and_capabilities(ctx):
+async def test_feishu_wecom_adapter_capabilities(ctx):
     feishu = FeishuAdapter()
     wecom = WeComAdapter()
+    assert FeishuAdapter.platform == "feishu"
+    assert WeComAdapter.platform == "wecom"
 
     feishu_caps = await feishu.capabilities(ctx)
     assert feishu_caps == DEFAULT_CAPABILITY_MATRIX["feishu"]
@@ -423,23 +433,6 @@ async def test_stub_adapters_and_capabilities(ctx):
     assert wecom_caps["dashboard"] == "service_fallback"
     assert wecom_caps["dashboard.native"] == "service_fallback"
     assert wecom_caps["form.callback"] == "service_fallback"
-
-    for stub in (feishu, wecom):
-        assert stub.platform in ("feishu", "wecom")
-        with pytest.raises(PlatformError) as exc:
-            await stub.create_table(ctx, TableSpec(key="t", name="t"))
-        assert exc.value.code == "PLATFORM_OPERATION_FAILED"
-        assert exc.value.retryable is False
-
-        with pytest.raises(PlatformError) as exc:
-            await stub.delete_asset(ctx, "table", {"table_id": "tbl_1"})
-        assert exc.value.code == "PLATFORM_OPERATION_FAILED"
-
-        # read-only behavior delegates to in-memory storage
-        assert isinstance(await stub.list_users(ctx), list)
-        with pytest.raises(PlatformError) as exc:
-            await stub.get_user(ctx, "u_missing")
-        assert exc.value.raw_status == 404
 
 
 # --- tenant isolation -------------------------------------------------------

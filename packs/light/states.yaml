@@ -1,0 +1,41 @@
+entity: lighting_order
+main_object: order_no
+initial_state: 设计中
+states:
+  - {key: 设计中, label: 设计中, terminal: false}
+  - {key: 采购中, label: 采购中, terminal: false}
+  - {key: 待生产, label: 待生产, terminal: false}
+  - {key: 生产中, label: 生产中, terminal: false}
+  - {key: 老化测试中, label: 老化测试中, terminal: false}
+  - {key: 待包装出货, label: 待包装出货, terminal: false}
+  - {key: 待安装验收, label: 待安装验收, terminal: false}
+  - {key: 已出货, label: 已出货, terminal: false}
+  - {key: 已完成, label: 已完成, terminal: false}
+  - {key: 已暂停, label: 已暂停, terminal: false}
+  - {key: 已终止, label: 已终止, terminal: true}
+  - {key: 返工中, label: 返工中, terminal: false}
+guards:
+  has_bom_locked: "bom_version != None and bom_version != ''"
+transitions:
+  - {from: 设计中, to: 采购中, action: lock_bom, label: BOM 锁版, roles: [R3], guard: has_bom_locked}
+  - {from: 采购中, to: 待生产, action: kitting_complete, label: 齐套待生产, roles: [R9, R8]}
+  - {from: 待生产, to: 生产中, action: issue_work_order, label: 工单下发, roles: [R9]}
+  - {from: 生产中, to: 老化测试中, action: start_aging, label: 开始老化测试, roles: [R12, R10]}
+  - {from: 老化测试中, to: 待包装出货, action: photometric_pass, label: 光电测试合格, roles: [R12]}
+  - {from: 待包装出货, to: 已出货, action: ship_order, label: 包装出货, roles: [R8, R10]}
+  - {from: 待包装出货, to: 待安装验收, action: ship_engineering_order, label: 工程出货转安装验收, roles: [R8, R14]}
+  - {from: 已出货, to: 待安装验收, action: require_installation, label: 转待安装验收, roles: [R14, R2]}
+  - {from: 已出货, to: 已完成, action: sign_received, label: 签收确认, roles: [R2, R8]}
+  - {from: 待安装验收, to: 已完成, action: acceptance_pass, label: 验收通过, roles: [R14, R2]}
+  - {from: 生产中, to: 返工中, action: rework_from_production, label: 生产返工, roles: [R9, R10]}
+  - {from: 老化测试中, to: 返工中, action: rework_from_aging, label: 老化返工, roles: [R12, R9]}
+  - {from: 待包装出货, to: 返工中, action: rework_from_photometric, label: 光电不合格返工, roles: [R12, R9]}
+  - {from: 返工中, to: 待包装出货, action: rework_pass_to_ship, label: 复检合格回待包装, roles: [R12, R9]}
+  - {from: 返工中, to: 生产中, action: rework_back_to_production, label: 返工回生产, roles: [R9]}
+  - {from: 返工中, to: 老化测试中, action: rework_back_to_aging, label: 返工回复测老化, roles: [R12, R9]}
+  - {from: 采购中, to: 已暂停, action: suspend_order, label: 暂停订单, roles: [R9, R2, R1]}
+  - {from: 采购中, to: 已终止, action: terminate_order, label: 终止订单, roles: [R9, R2, R1]}
+  - {from: 生产中, to: 已暂停, action: suspend_production, label: 暂停生产, roles: [R9, R2, R1]}
+  - {from: 生产中, to: 已终止, action: terminate_production, label: 终止生产, roles: [R9, R2, R1]}
+  - {from: 已暂停, to: 设计中, action: resume_order, label: 恢复订单, roles: [R15, R9]}
+  - {from: 已完成, to: 设计中, action: reopen_order, label: 重开订单, roles: [R15]}

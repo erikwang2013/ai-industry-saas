@@ -1,0 +1,230 @@
+agents:
+  - key: G1
+    name: 批次总控 Agent
+    triggers: [schedule, qa]
+    qa_roles: [R1, R9, R14]
+    read_entities: [charger_batch, sales_order, spec_review, purchase_order, production_task, aging_test_record, safety_test_record, qc_inspection, packing_shipment, certification_record, base_operation_log]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        risks:
+          type: array
+          items:
+            type: object
+            properties:
+              batch_no: {type: string}
+              order_no: {type: string}
+              reason: {type: string}
+              level: {type: string, enum: [高, 中, 低]}
+            required: [batch_no, reason]
+            additionalProperties: false
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              batch_no: {type: string}
+              order_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+        no_data_notice: {type: string}
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G1.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G2
+    name: 规格评审与合规 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [spec_review, certification_record, charger_bom, charger_batch]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        review_risks: {type: array, items: {type: string}}
+        missing_checks: {type: array, items: {type: string}}
+        cert_coverage_risks: {type: array, items: {type: string}}
+        cert_expiry_risks: {type: array, items: {type: string}}
+        summary: {type: string}
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              batch_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [review_risks, summary]
+      additionalProperties: false
+    prompt_file: prompts/G2.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G3
+    name: 采购齐套 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [charger_bom, purchase_order, material_lot, iqc_inspection, charger_batch, base_partner_master, unplanned_change]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        kitting_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              batch_no: {type: string}
+              material_code: {type: string}
+              reason: {type: string}
+            required: [batch_no, reason]
+            additionalProperties: false
+        reminders: {type: array, items: {type: object}}
+        shortage_summary: {type: string}
+        substitute_suggestions: {type: array, items: {type: object}}
+      required: [summary, kitting_risks]
+      additionalProperties: false
+    prompt_file: prompts/G3.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G4
+    name: 来料质量 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [iqc_inspection, material_lot, purchase_order, base_partner_master, complaint_recall]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        supplier_trends:
+          type: array
+          items:
+            type: object
+            properties:
+              supplier: {type: string}
+              defect_rate: {type: number}
+              reason: {type: string}
+            required: [supplier, reason]
+            additionalProperties: false
+        inspection_suggestions: {type: array, items: {type: string}}
+        isolated_impact_scope: {type: array, items: {type: object}}
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G4.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G5
+    name: 产能与老化负荷 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [production_resource, production_task, aging_test_record, base_work_calendar, outsourcing_record]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        line_loads: {type: array, items: {type: object}}
+        aging_room_loads: {type: array, items: {type: object}}
+        queue_forecast: {type: string}
+        bottleneck: {type: string}
+        schedule_suggestions: {type: array, items: {type: string}}
+        outsourcing_suggestions: {type: array, items: {type: string}}
+      required: [queue_forecast, bottleneck]
+      additionalProperties: false
+    prompt_file: prompts/G5.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G6
+    name: 安规与质量 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [safety_test_record, aging_test_record, qc_inspection, rework_record, production_resource, charger_batch]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        fatal_findings: {type: array, items: {type: object}}
+        repeated_failures: {type: array, items: {type: object}}
+        rework_trend: {type: string}
+        root_cause_hypothesis: {type: string}
+        retest_risks: {type: array, items: {type: string}}
+      required: [summary, root_cause_hypothesis]
+      additionalProperties: false
+    prompt_file: prompts/G6.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G7
+    name: 认证放行 Agent
+    triggers: [schedule, event]
+    qa_roles: []
+    read_entities: [certification_record, charger_batch, packing_shipment, spec_review, qc_inspection]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        expiring_certs: {type: array, items: {type: object}}
+        blocked_batches: {type: array, items: {type: object}}
+        release_checklist: {type: array, items: {type: string}}
+        renewal_priority: {type: array, items: {type: string}}
+      required: [summary, release_checklist]
+      additionalProperties: false
+    prompt_file: prompts/G7.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G8
+    name: 客诉追溯 Agent
+    triggers: [event]
+    qa_roles: []
+    read_entities: [complaint_recall, charger_batch, material_lot, batch_material_usage, packing_shipment, aging_test_record, safety_test_record, qc_inspection, rework_record]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        trace_summary: {type: string}
+        affected_batches: {type: array, items: {type: string}}
+        affected_customers: {type: array, items: {type: string}}
+        material_lots: {type: array, items: {type: string}}
+        similar_risk_batches: {type: array, items: {type: object}}
+        recall_suggestion: {type: string}
+      required: [trace_summary, affected_batches, affected_customers]
+      additionalProperties: false
+    prompt_file: prompts/G8.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G9
+    name: 批次复盘 Agent
+    triggers: [event]
+    qa_roles: []
+    read_entities: [charger_batch, production_task, aging_test_record, safety_test_record, qc_inspection, rework_record, responsibility_record, complaint_recall, unplanned_change]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        close_report: {type: string}
+        first_pass_yield: {type: number}
+        aging_defect_stats: {type: object}
+        safety_defect_stats: {type: object}
+        exception_count: {type: integer}
+        retrospective_suggestions: {type: array, items: {type: string}}
+      required: [close_report, first_pass_yield]
+      additionalProperties: false
+    prompt_file: prompts/G9.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}

@@ -1,0 +1,37 @@
+entity: work_order
+main_object: work_order_no
+initial_state: 待立项
+states:
+  - {key: 待立项, label: 待立项, terminal: false}
+  - {key: 待备料, label: 待备料, terminal: false}
+  - {key: 备料中, label: 备料中, terminal: false}
+  - {key: 待生产, label: 待生产, terminal: false}
+  - {key: 生产中, label: 生产中, terminal: false}
+  - {key: 待出货, label: 待出货, terminal: false}
+  - {key: 已出货, label: 已出货, terminal: false}
+  - {key: 已完成, label: 已完成, terminal: false}
+  - {key: 返工中, label: 返工中, terminal: false}
+  - {key: 已暂停, label: 已暂停, terminal: false}
+  - {key: 已终止, label: 已终止, terminal: true}
+guards:
+  has_current_bom: "has_attachment('current_bom_version')"
+transitions:
+  - {from: 待立项, to: 待备料, action: approve_work_order, label: 立项评审通过, roles: [R2, R3]}
+  - {from: 待备料, to: 备料中, action: start_procurement, label: 采购拆单/下单, roles: [R5, R2], guard: has_current_bom}
+  - {from: 备料中, to: 待生产, action: material_ready, label: 齐套待生产, roles: [R2, R9], guard: has_current_bom}
+  - {from: 待生产, to: 生产中, action: first_article_confirm, label: 首件确认投产, roles: [R9, R12]}
+  - {from: 生产中, to: 待出货, action: release_to_shipment, label: FQC 放行/老化通过, roles: [R12, R2]}
+  - {from: 待出货, to: 已出货, action: confirm_shipment, label: 包装出货确认, roles: [R13, R4]}
+  - {from: 已出货, to: 已完成, action: close_work_order, label: 客户签收/工单关闭, roles: [R4, R2]}
+  - {from: 生产中, to: 返工中, action: start_rework, label: 发起返工, roles: [R9, R12, R2]}
+  - {from: 待出货, to: 返工中, action: start_rework_before_ship, label: 出货前返工, roles: [R12, R2]}
+  - {from: 返工中, to: 待出货, action: rework_complete_to_ship, label: 返工复检合格待出货, roles: [R12, R2]}
+  - {from: 返工中, to: 生产中, action: rework_complete_to_production, label: 返工复检合格回生产中, roles: [R12, R2]}
+  - {from: 已暂停, to: 备料中, action: resume_to_material, label: 恢复备料中, roles: [R15, R2]}
+  - {from: 已暂停, to: 待生产, action: resume_to_waiting_production, label: 恢复待生产, roles: [R15, R2]}
+  - {from: 已暂停, to: 生产中, action: resume_to_production, label: 恢复生产中, roles: [R15, R2]}
+  - {from: 已暂停, to: 待出货, action: resume_to_waiting_shipment, label: 恢复待出货, roles: [R15, R2]}
+  - {from: 已暂停, to: 已终止, action: terminate_work_order, label: 终止工单, roles: [R1, R2]}
+  - {from: 待立项, to: 已终止, action: cancel_work_order, label: 取消订单/工单, roles: [R2, R1]}
+  - {from: 已完成, to: 待出货, action: reopen_completed_to_shipment, label: 重开待出货, roles: [R15, R1]}
+  - {from: 已完成, to: 生产中, action: reopen_completed_to_production, label: 重开生产中, roles: [R15, R1]}

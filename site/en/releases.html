@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Releases · ai-industry-saas — From mold-only blueprint to universal base + packs</title>
-<meta name="description" content="ai-industry-saas release log: v1.0.0 mold-only multi-platform baseline; v2.0.0 refactor to universal base + 7 industry packs; detailed design 00-04 &amp; dev task plan v1.0; v2.0.1 project rename to ai-industry-saas and static site launch.">
-<meta name="keywords" content="ai-industry-saas releases, changelog, v2.0.0, v2.0.1, universal base, industry packs, detailed design, dev task plan">
+<title>Releases · ai-industry-saas — From blueprint to a runnable service</title>
+<meta name="description" content="ai-industry-saas release log: v2.3.0 P4 lifecycle, 7 industry packs, three-platform adapters and versioned business directories; v2.2.0 API versioning (/api/v1, /admin/api/v1); v2.1.0 P0-P3 core implementation; v2.0.0 universal base + industry packs; v2.0.1 static site launch.">
+<meta name="keywords" content="ai-industry-saas releases, changelog, v2.3.0, v2.2.0, v2.1.0, P4, industry packs, Feishu, WeCom, versioned directories">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -17,22 +17,22 @@
 <meta property="og:site_name" content="ai-industry-saas">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
-<meta property="og:title" content="Releases · ai-industry-saas — From mold-only blueprint to universal base + packs">
-<meta property="og:description" content="ai-industry-saas release log: v1.0.0 mold-only multi-platform baseline; v2.0.0 refactor to universal base + 7 industry packs; detailed design 00-04 &amp; dev task plan v1.0; v2.0.1 project rename to ai-industry-saas and static site launch.">
+<meta property="og:title" content="Releases · ai-industry-saas — From blueprint to a runnable service">
+<meta property="og:description" content="ai-industry-saas release log: v2.3.0 P4 lifecycle, 7 industry packs, three-platform adapters and versioned business directories; v2.2.0 API versioning (/api/v1, /admin/api/v1); v2.1.0 P0-P3 core implementation; v2.0.0 universal base + industry packs; v2.0.1 static site launch.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/releases.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Releases · ai-industry-saas — From mold-only blueprint to universal base + packs">
-<meta name="twitter:description" content="ai-industry-saas release log: v1.0.0 mold-only multi-platform baseline; v2.0.0 refactor to universal base + 7 industry packs; detailed design 00-04 &amp; dev task plan v1.0; v2.0.1 project rename to ai-industry-saas and static site launch.">
+<meta name="twitter:title" content="Releases · ai-industry-saas — From blueprint to a runnable service">
+<meta name="twitter:description" content="ai-industry-saas release log: v2.3.0 P4 lifecycle, 7 industry packs, three-platform adapters and versioned business directories; v2.2.0 API versioning (/api/v1, /admin/api/v1); v2.1.0 P0-P3 core implementation; v2.0.0 universal base + industry packs; v2.0.1 static site launch.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
-  "name": "Releases · ai-industry-saas — From mold-only blueprint to universal base + packs",
+  "name": "Releases · ai-industry-saas — From blueprint to a runnable service",
   "description": "ai-industry-saas release log: v1.0.0 mold-only multi-platform baseline; v2.0.0 refactor to universal base + 7 industry packs; detailed design 00-04 & dev task plan v1.0; v2.0.1 project rename to ai-industry-saas and static site launch.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/releases.html",
   "inLanguage": "en",
@@ -77,28 +77,69 @@
 <section class="release-hero">
   <div class="container">
     <p class="eyebrow">RELEASES</p>
-    <h1>From a mold-only blueprint to universal base + packs</h1>
-    <p class="lead">Tracks the evolution of the blueprint and design documents. Currently at the blueprint & design-docs stage (v2.0, 2026-12-25) with no application release yet; version labels follow document headers.</p>
+    <h1>From blueprint to a runnable service</h1>
+    <p class="lead">Tracks the project from blueprint and design documents to a runnable implementation. Latest release v2.3.0 (2026-12-26): P0-P4 core, 7 industry pack definitions and first increments of the DingTalk / Feishu / WeCom adapters, with 354 tests passing; real platform sandboxes, P6/P7 per-pack acceptance and P8 security/live acceptance remain pending.</p>
     <div class="release-meta">
-      <span class="badge badge--honey">Latest v2.0.1 · site launch</span>
-      <span class="badge">Base plan v2.0</span>
-      <span class="badge badge--cyan">Detailed design 00-04 v1.0</span>
-      <span class="badge">Dev task plan v1.0</span>
+      <span class="badge badge--honey">Latest v2.3.0 · P4 + 7 packs + three-platform adapters</span>
+      <span class="badge">Versioned business dirs app/v1</span>
+      <span class="badge badge--cyan">354 tests passing</span>
+      <span class="badge">Implementation progress v2.3.0</span>
     </div>
-    <span class="section-cameo"><img src="../assets/img/en/pet/leilei-dozing.svg" alt="Leilei dozing" width="48" height="48" loading="lazy"><span>Leilei: docs stage — the service is still dozing; once P0 starts, inspection begins.</span></span>
+    <span class="section-cameo"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei on-duty form" width="48" height="48" loading="lazy"><span>Leilei: now on duty — base, 7 packs and three-platform adapters are in place; live platform sandbox testing is on its way.</span></span>
   </div>
 </section>
 <div class="container">
   <div class="release-list">
-    ['<article class="release-item reveal"><div class="release-head"><span class="ver">v2.0.1</span><span class="date">2026-12-25</span><span class="latest">Latest</span></div><h2 class="rel-title">Project rename &amp; static site launch</h2><p class="rel-summary">Project names unified to ai-industry-saas (multi-platform) and ai-industry (self-hosted); README intro and roadmap aligned with detailed design and dev plan; bilingual static site launched with Leilei the pet, site search, image zoom lightbox, donate QR codes, 404 page and SEO.</p></article>', '<article class="release-item reveal"><div class="release-head"><span class="ver">v2.0 Detailed design</span><span class="date">2026-12-23</span></div><h2 class="rel-title">Detailed design 00-04 &amp; dev task plan v1.0</h2><p class="rel-summary">Added five development-grade design docs (architecture &amp; platform adaptation; data model &amp; runtime storage; pack engine, onboarding &amp; switching; forms, automations, notifications, approvals &amp; tool gateway; Agents, dashboards, security, testing &amp; 7-pack configuration); dev task plan v1.0: P0-P8, 22 weeks / 11 sprints, ~315 person-days (300-340 incl. 15% buffer), roles, quality gates and DoD.</p></article>', '<article class="release-item reveal"><div class="release-head"><span class="ver">v2.0.0</span><span class="date">2026-12-22</span></div><h2 class="rel-title">Refactor to universal base + industry packs</h2><p class="rel-summary">Refactored from a mold-only blueprint to universal base + industry packs: added 7 initial packs (MOLD, TEXT, CONS, CHGR, LIGHT, FURN, DSGN); base plan v2.0: B1-B20, IP1-IP12, INIT1-INIT9, SW1-SW10, S1-S10, T1-T18, SEC1-SEC19, GP1-GP15; multi-platform and self-hosted editions share one business definition.</p></article>', '<article class="release-item reveal"><div class="release-head"><span class="ver">v1.0.0</span><span class="date">2026-12-22</span></div><h2 class="rel-title">Mold-only multi-platform baseline (historical)</h2><p class="rel-summary">The original mold collaborative management AI Agent workflow (multi-platform) blueprint; superseded by the v2.0.0 universal base + industry packs refactor and kept as the historical v1.0.0 tag.</p></article>']
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.3.0</span><span class="date">2026-12-26</span><span class="latest">Latest</span></div>
+      <h2 class="rel-title">P4 lifecycle + 7 industry packs + three-platform adapters + versioned business directories</h2>
+      <p class="rel-summary">P4 core completed: tenant override layer B20 (validate/approve/apply/rollback/upgrade compatibility), same-pack upgrade IP7 (diff/snapshot/incremental apply/compensation/rollback), controlled switch SW1-SW10, archive management and retention cleanup (PackArchive + Alembic 0002), health drift inspection and reconcile. Added TEXT / CONS / CHGR / LIGHT / FURN / DSGN packs so all 7 pack definitions are in place and pass validation plus install tests. Feishu and WeCom adapters implement the full S9 contract (in-memory/HTTP gateways + contract tests). API and business directories are versioned in lockstep (app/v1/{api,pack,flow,agents}, shared kernel stays in app/). Console tenant-detail lifecycle page and CLI pack drift/reconcile added; 354 tests passing.</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">Implementation progress ↗</a>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.2.0</span><span class="date">2026-12-25</span></div>
+      <h2 class="rel-title">API versioning (/api/v1, /admin/api/v1)</h2>
+      <p class="rel-summary">Service APIs are unified under /api/v1/* and Console admin APIs under /admin/api/v1/*, with legacy unversioned paths removed; hosted-page JS, internal links, design docs/task plan and tests were updated; API versioning tests added; README gained the project directory, startup/test, first onboarding flow, API and configuration sections (249 tests passing).</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.1.0</span><span class="date">2026-12-25</span></div>
+      <h2 class="rel-title">P0-P3 core base, pack engine, flow framework and Agent runtime</h2>
+      <p class="rel-summary">FastAPI service, control-plane models and Alembic 0001, Console auth/RBAC/session, pack validation/publish/transactional install/compensating rollback/self-check/activate, Guard DSL state machine and WriteGate, record/notification/approval/automation/callback frameworks, ToolGateway S1-S10 / AgentRunner / QAService, hosted form/dashboard/Q&amp;A pages, full MOLD pack YAML, Docker / Compose / CI and adapter contract tests (249 tests passing).</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">Implementation progress ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.0.1</span><span class="date">2026-12-25</span></div>
+      <h2 class="rel-title">Project rename &amp; static site launch</h2>
+      <p class="rel-summary">Project names unified to ai-industry-saas (multi-platform) and ai-industry (self-hosted); README intro and roadmap aligned with detailed design and dev plan; bilingual static site launched with Leilei the pet, site search, image zoom lightbox, donate QR codes, 404 page and SEO.</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.0 Detailed design</span><span class="date">2026-12-23</span></div>
+      <h2 class="rel-title">Detailed design 00-04 &amp; dev task plan v1.0</h2>
+      <p class="rel-summary">Added five development-grade design docs (architecture &amp; platform adaptation; data model &amp; runtime storage; pack engine, onboarding &amp; switching; forms, automations, notifications, approvals &amp; tool gateway; Agents, dashboards, security, testing &amp; 7-pack configuration); dev task plan v1.0: P0-P8, 22 weeks / 11 sprints, ~315 person-days (300-340 incl. 15% buffer), roles, quality gates and DoD.</p>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.0.0</span><span class="date">2026-12-22</span></div>
+      <h2 class="rel-title">Refactor to universal base + industry packs</h2>
+      <p class="rel-summary">Refactored from a mold-only blueprint to universal base + industry packs: added 7 initial packs (MOLD, TEXT, CONS, CHGR, LIGHT, FURN, DSGN); base plan v2.0: B1-B20, IP1-IP12, INIT1-INIT9, SW1-SW10, S1-S10, T1-T18, SEC1-SEC19, GP1-GP15; multi-platform and self-hosted editions share one business definition.</p>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v1.0.0</span><span class="date">2026-12-22</span></div>
+      <h2 class="rel-title">Mold-only multi-platform baseline (historical)</h2>
+      <p class="rel-summary">The original mold collaborative management AI Agent workflow (multi-platform) blueprint; superseded by the v2.0.0 universal base + industry packs refactor and kept as the historical v1.0.0 tag.</p>
+    </article>
   </div>
   <div class="section-head reveal" style="margin-top:20px">
     <p class="eyebrow">NEXT</p>
-    <h2>Planned releases follow P0-P8</h2>
-    <p class="lead">Implementation has not started: P0 platform PoC & pack spec → P1 base & DingTalk reference → P2 flow framework & MOLD pack → P3 Agent/dashboards → P4 onboarding & switch → P5 remaining 6 packs → P6 Feishu → P7 WeCom → P8 QA & acceptance; 22 weeks / 11 sprints, ~315 person-days.</p>
+    <h2>Platform sandboxes and P8 launch</h2>
+    <p class="lead">Remaining P6/P7 work: per-pack install self-checks and critical-path E2E for 7 packs on Feishu / WeCom, the WeCom template import wizard, platform app review and authorisation materials. P8: three-platform regression, security/penetration, backup recovery, performance quotas, production deployment and training. Real platform sandboxes and the real LLM channel will be verified once credentials are available; see the implementation progress doc for details and known gaps.</p>
     <div class="doc-actions">
-      <a class="btn" href="features.html#phases">See P0-P8 details</a>
-      <a class="btn btn--ghost" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">Dev task plan ↗</a>
+      <a class="btn" href="features.html#phases">See P0-P8 status</a>
+      <a class="btn btn--ghost" href="install.html">Local run &amp; tests</a>
+      <a class="btn btn--ghost" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">Implementation progress ↗</a>
     </div>
   </div>
 </div>
@@ -112,7 +153,7 @@
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Currently at the blueprint & design-docs stage.</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.3.0 (P0-P4 core + 7 industry packs + three-platform adapters).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -144,7 +185,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · Blueprint & design-docs stage</span>
+      <span>© <span data-year>2026</span> erik · v2.3.0 · implementation stage</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>
   </div>

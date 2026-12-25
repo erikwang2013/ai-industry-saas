@@ -1,0 +1,110 @@
+expected_counts:
+  tables: 26
+  roles: 14
+  forms: 29
+  automations: 25
+  agents: 9
+  dashboards: 10
+
+required_entities:
+  - design_project
+  - design_lead
+  - design_contract
+  - payment_milestone
+  - requirement_confirmation
+  - design_task
+  - design_version
+  - review_record
+  - revision_round
+  - scope_change
+  - outsourcing_task
+  - delivery_acceptance
+  - project_review
+  - after_sale_request
+  - dsgn_notification_rule
+  - base_operation_log
+  - base_notification_outbox
+  - base_agent_run
+  - base_partner_master
+  - base_approval_record
+  - base_work_calendar
+  - base_sys_config
+  - base_data_request
+  - base_notification_preference
+  - design_service_dict
+  - deliverable_item
+
+required_roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14]
+required_forms: [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, F25, F26, F27, F28, F29]
+required_automations: [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25]
+required_agents: [G1, G2, G3, G4, G5, G6, G7, G8, G9]
+required_dashboards: [DB1, DB2, DB3, DB4, DB5, DB6, DB7, DB8, DB9, DB10]
+required_poka_yoke: [PY1, PY2, PY3, PY4, PY5, PY6, PY7, PY8, PY9, PY10, PY11, PY12, PY13, PY14, PY15, PY16, PY17, PY18, PY19, PY20, PY21, PY22, PY23, PY24, PY25, PY26]
+
+assertions:
+  - id: DSGN-A01
+    type: entity_field
+    entity: design_project
+    field: project_no
+    required: true
+    unique: true
+
+  - id: DSGN-A02
+    type: entity_field
+    entity: design_project
+    field: status
+    options: [需求确认中, 设计中, 内部评审中, 客户评审中, 修改中, 待定稿, 已定稿, 待交付, 待客户验收, 待结算, 已完成, 已暂停, 已终止]
+
+  - id: DSGN-A03
+    type: state_initial
+    entity: design_project
+    initial_state: 需求确认中
+
+  - id: DSGN-A04
+    type: state_transition
+    entity: design_project
+    from: 需求确认中
+    to: 设计中
+    action: confirm_requirement
+    roles: [R4, R7]
+    guard: prepayment_cleared
+
+  - id: DSGN-A05
+    type: state_transition
+    entity: design_project
+    from: 待客户验收
+    to: 待结算
+    action: customer_acceptance_passed
+    roles: [R4, R10]
+    guard: acceptance_attachment_present
+
+  - id: DSGN-A06
+    type: form_validation
+    form: F10
+    entity: design_version
+    requires_server_validation: true
+    required_contains: file_hash
+
+  - id: DSGN-A07
+    type: form_action
+    form: F14
+    entity: design_project
+    action: confirm_final
+    roles: [R3, R13, R4]
+
+  - id: DSGN-A08
+    type: form_action
+    form: F7
+    entity: requirement_confirmation
+    action: confirm_requirement
+    roles: [R7, R4, R5]
+
+  - id: DSGN-A09
+    type: agent_write_tools
+    agent: G1
+    allowed: [update_ai_summary, update_ai_impact_summary, create_outbox_notification]
+
+  - id: DSGN-A10
+    type: agent_qa_roles
+    agent: G1
+    qa_roles: [R1, R14]

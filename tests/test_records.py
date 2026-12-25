@@ -7,9 +7,9 @@ import pytest
 
 from app.adapters.base import AdapterContext, Record, TableRef
 from app.errors import AppError, ErrorCode
-from app.flow.records import RecordService
-from app.flow.state_machine import StateMachine
-from app.flow.write_gate import IdempotencyGuard
+from app.v1.flow.records import RecordService
+from app.v1.flow.state_machine import StateMachine
+from app.v1.flow.write_gate import IdempotencyGuard
 
 TENANT = {"id": 1, "status": "active"}
 BINDING = {"status": "active", "pack_id": "MOLD", "pack_version": "1.0.0"}

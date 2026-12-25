@@ -1,0 +1,667 @@
+entities:
+  # ---------- 核心业务表 D1-D18 ----------
+  - key: charger_batch
+    name: D1
+    label: 批次主表
+    main_object: true
+    fields:
+      - {key: batch_no, label: 批次号, type: string, required: true, unique: true, meta: {coding_rule: batch_no, format: "CH+YYMM+产线码+流水，如 CH2612-A01-0001"}}
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: sales_order.order_no, meta: {ref_field: order_no}}
+      - {key: customer, label: 客户, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 客户}}
+      - {key: product_model, label: 产品型号, type: string, required: true, unique: false}
+      - {key: product_type, label: 产品类型, type: enum, required: true, unique: false, options: [电源适配器, 充电器, 快充头, 无线充], meta: {dict: product_type}}
+      - {key: input_voltage, label: 输入电压规格, type: string, required: false, unique: false}
+      - {key: input_frequency, label: 输入频率, type: string, required: false, unique: false}
+      - {key: output_voltage, label: 输出电压规格, type: string, required: false, unique: false}
+      - {key: output_current, label: 输出电流规格, type: string, required: false, unique: false}
+      - {key: rated_power, label: 额定功率(W), type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true, max: 400}}
+      - {key: interface_type, label: 接口类型, type: enum, required: true, unique: false, options: [USB-A, USB-C, Type-C PD, Micro-USB, DC 圆口, 无线 Qi], meta: {dict: interface_type}}
+      - {key: certification_standards, label: 认证标准, type: enum, required: true, unique: false, options: [CCC, CE, UL, FCC, PSE, UKCA, CB], meta: {dict: certification_standard, multi: true}}
+      - {key: plan_quantity, label: 计划数量, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: completed_quantity, label: 已完工数量, type: integer, required: false, unique: false, meta: {default: 0, min: 0}}
+      - {key: shipped_quantity, label: 已出货数量, type: integer, required: false, unique: false, meta: {default: 0, min: 0}}
+      - {key: status, label: 当前状态, type: enum, required: true, unique: false, options: [待评审, 评审中, 采购中, 待生产, 生产中, 待老化, 老化中, 待安规, 安规测试中, 待QC, 待出货, 已出货, 已完成, 返工中, 已暂停, 已终止], meta: {dict: batch_status, default: 待评审}}
+      - {key: current_process, label: 当前工序, type: reference, required: false, unique: false, ref: charger_process_dict.process_code, meta: {ref_field: process_code}}
+      - {key: responsible_line, label: 责任产线, type: reference, required: false, unique: false, ref: production_resource.resource_code, meta: {ref_field: resource_code}}
+      - {key: batch_owner, label: 批次负责人, type: user, required: true, unique: false}
+      - {key: trace_code, label: 整批追溯码, type: string, required: false, unique: true, meta: {note: 生成后用于扫码追溯与箱唛核对}}
+      - {key: ai_summary, label: AI 批次摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_summary}}
+      - {key: frozen, label: 冻结状态, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: freeze_record, label: 解冻/冻结记录, type: text, required: false, unique: false}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: sales_order
+    name: D2
+    label: 客户订单表
+    main_object: false
+    fields:
+      - {key: order_no, label: 订单号, type: string, required: true, unique: true, meta: {coding_rule: order_no}}
+      - {key: customer, label: 客户, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 客户}}
+      - {key: external_po_no, label: 客户外部 PO 号, type: string, required: true, unique: false}
+      - {key: order_date, label: 订单日期, type: date, required: true, unique: false}
+      - {key: delivery_date, label: 交期, type: date, required: true, unique: false, meta: {note: 不得早于订单日期}}
+      - {key: product_model, label: 产品型号, type: string, required: true, unique: false}
+      - {key: product_type, label: 产品类型, type: enum, required: true, unique: false, options: [电源适配器, 充电器, 快充头, 无线充], meta: {dict: product_type}}
+      - {key: quantity, label: 数量, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: spec_summary, label: 产品规格概要, type: text, required: false, unique: false}
+      - {key: unit_price, label: 单价, type: decimal, required: false, unique: false, meta: {sensitive: true, min: 0}}
+      - {key: amount, label: 金额, type: decimal, required: false, unique: false, meta: {sensitive: true, min: 0}}
+      - {key: status, label: 订单状态, type: enum, required: true, unique: false, options: [待评审, 评审中, 已确认, 生产中, 部分交付, 已交付, 已暂停, 已终止], meta: {dict: order_status, default: 待评审}}
+      - {key: related_batches, label: 关联批次, type: text, required: false, unique: false, meta: {note: 一单多批，批次号列表，反向由 charger_batch.order_no 关联}}
+      - {key: sales_owner, label: 销售负责人, type: user, required: true, unique: false}
+      - {key: order_attachment, label: 订单附件, type: attachment, required: false, unique: false, meta: {note: PO/合同受控链接}}
+      - {key: ai_summary, label: AI 订单摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_summary}}
+
+  - key: spec_review
+    name: D3
+    label: 规格评审表
+    main_object: false
+    fields:
+      - {key: review_no, label: 评审单号, type: string, required: true, unique: true, meta: {coding_rule: spec_review_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: order_no, label: 订单号, type: reference, required: true, unique: false, ref: sales_order.order_no, meta: {ref_field: order_no}}
+      - {key: input_voltage_range, label: 输入电压范围, type: string, required: true, unique: false}
+      - {key: input_frequency, label: 输入频率, type: string, required: false, unique: false}
+      - {key: output_voltage, label: 输出电压, type: string, required: true, unique: false}
+      - {key: output_current, label: 输出电流, type: string, required: true, unique: false}
+      - {key: rated_power, label: 额定功率, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true, max: 400}}
+      - {key: output_interface, label: 输出接口, type: enum, required: true, unique: false, options: [USB-A, USB-C, Type-C PD, Micro-USB, DC 圆口, 无线 Qi], meta: {dict: interface_type}}
+      - {key: fast_charge_protocol, label: 快充协议, type: enum, required: true, unique: false, options: [QC2.0, QC3.0, PD2.0, PD3.0, PPS, BC1.2, Apple 2.4A, Qi], meta: {dict: fast_charge_protocol, multi: true}}
+      - {key: efficiency_grade, label: 能效等级, type: enum, required: true, unique: false, options: [DoE VI, CoC Tier2, GB 20943], meta: {dict: efficiency_grade}}
+      - {key: safety_standard, label: 安规标准, type: enum, required: true, unique: false, options: [CCC, CE, UL, FCC, PSE, UKCA, CB], meta: {dict: certification_standard, multi: true}}
+      - {key: cert_ref, label: 关联证书, type: reference, required: false, unique: false, ref: certification_record.cert_no, meta: {ref_field: cert_no}}
+      - {key: flame_retardant_grade, label: 外壳阻燃等级, type: enum, required: true, unique: false, options: [UL94 V-0, UL94 V-1, UL94 V-2]}
+      - {key: key_component_scheme, label: 关键器件方案, type: text, required: true, unique: false, meta: {note: IC 型号/变压器规格}}
+      - {key: signers, label: 会签人, type: text, required: false, unique: false, meta: {note: 会签顺序 研发→认证→品质→采购，按记录动态指定}}
+      - {key: review_conclusion, label: 评审结论, type: enum, required: false, unique: false, options: [通过, 有条件通过, 驳回], meta: {dict: review_conclusion}}
+      - {key: rectification_conditions, label: 整改条件, type: text, required: false, unique: false}
+      - {key: review_date, label: 评审日期, type: date, required: false, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: true, unique: false, meta: {note: 规格书/客户承认书，大文件走云盘链接或对象存储}}
+      - {key: ai_risk_summary, label: AI 风险摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_summary}}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: charger_bom
+    name: D4
+    label: BOM 表
+    main_object: false
+    fields:
+      - {key: bom_version, label: BOM 版本号, type: string, required: true, unique: false, meta: {unique_with: [product_model, material_code]}}
+      - {key: batch_no, label: 批次号, type: reference, required: false, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: product_model, label: 产品型号, type: string, required: true, unique: false, meta: {unique_with: [bom_version, material_code]}}
+      - {key: material_code, label: 物料编码, type: string, required: true, unique: false, meta: {coding_rule: material_no, unique_with: [product_model, bom_version]}}
+      - {key: material_name, label: 物料名称, type: string, required: true, unique: false}
+      - {key: material_category, label: 物料类别, type: enum, required: true, unique: false, options: [IC, 变压器, 电容, 电阻, 二极管, PCB, 外壳, 线材, 插头, 包材, 螺丝, 辅料], meta: {dict: material_category}}
+      - {key: spec_model, label: 规格型号, type: string, required: true, unique: false}
+      - {key: safety_critical, label: 安规关键件, type: enum, required: true, unique: false, options: [是, 否], meta: {dict: safety_critical}}
+      - {key: unit_usage, label: 单件用量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: loss_rate, label: 损耗率(%), type: decimal, required: true, unique: false, meta: {min: 0, max: 10}}
+      - {key: supplier, label: 供应商, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: substitute_material, label: 替代料, type: text, required: false, unique: false}
+      - {key: version_status, label: 版本状态, type: enum, required: true, unique: false, options: [草稿, 生效, 作废], meta: {default: 草稿}}
+      - {key: effective_time, label: 生效时间, type: datetime, required: false, unique: false}
+      - {key: compiler, label: 编制人, type: user, required: true, unique: false}
+      - {key: reviewer, label: 审核人, type: user, required: false, unique: false}
+      - {key: approver, label: 批准人, type: user, required: false, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+
+  - key: purchase_order
+    name: D5
+    label: 采购单表
+    main_object: false
+    fields:
+      - {key: po_no, label: 采购单号, type: string, required: true, unique: true, meta: {coding_rule: purchase_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: order_no, label: 订单号, type: reference, required: false, unique: false, ref: sales_order.order_no, meta: {ref_field: order_no}}
+      - {key: material_category, label: 物料类别, type: enum, required: true, unique: false, options: [IC, 变压器, 电容, 电阻, 二极管, PCB, 外壳, 线材, 插头, 包材, 螺丝, 辅料], meta: {dict: material_category}}
+      - {key: material_code, label: 物料编码, type: reference, required: false, unique: false, ref: charger_bom.material_code, meta: {ref_field: material_code}}
+      - {key: buyer, label: 采购员, type: user, required: false, unique: false}
+      - {key: supplier, label: 供应商, type: reference, required: false, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: quantity, label: 采购数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: unit, label: 单位, type: string, required: false, unique: false}
+      - {key: order_date, label: 下单日期, type: date, required: false, unique: false}
+      - {key: plan_delivery, label: 当前计划交期, type: date, required: false, unique: false, meta: {note: 由 D15 最新已审批交期变更更新}}
+      - {key: arrival_status, label: 到货状态, type: enum, required: true, unique: false, options: [未到, 部分到货, 已到齐], meta: {dict: arrival_status, default: 未到}}
+      - {key: received_qty, label: 已收数量, type: decimal, required: false, unique: false, meta: {computed: true, default: 0, note: 累计不得超过采购数量}}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+      - {key: supplier_delivery_confirm, label: 供应商交期确认, type: text, required: false, unique: false}
+      - {key: attachment, label: 采购单附件, type: attachment, required: false, unique: false}
+
+  - key: iqc_inspection
+    name: D6
+    label: IQC 来料检验表
+    main_object: false
+    fields:
+      - {key: inspection_no, label: 检验单号, type: string, required: true, unique: true, meta: {coding_rule: iqc_no}}
+      - {key: purchase_order, label: 采购单, type: reference, required: true, unique: false, ref: purchase_order.po_no, meta: {ref_field: po_no}}
+      - {key: material_lot_no, label: 物料批次号, type: reference, required: true, unique: false, ref: material_lot.material_lot_no, meta: {ref_field: material_lot_no}}
+      - {key: material_code, label: 物料编码, type: string, required: true, unique: false}
+      - {key: arrival_qty, label: 到货数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: sample_qty, label: 抽检数量, type: integer, required: true, unique: false, meta: {min: 1, note: 不得超过到货数量}}
+      - {key: inspection_standard, label: 检验标准, type: enum, required: false, unique: false, options: [AQL 0.65, AQL 1.0, AQL 2.5, 企业标准]}
+      - {key: inspection_items, label: 检验项目, type: text, required: true, unique: false, meta: {note: 外观/尺寸/电气参数/耐压/绝缘/阻燃/标识/包装/环保 RoHS}}
+      - {key: inspection_result, label: 检验结果, type: enum, required: true, unique: false, options: [合格, 不合格, 让步接收, 待检], meta: {dict: inspection_result}}
+      - {key: defect_qty, label: 不良数, type: integer, required: false, unique: false, meta: {min: 0}}
+      - {key: defect_rate, label: 不良率(%), type: decimal, required: false, unique: false, meta: {min: 0, max: 100}}
+      - {key: defect_desc, label: 不良描述, type: text, required: false, unique: false}
+      - {key: disposition, label: 处置, type: enum, required: false, unique: false, options: [退货, 换货, 挑选, 让步, 报废]}
+      - {key: inspector, label: 检验员, type: user, required: true, unique: false}
+      - {key: inspection_date, label: 检验日期, type: date, required: true, unique: false}
+      - {key: report_attachment, label: 检验报告/照片附件, type: attachment, required: false, unique: false}
+      - {key: recheck_record, label: 复检记录, type: text, required: false, unique: false}
+
+  - key: material_lot
+    name: D7
+    label: 来料批次追溯表
+    main_object: false
+    fields:
+      - {key: material_lot_no, label: 物料批次号, type: string, required: true, unique: true, meta: {coding_rule: material_lot_no, note: 内部收料批+供应商批号}}
+      - {key: material_code, label: 物料编码, type: string, required: true, unique: false}
+      - {key: material_name, label: 物料名称, type: string, required: false, unique: false}
+      - {key: safety_critical, label: 安规关键件, type: enum, required: false, unique: false, options: [是, 否], meta: {dict: safety_critical}}
+      - {key: supplier, label: 供应商, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: purchase_order, label: 采购单, type: reference, required: true, unique: false, ref: purchase_order.po_no, meta: {ref_field: po_no}}
+      - {key: iqc_record, label: IQC 记录, type: reference, required: false, unique: false, ref: iqc_inspection.inspection_no, meta: {ref_field: inspection_no}}
+      - {key: arrival_date, label: 来料日期, type: date, required: true, unique: false}
+      - {key: arrival_qty, label: 来料数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: issued_qty, label: 已领用数量, type: decimal, required: false, unique: false, meta: {computed: true, default: 0}}
+      - {key: balance_qty, label: 结存数量, type: decimal, required: false, unique: false, meta: {computed: true, note: 来料 - 已领用 + 退料}}
+      - {key: supplier_production_date, label: 供应商生产日期, type: date, required: false, unique: false}
+      - {key: expiry_date, label: 有效期, type: date, required: false, unique: false, meta: {note: 电容/胶料等有保质期物料必填}}
+      - {key: inspection_status, label: 检验状态, type: enum, required: true, unique: false, options: [待检, 合格, 不合格, 隔离, 让步接收, 退货], meta: {default: 待检}}
+      - {key: isolation_reason, label: 隔离原因, type: text, required: false, unique: false}
+      - {key: isolation_time, label: 隔离时间, type: datetime, required: false, unique: false}
+      - {key: used_batches, label: 使用批次列表, type: text, required: false, unique: false, meta: {note: 经 D9 反查回写}}
+      - {key: delivery_note_attachment, label: 送货单照片附件, type: attachment, required: false, unique: false}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: production_task
+    name: D8
+    label: 生产工单/工序执行表
+    main_object: false
+    fields:
+      - {key: task_no, label: 工单号, type: string, required: true, unique: true, meta: {coding_rule: production_task_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: process_code, label: 工序, type: reference, required: true, unique: false, ref: charger_process_dict.process_code, meta: {ref_field: process_code}}
+      - {key: resource_code, label: 产线/设备, type: reference, required: true, unique: false, ref: production_resource.resource_code, meta: {ref_field: resource_code}}
+      - {key: plan_qty, label: 计划数量, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: completed_qty, label: 已完成数量, type: integer, required: false, unique: false, meta: {default: 0, min: 0}}
+      - {key: defect_qty, label: 不良数量, type: integer, required: false, unique: false, meta: {default: 0, min: 0}}
+      - {key: owner, label: 负责人, type: user, required: true, unique: false}
+      - {key: plan_start, label: 计划开始, type: datetime, required: true, unique: false}
+      - {key: plan_finish, label: 计划完成, type: datetime, required: true, unique: false, meta: {note: 不得早于计划开始}}
+      - {key: actual_start, label: 实际开始, type: datetime, required: false, unique: false}
+      - {key: actual_finish, label: 实际完成, type: datetime, required: false, unique: false}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [待开始, 进行中, 已完成, 异常暂停, 已取消], meta: {default: 待开始}}
+      - {key: overdue_status, label: 超时状态, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: overdue_reason, label: 超时原因, type: text, required: false, unique: false}
+      - {key: outsourcing_flag, label: 外协标记, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: outsourcing_ref, label: 外协单, type: reference, required: false, unique: false, ref: outsourcing_record.outsource_no, meta: {ref_field: outsource_no}}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: batch_material_usage
+    name: D9
+    label: 批次用料表
+    main_object: false
+    fields:
+      - {key: picking_no, label: 领料单号, type: string, required: true, unique: true, meta: {coding_rule: picking_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: material_lot_no, label: 物料批次号, type: reference, required: true, unique: false, ref: material_lot.material_lot_no, meta: {ref_field: material_lot_no}}
+      - {key: material_code, label: 物料编码, type: string, required: true, unique: false}
+      - {key: issued_qty, label: 领用数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: returned_qty, label: 退料数量, type: decimal, required: false, unique: false, meta: {default: 0, min: 0}}
+      - {key: issued_at, label: 领用时间, type: datetime, required: true, unique: false}
+      - {key: process_task, label: 工序/工单, type: reference, required: false, unique: false, ref: production_task.task_no, meta: {ref_field: task_no}}
+      - {key: picker, label: 领料人/投料人, type: user, required: true, unique: false}
+      - {key: scan_result, label: 扫码校验结果, type: enum, required: true, unique: false, options: [通过, 拦截], meta: {default: 通过}}
+      - {key: safety_critical, label: 是否安规关键件, type: enum, required: false, unique: false, options: [是, 否], meta: {dict: safety_critical}}
+      - {key: notes, label: 备注, type: text, required: false, unique: false, meta: {unique_with: [batch_no, material_lot_no, picking_no]}}
+
+  - key: aging_test_record
+    name: D10
+    label: 老化测试记录
+    main_object: false
+    fields:
+      - {key: aging_no, label: 老化记录号, type: string, required: true, unique: true, meta: {coding_rule: aging_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: aging_room, label: 老化房编号, type: reference, required: true, unique: false, ref: production_resource.resource_code, meta: {ref_field: resource_code}}
+      - {key: rack_position, label: 老化架/通道位号, type: string, required: true, unique: false}
+      - {key: equipment_no, label: 设备编号, type: reference, required: false, unique: false, ref: production_resource.resource_code, meta: {ref_field: resource_code}}
+      - {key: test_qty, label: 测试数量, type: integer, required: true, unique: false, meta: {min: 1, note: 不得超过批次数量与老化房剩余容量}}
+      - {key: sample_qty, label: 样本数, type: integer, required: false, unique: false, meta: {min: 0}}
+      - {key: start_time, label: 开始时间, type: datetime, required: true, unique: false}
+      - {key: end_time, label: 结束时间, type: datetime, required: false, unique: false, meta: {note: 结束>开始，实际时长≥计划时长-10%}}
+      - {key: plan_duration, label: 计划时长(h), type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true, default: 4}}
+      - {key: set_temperature, label: 设定温度(℃), type: decimal, required: true, unique: false, meta: {default: 45}}
+      - {key: actual_temp_range, label: 实际温度范围, type: string, required: false, unique: false}
+      - {key: load_condition, label: 负载条件, type: enum, required: true, unique: false, options: [满载, 半载, 空载], meta: {default: 满载}}
+      - {key: humidity, label: 湿度, type: decimal, required: false, unique: false}
+      - {key: defect_qty, label: 老化中不良数, type: integer, required: false, unique: false, meta: {default: 0, min: 0}}
+      - {key: test_result, label: 测试结果, type: enum, required: false, unique: false, options: [合格, 不合格, 返工中], meta: {default: 返工中}}
+      - {key: tester, label: 测试员, type: user, required: true, unique: false}
+      - {key: unload_confirmer, label: 出炉确认人, type: user, required: false, unique: false}
+      - {key: data_attachment, label: 数据日志/照片附件, type: attachment, required: false, unique: false}
+      - {key: rework_no, label: 返工单号, type: reference, required: false, unique: false, ref: rework_record.rework_no, meta: {ref_field: rework_no}}
+
+  - key: safety_test_record
+    name: D11
+    label: 安规测试记录
+    main_object: false
+    fields:
+      - {key: test_no, label: 测试记录号, type: string, required: true, unique: true, meta: {coding_rule: safety_test_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: test_type, label: 测试类型, type: enum, required: true, unique: false, options: [耐压 Hi-Pot, 绝缘电阻, 接地电阻, 漏电流, 温升, 负载, 效率, 短路保护, 过流保护, 跌落, 机械强度], meta: {dict: safety_test_type}}
+      - {key: equipment_no, label: 测试设备编号, type: reference, required: true, unique: false, ref: production_resource.resource_code, meta: {ref_field: resource_code}}
+      - {key: calibration_valid_until, label: 设备校准有效期, type: date, required: true, unique: false, meta: {note: 提交时快照，必须≥测试日期}}
+      - {key: test_condition, label: 测试条件, type: text, required: true, unique: false, meta: {note: 耐压 AC 3000V/5mA/60s；接地 25A/0.1Ω；绝缘 DC 500V≥100MΩ；负载/效率按型号}}
+      - {key: standard_limit, label: 标准限值, type: string, required: true, unique: false}
+      - {key: measured_min, label: 实测最小值, type: decimal, required: false, unique: false}
+      - {key: measured_max, label: 实测最大值, type: decimal, required: false, unique: false}
+      - {key: measured_avg, label: 实测平均值, type: decimal, required: false, unique: false}
+      - {key: test_qty, label: 测试数量, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: defect_qty, label: 不良数, type: integer, required: false, unique: false, meta: {default: 0, min: 0}}
+      - {key: verdict, label: 判定结果, type: enum, required: true, unique: false, options: [合格, 不合格, 不适用], meta: {dict: test_verdict}}
+      - {key: tester, label: 测试员, type: user, required: true, unique: false}
+      - {key: test_time, label: 测试时间, type: datetime, required: true, unique: false}
+      - {key: report_attachment, label: 原始报告/数据附件, type: attachment, required: true, unique: false}
+      - {key: retest_ref, label: 复测关联, type: reference, required: false, unique: false, ref: safety_test_record.test_no, meta: {ref_field: test_no}}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: qc_inspection
+    name: D12
+    label: QC 抽检记录
+    main_object: false
+    fields:
+      - {key: qc_no, label: 抽检单号, type: string, required: true, unique: true, meta: {coding_rule: qc_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: stage, label: 抽检阶段, type: enum, required: true, unique: false, options: [过程, 成品, 出货], meta: {default: 成品}}
+      - {key: inspection_standard, label: 检验标准, type: enum, required: true, unique: false, options: [AQL 0.65, AQL 1.0, AQL 2.5, 客户标准]}
+      - {key: lot_size, label: 批量数, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: sample_size, label: 抽样数, type: integer, required: true, unique: false, meta: {min: 1, note: 按标准自动计算，可加严}}
+      - {key: major_defect_qty, label: 主要缺陷数, type: integer, required: true, unique: false, meta: {min: 0}}
+      - {key: minor_defect_qty, label: 次要缺陷数, type: integer, required: true, unique: false, meta: {min: 0}}
+      - {key: ac_re_basis, label: Ac/Re 判定依据, type: text, required: false, unique: false}
+      - {key: verdict, label: 判定结果, type: enum, required: true, unique: false, options: [合格, 不合格, 让步接收], meta: {dict: inspection_result}}
+      - {key: defect_desc, label: 不良描述/缺陷分类, type: text, required: false, unique: false}
+      - {key: disposition, label: 处置, type: enum, required: false, unique: false, options: [返工, 全检筛选, 让步, 报废]}
+      - {key: disposition_approver, label: 处置审批人, type: user, required: false, unique: false}
+      - {key: approval_ref, label: 审批记录, type: reference, required: false, unique: false, ref: base_approval_record, meta: {ref_field: business_id}}
+      - {key: inspector, label: 检验员, type: user, required: true, unique: false}
+      - {key: inspection_date, label: 检验日期, type: date, required: true, unique: false}
+      - {key: photo_attachment, label: 照片附件, type: attachment, required: false, unique: false}
+      - {key: rework_no, label: 返工单号, type: reference, required: false, unique: false, ref: rework_record.rework_no, meta: {ref_field: rework_no}}
+
+  - key: outsourcing_record
+    name: D13
+    label: 外协加工记录
+    main_object: false
+    fields:
+      - {key: outsource_no, label: 外协单号, type: string, required: true, unique: true, meta: {coding_rule: outsourcing_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: outsource_type, label: 外协类型, type: enum, required: true, unique: false, options: [注塑, 线材, 喷涂, 变压器绕制, PCBA 贴片, 其他], meta: {dict: outsourcing_type}}
+      - {key: supplier, label: 供应商, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: content, label: 外发内容, type: text, required: true, unique: false}
+      - {key: outsource_qty, label: 外发数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: issue_date, label: 发出日期, type: date, required: true, unique: false}
+      - {key: plan_finish, label: 当前计划完成, type: date, required: true, unique: false, meta: {note: 由 D15 最新已审批交期变更更新}}
+      - {key: actual_return_date, label: 实际接回日期, type: date, required: false, unique: false}
+      - {key: returned_qty, label: 接回数量, type: decimal, required: false, unique: false, meta: {min: 0, note: 不得超过外发数量}}
+      - {key: inspection_result, label: 接回质检结果, type: enum, required: false, unique: false, options: [合格, 不合格, 让步接收], meta: {dict: inspection_result}}
+      - {key: abnormal_note, label: 异常说明, type: text, required: false, unique: false}
+      - {key: owner, label: 外协负责人, type: user, required: true, unique: false, meta: {dynamic_auth: 本人负责记录, default_role: R15}}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+
+  - key: packing_shipment
+    name: D14
+    label: 包装出货表
+    main_object: false
+    fields:
+      - {key: shipment_no, label: 出货单号, type: string, required: true, unique: true, meta: {coding_rule: shipment_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: shipment_qty, label: 出货数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true, note: 不得超过已完工数量}}
+      - {key: packing_method, label: 包装方式, type: string, required: true, unique: false}
+      - {key: accessory_check, label: 包装配套核对, type: enum, required: true, unique: false, options: [是, 否]}
+      - {key: accessory_missing_note, label: 缺项说明, type: text, required: false, unique: false}
+      - {key: box_qty, label: 箱数, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: units_per_box, label: 装箱数, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: carton_label_no, label: 箱唛/追溯标签号, type: string, required: true, unique: false}
+      - {key: shipment_date, label: 出货日期, type: date, required: true, unique: false, meta: {note: 证书有效期至必须≥出货日期}}
+      - {key: logistics_no, label: 物流单号, type: string, required: false, unique: false}
+      - {key: customer, label: 收货客户, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 客户}}
+      - {key: sign_status, label: 客户签收状态, type: enum, required: true, unique: false, options: [待签收, 已签收], meta: {default: 待签收}}
+      - {key: sign_time, label: 签收时间, type: datetime, required: false, unique: false}
+      - {key: qc_ref, label: 出货检验, type: reference, required: true, unique: false, ref: qc_inspection.qc_no, meta: {ref_field: qc_no}}
+      - {key: cert_snapshot, label: 认证资料清单, type: text, required: true, unique: false, meta: {note: 证书编号+有效期快照}}
+      - {key: release_approver, label: 放行审批人, type: user, required: true, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+      - {key: attachment, label: 附件, type: attachment, required: true, unique: false, meta: {note: 装箱单/COC/签收单}}
+
+  - key: unplanned_change
+    name: D15
+    label: 计划外变更表
+    main_object: false
+    fields:
+      - {key: change_no, label: 变更单号, type: string, required: true, unique: true, meta: {coding_rule: change_no}}
+      - {key: change_type, label: 变更类型, type: enum, required: true, unique: false, options: [订单数量变更, 规格变更, 物料替代, 工艺变更, 交期变更, 批次暂停, 批次终止, 返工指令, 更正], meta: {dict: change_type}}
+      - {key: related_object, label: 关联对象, type: string, required: true, unique: false, meta: {refs: [sales_order, charger_batch, purchase_order, outsourcing_record, production_task]}}
+      - {key: batch_no, label: 关联批次, type: reference, required: false, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: reason, label: 原因, type: text, required: true, unique: false}
+      - {key: before_value, label: 变更前值, type: text, required: false, unique: false}
+      - {key: after_value, label: 变更后值, type: text, required: false, unique: false}
+      - {key: impact_assessment, label: 影响评估, type: text, required: false, unique: false}
+      - {key: initiator, label: 发起人, type: user, required: true, unique: false}
+      - {key: approver, label: 审批人, type: user, required: false, unique: false, meta: {routing: B14}}
+      - {key: approval_status, label: 审批状态, type: enum, required: true, unique: false, options: [草稿, 待审批, 已通过, 已驳回, 已撤回], meta: {default: 草稿}}
+      - {key: approval_ref, label: 审批记录, type: reference, required: false, unique: false, ref: base_approval_record, meta: {ref_field: business_id}}
+      - {key: ai_impact_summary, label: AI 影响摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_impact_summary}}
+      - {key: attachment, label: 附件, type: attachment, required: true, unique: false}
+      - {key: effective_time, label: 生效时间, type: datetime, required: false, unique: false}
+
+  - key: certification_record
+    name: D16
+    label: 认证管理表
+    main_object: false
+    fields:
+      - {key: cert_no, label: 证书编号, type: string, required: true, unique: true, meta: {unique_with: [cert_standard], note: 外部编号+认证标准组合唯一}}
+      - {key: cert_standard, label: 认证标准, type: enum, required: true, unique: false, options: [CCC, CE, UL, FCC, PSE, UKCA, CB], meta: {dict: certification_standard}}
+      - {key: cert_type, label: 证书类型, type: enum, required: true, unique: false, options: [安规, EMC, 能效, 无线 SRRC, FCC ID, Qi]}
+      - {key: product_model, label: 适用产品型号, type: string, required: true, unique: false}
+      - {key: applicable_batch, label: 适用批次, type: reference, required: false, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: issuer, label: 发证机构, type: string, required: true, unique: false}
+      - {key: issue_date, label: 发证日期, type: date, required: true, unique: false}
+      - {key: valid_until, label: 有效期至, type: date, required: true, unique: false, meta: {note: 必须晚于发证日期}}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [有效, 临期, 过期, 暂停, 撤销, 续证中], meta: {dict: certification_status, default: 有效}}
+      - {key: test_report, label: 关联测试报告, type: text, required: false, unique: false, meta: {note: 机构/报告编号/附件链接}}
+      - {key: surveillance_audit_date, label: 监督审核日期, type: date, required: false, unique: false}
+      - {key: cert_engineer, label: 认证工程师, type: user, required: true, unique: false}
+      - {key: attachment, label: 证书扫描件, type: attachment, required: true, unique: false}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: rework_record
+    name: D17
+    label: 返工记录表
+    main_object: false
+    fields:
+      - {key: rework_no, label: 返工单号, type: string, required: true, unique: true, meta: {coding_rule: rework_no}}
+      - {key: batch_no, label: 批次号, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: rework_source, label: 返工来源, type: enum, required: true, unique: false, options: [老化不合格, 安规不合格, QC 不合格, 客诉返修, 来料挑选], meta: {dict: rework_source}}
+      - {key: rework_reason, label: 返工原因, type: text, required: true, unique: false}
+      - {key: rework_qty, label: 返工数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: rework_content, label: 返工内容/工艺, type: text, required: true, unique: false}
+      - {key: rework_start, label: 返工开始时间, type: datetime, required: false, unique: false}
+      - {key: rework_end, label: 返工结束时间, type: datetime, required: false, unique: false}
+      - {key: operator, label: 返工操作员, type: user, required: true, unique: false}
+      - {key: retest_items, label: 复测项目, type: text, required: true, unique: false, meta: {note: 老化/安规/QC}}
+      - {key: retest_result, label: 复测结果, type: enum, required: false, unique: false, options: [合格, 不合格]}
+      - {key: scrap_qty, label: 报废数量, type: decimal, required: false, unique: false, meta: {min: 0, note: 不得超过返工数量，须品质经理审批}}
+      - {key: initial_responsibility, label: 责任方初判, type: text, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: true, unique: false, meta: {dynamic_auth: 返工确认人, default_role: R14}}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [待返工, 返工中, 待复测, 已复测合格, 部分报废, 已关闭], meta: {default: 待返工}}
+      - {key: rework_hours, label: 返工工时, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+
+  - key: complaint_recall
+    name: D18
+    label: 客诉与召回表
+    main_object: false
+    fields:
+      - {key: complaint_no, label: 客诉单号, type: string, required: true, unique: true, meta: {coding_rule: complaint_no}}
+      - {key: batch_no, label: 关联批次, type: reference, required: true, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: shipment_no, label: 关联出货单, type: reference, required: false, unique: false, ref: packing_shipment.shipment_no, meta: {ref_field: shipment_no}}
+      - {key: customer, label: 客户, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 客户}}
+      - {key: complaint_type, label: 客诉类型, type: enum, required: true, unique: false, options: [充不进, 发热, 起火, 漏电, 虚标, 异响, 接口松动, 包装, 认证不符], meta: {dict: complaint_type}}
+      - {key: severity, label: 严重等级, type: enum, required: true, unique: false, options: [一般, 严重, 致命, 安全事件], meta: {dict: severity_level}}
+      - {key: description, label: 问题描述, type: text, required: true, unique: false}
+      - {key: affected_qty, label: 涉及数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: investigation_scope, label: 排查范围, type: text, required: false, unique: false, meta: {note: 物料批次→D7/生产时段/出货批次}}
+      - {key: trace_list_attachment, label: 追溯清单附件, type: attachment, required: false, unique: false}
+      - {key: recall_status, label: 召回状态, type: enum, required: true, unique: false, options: [待评估, 评估中, 需召回, 已召回, 无需召回], meta: {dict: recall_status, default: 待评估}}
+      - {key: disposition, label: 处置措施, type: enum, required: true, unique: false, options: [退换, 维修, 召回, 市场通告, 整改]}
+      - {key: responsibility_ref, label: 责任判定, type: reference, required: false, unique: false, ref: responsibility_record.resp_no, meta: {ref_field: resp_no}}
+      - {key: ai_trace_summary, label: AI 追溯摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_summary}}
+      - {key: close_confirmer, label: 关闭确认人, type: user, required: false, unique: false}
+      - {key: close_time, label: 关闭时间, type: datetime, required: false, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+
+  # ---------- 支撑与基础表 D19-D32 ----------
+  - key: charger_notification_rule
+    name: D19
+    label: 通知规则表
+    main_object: false
+    fields:
+      - {key: rule_code, label: 规则编码, type: string, required: true, unique: true}
+      - {key: trigger_node, label: 触发节点, type: string, required: true, unique: false}
+      - {key: receiver_roles, label: 接收角色, type: text, required: true, unique: false, meta: {note: 逗号分隔 R 编码}}
+      - {key: receiver_users, label: 接收人, type: text, required: false, unique: false}
+      - {key: channels, label: 通知通道, type: text, required: true, unique: false}
+      - {key: enabled, label: 是否启用, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: template_code, label: 通知模板, type: string, required: true, unique: false, meta: {refs: B8}}
+      - {key: quiet_hours, label: 静默时段, type: string, required: false, unique: false, meta: {default: "20:00-08:00"}}
+      - {key: digest_strategy, label: 汇总策略, type: enum, required: true, unique: false, options: [实时, 每日汇总], meta: {default: 实时}}
+      - {key: advance_days, label: 提前天数, type: integer, required: false, unique: false, meta: {default: 3}}
+      - {key: threshold, label: 阈值, type: text, required: false, unique: false}
+      - {key: escalate_roles, label: 升级对象, type: text, required: false, unique: false}
+      - {key: escalate_hours, label: 升级时限, type: integer, required: false, unique: false, meta: {default: 48}}
+      - {key: need_receipt, label: 是否需回执, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: fallback_channel, label: 降级通道, type: string, required: false, unique: false}
+      - {key: channel_alert, label: 通道故障告警, type: boolean, required: false, unique: false, meta: {default: true}}
+      - {key: preference_ref, label: 个人偏好关联, type: reference, required: false, unique: false, ref: base_notification_preference, meta: {ref_field: user}}
+
+  - key: base_operation_log
+    name: D20
+    label: 操作日志表（B12）
+    main_object: false
+    fields:
+      - {key: object_type, label: 操作对象类型, type: string, required: true, unique: false}
+      - {key: object_id, label: 操作对象 ID, type: string, required: false, unique: false}
+      - {key: batch_no, label: 批次号, type: reference, required: false, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: business_no, label: 业务单号, type: string, required: false, unique: false}
+      - {key: platform, label: 平台标识, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 自建]}
+      - {key: actor, label: 操作人, type: user, required: false, unique: false}
+      - {key: actor_type, label: 操作来源, type: enum, required: true, unique: false, options: [人工, 自动化, AI Agent]}
+      - {key: action, label: 动作, type: string, required: true, unique: false}
+      - {key: before_value, label: 变更前值, type: text, required: false, unique: false}
+      - {key: after_value, label: 变更后值, type: text, required: false, unique: false}
+      - {key: request_id, label: 请求 ID, type: string, required: false, unique: false}
+      - {key: approval_ref, label: 关联审批/业务单号, type: string, required: false, unique: false}
+      - {key: result, label: 结果, type: enum, required: true, unique: false, options: [成功, 拒绝, 失败]}
+      - {key: is_sensitive, label: 敏感操作标记, type: boolean, required: false, unique: false, meta: {default: false, note: 敏感查询/下载/导出/打印}}
+      - {key: occurred_at, label: 操作时间, type: datetime, required: true, unique: false}
+
+  - key: base_notification_outbox
+    name: D21
+    label: 通知发件箱与发送记录（B9）
+    main_object: false
+    fields:
+      - {key: rule_id, label: 规则 ID, type: reference, required: false, unique: false, ref: charger_notification_rule.rule_code, meta: {ref_field: rule_code}}
+      - {key: dedupe_key, label: 去重键, type: string, required: true, unique: true, meta: {format: "规则+对象+日期+类型"}}
+      - {key: recipient, label: 接收人, type: user, required: true, unique: false}
+      - {key: channel, label: 通道, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: fallback_channel, label: 降级通道, type: enum, required: false, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: template_code, label: 模板编码, type: string, required: false, unique: false}
+      - {key: content, label: 内容摘要, type: text, required: false, unique: false}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [待发, 已发, 送达, 失败], meta: {default: 待发}}
+      - {key: retry_count, label: 重试次数, type: integer, required: true, unique: false, meta: {default: 0}}
+      - {key: error, label: 错误, type: text, required: false, unique: false}
+      - {key: scheduled_at, label: 计划发送时间, type: datetime, required: false, unique: false}
+      - {key: sent_at, label: 发送时间, type: datetime, required: false, unique: false}
+      - {key: delivered_at, label: 送达时间, type: datetime, required: false, unique: false}
+      - {key: receipt, label: 回执, type: text, required: false, unique: false}
+      - {key: read_status, label: 已读状态, type: enum, required: true, unique: false, options: [未读, 已读], meta: {default: 未读}}
+      - {key: read_at, label: 已读时间, type: datetime, required: false, unique: false}
+      - {key: object_ref, label: 关联对象, type: string, required: false, unique: false, meta: {note: 批次号/订单号/业务记录跳转引用}}
+
+  - key: base_agent_run
+    name: D22
+    label: Agent 运行与报告（B13）
+    main_object: false
+    fields:
+      - {key: agent_code, label: Agent 编码, type: string, required: true, unique: false}
+      - {key: trigger_type, label: 触发方式, type: enum, required: true, unique: false, options: [定时, 事件, 问答]}
+      - {key: trigger_source, label: 触发来源, type: string, required: false, unique: false}
+      - {key: model, label: 模型, type: string, required: false, unique: false}
+      - {key: input_summary, label: 输入摘要, type: text, required: false, unique: false}
+      - {key: output_json, label: 输出 JSON, type: text, required: false, unique: false}
+      - {key: report_type, label: 报告类型, type: enum, required: false, unique: false, options: [日报, 周报, 追溯摘要, 复盘报告, 摘要, 问答]}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [运行中, 成功, 失败, schema_failed]}
+      - {key: error, label: 错误, type: text, required: false, unique: false}
+      - {key: token_usage, label: token 用量, type: integer, required: false, unique: false}
+      - {key: feedback, label: 人工反馈, type: enum, required: false, unique: false, options: [采纳, 驳回, 修正]}
+      - {key: feedback_note, label: 修正备注, type: text, required: false, unique: false}
+      - {key: started_at, label: 开始时间, type: datetime, required: true, unique: false}
+      - {key: finished_at, label: 结束时间, type: datetime, required: false, unique: false}
+      - {key: object_ref, label: 关联对象, type: string, required: false, unique: false}
+
+  - key: base_partner_master
+    name: D23
+    label: 供应商/客户主数据（B17）
+    main_object: false
+    fields:
+      - {key: code, label: 编码, type: string, required: true, unique: true, meta: {coding_rule: partner_no}}
+      - {key: name, label: 名称, type: string, required: true, unique: false}
+      - {key: partner_type, label: 类型, type: enum, required: true, unique: false, options: [供应商, 客户]}
+      - {key: category, label: 类别, type: enum, required: true, unique: false, options: [IC, 变压器, 电容, 电阻, 二极管, PCB, 外壳注塑, 线材, 插头, 包材, 辅料, 外协, 认证机构, 客户, 其他]}
+      - {key: contact, label: 联系人, type: string, required: false, unique: false, meta: {sensitive: true}}
+      - {key: contact_info, label: 联系方式, type: string, required: false, unique: false, meta: {sensitive: true}}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: cooperation_stats, label: 历史合作统计, type: text, required: false, unique: false, meta: {note: 交期/质量/IPQC 不良率}}
+
+  - key: charger_process_dict
+    name: D24
+    label: 工序/工艺路线字典
+    main_object: false
+    fields:
+      - {key: process_code, label: 工序编码, type: string, required: true, unique: true}
+      - {key: process_name, label: 工序名称, type: string, required: true, unique: false}
+      - {key: applicable_line, label: 适用产线/设备类型, type: string, required: false, unique: false}
+      - {key: standard_uph, label: 标准工时/UPH, type: string, required: false, unique: false}
+      - {key: default_seq, label: 默认顺序, type: integer, required: false, unique: false, meta: {min: 1}}
+      - {key: predecessor, label: 前置工序, type: string, required: false, unique: false}
+      - {key: is_test_process, label: 是否测试工序, type: boolean, required: true, unique: false, meta: {default: false}}
+      - {key: outsourceable, label: 是否可外协, type: boolean, required: true, unique: false, meta: {default: false}}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+
+  - key: production_resource
+    name: D25
+    label: 产线/设备/老化房表
+    main_object: false
+    fields:
+      - {key: resource_code, label: 资源编码, type: string, required: true, unique: true}
+      - {key: resource_type, label: 资源类型, type: enum, required: true, unique: false, options: [SMT 线, 插件线, 组装线, 波峰焊, 老化房, 耐压仪, 接地电阻测试仪, 功率计, 温升测试仪, 负载仪, 效率测试仪]}
+      - {key: workshop, label: 所属车间, type: string, required: false, unique: false}
+      - {key: capacity, label: 容量, type: integer, required: false, unique: false, meta: {min: 0, note: 老化房位数/通道数}}
+      - {key: current_occupied, label: 当前占用数, type: integer, required: false, unique: false, meta: {default: 0, min: 0}}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [正常, 维护, 停用], meta: {default: 正常}}
+      - {key: calibration_valid_until, label: 校准有效期, type: date, required: false, unique: false, meta: {note: 仪器类必填}}
+      - {key: next_calibration_date, label: 下次校准日期, type: date, required: false, unique: false}
+      - {key: daily_available_hours, label: 每日可用工时, type: decimal, required: false, unique: false, meta: {min: 0, default: 8}}
+      - {key: owner, label: 负责人, type: user, required: true, unique: false}
+      - {key: last_check_time, label: 最近点检时间, type: datetime, required: false, unique: false}
+      - {key: check_result, label: 点检结果, type: text, required: false, unique: false}
+      - {key: checker, label: 点检人, type: user, required: false, unique: false}
+
+  - key: base_work_calendar
+    name: D26
+    label: 工作日历/班次表（B15）
+    main_object: false
+    fields:
+      - {key: work_date, label: 日期, type: date, required: true, unique: false}
+      - {key: is_workday, label: 是否工作日, type: boolean, required: true, unique: false}
+      - {key: day_type, label: 日期类型, type: enum, required: true, unique: false, options: [工作日, 节假日, 休息日]}
+      - {key: shift, label: 班次, type: string, required: false, unique: false}
+      - {key: shift_start, label: 班次开始时间, type: string, required: false, unique: false, meta: {format: "HH:mm"}}
+      - {key: shift_end, label: 班次结束时间, type: string, required: false, unique: false, meta: {format: "HH:mm"}}
+      - {key: available_hours, label: 每日可用工时, type: decimal, required: true, unique: false, meta: {min: 0}}
+      - {key: exception_scope, label: 部门/产线例外, type: string, required: false, unique: false}
+
+  - key: base_approval_record
+    name: D27
+    label: 审批记录（B11）
+    main_object: false
+    fields:
+      - {key: business_type, label: 业务类型, type: enum, required: true, unique: false, options: [规格评审, 让步接收, 报废, 召回, 责任判定, 批次暂停, 批次终止, 计划外变更, 续证计划, 其他]}
+      - {key: business_id, label: 业务 ID, type: string, required: true, unique: false}
+      - {key: business_no, label: 业务单号, type: string, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: true, unique: false}
+      - {key: action, label: 动作, type: enum, required: true, unique: false, options: [同意, 驳回, 转交, 撤回, 超时提醒]}
+      - {key: opinion, label: 意见, type: text, required: false, unique: false}
+      - {key: original_approver, label: 原审批人, type: user, required: false, unique: false}
+      - {key: action_time, label: 时间, type: datetime, required: true, unique: false}
+      - {key: request_id, label: 请求 ID, type: string, required: false, unique: false}
+      - {key: related_ref, label: 关联业务记录, type: string, required: false, unique: false, meta: {note: 关联 D3/D12/D15/D18/D31}}
+
+  - key: base_sys_config
+    name: D28
+    label: 系统参数、编码规则与审批路由（B14）
+    main_object: false
+    fields:
+      - {key: scope, label: 作用域, type: enum, required: true, unique: false, options: [租户, 行业包], meta: {default: 行业包}}
+      - {key: config_type, label: 配置类型, type: enum, required: true, unique: false, options: [编码规则, 审批路由, 阈值, 留存期限, 通知默认, 枚举字典, 其他]}
+      - {key: param_key, label: 参数键, type: string, required: true, unique: false, meta: {unique_with: [scope, param_key]}}
+      - {key: param_value, label: 参数值, type: text, required: true, unique: false}
+      - {key: description, label: 说明, type: text, required: false, unique: false}
+      - {key: version, label: 版本, type: integer, required: true, unique: false, meta: {default: 1}}
+      - {key: updated_by, label: 更新人, type: user, required: false, unique: false}
+      - {key: updated_time, label: 更新时间, type: datetime, required: false, unique: false}
+
+  - key: base_data_request
+    name: D29
+    label: 数据请求与销毁记录（B16）
+    main_object: false
+    fields:
+      - {key: request_type, label: 请求类型, type: enum, required: true, unique: false, options: [数据主体访问, 数据主体更正, 数据主体删除, 退租删除, 到期清理]}
+      - {key: target_object, label: 对象, type: text, required: true, unique: false}
+      - {key: applicant, label: 申请人, type: user, required: true, unique: false}
+      - {key: process_steps, label: 处理步骤, type: text, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: true, unique: false}
+      - {key: completed_time, label: 完成时间, type: datetime, required: false, unique: false}
+      - {key: deletion_proof, label: 删除证明附件, type: attachment, required: false, unique: false}
+      - {key: result, label: 结果, type: enum, required: true, unique: false, options: [待处理, 处理中, 已完成, 已驳回], meta: {default: 待处理}}
+
+  - key: base_notification_preference
+    name: D30
+    label: 用户通知偏好（B10）
+    main_object: false
+    fields:
+      - {key: user, label: 用户, type: user, required: true, unique: false}
+      - {key: rule_node, label: 规则/节点, type: string, required: true, unique: false}
+      - {key: subscribed, label: 是否订阅, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: quiet_hours, label: 免打扰时段, type: string, required: false, unique: false, meta: {default: "20:00-08:00"}}
+      - {key: preferred_channel, label: 首选通道, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: fallback_channel, label: 降级通道, type: enum, required: false, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: mandatory_locked, label: 必达锁定, type: boolean, required: false, unique: false, meta: {computed: true, default: false, note: 审批、关键告警、安规致命项为必达，不可关闭}}
+
+  - key: responsibility_record
+    name: D31
+    label: 责任判定记录
+    main_object: false
+    fields:
+      - {key: resp_no, label: 责任判定单号, type: string, required: true, unique: true, meta: {coding_rule: responsibility_no}}
+      - {key: related_object, label: 关联对象, type: string, required: true, unique: false, meta: {refs: [charger_batch, unplanned_change, complaint_recall, rework_record, iqc_inspection]}}
+      - {key: batch_no, label: 关联批次, type: reference, required: false, unique: false, ref: charger_batch.batch_no, meta: {ref_field: batch_no}}
+      - {key: responsibility_type, label: 责任类型, type: enum, required: true, unique: false, options: [设计, 来料, 制程, 外协, 测试, 仓储, 其他], meta: {dict: responsibility_type}}
+      - {key: responsible_party_type, label: 责任方类型, type: enum, required: true, unique: false, options: [部门, 个人, 供应商], meta: {dict: responsible_party_type}}
+      - {key: responsible_party, label: 责任方, type: string, required: true, unique: false}
+      - {key: basis, label: 判定依据, type: text, required: true, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: true, unique: false}
+      - {key: judge, label: 判定人, type: user, required: true, unique: false}
+      - {key: confirm_status, label: 确认状态, type: enum, required: true, unique: false, options: [待确认, 已确认, 已复核, 已驳回], meta: {default: 待确认}}
+      - {key: confirm_time, label: 确认时间, type: datetime, required: false, unique: false}
+      - {key: confirmer, label: 确认人, type: user, required: false, unique: false, meta: {dynamic_auth: 本人确认记录, default_role: R14}}
+      - {key: reviewer, label: 复核人, type: user, required: false, unique: false, meta: {note: 老板复核}}
+      - {key: change_ref, label: 关联变更, type: reference, required: false, unique: false, ref: unplanned_change.change_no, meta: {ref_field: change_no}}
+      - {key: rework_ref, label: 关联返工, type: reference, required: false, unique: false, ref: rework_record.rework_no, meta: {ref_field: rework_no}}
+
+  - key: base_dictionary_item
+    name: D32
+    label: 枚举字典（B19）
+    main_object: false
+    fields:
+      - {key: dict_code, label: 字典编码, type: string, required: true, unique: false}
+      - {key: item_code, label: 项编码, type: string, required: true, unique: false}
+      - {key: item_label, label: 项名称, type: string, required: true, unique: false}
+      - {key: sort, label: 排序, type: integer, required: false, unique: false, meta: {min: 1}}
+      - {key: status, label: 启用状态, type: string, required: true, unique: false, meta: {default: active}}
+      - {key: source, label: 来源, type: enum, required: true, unique: false, options: [底座, 行业包, 租户覆盖]}
+      - {key: pack_id, label: 包标识, type: string, required: false, unique: false}
+      - {key: referenced_count, label: 被引用计数, type: integer, required: false, unique: false, meta: {default: 0, min: 0}}

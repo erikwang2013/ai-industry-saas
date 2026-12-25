@@ -1,0 +1,597 @@
+entities:
+  # ---------- 核心业务表 D1-D14 ----------
+  - key: fabric_master
+    name: D1
+    label: 布号主表
+    main_object: true
+    fields:
+      - {key: fabric_no, label: 布号, type: string, required: true, unique: true, meta: {coding_rule: fabric_no}}
+      - {key: order_no, label: 订单号, type: string, required: true, unique: false, meta: {indexed: true, note: 同订单多布号通过 order_no 聚合}}
+      - {key: customer, label: 客户, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 客户}}
+      - {key: style_name, label: 款号/品名, type: string, required: true, unique: false}
+      - {key: composition, label: 成分, type: string, required: true, unique: false}
+      - {key: color, label: 颜色/色号, type: enum, required: true, unique: false, options: [漂白, 本白, 黑色, 白色, 藏青, 灰色, 红色, 蓝色, 卡其, 米白, 军绿, 其他], meta: {dict: color}}
+      - {key: width_cm, label: 门幅(cm), type: decimal, required: true, unique: false, meta: {min: 0, max: 500, exclusive_min: true}}
+      - {key: gram_weight, label: 克重(g/m²), type: decimal, required: true, unique: false, meta: {min: 0, max: 2000, exclusive_min: true}}
+      - {key: order_qty, label: 订单数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: unit, label: 单位, type: enum, required: true, unique: false, options: [米, 码, 公斤], meta: {dict: unit, default: 米}}
+      - {key: original_delivery_date, label: 原定交期, type: date, required: true, unique: false}
+      - {key: current_plan_delivery_date, label: 当前计划交期, type: date, required: false, unique: false, meta: {note: 由最新已审批 D22 交期变更更新}}
+      - {key: status, label: 当前状态, type: enum, required: true, unique: false, options: [已受理, 工艺设计中, 打样确认中, 采购中, 待排产, 织造中, 坯布待检, 印染中, 待成品检验, 待包装入库, 待出货, 待对账, 已完成, 已暂停, 已终止, 返工中], meta: {dict: fabric_status, default: 已受理}}
+      - {key: process_design_ref, label: 工艺设计, type: reference, required: false, unique: false, ref: process_design, meta: {ref_field: fabric_no, note: 同布号最新版本工艺设计}}
+      - {key: processing_mode, label: 加工方式, type: enum, required: true, unique: false, options: [自产, 外发, 混合], meta: {dict: fabric_processing_mode, default: 自产}}
+      - {key: dye_free, label: 免印染标记, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: dye_free_reason, label: 免印染理由, type: text, required: false, unique: false}
+      - {key: sample_attachment, label: 来样/色卡附件, type: attachment, required: false, unique: false, meta: {max_files: 9, note: F1 来样受理必传}}
+      - {key: frozen, label: 冻结状态, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: freeze_note, label: 解冻/冻结记录, type: text, required: false, unique: false}
+      - {key: ai_summary, label: AI 风险摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_summary}}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: process_design
+    name: D2
+    label: 工艺设计表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: version_no, label: 版本号, type: string, required: true, unique: false}
+      - {key: yarn_count, label: 纱支, type: string, required: true, unique: false}
+      - {key: warp_density, label: 经密, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: weft_density, label: 纬密, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: grey_width_cm, label: 幅宽(cm), type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: weave_structure, label: 组织, type: string, required: true, unique: false}
+      - {key: process_route, label: 染整工艺路线, type: string, required: true, unique: false, meta: {multi_select: true, ref_entity: textile_process_dict, note: 多选工序 D17}}
+      - {key: recipe_ref, label: 配方位, type: reference, required: true, unique: false, ref: dyeing_recipe, meta: {ref_field: recipe_no}}
+      - {key: params_note, label: 工艺参数说明, type: text, required: false, unique: false}
+      - {key: designer, label: 工艺员, type: user, required: true, unique: false}
+      - {key: review_status, label: 评审状态, type: enum, required: true, unique: false, options: [草稿, 待评审, 已通过, 已驳回], meta: {dict: review_status, default: 草稿}}
+      - {key: reviewer, label: 评审人, type: user, required: false, unique: false}
+      - {key: review_time, label: 评审时间, type: datetime, required: false, unique: false}
+      - {key: attachment, label: 工艺单附件, type: attachment, required: false, unique: false, meta: {note: F2 评审必传工艺单}}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: sample_record
+    name: D3
+    label: 打样记录表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: sample_type, label: 打样类型, type: enum, required: true, unique: false, options: [小样, 色样, 缸样, 头缸], meta: {dict: sample_type}}
+      - {key: round, label: 轮次, type: integer, required: true, unique: false, meta: {min: 1, default: 1}}
+      - {key: sampler, label: 打样员, type: user, required: true, unique: false}
+      - {key: send_date, label: 送样日期, type: date, required: false, unique: false}
+      - {key: sample_attachment, label: 坯布样/色卡附件, type: attachment, required: false, unique: false, meta: {max_files: 9, note: 照片≤9 张}}
+      - {key: confirm_result, label: 确认结果, type: enum, required: true, unique: false, options: [待确认, 确认, 修改, 拒绝], meta: {dict: confirm_result, default: 待确认}}
+      - {key: confirmer, label: 确认人, type: user, required: false, unique: false, meta: {dynamic_auth: 本人确认记录, note: 客户或 R2 跟单}}
+      - {key: confirm_time, label: 确认时间, type: datetime, required: false, unique: false}
+      - {key: customer_feedback, label: 客户意见, type: text, required: false, unique: false}
+      - {key: confirm_attachment, label: 确认附件, type: attachment, required: false, unique: false, meta: {note: 客户确认截图/邮件，F4 确认依据}}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: material_purchase
+    name: D4
+    label: 原料采购单表
+    main_object: false
+    fields:
+      - {key: purchase_no, label: 采购单号, type: string, required: true, unique: true, meta: {coding_rule: purchase_no}}
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: purchase_category, label: 采购分类, type: enum, required: true, unique: false, options: [纱线, 化纤, 助剂, 染料, 包装], meta: {dict: purchase_category}}
+      - {key: material_code, label: 物料, type: reference, required: true, unique: false, ref: textile_material_dict, meta: {ref_field: material_code}}
+      - {key: spec_batch_req, label: 规格/批号要求, type: string, required: false, unique: false}
+      - {key: quantity, label: 数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: unit, label: 单位, type: string, required: true, unique: false}
+      - {key: supplier, label: 供应商, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: buyer, label: 采购员, type: user, required: true, unique: false}
+      - {key: order_date, label: 下单日期, type: date, required: false, unique: false}
+      - {key: plan_delivery, label: 当前计划交期, type: date, required: false, unique: false, meta: {note: 由 D22 最新已审批交期变更更新}}
+      - {key: delivery_change_ref, label: 交期变更记录, type: reference, required: false, unique: false, ref: textile_delivery_change, meta: {ref_field: change_no}}
+      - {key: arrival_status, label: 到货状态, type: enum, required: true, unique: false, options: [未到, 部分到货, 已到齐], meta: {dict: arrival_status, default: 未到}}
+      - {key: received_qty, label: 累计实收数量, type: decimal, required: false, unique: false, meta: {computed: true, note: 由 D5 分批收货汇总，不得超过采购数量}}
+      - {key: attachment, label: 采购单附件, type: attachment, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: material_receipt
+    name: D5
+    label: 原料到货检验表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: purchase_ref, label: 采购单, type: reference, required: true, unique: false, ref: material_purchase, meta: {ref_field: purchase_no, note: 一单多收，支持分批收货}}
+      - {key: received_qty, label: 实收数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: arrival_date, label: 到货日期, type: date, required: true, unique: false}
+      - {key: batch_no, label: 批号/缸号, type: string, required: false, unique: false}
+      - {key: inspection_result, label: 检验结果, type: enum, required: true, unique: false, options: [合格, 不合格, 让步接收, 待检], meta: {dict: inspection_result}}
+      - {key: inspection_items, label: 检验项目记录, type: text, required: false, unique: false, meta: {note: 支数/强力/回潮率}}
+      - {key: delivery_note, label: 送货单附件, type: attachment, required: true, unique: false}
+      - {key: inspection_report, label: 检验单附件, type: attachment, required: true, unique: false}
+      - {key: receiver, label: 收货人, type: user, required: true, unique: false}
+
+  - key: production_schedule
+    name: D6
+    label: 生产计划排程表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: process_code, label: 工序, type: reference, required: true, unique: false, ref: textile_process_dict, meta: {ref_field: process_code}}
+      - {key: machine_no, label: 机台, type: reference, required: true, unique: false, ref: textile_equipment, meta: {ref_field: machine_no}}
+      - {key: shift, label: 班次, type: string, required: true, unique: false, meta: {ref_entity: base_work_calendar, note: 引用 B15 厂历班次}}
+      - {key: plan_start, label: 计划开始, type: datetime, required: true, unique: false}
+      - {key: plan_finish, label: 计划结束, type: datetime, required: true, unique: false, meta: {note: 结束≥开始}}
+      - {key: plan_qty, label: 计划产量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: actual_qty, label: 实际产量, type: decimal, required: false, unique: false, meta: {computed: true}}
+      - {key: processing_mode, label: 加工方式, type: enum, required: false, unique: false, options: [自产, 外发, 混合], meta: {dict: fabric_processing_mode, note: 外发/自产确认入口，确认后写回 D1}}
+      - {key: schedule_status, label: 排产状态, type: enum, required: true, unique: false, options: [待排, 已排, 进行中, 已完成, 取消], meta: {default: 待排}}
+      - {key: conflict_flag, label: 排程冲突标记, type: boolean, required: false, unique: false, meta: {computed: true, default: false}}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: weaving_record
+    name: D7
+    label: 织造工序记录表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: process_type, label: 工序, type: enum, required: true, unique: false, options: [整经, 浆纱, 织造], meta: {dict: weaving_process}}
+      - {key: machine_no, label: 机台, type: reference, required: true, unique: false, ref: textile_equipment, meta: {ref_field: machine_no}}
+      - {key: operator, label: 操作工, type: user, required: true, unique: false}
+      - {key: warp_beam_no, label: 经轴号/织轴号, type: string, required: false, unique: false}
+      - {key: start_time, label: 开始时间, type: datetime, required: true, unique: false}
+      - {key: end_time, label: 结束时间, type: datetime, required: false, unique: false, meta: {note: 结束>开始且单条≤24h}}
+      - {key: output_qty, label: 产量(米), type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: warp_density_actual, label: 经密实测, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: weft_density_actual, label: 纬密实测, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: downtime_minutes, label: 停机时长(分钟), type: integer, required: false, unique: false, meta: {min: 0}}
+      - {key: downtime_reason, label: 停机原因, type: string, required: false, unique: false}
+      - {key: abnormal_note, label: 异常说明, type: text, required: false, unique: false}
+      - {key: abnormal_photo, label: 异常照片, type: attachment, required: false, unique: false, meta: {max_files: 9}}
+      - {key: is_backfill, label: 补录标记, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: backfill_reason, label: 补录原因, type: text, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: outsourcing_record
+    name: D8
+    label: 外发加工记录表
+    main_object: false
+    fields:
+      - {key: outsource_no, label: 外发单号, type: string, required: true, unique: true, meta: {coding_rule: outsourcing_no}}
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: outsource_process, label: 外发工序类型, type: enum, required: true, unique: false, options: [染色, 印花, 定型, 预缩, 水洗, 磨毛, 后整理], meta: {dict: outsourcing_process}}
+      - {key: supplier, label: 供应商, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商, note: 染厂/印花厂/定型厂}}
+      - {key: outsource_qty, label: 外发数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: unit, label: 单位, type: string, required: true, unique: false}
+      - {key: issue_date, label: 发出日期, type: date, required: true, unique: false}
+      - {key: plan_return_date, label: 当前计划回厂, type: date, required: false, unique: false, meta: {note: 由最新已审批 D22 更新}}
+      - {key: actual_return_date, label: 实际回厂日期, type: date, required: false, unique: false}
+      - {key: return_qty, label: 回厂数量, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: loss_rate, label: 损耗率(%), type: decimal, required: false, unique: false, meta: {min: 0, max: 30, note: 超 8% 必填说明并预警}}
+      - {key: loss_note, label: 超损耗说明, type: text, required: false, unique: false}
+      - {key: dye_lot_no, label: 染厂缸号, type: reference, required: false, unique: false, ref: dye_lot_roll, meta: {ref_field: dye_lot_no}}
+      - {key: color_check_result, label: 对色/验收结果, type: enum, required: false, unique: false, options: [合格, 不合格, 让步接收, 返修], meta: {dict: color_check_result}}
+      - {key: owner, label: 负责人, type: user, required: true, unique: false, meta: {dynamic_auth: 本人负责记录, default_role: R8}}
+      - {key: delivery_change_ref, label: 交期变更记录, type: reference, required: false, unique: false, ref: textile_delivery_change, meta: {ref_field: change_no}}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: dyeing_record
+    name: D9
+    label: 印染后整理记录表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: process_type, label: 工序类型, type: enum, required: true, unique: false, options: [前处理, 染色, 印花, 定型, 后整理], meta: {dict: dyeing_process}}
+      - {key: processing_mode, label: 加工方式, type: enum, required: true, unique: false, options: [内部, 外发], meta: {dict: processing_mode}}
+      - {key: outsource_ref, label: 外发单, type: reference, required: false, unique: false, ref: outsourcing_record, meta: {ref_field: outsource_no}}
+      - {key: dye_lot_no, label: 缸号, type: reference, required: false, unique: false, ref: dye_lot_roll, meta: {ref_field: dye_lot_no}}
+      - {key: recipe_ref, label: 配方, type: reference, required: false, unique: false, ref: dyeing_recipe, meta: {ref_field: recipe_no}}
+      - {key: dye_batch, label: 染料/助剂批次, type: string, required: false, unique: false}
+      - {key: temperature, label: 温度, type: string, required: false, unique: false}
+      - {key: process_time, label: 时间, type: string, required: false, unique: false}
+      - {key: speed, label: 车速, type: string, required: false, unique: false}
+      - {key: bath_ratio, label: 浴比, type: string, required: false, unique: false}
+      - {key: input_qty, label: 投入数量, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: output_qty, label: 产出数量, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: loss_rate, label: 损耗率(%), type: decimal, required: false, unique: false, meta: {computed: true, min: 0, max: 30}}
+      - {key: operator, label: 操作人, type: user, required: true, unique: false}
+      - {key: start_time, label: 开始时间, type: datetime, required: false, unique: false}
+      - {key: end_time, label: 结束时间, type: datetime, required: false, unique: false}
+
+  - key: inspection_record
+    name: D10
+    label: 验布质检记录表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: inspection_stage, label: 检验阶段, type: enum, required: true, unique: false, options: [坯布, 染后, 成品], meta: {dict: inspection_stage}}
+      - {key: inspection_type, label: 检验类型, type: enum, required: true, unique: false, options: [验布, 四分制评分, 外观], meta: {dict: inspection_type}}
+      - {key: inspected_qty, label: 检验数量(米), type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: roll_no, label: 卷号, type: reference, required: false, unique: false, ref: dye_lot_roll, meta: {ref_field: roll_no}}
+      - {key: defect_types, label: 疵点类型, type: string, required: false, unique: false, meta: {multi_select: true, dict: defect_type}}
+      - {key: defect_detail, label: 疵点明细, type: text, required: false, unique: false}
+      - {key: four_point_score, label: 四分制总分/百平方码, type: decimal, required: false, unique: false, meta: {min: 0, max: 100, note: 小数 1 位，>20 触发返工复判}}
+      - {key: grade_result, label: 等级判定, type: enum, required: true, unique: false, options: [一等品, 二等品, 等外品, 合格, 不合格], meta: {dict: grade_result}}
+      - {key: judge, label: 判定人, type: user, required: true, unique: false}
+      - {key: inspect_date, label: 检验日期, type: date, required: true, unique: false}
+      - {key: reinspection_ref, label: 复检关联, type: reference, required: false, unique: false, ref: inspection_record, meta: {ref_field: fabric_no, note: 复检关联原检验记录}}
+      - {key: rework_ref, label: 返工关联, type: reference, required: false, unique: false, ref: unplanned_change, meta: {ref_field: change_no}}
+      - {key: report_attachment, label: 验布报告/照片附件, type: attachment, required: false, unique: false, meta: {note: 成品验布必传}}
+      - {key: inbound_qty, label: 坯布入库数量, type: decimal, required: false, unique: false, meta: {min: 0, note: 坯布检验入库登记}}
+      - {key: warehouse_location, label: 坯布库位, type: string, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: physical_test_record
+    name: D11
+    label: 物理测试记录表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: test_batch, label: 测试批次, type: string, required: true, unique: false}
+      - {key: test_item, label: 测试项目, type: enum, required: true, unique: false, options: [成分, 克重, 门幅, 密度, 断裂强力, 撕破强力, 色牢度, 缩水率, 起球, 甲醛, pH], meta: {dict: test_item}}
+      - {key: standard_value, label: 标准值, type: string, required: true, unique: false}
+      - {key: measured_value, label: 实测值, type: string, required: true, unique: false}
+      - {key: unit, label: 单位, type: string, required: true, unique: false}
+      - {key: result, label: 判定, type: enum, required: true, unique: false, options: [合格, 不合格], meta: {dict: test_result}}
+      - {key: tester, label: 测试员, type: user, required: true, unique: false}
+      - {key: test_date, label: 测试日期, type: date, required: true, unique: false}
+      - {key: report_attachment, label: 报告附件, type: attachment, required: true, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: packing_inbound
+    name: D12
+    label: 包装入库表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: roll_no, label: 卷号/匹号, type: string, required: true, unique: true, meta: {coding_rule: roll_no, note: 条码标签，扫码可查布号/缸号/长度}}
+      - {key: dye_lot_no, label: 缸号, type: reference, required: false, unique: false, ref: dye_lot_roll, meta: {ref_field: dye_lot_no}}
+      - {key: width_cm, label: 幅宽(cm), type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: length_m, label: 码长/米长, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: actual_weight, label: 实际重量, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: packing_mode, label: 包装方式, type: enum, required: true, unique: false, options: [卷装, 折叠], meta: {dict: packing_mode}}
+      - {key: inbound_qty, label: 入库数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: warehouse_location, label: 仓库/库位, type: string, required: true, unique: false}
+      - {key: inbound_date, label: 入库日期, type: date, required: true, unique: false}
+      - {key: warehouse_keeper, label: 仓管员, type: user, required: true, unique: false}
+      - {key: label_barcode, label: 标签条码, type: string, required: false, unique: false, meta: {computed: true, note: 保存后生成标签条码}}
+      - {key: photo, label: 照片, type: attachment, required: false, unique: false, meta: {max_files: 9}}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: shipment_settlement
+    name: D13
+    label: 出货交付对账表
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: shipment_no, label: 出货单号, type: string, required: true, unique: true}
+      - {key: ship_date, label: 送货日期, type: date, required: true, unique: false}
+      - {key: ship_qty, label: 出货数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: unit, label: 单位, type: enum, required: false, unique: false, options: [米, 码, 公斤], meta: {dict: unit}}
+      - {key: lot_roll_detail, label: 缸号/卷号明细, type: text, required: false, unique: false, meta: {refs: [dye_lot_roll, packing_inbound]}}
+      - {key: sign_status, label: 客户签收状态, type: enum, required: true, unique: false, options: [待签收, 已签收, 部分签收, 拒收], meta: {dict: sign_status, default: 待签收}}
+      - {key: signed_qty, label: 签收数量, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: sign_date, label: 签收日期, type: date, required: false, unique: false}
+      - {key: settlement_status, label: 对账状态, type: enum, required: true, unique: false, options: [待对账, 已对账, 有差异, 已确认], meta: {dict: settlement_status, default: 待对账}}
+      - {key: settlement_no, label: 对账单号, type: string, required: false, unique: true}
+      - {key: settled_qty, label: 结算数量, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: unit_price, label: 单价, type: decimal, required: false, unique: false, meta: {min: 0, sensitive: true}}
+      - {key: amount, label: 金额, type: decimal, required: false, unique: false, meta: {min: 0, sensitive: true}}
+      - {key: diff_qty, label: 差异数量, type: decimal, required: false, unique: false}
+      - {key: diff_reason, label: 差异原因, type: text, required: false, unique: false}
+      - {key: close_confirmer, label: 关闭确认人, type: user, required: false, unique: false}
+      - {key: close_time, label: 关闭确认时间, type: datetime, required: false, unique: false}
+      - {key: attachment, label: 送货单/签收单/对账单附件, type: attachment, required: false, unique: false, meta: {note: F18 送货单/签收单必传，F19 对账单必传}}
+
+  - key: unplanned_change
+    name: D14
+    label: 计划外变更表
+    main_object: false
+    fields:
+      - {key: change_no, label: 变更单号, type: string, required: true, unique: true, meta: {coding_rule: change_no}}
+      - {key: change_type, label: 变更类型, type: enum, required: true, unique: false, options: [计划外变更, 订单暂停, 订单终止, 交期变更, 数量变更, 工艺变更, 外发转自产, 返工, 让步接收, 更正, 取消/作废], meta: {dict: change_type}}
+      - {key: related_object, label: 关联对象, type: string, required: true, unique: false, meta: {note: 布号/采购单/外发单/排程/检验记录}}
+      - {key: before_value, label: 变更前值, type: text, required: false, unique: false}
+      - {key: after_value, label: 变更后值, type: text, required: false, unique: false}
+      - {key: reason, label: 原因, type: text, required: true, unique: false}
+      - {key: affected_fabric_no, label: 影响布号, type: reference, required: false, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: initiator, label: 发起人, type: user, required: true, unique: false}
+      - {key: approver, label: 审批人, type: user, required: false, unique: false, meta: {note: 按 B14 审批路由自动确定，默认生产经理，影响交期升级业务总监/老板}}
+      - {key: approval_status, label: 审批状态, type: enum, required: true, unique: false, options: [待审批, 审批中, 已通过, 已驳回, 已撤回], meta: {dict: approval_status, default: 待审批}}
+      - {key: approval_record_ref, label: 审批记录, type: reference, required: false, unique: false, ref: base_approval_record, meta: {ref_field: business_id}}
+      - {key: ai_impact_summary, label: AI 影响摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_impact_summary}}
+      - {key: responsibility_ref, label: 责任判定关联, type: reference, required: false, unique: false, ref: textile_responsibility_record, meta: {ref_field: fabric_no}}
+      - {key: rework_source, label: 返工来源, type: enum, required: false, unique: false, options: [验布, 物理测试, 坯布检验, 回厂验收], meta: {dict: rework_source, note: F16 返工/让步申请}}
+      - {key: rework_type, label: 返工类型, type: enum, required: false, unique: false, options: [回染, 返修, 降等, 让步接收], meta: {dict: rework_type, note: F16 返工/让步申请}}
+      - {key: rework_qty, label: 返工数量, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: rework_unit, label: 返工单位, type: enum, required: false, unique: false, options: [内部, 外发], meta: {dict: rework_unit, note: F16 返工/让步申请}}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+
+  # ---------- 行业支撑表 D15-D22（包内表） ----------
+  - key: textile_notification_rule
+    name: D15
+    label: 通知规则表
+    main_object: false
+    fields:
+      - {key: rule_code, label: 规则编码, type: string, required: true, unique: true}
+      - {key: trigger_node, label: 触发节点, type: string, required: true, unique: false}
+      - {key: receiver_roles, label: 接收角色, type: string, required: true, unique: false, meta: {multi_select: true, ref_entity: base_role}}
+      - {key: receivers, label: 接收人, type: string, required: false, unique: false, meta: {multi_select: true, ref_entity: base_user}}
+      - {key: channels, label: 通知通道, type: string, required: true, unique: false, meta: {multi_select: true, ref_dict: notification_channel}}
+      - {key: enabled, label: 是否启用, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: template_ref, label: 通知模板, type: reference, required: false, unique: false, ref: base_notification_template, meta: {ref_field: template_code}}
+      - {key: quiet_hours, label: 静默时段, type: string, required: false, unique: false, meta: {default: "20:00-08:00"}}
+      - {key: aggregate_policy, label: 汇总策略, type: string, required: false, unique: false, meta: {note: 实时/每日 08:30 汇总}}
+      - {key: ahead_days, label: 提前天数, type: integer, required: false, unique: false, meta: {min: 0, default: 3}}
+      - {key: threshold_value, label: 阈值, type: decimal, required: false, unique: false, meta: {note: 超损耗 8%/四分制 20/产量偏差 90%/对账差异 1%}}
+      - {key: escalate_target, label: 升级对象, type: string, required: false, unique: false, meta: {ref_entity: base_role}}
+      - {key: escalate_after_hours, label: 升级时限(小时), type: integer, required: false, unique: false, meta: {min: 1, default: 48}}
+      - {key: receipt_required, label: 是否需回执, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: fallback_channels, label: 降级通道, type: string, required: false, unique: false, meta: {multi_select: true, ref_dict: notification_channel}}
+      - {key: channel_alert, label: 通道故障告警, type: boolean, required: false, unique: false, meta: {default: true}}
+      - {key: preference_ref, label: 个人偏好关联, type: reference, required: false, unique: false, ref: base_notification_preference, meta: {ref_field: user_id}}
+
+  - key: textile_equipment
+    name: D16
+    label: 设备/机台表
+    main_object: false
+    fields:
+      - {key: machine_no, label: 机台编号, type: string, required: true, unique: true, meta: {coding_rule: machine_no, note: 如 W-01/DC-01}}
+      - {key: machine_type, label: 机台类型, type: enum, required: true, unique: false, options: [整经机, 浆纱机, 织机, 染缸, 定型机, 验布机], meta: {dict: equipment_type}}
+      - {key: workshop, label: 所属车间, type: string, required: true, unique: false}
+      - {key: daily_available_hours, label: 每日可用工时, type: decimal, required: true, unique: false, meta: {min: 0, max: 24, exclusive_min: true}}
+      - {key: status, label: 当前状态, type: enum, required: true, unique: false, options: [运行, 待机, 维护, 停用], meta: {dict: equipment_status, default: 待机}}
+      - {key: maintenance_status, label: 维护状态, type: enum, required: false, unique: false, options: [正常, 待保养, 维修中], meta: {dict: maintenance_status, default: 正常}}
+      - {key: supported_processes, label: 支持工序, type: string, required: false, unique: false, meta: {multi_select: true, ref_entity: textile_process_dict}}
+
+  - key: textile_process_dict
+    name: D17
+    label: 工序/工艺路线字典
+    main_object: false
+    fields:
+      - {key: process_code, label: 工序编码, type: string, required: true, unique: true}
+      - {key: process_name, label: 工序名称, type: string, required: true, unique: false}
+      - {key: process_type, label: 工序类型, type: enum, required: true, unique: false, options: [织造, 染整, 质检, 包装], meta: {dict: process_type}}
+      - {key: standard_hours, label: 标准工时, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: standard_loss_rate, label: 标准损耗率(%), type: decimal, required: false, unique: false, meta: {min: 0, max: 30}}
+      - {key: sequence_no, label: 默认顺序, type: integer, required: true, unique: false, meta: {min: 1}}
+      - {key: outsource_allowed, label: 是否可外发, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+
+  - key: textile_material_dict
+    name: D18
+    label: 原料/物料主数据
+    main_object: false
+    fields:
+      - {key: material_code, label: 物料编码, type: string, required: true, unique: true, meta: {coding_rule: material_code}}
+      - {key: material_category, label: 物料分类, type: enum, required: true, unique: false, options: [纱线, 化纤, 助剂, 染料, 包装], meta: {dict: purchase_category}}
+      - {key: material_name, label: 名称, type: string, required: true, unique: false}
+      - {key: spec, label: 规格, type: string, required: false, unique: false, meta: {note: 纱支/成分/批号规则}}
+      - {key: unit, label: 单位, type: string, required: true, unique: false}
+      - {key: default_supplier, label: 默认供应商, type: reference, required: false, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+
+  - key: dyeing_recipe
+    name: D19
+    label: 染整工艺配方表
+    main_object: false
+    fields:
+      - {key: recipe_no, label: 配方编号, type: string, required: true, unique: true, meta: {coding_rule: recipe_no, note: 如 FZ-DYE-001}}
+      - {key: craft_type, label: 工艺类型, type: enum, required: true, unique: false, options: [染色, 印花, 定型, 后整理], meta: {dict: recipe_type}}
+      - {key: color, label: 颜色/色号, type: enum, required: true, unique: false, options: [漂白, 本白, 黑色, 白色, 藏青, 灰色, 红色, 蓝色, 卡其, 米白, 军绿, 其他], meta: {dict: color}}
+      - {key: applicable_fabric, label: 适用坯布/成分, type: string, required: true, unique: false}
+      - {key: bath_ratio, label: 浴比, type: string, required: false, unique: false}
+      - {key: temperature_curve, label: 温度曲线, type: text, required: false, unique: false}
+      - {key: duration_minutes, label: 时间(分钟), type: integer, required: false, unique: false, meta: {min: 0}}
+      - {key: aux_ratio, label: 助剂配比, type: string, required: false, unique: false}
+      - {key: speed, label: 车速, type: string, required: false, unique: false}
+      - {key: ref_loss_rate, label: 参考损耗率(%), type: decimal, required: false, unique: false, meta: {min: 0, max: 30}}
+      - {key: version, label: 版本, type: string, required: true, unique: false}
+      - {key: approval_status, label: 审批状态, type: enum, required: true, unique: false, options: [草稿, 待审批, 已通过, 已驳回], meta: {dict: recipe_approval_status, default: 草稿}}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: attachment, label: 配方单附件, type: attachment, required: false, unique: false, meta: {sensitive: true, note: 核心工艺 IP，下载/打印审计}}
+
+  - key: dye_lot_roll
+    name: D20
+    label: 缸号/卷号追溯表
+    main_object: false
+    fields:
+      - {key: dye_lot_no, label: 缸号, type: string, required: true, unique: true, meta: {coding_rule: dye_lot_no}}
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: dye_factory, label: 染厂, type: reference, required: false, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: lot_seq, label: 缸次, type: integer, required: false, unique: false, meta: {min: 1}}
+      - {key: color, label: 颜色/色号, type: enum, required: true, unique: false, options: [漂白, 本白, 黑色, 白色, 藏青, 灰色, 红色, 蓝色, 卡其, 米白, 军绿, 其他], meta: {dict: color}}
+      - {key: quantity, label: 数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: lot_diff_grade, label: 缸差等级, type: enum, required: true, unique: false, options: [A, B, C, D, 未评], meta: {dict: lot_diff_grade, default: 未评}}
+      - {key: return_date, label: 回厂日期, type: date, required: false, unique: false}
+      - {key: roll_no, label: 卷号, type: string, required: false, unique: true}
+      - {key: length_m, label: 码长/米长, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: weight, label: 重量, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [在制, 已回厂, 已入库, 已出货, 取消], meta: {dict: lot_status, default: 在制}}
+
+  - key: textile_responsibility_record
+    name: D21
+    label: 责任判定记录
+    main_object: false
+    fields:
+      - {key: fabric_no, label: 布号, type: reference, required: true, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: related_object, label: 关联对象, type: string, required: true, unique: false, meta: {refs: [fabric_master, outsourcing_record, inspection_record, unplanned_change]}}
+      - {key: responsibility_type, label: 责任类型, type: enum, required: true, unique: false, options: [原料, 织造, 染整, 外发, 包装, 仓储, 其他], meta: {dict: responsibility_type}}
+      - {key: responsible_party_type, label: 责任方类型, type: enum, required: true, unique: false, options: [部门, 个人, 供应商], meta: {dict: responsible_party_type}}
+      - {key: responsible_party, label: 责任方, type: string, required: true, unique: false}
+      - {key: basis, label: 判定依据, type: text, required: true, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+      - {key: judge, label: 判定人, type: user, required: true, unique: false}
+      - {key: confirm_status, label: 确认状态, type: enum, required: true, unique: false, options: [待确认, 已确认, 已驳回], meta: {dict: responsibility_confirm_status, default: 待确认}}
+      - {key: confirm_time, label: 确认时间, type: datetime, required: false, unique: false}
+      - {key: confirmer, label: 确认人, type: user, required: false, unique: false, meta: {dynamic_auth: 本人确认记录, default_role: R8}}
+      - {key: change_ref, label: 关联变更, type: reference, required: false, unique: false, ref: unplanned_change, meta: {ref_field: change_no}}
+
+  - key: textile_delivery_change
+    name: D22
+    label: 交期变更记录
+    main_object: false
+    fields:
+      - {key: change_no, label: 交期变更单号, type: string, required: true, unique: true, meta: {coding_rule: delivery_change_no}}
+      - {key: biz_type, label: 业务类型, type: enum, required: true, unique: false, options: [采购单, 外发单, 订单交期], meta: {dict: delivery_change_biz_type}}
+      - {key: biz_id, label: 业务ID, type: string, required: true, unique: false}
+      - {key: fabric_no, label: 布号, type: reference, required: false, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: original_date, label: 原计划交期, type: date, required: true, unique: false}
+      - {key: new_date, label: 新计划交期, type: date, required: true, unique: false, meta: {note: 不得等于原计划交期}}
+      - {key: delay_reason, label: 延期原因, type: text, required: true, unique: false}
+      - {key: applicant, label: 申请人, type: user, required: true, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+      - {key: approval_status, label: 审批状态, type: enum, required: true, unique: false, options: [待审批, 审批中, 已通过, 已驳回, 已撤回], meta: {dict: approval_status, default: 待审批}}
+      - {key: approval_record_ref, label: 审批记录, type: reference, required: false, unique: false, ref: base_approval_record, meta: {ref_field: business_id}}
+      - {key: impact_assessment, label: 影响评估, type: text, required: false, unique: false}
+      - {key: effective_time, label: 生效时间, type: datetime, required: false, unique: false}
+
+  # ---------- 映射底座 B 表 D23-D31 ----------
+  - key: base_approval_record
+    name: D23
+    label: 审批记录（B11）
+    main_object: false
+    fields:
+      - {key: business_type, label: 业务类型, type: enum, required: true, unique: false, options: [计划外变更, 交期变更, 责任判定, 返工/让步, 对账差异, 其他]}
+      - {key: business_id, label: 业务 ID, type: string, required: true, unique: false}
+      - {key: business_no, label: 业务单号, type: string, required: false, unique: false}
+      - {key: fabric_no, label: 关联布号, type: reference, required: false, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: approver, label: 审批人, type: user, required: true, unique: false}
+      - {key: action, label: 动作, type: enum, required: true, unique: false, options: [同意, 驳回, 转交, 撤回, 超时提醒], meta: {dict: approval_action}}
+      - {key: opinion, label: 意见, type: text, required: false, unique: false}
+      - {key: original_approver, label: 原审批人, type: user, required: false, unique: false}
+      - {key: action_time, label: 时间, type: datetime, required: true, unique: false}
+      - {key: request_id, label: 请求 ID, type: string, required: false, unique: false}
+      - {key: related_ref, label: 关联业务记录, type: string, required: false, unique: false, meta: {note: 关联 D14/D21/D22/F16}}
+
+  - key: base_notification_outbox
+    name: D24
+    label: 通知发件箱与发送记录（B9）
+    main_object: false
+    fields:
+      - {key: rule_id, label: 规则 ID, type: reference, required: false, unique: false, ref: textile_notification_rule, meta: {ref_field: rule_code}}
+      - {key: dedupe_key, label: 去重键, type: string, required: true, unique: true, meta: {format: "规则+对象+日期"}}
+      - {key: recipient, label: 接收人, type: user, required: true, unique: false}
+      - {key: channel, label: 通道, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信], meta: {dict: notification_channel}}
+      - {key: fallback_channel, label: 降级通道, type: enum, required: false, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信], meta: {dict: notification_channel}}
+      - {key: template_code, label: 模板编码, type: string, required: false, unique: false}
+      - {key: content, label: 内容摘要, type: text, required: false, unique: false}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [待发, 已发, 送达, 失败], meta: {dict: outbox_status, default: 待发}}
+      - {key: retry_count, label: 重试次数, type: integer, required: true, unique: false, meta: {default: 0}}
+      - {key: error, label: 错误, type: text, required: false, unique: false}
+      - {key: scheduled_at, label: 计划发送时间, type: datetime, required: false, unique: false}
+      - {key: sent_at, label: 发送时间, type: datetime, required: false, unique: false}
+      - {key: delivered_at, label: 送达时间, type: datetime, required: false, unique: false}
+      - {key: receipt, label: 回执, type: text, required: false, unique: false}
+      - {key: read_status, label: 已读状态, type: enum, required: true, unique: false, options: [未读, 已读], meta: {dict: read_status, default: 未读}}
+      - {key: read_at, label: 已读时间, type: datetime, required: false, unique: false}
+      - {key: object_ref, label: 关联对象, type: string, required: false, unique: false, meta: {note: 布号/业务记录跳转引用}}
+      - {key: order_no, label: 订单号, type: string, required: false, unique: false}
+
+  - key: base_agent_run
+    name: D25
+    label: Agent 运行与报告（B13）
+    main_object: false
+    fields:
+      - {key: agent_code, label: Agent 编码, type: string, required: true, unique: false}
+      - {key: trigger_type, label: 触发方式, type: enum, required: true, unique: false, options: [定时, 事件, 问答]}
+      - {key: trigger_source, label: 触发来源, type: string, required: false, unique: false}
+      - {key: model, label: 模型, type: string, required: false, unique: false}
+      - {key: input_summary, label: 输入摘要, type: text, required: false, unique: false}
+      - {key: output_json, label: 输出 JSON, type: text, required: false, unique: false}
+      - {key: report_type, label: 报告类型, type: enum, required: false, unique: false, options: [日报, 周报, 风险摘要, 结案报告, 摘要, 复盘, 问答], meta: {dict: agent_report_type}}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [运行中, 成功, 失败, schema_failed], meta: {dict: agent_run_status}}
+      - {key: error, label: 错误, type: text, required: false, unique: false}
+      - {key: token_usage, label: token 用量, type: integer, required: false, unique: false}
+      - {key: feedback, label: 人工反馈, type: enum, required: false, unique: false, options: [采纳, 驳回, 修正], meta: {dict: feedback_type}}
+      - {key: feedback_note, label: 修正备注, type: text, required: false, unique: false}
+      - {key: started_at, label: 开始时间, type: datetime, required: true, unique: false}
+      - {key: finished_at, label: 结束时间, type: datetime, required: false, unique: false}
+      - {key: object_ref, label: 关联对象, type: string, required: false, unique: false}
+
+  - key: base_partner_master
+    name: D26
+    label: 供应商/客户主数据（B17）
+    main_object: false
+    fields:
+      - {key: code, label: 编码, type: string, required: true, unique: true, meta: {coding_rule: partner_no}}
+      - {key: name, label: 名称, type: string, required: true, unique: false}
+      - {key: partner_type, label: 类型, type: enum, required: true, unique: false, options: [供应商, 客户, 合作方], meta: {dict: partner_type}}
+      - {key: category, label: 类别, type: enum, required: true, unique: false, options: [纱线厂, 化纤厂, 助剂染料商, 坯布厂, 染厂, 印花厂, 定型厂, 包装材料商, 客户], meta: {dict: partner_category}}
+      - {key: contact, label: 联系人, type: string, required: false, unique: false}
+      - {key: contact_info, label: 联系方式, type: string, required: false, unique: false, meta: {sensitive: true}}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: cooperation_stats, label: 历史合作统计, type: text, required: false, unique: false, meta: {note: 交期/质量/损耗}}
+
+  - key: base_operation_log
+    name: D27
+    label: 操作日志表（B12）
+    main_object: false
+    fields:
+      - {key: object_type, label: 操作对象类型, type: string, required: true, unique: false}
+      - {key: object_id, label: 操作对象 ID, type: string, required: false, unique: false}
+      - {key: fabric_no, label: 布号, type: reference, required: false, unique: false, ref: fabric_master, meta: {ref_field: fabric_no}}
+      - {key: order_no, label: 订单号, type: string, required: false, unique: false}
+      - {key: business_no, label: 业务单号, type: string, required: false, unique: false}
+      - {key: platform, label: 平台标识, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 自建]}
+      - {key: actor, label: 操作人, type: user, required: false, unique: false}
+      - {key: actor_type, label: 操作来源, type: enum, required: true, unique: false, options: [人工, 自动化, AI Agent]}
+      - {key: action, label: 动作, type: string, required: true, unique: false}
+      - {key: before_value, label: 变更前值, type: text, required: false, unique: false}
+      - {key: after_value, label: 变更后值, type: text, required: false, unique: false}
+      - {key: request_id, label: 请求 ID, type: string, required: false, unique: false}
+      - {key: approval_ref, label: 关联审批/业务单号, type: string, required: false, unique: false}
+      - {key: result, label: 结果, type: enum, required: true, unique: false, options: [成功, 拒绝, 失败]}
+      - {key: is_sensitive, label: 敏感操作标记, type: boolean, required: false, unique: false, meta: {default: false, note: 敏感查询/下载/导出/打印同样记录}}
+      - {key: occurred_at, label: 操作时间, type: datetime, required: true, unique: false}
+
+  - key: base_sys_config
+    name: D28
+    label: 系统参数与编码规则（B14）
+    main_object: false
+    fields:
+      - {key: scope, label: 作用域, type: enum, required: true, unique: false, options: [租户, 行业包], meta: {dict: sys_config_scope, default: 行业包}}
+      - {key: config_type, label: 配置类型, type: enum, required: true, unique: false, options: [编码规则, 审批路由, 阈值, 留存期限, 通知默认, 枚举字典, 其他], meta: {dict: sys_config_type}}
+      - {key: param_key, label: 参数键, type: string, required: true, unique: false, meta: {unique_with: [scope, param_key]}}
+      - {key: param_value, label: 参数值, type: text, required: true, unique: false}
+      - {key: description, label: 说明, type: text, required: false, unique: false}
+      - {key: version, label: 版本, type: integer, required: true, unique: false, meta: {default: 1}}
+      - {key: updated_by, label: 更新人, type: user, required: false, unique: false}
+      - {key: updated_time, label: 更新时间, type: datetime, required: false, unique: false}
+
+  - key: base_work_calendar
+    name: D29
+    label: 工作日历/班次表（B15）
+    main_object: false
+    fields:
+      - {key: work_date, label: 日期, type: date, required: true, unique: false}
+      - {key: is_workday, label: 是否工作日, type: boolean, required: true, unique: false}
+      - {key: day_type, label: 日期类型, type: enum, required: true, unique: false, options: [工作日, 节假日, 休息日], meta: {dict: day_type}}
+      - {key: shift, label: 班次, type: string, required: false, unique: false}
+      - {key: shift_start, label: 班次开始时间, type: string, required: false, unique: false, meta: {format: "HH:mm"}}
+      - {key: shift_end, label: 班次结束时间, type: string, required: false, unique: false, meta: {format: "HH:mm"}}
+      - {key: available_hours, label: 每日可用工时, type: decimal, required: true, unique: false, meta: {min: 0}}
+      - {key: exception_scope, label: 部门/设备例外, type: string, required: false, unique: false}
+
+  - key: base_data_request
+    name: D30
+    label: 数据请求与销毁记录（B16）
+    main_object: false
+    fields:
+      - {key: request_type, label: 请求类型, type: enum, required: true, unique: false, options: [数据主体访问, 数据主体更正, 数据主体删除, 退租删除, 到期清理], meta: {dict: data_request_type}}
+      - {key: target_object, label: 对象, type: text, required: true, unique: false}
+      - {key: applicant, label: 申请人, type: user, required: true, unique: false}
+      - {key: process_steps, label: 处理步骤, type: text, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: true, unique: false}
+      - {key: completed_time, label: 完成时间, type: datetime, required: false, unique: false}
+      - {key: deletion_proof, label: 删除证明附件, type: attachment, required: false, unique: false}
+      - {key: result, label: 结果, type: enum, required: true, unique: false, options: [待处理, 处理中, 已完成, 已驳回], meta: {dict: data_request_status, default: 待处理}}
+
+  - key: base_notification_preference
+    name: D31
+    label: 用户通知偏好（B10）
+    main_object: false
+    fields:
+      - {key: user, label: 用户, type: user, required: true, unique: false}
+      - {key: rule_node, label: 规则/节点, type: string, required: true, unique: false}
+      - {key: subscribed, label: 是否订阅, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: quiet_hours, label: 免打扰时段, type: string, required: false, unique: false, meta: {default: "20:00-08:00"}}
+      - {key: preferred_channel, label: 首选通道, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信], meta: {dict: notification_channel}}
+      - {key: fallback_channel, label: 降级通道, type: enum, required: false, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信], meta: {dict: notification_channel}}
+      - {key: mandatory_locked, label: 必达锁定, type: boolean, required: false, unique: false, meta: {computed: true, default: false, note: 审批与关键告警为必达，不可关闭}}

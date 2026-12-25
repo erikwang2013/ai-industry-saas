@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Usage · ai-industry-saas — Using this site and the planned system workflow</title>
-<meta name="description" content="ai-industry-saas usage: site navigation, search, language switch, image lightbox zoom, project pet interaction, back-to-top and donations; plus system roles, admin onboarding INIT1-9, WriteGate, human gates, controlled switch SW1-10, override layer B20 and Console pages.">
-<meta name="keywords" content="ai-industry-saas usage, site search, language switch, image zoom, project pet, industry onboarding, controlled switch, human gates, Console">
+<title>Usage · ai-industry-saas — Using this site and the system</title>
+<meta name="description" content="ai-industry-saas usage: site navigation, search, language switch, image lightbox, project pet; plus system roles, onboarding INIT1-9, writes/notifications/approvals, same-pack upgrade IP7, controlled switch SW1-10, overrides B20, Console pages, APIs/CLI and versioned directories (app/v1).">
+<meta name="keywords" content="ai-industry-saas usage, site search, language switch, image zoom, project pet, industry onboarding, same-pack upgrade, controlled switch, overrides, Console, API, CLI, app/v1">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -17,23 +17,23 @@
 <meta property="og:site_name" content="ai-industry-saas">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
-<meta property="og:title" content="Usage · ai-industry-saas — Using this site and the planned system workflow">
-<meta property="og:description" content="ai-industry-saas usage: site navigation, search, language switch, image lightbox zoom, project pet interaction, back-to-top and donations; plus system roles, admin onboarding INIT1-9, WriteGate, human gates, controlled switch SW1-10, override layer B20 and Console pages.">
+<meta property="og:title" content="Usage · ai-industry-saas — Using this site and the system">
+<meta property="og:description" content="ai-industry-saas usage: site navigation, search, language switch, image lightbox, project pet; plus system roles, onboarding INIT1-9, writes/notifications/approvals, same-pack upgrade IP7, controlled switch SW1-10, overrides B20, Console pages, APIs/CLI and versioned directories (app/v1).">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/usage.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Usage · ai-industry-saas — Using this site and the planned system workflow">
-<meta name="twitter:description" content="ai-industry-saas usage: site navigation, search, language switch, image lightbox zoom, project pet interaction, back-to-top and donations; plus system roles, admin onboarding INIT1-9, WriteGate, human gates, controlled switch SW1-10, override layer B20 and Console pages.">
+<meta name="twitter:title" content="Usage · ai-industry-saas — Using this site and the system">
+<meta name="twitter:description" content="ai-industry-saas usage: site navigation, search, language switch, image lightbox, project pet; plus system roles, onboarding INIT1-9, writes/notifications/approvals, same-pack upgrade IP7, controlled switch SW1-10, overrides B20, Console pages, APIs/CLI and versioned directories (app/v1).">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
-  "name": "Usage · ai-industry-saas — Using this site and the planned system workflow",
-  "description": "ai-industry-saas usage: site navigation, search, language switch, image lightbox zoom, project pet interaction, back-to-top and donations; plus system roles, admin onboarding INIT1-9, WriteGate, human gates, controlled switch SW1-10, override layer B20 and Console pages.",
+  "name": "Usage · ai-industry-saas — Using this site and the system",
+  "description": "ai-industry-saas usage: site navigation, search, language switch, image lightbox, project pet; plus system roles, onboarding INIT1-9, writes/notifications/approvals, same-pack upgrade IP7, controlled switch SW1-10, overrides B20, Console pages, APIs/CLI and versioned directories (app/v1).",
   "url": "https://package.erik.xyz/ai-industry-saas/en/usage.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -77,8 +77,8 @@
 <section class="doc-hero">
   <div class="container">
     <p class="eyebrow">USAGE</p>
-    <h1>How to use this site,<br>and how the system will work</h1>
-    <p class="lead">On this site: navigation, search (/ or Ctrl+K), language switch, image lightbox zoom, project pet interaction, back-to-top and donations. The system usage section is drawn from the detailed design and describes the planned base and three-platform service.</p>
+    <h1>How to use this site,<br>and how the system works</h1>
+    <p class="lead">On this site: navigation, search (/ or Ctrl+K), language switch, image lightbox zoom, project pet interaction, back-to-top and donations. The system usage section follows the current implementation (v2.3.0: P0-P4 core, 7 industry packs, first increments of DingTalk / Feishu / WeCom adapters; API prefixes <code>/api/v1</code> and <code>/admin/api/v1</code>, business directory <code>app/v1/</code>); real platform sandboxes and the real LLM channel are pending.</p>
     <div class="doc-actions">
       <a class="btn" href="install.html">Installation</a>
       <a class="btn btn--ghost" href="features.html">Features</a>
@@ -87,7 +87,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>This site is at the docs stage; the "System usage" section below describes target behaviour once implemented, not live features. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>Current implementation v2.3.0: the default <code>ADAPTER_MODE=memory</code> runs onboarding, upgrade, switch, overrides and drift inspection end to end; real platform entries and the real LLM wait for sandbox integration. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
 <article class="doc">
 
 <h2 id="site">1. Using this site</h2>
@@ -95,7 +95,7 @@
 <thead><tr><th>Feature</th><th>How to use</th></tr></thead>
 <tbody>
 <tr><td><strong>Navigation</strong></td><td>Home / Introduction / Features / Releases / Installation / Usage; on mobile tap the top-right button to open the menu.</td></tr>
-<tr><td><strong>Site search</strong></td><td>Click Search or press / or Ctrl/⌘+K; type Chinese or English keywords or codes (B1-B20, INIT1, SW1, MOLD); ↑↓ to select, Enter to open, Esc to close. zh and en indexes are separate.</td></tr>
+<tr><td><strong>Site search</strong></td><td>Click Search or press / or Ctrl/⌘+K; type Chinese or English keywords or codes (B1-B20, INIT1, SW1, MOLD, v2.3.0); ↑↓ to select, Enter to open, Esc to close. zh and en indexes are separate.</td></tr>
 <tr><td><strong>Language switch</strong></td><td>Use EN / 中文 in the header to switch to the same page in the other language; diagrams, Open Graph images and pet files each have separate zh and en copies (assets/img/zh and assets/img/en).</td></tr>
 <tr><td><strong>Image lightbox</strong></td><td>Click any image (diagrams, pack chart, pet states, expression thumbnails, donate QR) to open the lightbox; click the image or use +/− buttons / wheel to zoom (100%-400%); drag to pan when zoomed; 1:1 resets; Esc or × closes.</td></tr>
 <tr><td><strong>Project pet</strong></td><td>Click "Another expression" in the hero to cycle; the pet section has five state cards and twelve expressions; click a thumbnail to enlarge, click its name to switch the stage; the bottom-right back-to-top button is Leilei (image only, no text).</td></tr>
@@ -104,56 +104,84 @@
 </tbody>
 </table>
 
-<h2 id="roles">2. System roles and entries (planned)</h2>
+<h2 id="roles">2. System roles and entries</h2>
 <table>
 <thead><tr><th>Role</th><th>Entry</th><th>Notes</th></tr></thead>
 <tbody>
 <tr><td><strong>Frontline staff</strong></td><td>Platform cards/forms/scan/photo; hosted H5/Web forms as fallback</td><td>Only role-appropriate data and actions; cards/forms only, no direct editing of business tables.</td></tr>
-<tr><td><strong>Management</strong></td><td>Platform views/dashboards; read-only hosted dashboards/Q&A; bot Q&A</td><td>See progress, risks and exceptions; AI Q&A for qa_roles with main-object and record citations.</td></tr>
-<tr><td><strong>Tenant / platform admin</strong></td><td>Console (14 admin pages)</td><td>Onboarding, pack catalog, upgrade/switch, overrides, capability matrix, credentials, audit, jobs/alerts, health checks and archive cleanup.</td></tr>
-<tr><td><strong>AI Agent</strong></td><td>Scheduler / platform callbacks / bot / Q&A page</td><td>Tool allowlist, schema validation, write allowlist and human gates; B13 runs and human feedback.</td></tr>
+<tr><td><strong>Management</strong></td><td>Platform views/dashboards; hosted read-only dashboards; AI Q&amp;A / bot</td><td>See progress, risks and exceptions; AI Q&amp;A for qa_roles with main-object and record citations.</td></tr>
+<tr><td><strong>Tenant / platform admin</strong></td><td>Console (overview / tenants / tenant detail / packs / operations)</td><td>Onboarding, pack catalog, same-pack upgrade, controlled switch, overrides, archive cleanup, health checks and drift inspection.</td></tr>
+<tr><td><strong>AI Agent</strong></td><td>Scheduler / platform callbacks / bot / Q&amp;A page</td><td>Tool allowlist, schema validation, write allowlist and human gates; B13 runs and human feedback.</td></tr>
 </tbody>
 </table>
+<p>Console, hosted pages and REST APIs are implemented today; real platform entries (native cards / forms / approvals / bots) will be enabled after live sandbox integration.</p>
 
 <h2 id="onboarding">3. Tenant onboarding and industry selection (INIT1-INIT9)</h2>
 <ol>
-  <li><strong>INIT1 Create tenant</strong>: Console captures name/code/platform/enterprise ID/admin and writes B1 provisioning.</li>
-  <li><strong>INIT2 Pick pack</strong>: only published packs compatible with the platform and base are listed (main object, flow, counts, compatible platforms).</li>
-  <li><strong>INIT3 Install preview</strong>: shows platform resource plan, capability matrix, conflicts, fallbacks and rollback plan; returns a one-time 30-minute confirm_token; preview makes no platform writes.</li>
-  <li><strong>INIT4 Parameters</strong>: timezone, code prefix, notification channels, attachment limits, retention, LLM redaction, admins/approvers, etc.</li>
-  <li><strong>INIT5 Confirm & approve</strong>: summary confirmation + confirm_token + idempotency key; creates the B6 install job.</li>
-  <li><strong>INIT6 Transactional install</strong>: creates B tables, business tables, dictionaries/config, views/forms/permissions, automations (assigning trigger_owner), dashboards, Agents and seeds in order; records asset mapping per step and compensates on failure.</li>
-  <li><strong>INIT7 Initial import (optional)</strong>: template download/upload, dry-run, batch import, error report.</li>
-  <li><strong>INIT8 Self-check</strong>: verifies platform object existence, field mapping, permissions, forms, automations, dashboards and Agent config; failure blocks activation.</li>
-  <li><strong>INIT9 Activate</strong>: B5/B1 → active, writes platform config and notifies admins.</li>
+  <li><strong>INIT1 Create tenant</strong>: Console Tenants page or <code>POST /admin/api/v1/tenants</code>; writes B1 <code>provisioning</code> and optionally creates a tenant owner.</li>
+  <li><strong>INIT2 Pick pack</strong>: <code>GET /admin/api/v1/packs?status=published</code> lists published packs compatible with the platform; all 7 pack definitions are under <code>packs/</code> and must be validated and published first.</li>
+  <li><strong>INIT3 Install preview</strong>: Console tenant detail → generate preview, or <code>POST /admin/api/v1/tenants/{id}/pack-preview</code>; returns resource plan, capability matrix, defaults, rollback plan and a one-time 30-minute <code>confirm_token</code>; preview makes no platform creation calls.</li>
+  <li><strong>INIT4 Parameters</strong>: <code>PUT /admin/api/v1/tenants/{id}/pack-params</code> (timezone, code prefix, attachment limits, etc.) stores pack parameter patches.</li>
+  <li><strong>INIT5 Confirm &amp; install</strong>: Console confirm or <code>POST /admin/api/v1/tenants/{id}/pack-install</code> with <code>confirm_token</code> and <code>Idempotency-Key</code>; creates B6 operation record and B5 installing binding.</li>
+  <li><strong>INIT6 Transactional install</strong>: creates base tables, business tables and fields, dictionaries, roles, views/forms/permissions, automations (assigning <code>trigger_owner</code>), dashboards, Agents and cached definitions in order; records asset mapping per step and compensates on failure, marking orphan resources.</li>
+  <li><strong>INIT7 Initial import (optional)</strong>: designed as template download/upload, dry-run and batch import; not implemented in this version yet.</li>
+  <li><strong>INIT8 Self-check</strong>: <code>GET /admin/api/v1/pack-operations/{op_id}/health</code> or Console detail; verifies platform objects, field mapping, permissions, automations, dashboards and cached definitions; failure blocks activation.</li>
+  <li><strong>INIT9 Activate</strong>: Console "Activate tenant" or <code>POST /admin/api/v1/tenants/{id}/activate</code>; B5 / B1 → active and audit written.</li>
 </ol>
-<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/pack-lifecycle.svg" alt="ai-industry-saas pack lifecycle: INIT1-INIT9 and SW1-SW10" width="980" height="750" loading="lazy"><figcaption class="diagram-caption">Onboarding INIT1-INIT9 and controlled switch SW1-SW10 at a glance.</figcaption></figure></figure>
+<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/pack-lifecycle.svg" alt="ai-industry-saas pack lifecycle: INIT1-INIT9 and SW1-SW10" width="980" height="750" loading="lazy"><figcaption class="diagram-caption">Onboarding INIT1-INIT9 and controlled switch SW1-SW10 at a glance.</figcaption></figure>
 
 <h2 id="daily">4. Daily operations: writes, notifications, approvals and human gates</h2>
-<p>There are three entry layers: native platform forms/cards, message-card callbacks and hosted H5/Web forms; admin imports and Agent tools use the same write gate. Every write passes WriteGate S6: tenant/pack binding → role/data scope/dynamic grants → form field validation → state-machine check → idempotency/uniqueness/dedupe → write platform table → write B12 → dispatch events.</p>
-<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/request-flow.svg" alt="ai-industry-saas write path: entries, WriteGate, platform writes and side effects" width="980" height="740" loading="lazy"><figcaption class="diagram-caption">Every entry passes the unified entry and WriteGate; platform writes and B12 then dispatch events, notifications B9, approvals B11 and Agent/dashboards; daily reconciliation T1/PY21 checks consistency.</figcaption></figure></figure>
+<p>There are three entry layers: native platform forms/cards, message-card callbacks and hosted pages (<code>/f/...</code>, <code>/dashboard/...</code>, <code>/qa/...</code>); service APIs are under <code>/api/v1/*</code>, e.g. <code>POST /api/v1/forms/{form_code}/submit</code>, <code>POST /api/v1/forms/{form_code}/actions/{action}</code>, <code>POST /api/v1/platform/{platform}/callback</code>, <code>POST /api/v1/qa/ask</code>. Admin imports and Agent tools use the same write gate: tenant/pack binding → role/data scope/dynamic grants → form field validation → state-machine check → idempotency/uniqueness/dedupe → write platform table → write B12 → dispatch events.</p>
+<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/request-flow.svg" alt="ai-industry-saas write path: entries, WriteGate, platform writes and side effects" width="980" height="740" loading="lazy"><figcaption class="diagram-caption">Every entry passes the unified entry (/api/v1/*) and WriteGate; platform writes and B12 then dispatch events, notifications B9, approvals B11 and Agent/dashboards; daily reconciliation T1/PY21 checks consistency.</figcaption></figure>
 <ul>
   <li><strong>Notification loop</strong>: write B9 outbox → send via primary channel → retry backoff (up to 5) → fallback channel (email/SMS) → receipts and read state → timeout reminder/escalation (24h/48h) → 08:30 daily digest; mandatory notifications cannot be disabled.</li>
   <li><strong>Approvals</strong>: approvers resolved from B14 routes, submitter self-approval blocked (at submit and callback), rejection requires a comment, duplicate callbacks idempotent, timeout reminders/escalation, transfer/withdraw/multi-level; recorded in B11.</li>
   <li><strong>Human confirmation points</strong>: change approval, make/outsource decisions, project closure, responsibility rulings, ECN approval, concession acceptance, recalls, installation acceptance, final sign-off, pricing discounts, contract review, scope changes and more (declared per pack); AI only advises.</li>
-  <li><strong>AI Q&A</strong>: only qa_roles may ask; answers cite main-object codes, record IDs and platform links; citations must come from records actually read by tools; without evidence it states no matching records; feedback writes B13.</li>
+  <li><strong>AI Q&amp;A</strong>: only qa_roles may ask; answers cite main-object codes, record IDs and platform links; citations must come from records actually read by tools; without evidence it states no matching records; feedback writes B13.</li>
 </ul>
 
 <h2 id="switch">5. Same-pack upgrade (IP7) and controlled industry switch (SW1-SW10)</h2>
-<ol>
-  <li><strong>Upgrade (IP7)</strong>: preview (resource diff, override compatibility, migration steps and rollback plan) → approval → freeze writes → snapshot export → apply migration (reviewed scripts, batched and idempotent) → self-check/sampling → activate; failure restores from the rollback point. Irreversible deletes are forbidden by default — add new fields and deprecate old ones.</li>
-  <li><strong>Switch (SW1-SW10)</strong>: SW1 request (tenant owner) → SW2 impact report → SW3 approval (tenant owner + platform admin, no self-approval) → SW4 freeze writes (platform read-only permissions + service gate + pause automations/Agents) → SW5 snapshot/export (JSON/CSV + attachment link manifest + checksum) → SW6 archive old pack read-only (isolated namespace or export bundle) → SW7 install new pack → SW8 data mapping (shared master data; business data not migrated by default, import template provided) → SW9 verify & activate → SW10 audit and retention cleanup (B16 approval + dual review + deletion proof).</li>
-</ol>
-<p>Failure handling: SW7 failure leaves the old binding unchanged (still frozen and recoverable); SW9 failure deletes new resources, restores old binding/permissions/automations and unfreezes; cleanup requires no references/retention expired and takes a fresh snapshot.</p>
+<p><strong>Same-pack upgrade (<code>/admin/api/v1/tenants/{id}/pack-upgrade/*</code>, Console tenant detail → Same-pack upgrade)</strong>: <code>preview</code> produces a resource diff between versions, destructive-change blockers, override compatibility and migration steps (<code>confirm_token</code>); <code>execute</code> freezes tenant and binding under an idempotency key, writes a snapshot, incrementally creates tables/fields/dictionary items/roles/forms/views/automations/dashboards/Agents, updates cached definitions, versions and overrides, and compensates on failure; <code>rollback</code> removes added platform resources and restores the previous version from the snapshot. Entity/field removals, field type changes and state-machine changes are blocked as destructive; irreversible deletes are forbidden by default — add new fields and deprecate old ones.</p>
+<p><strong>Controlled switch (SW1-SW10)</strong>: SW1 request <code>POST /admin/api/v1/tenants/{id}/pack-switch/requests</code> (tenant owner only) → SW2 impact report <code>GET|POST /admin/api/v1/pack-switch/{op_id}/impact</code> → SW3 approval <code>POST .../approve</code> (tenant_owner + platform_admin, no self-approval) and <code>POST .../reject</code> → SW4 freeze writes <code>POST .../freeze</code> (tenant/binding frozen, WriteGate rejects writes) → SW5 snapshot export <code>POST .../snapshot</code> (all old table records + asset/definition mapping) → SW6 read-only archive <code>POST .../archive</code> (old binding archived, asset keys and definition codes prefixed for namespace isolation, platform automations disabled) → SW7 install target pack <code>POST .../install</code> → SW8 data mapping <code>POST .../mapping-preview</code> and <code>POST .../migrate</code> (currently migrates shared master data <code>base_dictionary_item</code> and <code>base_partner_master</code>; business data not migrated by default) → SW9 verify and activate <code>POST .../activate</code> (failure rolls back the target pack and restores the old binding) → SW10 audit and retention cleanup: <code>GET /admin/api/v1/archives</code>, <code>POST /admin/api/v1/archives/{id}/cleanup-request|cleanup-approve|cleanup</code> (B16 dual review + retention check + cleanup snapshot and deletion proof). Any step can <code>POST .../rollback</code> to restore the old binding and tenant state.</p>
 
 <h2 id="overrides">6. Tenant override layer (B20)</h2>
-<p>Console path: Tenant detail → Pack customisation. Non-breaking overrides are allowed: optional fields, enum additions, label renames, form layout/defaults, dashboard filters; submit → tenant owner/platform admin approval → effective → rollbackable. Forbidden: deleting core required fields, altering state-machine semantics, bypassing human gates or security checks, or modifying B table structures. On upgrade, override compatibility is re-evaluated; incompatible items are marked needs_review and admins are notified; version history is kept.</p>
+<p>Console path: Tenant detail → Pack customisation; APIs: <code>GET/POST /admin/api/v1/tenants/{id}/pack-overrides</code>, <code>POST /admin/api/v1/pack-overrides/{id}/approve|rollback</code>, <code>GET /admin/api/v1/tenants/{id}/pack-overrides/upgrade-compat</code>. Allowed types: <code>add_field</code> (optional field added via the adapter to the platform table), <code>add_enum_option</code> (enum additions), <code>rename_label</code> (display label renames), <code>form_layout</code> (form field ordering/subset), <code>form_default</code> (form defaults), <code>dashboard_filter</code> (dashboard filters). Submit → tenant owner / platform admin approval (no self-approval) → effective → rollbackable; deleting core fields, altering state-machine semantics, bypassing human gates or changing core permission semantics is forbidden. Upgrade automatically evaluates override compatibility (<code>compatible</code> / <code>needs_review</code>) without blocking upgrades. The adapter contract currently has no rename/enum-option mutation API, so those two types persist B20 metadata plus cached installed definitions only.</p>
 
-<h2 id="console">7. Admin Console: 14 pages</h2>
-<ol><li>Login / profile</li><li>Tenant list / detail (status, pack, platform, enterprise ID, health)</li><li>New tenant / industry wizard (INIT1-9 steps)</li><li>Pack catalog (versions, status, validate/publish/deprecate, capability/compatibility)</li><li>Upgrade console (diff, preview, migration progress, rollback)</li><li>Switch console (request, impact report, approval, freeze, snapshot/export, archive, install/mapping, activate, rollback, cleanup)</li><li>Tenant overrides (field/enum/form/dashboard customisation, approval, rollback)</li><li>Capability matrix (platforms, capabilities, native/workaround/fallback, verified date)</li><li>Platform credentials &amp; authorisation (reference status, rotation, scope expiry alerts)</li><li>Audit search (runtime audit + platform B12 aggregation)</li><li>Jobs / queue / alerts (B18 status, dead-letter retry, channel health)</li><li>Health / drift report (asset mapping, platform drift, remediation hints)</li><li>Data export / archive &amp; retention cleanup (approval, dual review)</li><li>Read-only dashboard / Q&amp;A entry (admin view)</li></ol>
+<h2 id="console">7. Admin Console</h2>
+<ol>
+  <li><code>/console/login</code> — login (bootstrap <code>admin</code> / <code>admin123456</code>, change immediately).</li>
+  <li><code>/console/</code> — overview: tenants, published packs, operations and recent activity.</li>
+  <li><code>/console/tenants</code> — tenant list and create tenant (platform admin).</li>
+  <li><code>/console/tenants/{id}</code> — tenant detail: health check and drift inspection; onboarding wizard (preview → confirm install → self-check → activate); same-pack upgrade (preview → execute → rollback); controlled switch (request → impact → approval → freeze → snapshot → archive → install → mapping / migrate → activate → rollback); pack overrides; archive management and cleanup; recent operations.</li>
+  <li><code>/console/packs</code> — pack list (status, versions, counts).</li>
+  <li><code>/console/operations</code> — operation records.</li>
+  <li>Hosted pages: <code>/f/{tenant_code}/{form_code}?token=...</code>, <code>/dashboard/{tenant_code}/{dashboard_code}?token=...</code>, <code>/qa/{tenant_code}?token=...</code>.</li>
+</ol>
+<p>Design-stage admin pages for platform credentials, aggregated audit queries and job/queue alerts are not yet built in the Console; use the runtime DB, APIs and CLI for now.</p>
 
-<h2 id="faq">8. FAQ</h2>
-<h3>Can I install the server now?</h3><p>No. The repo contains blueprint/design docs and this static site only; server code follows P0-P8 in the dev task plan, and deployment follows the detailed design and dev plan.</p><h3>Where is business data stored?</h3><p>Business data lives in platform AI tables (DingTalk / WeCom / Feishu); the service keeps only a control-plane runtime DB and no core business database.</p><h3>Can one tenant use multiple packs at once?</h3><p>No. One tenant binds exactly one active pack at a time; it is chosen once at onboarding, and cross-pack switch archives the old pack read-only through a controlled flow.</p><h3>Will AI approve, close projects or assign responsibility?</h3><p>No. AI only identifies, advises, reminds and summarises; each pack declares key decisions as human confirmation points, and Agents never bypass permissions or approvals.</p><h3>What if the three platforms have different capabilities?</h3><p>P0 PoCs verify each capability into the matrix as native / workaround / service fallback; one owner per trigger rule prevents double firing and acceptance semantics stay unchanged.</p><h3>Where is the self-hosted edition?</h3><p>The companion self-hosted blueprint lives in the ai-industry repository, sharing the same universal base and 7-pack business definitions.</p>
+<h2 id="api">8. APIs, CLI and directory versioning</h2>
+<ul>
+  <li><strong>API versioning</strong>: service APIs under <code>/api/v1/*</code>, Console admin APIs under <code>/admin/api/v1/*</code> (constants in <code>app/constants.py</code>); <code>/healthz</code>, <code>/metrics</code>, Console pages and hosted HTML pages stay unversioned.</li>
+  <li><strong>Business directory versioning</strong>: <code>app/v1/api/</code> (v1 routers: auth / admin / pack_lifecycle / forms / callbacks / qa), <code>app/v1/pack/</code> (manifest / validator / registry / installer / snapshot / override / upgrade / switch / drift), <code>app/v1/flow/</code>, <code>app/v1/agents/</code>, <code>app/v1/tenants.py</code>, <code>hosted_forms.py</code>, <code>console_lifecycle.py</code>; the shared kernel (config / db / models / errors / constants / security / audit / adapters / console_templates) stays in <code>app/</code>, and a future v2 adds <code>app/v2/</code> in parallel.</li>
+  <li><strong>CLI</strong>:
+<pre><code>.venv/bin/python -m app.cli pack validate packs/mold
+.venv/bin/python -m app.cli pack publish packs/mold
+.venv/bin/python -m app.cli pack health &lt;tenant_id&gt;
+.venv/bin/python -m app.cli pack drift &lt;tenant_id&gt;
+.venv/bin/python -m app.cli pack reconcile &lt;tenant_id&gt;
+.venv/bin/python -m app.cli tenant list
+.venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000</code></pre></li>
+  <li><strong>Adapter modes</strong>: <code>ADAPTER_MODE=memory|dingtalk|feishu|wecom</code>; all four adapters run the same S9 contract suite.</li>
+</ul>
+
+<h2 id="faq">9. FAQ</h2>
+<h3>Can I install the server now?</h3><p>Yes. Follow the installation guide to create the venv and install dependencies, then run <code>.venv/bin/python -m app.cli serve</code> (SQLite + memory adapter by default; first start creates tables and admin <code>admin</code> / <code>admin123456</code>). Real platforms and the real LLM require credentials and P0 endpoint/signature verification.</p>
+<h3>How far along is the implementation?</h3><p>v2.3.0: P0-P4 core (base, flow framework, tool gateway / Agent / Q&amp;A, overrides / same-pack upgrade / controlled switch / archive cleanup / drift reconcile), 7 industry pack definitions and first increments of the DingTalk / Feishu / WeCom adapters, with 354 tests passing. Real platform sandboxes, the real LLM, P6/P7 per-pack acceptance and P8 security / performance / live acceptance remain pending.</p>
+<h3>Where is business data stored?</h3><p>Business data lives in platform AI tables (DingTalk / WeCom / Feishu); the service keeps only a control-plane runtime DB and no core business database.</p>
+<h3>Can one tenant use multiple packs at once?</h3><p>No. One tenant binds exactly one active pack at a time; it is chosen once at onboarding, and cross-pack switch archives the old pack read-only through a controlled flow.</p>
+<h3>Will AI approve, close projects or assign responsibility?</h3><p>No. AI only identifies, advises, reminds and summarises; each pack declares key decisions as human confirmation points, and Agents never bypass permissions or approvals.</p>
+<h3>What if the three platforms have different capabilities?</h3><p>The capability matrix classifies each capability as native / workaround / service fallback and each trigger rule has a single owner; DingTalk / Feishu / WeCom adapters implement the same S9 contract and pass contract tests, with real platform capabilities to be verified in P0 sandboxes.</p>
+<h3>Where is the self-hosted edition?</h3><p>The companion self-hosted blueprint lives in the ai-industry repository, sharing the same universal base and 7-pack business definitions.</p>
 </article>
 </div>
 </main>
@@ -166,7 +194,7 @@
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Currently at the blueprint & design-docs stage.</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.3.0 (P0-P4 core + 7 industry packs + three-platform adapters).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -198,7 +226,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · Blueprint & design-docs stage</span>
+      <span>© <span data-year>2026</span> erik · v2.3.0 · implementation stage</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>
   </div>

@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.adapters.base import AdapterContext, FieldSpec, TableSpec
 from app.adapters.memory import MemoryAdapter
-from app.agents.tools import (
+from app.v1.agents.tools import (
     READ_TOOLS, WRITE_TOOLS, ToolGateway, redact_fields, sanitize_output,
     write_b12_audit,
 )

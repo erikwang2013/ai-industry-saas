@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.errors import AppError, ErrorCode
-from app.flow.state_machine import StateMachine
-from app.flow.write_gate import (
+from app.v1.flow.state_machine import StateMachine
+from app.v1.flow.write_gate import (
     GateResult,
     IdempotencyGuard,
     WriteGate,

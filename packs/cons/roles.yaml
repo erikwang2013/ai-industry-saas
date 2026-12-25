@@ -1,0 +1,136 @@
+roles:
+  - key: R1
+    name: 老板/总经理
+    archetype: management
+    entry: 仪表盘、AI 问答、风险日报、审批中心、责任判定复核、数据请求审批
+    permissions: [dashboard.view_all, qa.ask, approval.decide, responsibility.review, data_request.approve, work_order.terminate.approve, ecn.approve, audit.view, archive.cleanup.approve, report.view_all]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R2
+    name: 计划经理（PMC经理）
+    archetype: business_admin
+    entry: 工单主表视图、立项评审卡片、齐套看板、变更审批
+    permissions: [work_order.review, work_order.view_all, work_order.close_confirm, work_order.suspend, work_order.resume, material.kitting.view, change.approve, delivery_change.approve, dashboard.view_all]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R3
+    name: 项目经理/NPI经理
+    archetype: business_admin
+    entry: NPI 试产任务表视图、关口评审卡片、NPI 看板
+    permissions: [work_order.review, npi.task.create, npi.review.organize, npi.review.confirm, npi.view_all, change.request, dashboard.view_npi]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R4
+    name: 客户经理（销售）
+    archetype: operator
+    entry: 客户订单/预测表单、工单申请、出货/签收视图、客诉入口
+    permissions: [work_order.request, order.view_own, shipment.sign_confirm, customer.complaint.create, change.confirm_customer, dashboard.view_own]
+    data_scope: {type: own}
+    readonly: false
+
+  - key: R5
+    name: 采购经理
+    archetype: business_admin
+    entry: 采购拆单视图、采购风险视图、交期变更审批、特采/让步接收审批
+    permissions: [purchase.split, purchase.order.assign, purchase.overdue.handle, purchase.delivery_change.approve, purchase.view_all, change.approve, declaration.approve, incoming.nonconforming.approve, delivery_change.approve]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R6
+    name: 采购员
+    archetype: operator
+    entry: 我的采购视图、采购下单表单、交期变更申请
+    permissions: [purchase.order.create, purchase.order.update, purchase.view_own, purchase.delivery_change.request]
+    data_scope: {type: own}
+    readonly: false
+
+  - key: R7
+    name: 仓库收货员
+    archetype: operator
+    entry: 收货与批次扫码表单、待检/齐套汇总
+    permissions: [warehouse.receipt.create, label.print, warehouse.pending.view, kitting.view]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R8
+    name: IQC来料检验员
+    archetype: operator
+    entry: IQC 来料检验表单、待检视图、不合格台账
+    permissions: [iqc.inspect, iqc.view, nonconforming.create, supplier.quality.view, delivery_change.approve, declaration.approve]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R9
+    name: SMT/产线主管
+    archetype: business_admin
+    entry: 生产排程视图、任务分配视图、首件确认、异常上报
+    permissions: [production.schedule.edit, production.task.assign, production.first_article.confirm, production.report.review, production.abnormal.report, rework.initiate, production.view_all]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R10
+    name: 产线操作员
+    archetype: operator
+    entry: 过站报工卡片/表单、我的任务
+    permissions: [production.station.report, production.task.view_own, production.abnormal.photo]
+    data_scope: {type: own}
+    readonly: false
+
+  - key: R11
+    name: 工艺工程师（PE/IE）
+    archetype: operator
+    entry: BOM 与工艺路线维护、ECN 发起与影响评估
+    permissions: [bom.maintain, bom.publish, process.maintain, ecn.initiate, ecn.assess, production.first_article.confirm, production.view_all, ecn.view_all]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R12
+    name: 质量工程师（QE）
+    archetype: business_admin
+    entry: IPQC/FQC 表单、老化测试表单、不合格台账、RMA 处理、责任判定
+    permissions: [qc.ipqc.create, qc.fqc.create, qc.decide, reliability.test.create, nonconforming.approve, declaration.approve, rma.decide, responsibility.judge, responsibility.confirm, production.first_article.confirm, ecn.approve, qc.view_all, ecn.view_all]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R13
+    name: 成品仓管/出货专员
+    archetype: operator
+    entry: 包装出货表单、待出货视图、签收跟踪
+    permissions: [shipment.create, shipment.confirm, shipment.view, sn.scan]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R14
+    name: 外协管理员
+    archetype: operator
+    entry: 外协记录表单、外协跟踪视图、外协对账
+    permissions: [outsourcing.create, outsourcing.return, outsourcing.delivery_change.request, outsourcing.view_all, outsourcing.reconcile, delivery_change.approve]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R15
+    name: 系统管理员
+    archetype: system_admin
+    entry: 主数据、系统参数/编码规则/审批路由、通知规则、权限配置、初始化导入、解冻更正、数据请求/销毁、归档清理、审计查询、账号安全（自建版）
+    permissions: [master_data.manage, sys_config.manage, approval_route.manage, notification_rule.manage, notification_template.manage, permission.manage, import.run, archive.unfreeze, archive.reopen, data_request.process, archive.cleanup, audit.view, user.security.manage, enum_dict.manage, work_order.correct]
+    data_scope: {type: all}
+    readonly: false
+
+  - key: R16
+    name: 销售总监（只读扩展）
+    archetype: readonly
+    entry: 订单/工单/出货全局只读视图
+    permissions: [work_order.view_all, shipment.view, notification.receive, dashboard.view_delivery]
+    data_scope: {type: all}
+    readonly: true
+
+  - key: R17
+    name: 质量总监（只读扩展）
+    archetype: readonly
+    entry: 质量/可靠性/RMA 全局只读视图
+    permissions: [qc.view_all, reliability.view_all, rma.view_all, notification.receive, dashboard.view_quality]
+    data_scope: {type: all}
+    readonly: true

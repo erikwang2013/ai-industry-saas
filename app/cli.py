@@ -1,4 +1,4 @@
-"""Management CLI: python -m app.cli {pack validate|publish|health, tenant list, serve}."""
+"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list, serve}."""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +12,7 @@ from app.config import get_settings
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError
 from app.security import ensure_bootstrap_admin
-from app.tenants import list_tenants, serialize_tenant
+from app.v1.tenants import list_tenants, serialize_tenant
 
 
 def _print(data) -> None:
@@ -42,6 +42,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--signature", default=None)
     p = pack_sub.add_parser("health", help="租户行业包健康检查")
     p.add_argument("tenant_id", type=int)
+    p = pack_sub.add_parser("drift", help="租户行业包漂移巡检")
+    p.add_argument("tenant_id", type=int)
+    p = pack_sub.add_parser("reconcile", help="租户行业包每日对账")
+    p.add_argument("tenant_id", type=int)
 
     tenant = sub.add_parser("tenant", help="租户管理")
     tenant_sub = tenant.add_subparsers(dest="tenant_command", required=True)
@@ -69,12 +73,22 @@ def main(argv: list[str] | None = None) -> int:
         with factory() as db:
             if args.command == "pack":
                 if args.pack_command == "health":
-                    from app.pack.installer import PackEngine
+                    from app.v1.pack.installer import PackEngine
 
                     result = asyncio.run(PackEngine(db).health(args.tenant_id))
                     _print(result)
                     return 0
-                from app.pack.registry import PackRegistryService
+                if args.pack_command in ("drift", "reconcile"):
+                    from app.v1.pack.drift import DriftService
+
+                    service = DriftService(db)
+                    if args.pack_command == "drift":
+                        result = asyncio.run(service.inspect_drift(args.tenant_id, persist=True))
+                    else:
+                        result = asyncio.run(service.reconcile(args.tenant_id, persist=True))
+                    _print(result)
+                    return 0
+                from app.v1.pack.registry import PackRegistryService
 
                 service = PackRegistryService(db)
                 if args.pack_command == "validate":
@@ -82,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
                     return 0
                 if args.pack_command == "publish":
                     pack = service.publish(args.dir, signature=args.signature)
-                    from app.api.admin import serialize_pack
+                    from app.v1.api.admin import serialize_pack
 
                     data = serialize_pack(pack)
                     audit_action(

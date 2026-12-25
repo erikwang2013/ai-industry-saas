@@ -1,0 +1,267 @@
+forms:
+  - key: F1
+    name: 线索登记表单
+    entity: design_lead
+    roles: [R2]
+    requires_server_validation: true
+    fields: [lead_no, customer_name, customer, contact_name, contact_phone, source, demand_type, budget_min, budget_max, expected_delivery, stage, follow_up_owner, next_follow_up_date, record_status]
+    required: [customer_name, contact_name, contact_phone, source, demand_type, budget_min, budget_max, expected_delivery, follow_up_owner]
+    validation: 按客户+联系人+联系方式近 30 天查重；预算下限≤上限；跟进人自动带出当前商务
+
+  - key: F2
+    name: 跟进记录表单/卡片
+    entity: design_lead
+    roles: [R2]
+    requires_server_validation: true
+    fields: [lead_no, follow_up_method, follow_up_content, next_follow_up_date, last_follow_up_at, stage, lost_reason, lost_reason_note, record_status]
+    required: [lead_no, follow_up_method, follow_up_content, stage]
+    validation: 商机阶段=输单时输单原因必填；提交后刷新最后跟进时间并生成下次跟进待办
+
+  - key: F3
+    name: 提案/报价单表单 + 折扣审批卡片
+    entity: design_lead
+    roles: [R2, R3, R1]
+    requires_server_validation: true
+    fields: [lead_no, related_project_no, service_items, quote_no, discount_rate, quote_total, lead_time_days, quote_deliverables, quote_valid_until, quote_status, approval_ref]
+    required: [lead_no, service_items, discount_rate, quote_total, lead_time_days, quote_deliverables, quote_valid_until]
+    validation: 服务项从 D25 启用项带出数量/单价；折扣率 0-100%；折扣率>10% 或报价≥50 万走老板审批，≤10% 走设计总监审批；报价有效期默认 30 天
+
+  - key: F4
+    name: 合同登记与审核表单
+    entity: design_contract
+    roles: [R2, R11, R1]
+    requires_server_validation: true
+    fields: [contract_no, external_contract_no, customer, project_no, contract_amount, tax_rate, currency, prepayment_ratio, prepayment_amount, final_payment_days, sign_date, status, attachment, approval_ref]
+    required: [contract_no, external_contract_no, customer, contract_amount, tax_rate, prepayment_ratio, prepayment_amount, final_payment_days, sign_date, attachment]
+    validation: 合同金额>0；外部合同号格式+唯一校验；附件必填；经法务 R11 + 老板 R1 审核；生效触发 A4 生成回款节点与立项待办
+
+  - key: F5
+    name: 回款节点与到账确认表单
+    entity: payment_milestone
+    roles: [R2, R9]
+    requires_server_validation: true
+    fields: [milestone_no, project_no, contract_no, milestone_type, name, receivable_amount, due_date, received_amount, actual_received_date, status, voucher, confirmer, adjustment_approval_ref, record_status]
+    required: [milestone_no, project_no, contract_no, milestone_type, receivable_amount, due_date, received_amount, actual_received_date, voucher, confirmer]
+    validation: 应收金额>0；累计到账≤应收，部分到账按节点拆分；到账确认凭证附件必填；减免/延期须审批；应收日期≥合同签订日期
+
+  - key: F6
+    name: 项目立项表单
+    entity: design_project
+    roles: [R4]
+    requires_server_validation: true
+    fields: [project_no, customer, contract_no, project_type, design_director, project_manager, initiation_date, plan_start, plan_finish, status, notes]
+    required: [customer, contract_no, project_type, design_director, project_manager, plan_start, plan_finish]
+    validation: 项目号自动生成只读；合同号须为已生效合同（先合同后立项可后补）；计划交付不早于立项日期；提交触发 A6 生成 D26 交付物清单与需求确认任务
+
+  - key: F7
+    name: 需求确认表单
+    entity: requirement_confirmation
+    action: confirm_requirement
+    roles: [R7, R4, R5]
+    requires_server_validation: true
+    fields: [project_no, confirm_no, research_record, must_elements, forbidden_elements, deliverable_list, reference_cases, customer_confirmer, confirm_method, customer_confirm_attachment, submitted_at, confirm_status, confirmed_at]
+    required: [project_no, confirm_no, research_record, deliverable_list, customer_confirmer, customer_confirm_attachment]
+    validation: 提交后置待客户确认；客户确认附件必填；预付款到账或豁免审批通过后方可通过 confirm_requirement 进入设计中
+
+  - key: F8
+    name: 设计任务分配视图
+    entity: design_task
+    roles: [R5, R4]
+    requires_server_validation: true
+    fields: [project_no, task_no, task_name, task_type, phase, assignee, plan_start, plan_finish, planned_hours, priority, is_rework, predecessor_task, record_status]
+    required: [project_no, task_name, task_type, phase, assignee, plan_start, plan_finish]
+    validation: 校验设计师在岗与负荷提示；优先级=加急须关联已审批通过的 D10 加急变更；前置任务未完成不可开始后续任务
+
+  - key: F9
+    name: 设计任务卡片
+    entity: design_task
+    roles: [R6, R5]
+    requires_server_validation: true
+    fields: [task_no, project_no, task_name, assignee, actual_start, actual_finish, overdue_status, overdue_reason, priority, record_status]
+    required: [task_no, assignee]
+    validation: 开始/完成记录时间并写 D6；超时原因必填；实际完成不早于实际开始
+
+  - key: F10
+    name: 设计稿上传表单
+    entity: design_version
+    action: submit_design
+    roles: [R6, R5]
+    requires_server_validation: true
+    fields: [project_no, task_no, version_no, version_type, version_status, file_link, file_hash, change_note, submitter, submitted_at, is_current, round_no]
+    required: [project_no, task_no, version_type, file_link, file_hash, change_note, submitter]
+    validation: 版本号自动生成只读（项目内唯一）；文件链接+文件哈希必填；提交后版本状态→待内部评审并触发 A9
+
+  - key: F11
+    name: 内部评审表单 + 评审卡片
+    entity: review_record
+    roles: [R3, R13]
+    requires_server_validation: true
+    fields: [project_no, review_no, version_no, review_type, review_round, review_date, review_method, internal_reviewer, conclusion, opinion_list, annotated_attachment, record_status]
+    required: [project_no, review_no, version_no, review_type, review_round, review_date, review_method, internal_reviewer, conclusion, opinion_list]
+    validation: 结论=不通过须填写修改方向；逐条意见含类别（必要修改/建议优化）；通过触发 A10
+
+  - key: F12
+    name: 客户评审记录与意见清单
+    entity: review_record
+    roles: [R4, R10]
+    requires_server_validation: true
+    fields: [project_no, review_no, version_no, review_type, review_round, review_date, review_method, customer_confirmer, conclusion, opinion_list, customer_confirm_attachment, record_status]
+    required: [project_no, version_no, review_type, review_round, review_date, review_method, conclusion, opinion_list]
+    validation: 结论=通过/有条件通过时客户确认附件必填；可由 R10 受控确认页提交或 R4 代录并附凭证；需修改/不通过触发 A11 生成修改任务与轮次
+
+  - key: F13
+    name: 修改轮次登记表单
+    entity: revision_round
+    roles: [R4, R3]
+    requires_server_validation: true
+    fields: [project_no, round_no, round_type, trigger_review_no, start_time, end_time, content_summary, is_over_contract, change_no, extra_fee, customer_confirm_attachment, status]
+    required: [project_no, round_no, round_type, start_time]
+    validation: 轮次号项目内唯一且从 1 连续递增；超出合同轮次（默认 3）类型必须为超轮次/范围变更且关联已审批通过的 D10，否则阻止登记
+
+  - key: F14
+    name: 定稿确认表单
+    entity: design_project
+    action: confirm_final
+    roles: [R3, R13, R4]
+    requires_server_validation: true
+    fields: [project_no, current_version_no, status, risk_level, notes]
+    required: [project_no, current_version_no, status]
+    validation: 定稿版本须为客户评审通过版本；未关闭的必要修改意见必须全部关闭/不采纳并填原因；确认后锁定版本并写哈希、生成交付单，触发 A13
+
+  - key: F15
+    name: 交付单表单
+    entity: delivery_acceptance
+    roles: [R4, R8]
+    requires_server_validation: true
+    fields: [delivery_no, project_no, batch_no, delivery_type, deliverable_checklist, delivery_date, delivery_method, delivery_link, source_file_link, source_file_hash, source_handover_status, acceptance_status]
+    required: [delivery_no, project_no, delivery_type, deliverable_checklist, delivery_date, delivery_method, delivery_link]
+    validation: D26 必交交付物须全部已交付；交付链接带有效期（默认 30 天）；验收日期不早于交付日期；提交后进入源文件移交确认
+
+  - key: F16
+    name: 源文件移交确认表单
+    entity: delivery_acceptance
+    action: submit_delivery
+    roles: [R4, R10]
+    requires_server_validation: true
+    fields: [delivery_no, project_no, source_file_link, source_file_hash, source_handover_status, delivery_link, acceptance_status]
+    required: [delivery_no, project_no, source_file_link, source_file_hash, source_handover_status]
+    validation: 源文件链接须指向定稿版本且哈希与定稿版本一致；源文件移交状态达已移交/客户已确认方可进入待客户验收；客户确认链接默认 7 天有效
+
+  - key: F17
+    name: 客户验收确认表单
+    entity: delivery_acceptance
+    action: customer_acceptance_passed
+    roles: [R4, R10]
+    requires_server_validation: true
+    fields: [delivery_no, project_no, acceptance_status, acceptor, acceptance_date, acceptance_attachment, issue_record, final_payment_triggered]
+    required: [delivery_no, project_no, acceptance_status, acceptor, acceptance_date, acceptance_attachment]
+    validation: 验收确认附件必填；验收日期不早于交付日期；通过触发 A15（状态→待结算、尾款节点置位）；不通过关联合规返工/售后流程
+
+  - key: F18
+    name: 尾款结算/开票申请表单
+    entity: payment_milestone
+    action: final_payment_received
+    roles: [R2, R9]
+    requires_server_validation: true
+    fields: [milestone_no, project_no, contract_no, milestone_type, name, receivable_amount, received_amount, actual_received_date, status, voucher, confirmer]
+    required: [milestone_no, project_no, contract_no, milestone_type, status, voucher, confirmer]
+    validation: 关联尾款节点与开票信息；到账凭证必填；尾款/全部节点到账且验收通过后通过 final_payment_received 置项目已完成并生成复盘待办
+
+  - key: F19
+    name: 外包任务表单 + 验收更新
+    entity: outsourcing_task
+    roles: [R8, R4]
+    requires_server_validation: true
+    fields: [outsource_no, project_no, outsource_type, supplier, content, amount, issue_date, plan_finish, actual_finish, owner, acceptance_result, abnormal_note, attachment, record_status]
+    required: [project_no, outsource_type, supplier, content, amount, issue_date, plan_finish, owner]
+    validation: 供应商须为 B17 启用项；外包金额≥0；金额超阈值走审批；验收不合格/返工须填异常说明并通知项目经理
+
+  - key: F20
+    name: 范围变更申请 + 审批卡片
+    entity: scope_change
+    roles: [R4, R3, R1]
+    requires_server_validation: true
+    fields: [change_no, project_no, change_type, reason, before_scope, after_scope, impact_amount, schedule_impact, urgency_reason, expected_finish, customer_confirm_attachment, applicant, approver, approval_status, approval_ref, ai_impact_summary]
+    required: [project_no, change_type, reason, before_scope, after_scope, impact_amount, schedule_impact, applicant]
+    validation: 增项影响金额>0、减项≤0；工期影响为整数；涉及范围/费用/工期变更时客户确认附件必填；加急期望日期不早于当前日期+2 个工作日；审批人按 B14 路由不可手改；通过触发 A17
+
+  - key: F21
+    name: 项目复盘表单
+    entity: project_review
+    roles: [R4, R3]
+    requires_server_validation: true
+    fields: [project_no, review_no, review_date, planned_hours, actual_hours, contract_amount, extra_amount, outsourcing_cost, estimated_profit, profit_rate, revision_round_stats, rework_count, overdue_task_count, scope_change_count, satisfaction, conclusion, improvement_measures, reviewer, ai_summary]
+    required: [project_no, review_no, review_date, conclusion, reviewer]
+    validation: 收入/成本/毛利自动汇总只读；满意度 1-5；每个项目最多 1 条有效复盘记录
+
+  - key: F22
+    name: 售后修改表单 + 处理卡片
+    entity: after_sale_request
+    roles: [R4, R6, R8]
+    requires_server_validation: true
+    fields: [after_sale_no, project_no, customer, source, problem_desc, in_warranty, in_scope, is_charged, assignee, plan_finish, actual_finish, status, round_no, attachment, reject_reason]
+    required: [project_no, customer, source, problem_desc, is_charged]
+    validation: 质保期内/合同范围内自动提示；拒绝时拒绝原因必填；完成/拒绝结果通知客户对接人
+
+  - key: F23
+    name: 数据请求与销毁处理页
+    entity: base_data_request
+    roles: [R12, R1]
+    requires_server_validation: true
+    fields: [request_type, target_object, applicant, process_steps, approver, completed_time, deletion_proof, result]
+    required: [request_type, target_object, applicant, approver]
+    validation: 须老板/总经理审批；删除类操作完成后删除证明附件必填；全程写 B12/B16 审计
+
+  - key: F24
+    name: 归档导出与到期清理页
+    entity: design_project
+    roles: [R12, R1]
+    requires_server_validation: true
+    fields: [project_no, customer, status, frozen, current_version_no, actual_delivery_date, notes]
+    required: [project_no]
+    validation: 按 B14 留存期限扫描到期数据，人工确认后归档导出或清理；归档导出写审计；冻结/解冻与清理须二次确认
+
+  - key: F25
+    name: 主数据维护页
+    entity: base_partner_master
+    roles: [R12]
+    requires_server_validation: true
+    fields: [code, name, partner_type, category, contact, contact_info, enabled, cooperation_stats]
+    required: [code, name, partner_type, category]
+    validation: 维护 B17 客户/供应商分类，并配套维护 D25 服务项、D26 交付物模板、B15 工作日历；被引用项不可删除/改码，仅可停用
+
+  - key: F26
+    name: 系统参数、编码规则与审批路由配置页
+    entity: base_sys_config
+    roles: [R12]
+    requires_server_validation: true
+    fields: [scope, config_type, param_key, param_value, description, version, updated_by, updated_time, enum_dict_code]
+    required: [scope, config_type, param_key, param_value]
+    validation: 编码规则/审批路由/阈值保存前校验区间与兜底审批人；每次变更记版本+前后值+操作人；枚举字典已引用值不可删除/改码
+
+  - key: F27
+    name: 通知规则与模板配置页
+    entity: dsgn_notification_rule
+    roles: [R12]
+    requires_server_validation: true
+    fields: [rule_code, trigger_node, receiver_roles, receiver_users, channels, enabled, template_code, quiet_hours, digest_strategy, advance_days, threshold, escalate_roles, escalate_hours, need_receipt, fallback_channel, channel_alert, preference_ref]
+    required: [rule_code, trigger_node, receiver_roles, channels, template_code]
+    validation: 接收角色/人须存在且启用；模板变量齐全；启用前发送测试消息；审批/关键告警为必达项不可关闭
+
+  - key: F28
+    name: 个人通知偏好与消息中心（自建版含个人中心）
+    entity: base_notification_preference
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14]
+    requires_server_validation: false
+    fields: [user, rule_node, subscribed, quiet_hours, preferred_channel, fallback_channel, mandatory_locked]
+    required: [user, rule_node, preferred_channel]
+    validation: 审批与关键告警必达不可关闭（mandatory_locked）；个人仅可调整通道与免打扰；站内消息历史与已读状态写 B9
+
+  - key: F29
+    name: 初始化导入工具
+    entity: design_project
+    roles: [R12]
+    requires_server_validation: true
+    fields: [project_no, customer, contract_no, project_type, design_director, project_manager, initiation_date, plan_start, plan_finish, status, notes]
+    required: [project_no, customer, contract_no, project_type, design_director, project_manager, plan_start, plan_finish]
+    validation: 导入模板带版本号与表头校验；dry-run 输出错误清单（行号+字段+原因）；批次事务失败回滚；唯一键重复默认拒绝；在制项目校验合同与回款节点一致

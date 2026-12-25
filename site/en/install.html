@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Installation · ai-industry-saas — Planned service deployment &amp; three-platform setup</title>
-<meta name="description" content="ai-industry-saas installation guide: current stage is blueprint &amp; design docs (no service code); planned service stack (Python 3.12 + FastAPI + PostgreSQL 16/SQLite + Jinja2/HTMX), three-platform setup checklist, deliverables, smoke checks and reading order.">
-<meta name="keywords" content="ai-industry-saas installation, service deployment plan, Python 3.12, FastAPI, PostgreSQL 16, DingTalk, WeCom, Feishu, deployment plan">
+<title>Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup</title>
+<meta name="description" content="ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (354 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.">
+<meta name="keywords" content="ai-industry-saas installation, local startup, Python 3.12, FastAPI, Alembic, Docker, DingTalk, Feishu, WeCom, pack install">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -17,23 +17,23 @@
 <meta property="og:site_name" content="ai-industry-saas">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
-<meta property="og:title" content="Installation · ai-industry-saas — Planned service deployment &amp; three-platform setup">
-<meta property="og:description" content="ai-industry-saas installation guide: current stage is blueprint &amp; design docs (no service code); planned service stack (Python 3.12 + FastAPI + PostgreSQL 16/SQLite + Jinja2/HTMX), three-platform setup checklist, deliverables, smoke checks and reading order.">
+<meta property="og:title" content="Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup">
+<meta property="og:description" content="ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (354 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/install.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Installation · ai-industry-saas — Planned service deployment &amp; three-platform setup">
-<meta name="twitter:description" content="ai-industry-saas installation guide: current stage is blueprint &amp; design docs (no service code); planned service stack (Python 3.12 + FastAPI + PostgreSQL 16/SQLite + Jinja2/HTMX), three-platform setup checklist, deliverables, smoke checks and reading order.">
+<meta name="twitter:title" content="Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup">
+<meta name="twitter:description" content="ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (354 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
-  "name": "Installation · ai-industry-saas — Planned service deployment & three-platform setup",
-  "description": "ai-industry-saas installation guide: current stage is blueprint & design docs (no service code); planned service stack (Python 3.12 + FastAPI + PostgreSQL 16/SQLite + Jinja2/HTMX), three-platform setup checklist, deliverables, smoke checks and reading order.",
+  "name": "Installation · ai-industry-saas — Local startup, tests & three-platform setup",
+  "description": "ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (354 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/install.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -77,8 +77,8 @@
 <section class="doc-hero">
   <div class="container">
     <p class="eyebrow">INSTALLATION</p>
-    <h1>Build the service from the design,<br>prepare all three platforms</h1>
-    <p class="lead">The repository currently contains blueprint and design docs only — no FastAPI service code yet. Following detailed design 00/01 and P0-P8 of the dev task plan, this page covers the planned service deployment, three-platform setup, deliverables and smoke checks.</p>
+    <h1>Run the service locally,<br>exercise packs and tests</h1>
+    <p class="lead">The repository now contains a runnable FastAPI service (v2.3.0): P0-P4 core, 7 industry pack definitions and first increments of the DingTalk / Feishu / WeCom adapters. This page covers local installation, migrations, startup and tests, Docker deployment, the first onboarding flow and three-platform setup.</p>
     <div class="doc-actions">
       <a class="btn" href="index.html#quickstart">Back to quick start</a>
       <a class="btn btn--ghost" href="usage.html">Usage</a>
@@ -87,59 +87,84 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-agent.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · Inspecting form</b><p>Implementation proceeds through P0-P8: P0 completes the three-platform capability matrix and API PoCs; from P1 onward the universal base, pack engine and platform adapters land step by step.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>With the default <code>ADAPTER_MODE=memory</code>, no platform account is needed to run preview, install, self-check and activation for all 7 packs; 354 tests cover adapter contracts, engine, flows, P4 lifecycle, APIs and 7-pack installs. Real platform sandboxes and the real LLM channel wait for credentials.</p></div></aside>
 <article class="doc">
 
 <h2 id="stage">1. Current stage and deliverables</h2>
 <table>
 <thead><tr><th>Status</th><th>Contents</th></tr></thead>
 <tbody>
-<tr><td><strong>Available now</strong></td><td>Blueprint and design docs: README, base plan v2.0, 7 industry packs v2.0, detailed design 00-04 v1.0, dev task plan v1.0; bilingual static site with search, image zoom, project pet and 404.</td></tr>
-<tr><td><strong>Planned</strong></td><td>Server application (Docker image, Alembic migrations, config template, CLI, Console, scheduled jobs); three-platform adapters and contract tests; packs/ definition directories and B4 release records for 7 packs; install/switch/rollback/security/performance acceptance reports and runbooks for three platforms; capability matrix, fallback list and app authorisation materials.</td></tr>
+<tr><td><strong>Implemented (v2.3.0)</strong></td><td>FastAPI service (<code>app/main.py</code> + <code>app/v1/</code> business directory), control-plane models and Alembic migrations 0001 / 0002, Console (login / overview / tenants / tenant detail / packs / operations), pack registry validation &amp; publish, preview / transactional install / compensation / self-check / activation / rollback, override layer B20, same-pack upgrade IP7, controlled switch SW1-SW10, archive management &amp; retention cleanup, health drift inspection and reconcile; 7 industry packs under <code>packs/{mold,text,cons,chgr,light,furn,dsgn}</code>; DingTalk / Feishu / WeCom adapters (injectable in-memory / HTTP gateways); 354 tests; Docker / Compose / CI.</td></tr>
+<tr><td><strong>Pending external inputs / next</strong></td><td>Real platform sandboxes and credentials (open-platform endpoint checks, Feishu event encryption, WeCom sha1+AES-XML callback verification, app authorisation/listing), real LLM channel, P6/P7 per-pack install self-checks and E2E, WeCom template import wizard, P8 security / penetration / backup / performance / live acceptance.</td></tr>
 </tbody>
 </table>
 
-<h2 id="service">2. Planned service deployment</h2>
-<p>The following is the target described in detailed design 00/01 and P1 of the dev task plan — not implemented yet:</p>
+<h2 id="service">2. Local installation and startup</h2>
+<pre><code>git clone https://github.com/erikwang2013/ai-industry-saas.git
+cd ai-industry-saas
+
+# Recommended: uv venv + install deps (or python3.12 -m venv .venv + pip install -r requirements-dev.txt)
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -r requirements-dev.txt
+
+cp .env.example .env
+mkdir -p data
+
+# Full test suite (expect 354 passed)
+.venv/bin/pytest -q
+
+# Control-plane migrations (Alembic 0001 initial + 0002 pack_archive)
+.venv/bin/alembic upgrade head
+
+# Validate / publish packs (example: MOLD; same for the other 6)
+.venv/bin/python -m app.cli pack validate packs/mold
+.venv/bin/python -m app.cli pack publish packs/mold
+
+# Start the service (default http://127.0.0.1:8000, SQLite + memory adapter)
+.venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000</code></pre>
 <table>
-<thead><tr><th>Component</th><th>Target</th></tr></thead>
+<thead><tr><th>Variable</th><th>Default</th><th>Notes</th></tr></thead>
 <tbody>
-<tr><td><strong>Service process</strong></td><td>Python 3.12 monolith (FastAPI + httpx + pydantic v2 + SQLAlchemy/Alembic); uvicorn/gunicorn; APScheduler or system cron; no separate message middleware</td></tr>
-<tr><td><strong>Control-plane runtime DB</strong></td><td>PostgreSQL 16 (SQLite for dev/single-host); Alembic migrations; stores B1/B4/B5/B6/B18/B20 plus control-plane helpers (console_user, pack_installed_asset, pack_snapshot, platform_credential, platform_capability)</td></tr>
-<tr><td><strong>Admin Console</strong></td><td>Jinja2 + HTMX (or a lightweight SPA) hosted by the service; 14 admin pages; HTTPS admin session / SSO reserved</td></tr>
-<tr><td><strong>Data plane</strong></td><td>DingTalk AI Tables/Bitable, WeCom smart sheets, Feishu Bitable (one set of B + pack D tables per tenant); platform cloud drives/docs hold 3D/2D and attachment links</td></tr>
-<tr><td><strong>Credentials & secrets</strong></td><td>KMS / Secret Manager or encrypted config; runtime stores credential references only; isolated per tenant/platform; least-privilege scopes; periodic rotation</td></tr>
-<tr><td><strong>Deployment topology</strong></td><td>Single service container + runtime DB + reverse proxy; dev/test/prod isolation; optional MinIO/S3 only for archive exports/snapshots (no core business data)</td></tr>
+<tr><td><code>DATABASE_URL</code></td><td><code>sqlite:///./data/runtime.db</code></td><td>Runtime DB; prod example <code>postgresql+psycopg://aiis:aiis@localhost:5432/aiis</code></td></tr>
+<tr><td><code>SECRET_KEY</code></td><td><code>change-me-in-production</code></td><td>Session/signing secret; replace in production</td></tr>
+<tr><td><code>BOOTSTRAP_ADMIN_USERNAME</code> / <code>BOOTSTRAP_ADMIN_PASSWORD</code></td><td><code>admin</code> / <code>admin123456</code></td><td>Platform admin created on first start; change immediately</td></tr>
+<tr><td><code>ADAPTER_MODE</code></td><td><code>memory</code></td><td><code>memory</code> in-memory / <code>dingtalk</code> / <code>feishu</code> / <code>wecom</code></td></tr>
+<tr><td><code>LLM_PROVIDER</code></td><td><code>anthropic</code></td><td>Agent model provider adapter (real LLM channel pending)</td></tr>
+<tr><td><code>CONFIRM_TOKEN_TTL_SECONDS</code></td><td><code>1800</code></td><td>Preview confirm_token TTL (one-time, 30 minutes)</td></tr>
+<tr><td>Platform credential refs</td><td><code>env:DINGTALK_APP_KEY</code> etc.</td><td>DingTalk / Feishu / WeCom credentials configured as references, never plaintext</td></tr>
 </tbody>
 </table>
-<pre><code># Planned runtime configuration (env vars / secret refs)
-DATABASE_URL=postgresql+psycopg://...          # PostgreSQL 16 in prod; sqlite:///./runtime.db in dev
-PLATFORM_CALLBACK_BASE=https://...              # Unified platform callback base, HTTPS only
-PLATFORM_CREDENTIAL_REF=...                     # Credential reference in KMS/Secret Manager, never plaintext
-LLM_PROVIDER=anthropic|openai-compatible        # LLM provider adapter; 30s timeout, ≤2 retries
-SCHEDULER_MODE=apscheduler|cron                  # Default 10-minute scan window; 08:30 daily digest
-REQUEST_TIMEOUT_SECONDS=10                      # Default adapter call timeout 10s</code></pre>
+<p><strong>Docker</strong>: <code>docker compose up --build -d</code> starts the API (port 8000) and PostgreSQL 16 with data in the <code>pgdata</code> volume; a single container also works (SQLite by default, mount <code>/app/data</code>). <strong>First use</strong>: open <code>http://127.0.0.1:8000/console/login</code> (<code>admin</code> / <code>admin123456</code>) → tenants → create tenant → tenant detail: preview → confirm install → self-check → activate; or follow the README "first use flow" with curl against <code>/admin/api/v1/*</code>.</p>
 
-<h2 id="platforms-setup">3. Three-platform setup checklist (P0)</h2>
+<h2 id="platforms-setup">3. Three-platform setup</h2>
+<table>
+<thead><tr><th>Platform</th><th>Current adapter implementation</th><th>To verify in real sandboxes</th></tr></thead>
+<tbody>
+<tr><td><strong>DingTalk</strong></td><td><code>DingTalkAdapter</code> + InMemory / Http gateways (reference), passing the same contract suite</td><td>Open-platform endpoints, signature verification, batch table creation / field types / rate limits and app scopes per P0</td></tr>
+<tr><td><strong>Feishu</strong></td><td><code>FeishuAdapter</code> + <code>feishu_gateway.py</code>, full S9 contract, contract tests passing</td><td>Response <code>data</code> envelope, <code>X-Lark-Signature</code> + AES event decryption, <code>app_token</code> and field mapping per sandbox</td></tr>
+<tr><td><strong>WeCom</strong></td><td><code>WeComAdapter</code> + <code>wecom_gateway.py</code>, smart-sheet workaround; under the default capability matrix automations / dashboards / form callbacks use service fallbacks</td><td>Callback sha1 + AES-XML verification, token endpoint shape, template import wizard and real field mapping per sandbox</td></tr>
+</tbody>
+</table>
 <ul>
-  <li><strong>Apps & authorisation</strong>: create DingTalk / WeCom / Feishu apps, confirm scopes, callback domain and HTTPS certificate, sandbox tenant and test accounts; record in the capability matrix and authorisation materials.</li>
+  <li><strong>Apps &amp; authorisation</strong>: create DingTalk / WeCom / Feishu apps, confirm scopes, callback domain and HTTPS certificate, sandbox tenant and test accounts; record in the capability matrix and authorisation materials.</li>
   <li><strong>Capability PoC (item by item)</strong>: programmatic table/field creation, field type mapping, form views, interactive cards and callbacks, approvals, contacts, dashboards, scan/photo, unique/relation/attachment limits, batch table/view creation, rate limits; classify each as native / workaround / service fallback.</li>
-  <li><strong>Callbacks & security</strong>: HTTPS only; callback signature verification, timestamp + nonce anti-replay, event ID idempotency; secrets never in logs or prompts; prepare platform app review/listing materials.</li>
-  <li><strong>Data & testing</strong>: no raw production data in test/sandbox; prepare synthetic or redacted data and sandbox tenants; all three platforms run the same contract test suite.</li>
+  <li><strong>Callbacks &amp; security</strong>: HTTPS only; callback signature verification, timestamp + nonce anti-replay, event ID idempotency; secrets never in logs or prompts; prepare platform app review/listing materials.</li>
+  <li><strong>Data &amp; testing</strong>: no raw production data in test/sandbox; prepare synthetic or redacted data and sandbox tenants; all three platforms run the same contract suite (memory / dingtalk / feishu / wecom).</li>
 </ul>
 
-<h2 id="deliverables">4. Deliverables and smoke checks (planned)</h2>
+<h2 id="deliverables">4. Verification and smoke checks</h2>
 <ul>
-  <li><strong>Startup & self-check</strong>：<code>/healthz</code>、<code>/metrics</code>；pack install preview ≤60s; failed installs compensate and roll back with no orphan resources.</li>
-  <li><strong>Request performance</strong>: platform callback ack P95 < 1s; write-back P95 < 1.5s (excluding platform rate-limit backoff); notification delivery ≤5 minutes; 10-minute scan window with at most one-cycle reminder lag; LLM timeout 30s, ≤2 retries.</li>
-  <li><strong>Reliability & recovery</strong>: availability ≥99.5%; RPO ≤24h, RTO ≤4h; runtime DB pg_dump + periodic platform data export (JSON/CSV + attachment link manifest) encrypted in object storage; config/prompt Git backup; restore drills.</li>
-  <li><strong>Release gates</strong>: three platforms pass 7.1-7.15 acceptance, security/penetration, backup recovery, switch drills, performance and quotas, platform app authorisation; one-week post-launch support.</li>
+  <li><strong>Automated checks</strong>: <code>.venv/bin/pytest -q</code> → 354 passed; all 7 packs <code>pack validate</code> → <code>valid=true</code> (errors / blockers empty); <code>alembic upgrade head</code> creates <code>pack_archive</code> and other control-plane tables.</li>
+  <li><strong>Startup &amp; self-check</strong>: <code>GET /healthz</code>, <code>GET /metrics</code>; Console login; tenant detail wizard preview → install → health → activate; CLI <code>pack health / drift / reconcile</code>; failures write runtime audit and return stable error codes.</li>
+  <li><strong>P8 launch targets (real platform and performance acceptance not yet run)</strong>: platform callback ack P95 &lt; 1s; write-back P95 &lt; 1.5s (excluding platform rate-limit backoff); notification delivery ≤5 minutes; 10-minute scan window; LLM timeout 30s with ≤2 retries; availability ≥99.5%; RPO ≤24h / RTO ≤4h; backup recovery and switch drills.</li>
+  <li><strong>Release gates</strong>: three platforms pass the 7.1-7.15 acceptance checklist, security/penetration, backup recovery, switch drills, performance and quotas, and platform app authorisation; one-week post-launch support.</li>
 </ul>
 
 <h2 id="reading">5. Reading order</h2>
 <ol>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a> — project overview, architecture and doc index</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">docs/通用底座-项目规划与功能拆分.md</a> — meta-model, B1-B20, IP/INIT/SW/S/T/SEC/GP</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a> — overview, install/start/first onboarding flow, APIs, configuration and directory tree</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">docs/实现进度.md</a> — v2.3.0 implementation progress, task ID mapping and known gaps</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">通用底座-项目规划与功能拆分.md</a> — meta-model, B1-B20, IP/INIT/SW/S/T/SEC/GP</li>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">docs/行业包/01~07</a> — full configuration for 7 industry packs</li>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%AF%A6%E7%BB%86%E5%8A%9F%E8%83%BD%E8%AE%BE%E8%AE%A1" target="_blank" rel="noopener">docs/详细功能设计/00~04</a> — development-grade detailed design</li>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">docs/开发任务规划.md</a> — P0-P8 tasks, schedule, quality gates and acceptance</li>
@@ -156,7 +181,7 @@ REQUEST_TIMEOUT_SECONDS=10                      # Default adapter call timeout 1
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Currently at the blueprint & design-docs stage.</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.3.0 (P0-P4 core + 7 industry packs + three-platform adapters).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -188,7 +213,7 @@ REQUEST_TIMEOUT_SECONDS=10                      # Default adapter call timeout 1
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · Blueprint & design-docs stage</span>
+      <span>© <span data-year>2026</span> erik · v2.3.0 · implementation stage</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>
   </div>
