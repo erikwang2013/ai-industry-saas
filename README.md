@@ -1,6 +1,8 @@
 # 通用协同管理 AI Agent 工作流 — 通用底座 + 行业包（多平台版）
 
 > 钉钉 / 企业微信 / 飞书 三平台同构；后台选行业，自动套用该行业的表结构、流程、角色、表单、自动化、Agent 与看板
+>
+> 项目站点：<https://package.erik.xyz/ai-industry-saas/>（中英双语 · 项目宠物 · 搜索 · 图片放大）
 
 ## 简介
 
@@ -110,6 +112,19 @@
 | P8 | 多平台联调、安全与验收 | 第 17-22 周 |
 
 总工期约 **22 周（11 个双周 Sprint，建议周期 20-24 周）**；细化工作量约 **315 人天**（含 15% 缓冲约 **300-340 人天**），建议 7-8 人团队；若只启用一个平台或部分行业包，可按对应范围裁剪（单平台约减 25-35%）。
+
+## 项目宠物 · 垒垒（Leilei）
+
+<img src="site/assets/img/zh/pet/leilei-onduty.svg" width="150" alt="垒垒（Leilei）值守形态">
+
+**垒垒（Leilei）** 是 ai-industry-saas 的河狸：戴着底座蓝安全帽（六边形徽记），腰带挂着 7 个行业包方块，寓意把通用底座垒稳、把 7 个行业包一块块装上。五种形态跟着平台场景切换，十二种表情跟着你点；在[项目站点](https://package.erik.xyz/ai-industry-saas/)里它担任首屏主角、内页提示、404 页的巡检员，以及「只有宠物、没有文字」的返回顶部按钮。中英文各有一套独立图集（`site/assets/img/zh/pet/` 与 `site/assets/img/en/pet/`）。
+
+| 值守 `(⌐■_■)` | 装包 `(＾▽＾)` | 切换 `(・_・)?` | 巡检 `(⌐■_■)🔍` | 打盹 `(-_-)zZ` |
+|---|---|---|---|---|
+| <img src="site/assets/img/zh/pet/leilei-onduty.svg" width="80" alt="值守"> | <img src="site/assets/img/zh/pet/leilei-packs.svg" width="80" alt="装包"> | <img src="site/assets/img/zh/pet/leilei-switch.svg" width="80" alt="切换"> | <img src="site/assets/img/zh/pet/leilei-agent.svg" width="80" alt="巡检"> | <img src="site/assets/img/zh/pet/leilei-dozing.svg" width="80" alt="打盹"> |
+| 抱着通用底座模块待命 | 把 7 个行业包方块装上底座 | 双箭头卡片，执行受控切换与升级 | 戴耳麦拿放大镜，查看看板与问答 | 非工作时段安静休息 |
+
+十二种表情（`site/assets/img/zh/pet/expressions/*.svg`，英文版在 `site/assets/img/en/pet/expressions/`）：笑、欢乐、哭、沮丧、惊恐、愤怒、撒娇、卖萌、讨好、敲打、捂脸、吐舌头，每个 SVG 自带情绪特效与循环动画并遵循 `prefers-reduced-motion`。
 
 ## 文档
 

@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai-industry-saas — 通用协同管理 AI Agent 工作流 · 通用底座 + 行业包</title>
+<meta name="description" content="ai-industry-saas 是面向多行业的通用协同管理方案：以平台 AI 表格即业务系统为原则（钉钉 / 企业微信 / 飞书），通用底座承接租户、权限、审计、通知、审批、Agent 运行时与行业包引擎；后台选行业自动套用表结构、流程、角色、表单、自动化、Agent 与看板；首批 7 个行业包：模具、纺织、3C、充电器、照明灯具、家具、设计。">
+<meta name="keywords" content="通用底座, 行业包, 钉钉 AI 表格, 企业微信智能表格, 飞书多维表格, AI Agent 工作流, 协同管理, 行业解决方案, 多平台, 模具, 纺织, 3C, 充电器, 照明灯具, 家具, 设计">
+<meta name="author" content="erik">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#f4f7fc">
+<link rel="canonical" href="https://package.erik.xyz/ai-industry-saas/">
+<link rel="alternate" hreflang="zh-CN" href="https://package.erik.xyz/ai-industry-saas/">
+<link rel="alternate" hreflang="en" href="https://package.erik.xyz/ai-industry-saas/en/">
+<link rel="alternate" hreflang="x-default" href="https://package.erik.xyz/ai-industry-saas/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ai-industry-saas">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="ai-industry-saas — 通用协同管理 AI Agent 工作流 · 通用底座 + 行业包">
+<meta property="og:description" content="ai-industry-saas 是面向多行业的通用协同管理方案：以平台 AI 表格即业务系统为原则（钉钉 / 企业微信 / 飞书），通用底座承接租户、权限、审计、通知、审批、Agent 运行时与行业包引擎；后台选行业自动套用表结构、流程、角色、表单、自动化、Agent 与看板；首批 7 个行业包：模具、纺织、3C、充电器、照明灯具、家具、设计。">
+<meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/">
+<meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ai-industry-saas — 通用协同管理 AI Agent 工作流 · 通用底座 + 行业包">
+<meta name="twitter:description" content="ai-industry-saas 是面向多行业的通用协同管理方案：以平台 AI 表格即业务系统为原则（钉钉 / 企业微信 / 飞书），通用底座承接租户、权限、审计、通知、审批、Agent 运行时与行业包引擎；后台选行业自动套用表结构、流程、角色、表单、自动化、Agent 与看板；首批 7 个行业包：模具、纺织、3C、充电器、照明灯具、家具、设计。">
+<meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "ai-industry-saas",
+  "alternateName": "通用协同管理 AI Agent 工作流 — 通用底座 + 行业包",
+  "url": "https://package.erik.xyz/ai-industry-saas/",
+  "description": "ai-industry-saas 是面向多行业的通用协同管理方案：以平台 AI 表格即业务系统为原则（钉钉 / 企业微信 / 飞书），通用底座承接租户、权限、审计、通知、审批、Agent 运行时与行业包引擎；后台选行业自动套用表结构、流程、角色、表单、自动化、Agent 与看板；首批 7 个行业包：模具、纺织、3C、充电器、照明灯具、家具、设计。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "erik",
+    "url": "https://erik.xyz"
+  }
+}
+</script>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/base.css">
+<link rel="stylesheet" href="assets/css/components.css">
+<link rel="stylesheet" href="assets/css/search.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="index.html" aria-label="ai-industry-saas 首页">
+      <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="38" height="38">
+      <span>ai-industry-saas<small>AI INDUSTRY SAAS</small></span>
+    </a>
+    <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="打开导航"><span></span></button>
+    <nav class="nav" id="site-nav" aria-label="主导航">
+      <a href="index.html">首页</a><a href="intro.html">项目介绍</a><a href="features.html">功能迭代</a><a href="releases.html">版本日志</a><a href="install.html">安装文档</a><a href="usage.html">使用说明</a>
+      <button class="nav-search" type="button" data-search-open aria-haspopup="dialog">搜索</button>
+      <a class="nav-lang" href="en/index.html" hreflang="en" lang="en">EN</a>
+      <a class="nav-ext" href="https://github.com/erikwang2013/ai-industry-saas" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="nav-ext" href="https://erik.xyz" target="_blank" rel="noopener">艾瑞可erik ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+    <canvas id="base-canvas" aria-hidden="true"></canvas>
+    <div class="container">
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">MULTI-PLATFORM · UNIVERSAL BASE + PACKS</p>
+          <h1>选一次行业，<br><em>整套流程自动就位。</em></h1>
+          <p class="lead">ai-industry-saas 以「平台 AI 表格即业务系统」为原则，用通用底座承接租户、权限、审计、通知、审批、Agent 运行时与行业包引擎；后台选择行业包后自动套用该行业的表结构、流程、角色、表单、自动化、Agent 与看板。</p>
+          <div class="btn-row">
+            <a class="btn" href="install.html">快速开始 <span aria-hidden="true">→</span></a>
+            <a class="btn btn--ghost" href="intro.html">了解项目</a>
+          </div>
+          <ul class="badges">
+            <li class="badge badge--honey">通用底座 + 行业包</li>
+            <li class="badge">钉钉 · 企业微信 · 飞书</li>
+            <li class="badge badge--cyan">B1-B20 · IP1-IP12</li>
+          </ul>
+          <p class="hero-note">当前为方案与设计文档阶段（2026-12-25）；应用实现按开发任务规划 P0-P8 推进。</p>
+        </div>
+        <div class="pet-stage">
+          <div class="pet-stage__platform" aria-hidden="true"></div>
+          <div class="pet-stage__pet">
+            <img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei），ai-industry-saas 项目宠物，值守形态" width="512" height="512">
+          </div>
+          <span class="pet-chip pet-chip--1" aria-hidden="true">7 PACKS</span>
+          <span class="pet-chip pet-chip--2" aria-hidden="true">S1-S10</span>
+          <span class="pet-chip pet-chip--3" aria-hidden="true">INIT1-9</span>
+          <button class="pet-stage__hint" type="button" data-pet-next>换一种表情 ↻</button>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>7</b><span>行业包</span></div><div class="stat"><b>20</b><span>通用表 B1-B20</span></div><div class="stat"><b>3</b><span>平台同构</span></div><div class="stat"><b>22</b><span>周落地计划</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="intro">
+    <div class="container intro-grid">
+      <div class="intro-copy reveal">
+        <p class="eyebrow">项目介绍</p>
+        <h2>一个底座，承载七个行业的协同差异</h2>
+        <p>每个行业都有自己的主线对象——模号、布号、工单号、批次号、订单号、项目号——也各有流程、角色、表单、自动化与看板。传统做法是每个行业建一套系统，成本高、复用低、治理分散。</p>
+        <p>ai-industry-saas 把共性收进<strong>通用底座</strong>：租户与角色权限、B1-B20 通用表、9 类元模型、通知与审批、审计、Agent 运行时、工具网关 S1-S10 与行业包引擎；<strong>行业包</strong>只用声明式元数据描述差异。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换与升级走受控流程。</p>
+        <p>数据面以平台 AI 表格为准（钉钉 AI 表格/多维表格、企业微信智能表格、飞书多维表格）；服务只保留控制面运行态（PostgreSQL 16，开发/单机可用 SQLite），不建核心业务数据库。平台原生优先，缺失或受限能力由服务层定时扫描、API 写回与服务托管表单/只读看板/问答页兜底，不改变行业包触发语义与验收结果。</p>
+        <p><a href="intro.html">看项目介绍</a> · <a href="features.html">看功能迭代</a> · <a href="install.html">看安装文档</a></p>
+      </div>
+      <ul class="fact-list">
+        <li class="fact reveal"><span class="fact__icon">01</span><div><h3>选一次行业</h3><p>Console 向导 INIT1-INIT9：预览 → 参数 → 确认审批 → 事务安装 → 初始导入 → 自检 → 激活；失败补偿回滚，不留半安装状态。</p></div></li>
+        <li class="fact reveal"><span class="fact__icon">02</span><div><h3>受控切换与升级</h3><p>同包升级 IP7 快照→迁移→校验→回滚；跨包切换 SW1-SW10 冻结→快照/导出→归档只读→安装新包→映射→激活→审计→留存清理。</p></div></li>
+        <li class="fact reveal"><span class="fact__icon">03</span><div><h3>平台原生优先</h3><p>钉钉 / 企业微信 / 飞书共用同一接口契约 S9；能力矩阵登记原生 / 变通 / 服务层兜底，同一触发规则只允许一个 owner，防双触发。</p></div></li>
+        <li class="fact reveal"><span class="fact__icon">04</span><div><h3>人工确认闸门</h3><p>AI 只做识别、建议、提醒与摘要；Agent 只能调用白名单工具，写回经 WriteGate 统一校验，关键决策必须由人确认并进入审计。</p></div></li>
+      </ul>
+    </div>
+    <div class="container" style="margin-top:40px">
+      <div class="tech-strip" aria-label="技术栈">
+        <span>Python 3.12</span><span>FastAPI</span><span>httpx</span><span>pydantic v2</span><span>SQLAlchemy / Alembic</span><span>APScheduler / cron</span><span>PostgreSQL 16 / SQLite</span><span>Jinja2 + HTMX</span><span>钉钉 AI 表格</span><span>企业微信智能表格</span><span>飞书多维表格</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--paper" id="features">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">核心能力</p>
+        <h2>通用底座管共性，行业包管差异</h2>
+        <p class="lead">从租户与行业包绑定、后台选行业、受控切换升级，到表单/自动化/通知/审批、Agent 与看板问答，再到审计、安全与 Console 兜底——九组能力覆盖全链路。</p>
+      </div>
+      <div class="features"><article class="feature reveal"><span class="feature__num">01 / BASE</span><h3>租户与行业包</h3><p>租户开通、包注册/版本/校验和/签名、兼容性校验、安装预览、事务安装与回滚、租户单一行业绑定、B20 覆盖层。</p><div class="chips"><code>B1-B6</code><code>B20</code><code>IP1-IP12</code></div></article><article class="feature reveal"><span class="feature__num">02 / ONBOARD</span><h3>后台选行业初始化</h3><p>INIT1-INIT9 向导：创建租户 → 选包 → 安装预览 → 参数配置 → 确认审批 → 事务安装 → 初始导入 → 自检 → 激活；失败补偿回滚，不留半安装状态。</p><div class="chips"><code>INIT1-9</code><code>confirm_token</code><code>Console</code></div></article><article class="feature reveal"><span class="feature__num">03 / SWITCH</span><h3>受控切换与升级</h3><p>IP7 同包升级与 SW1-SW10 跨包切换：冻结 → 快照/导出 → 归档旧包只读 → 安装新包 → 数据映射 → 校验 → 激活 → 审计 → 留存期满清理。</p><div class="chips"><code>IP7</code><code>SW1-SW10</code><code>B16</code></div></article><article class="feature reveal"><span class="feature__num">04 / MODEL</span><h3>通用表与元模型</h3><p>B1-B20 20 张通用表 + 9 类元模型：主对象、数据表字段、状态机、角色权限、表单动作、自动化、Agent、看板问答、字典编码防呆。</p><div class="chips"><code>B1-B20</code><code>9 meta</code><code>GP1-15</code></div></article><article class="feature reveal"><span class="feature__num">05 / FLOW</span><h3>表单 · 自动化 · 通知 · 审批</h3><p>WriteGate 写回闸门统一校验；Guard DSL 状态机（无 eval）；自动化归属 platform/service 防双触发；通知重试/回执/升级/降级；审批路由、转交、撤回与超时升级。</p><div class="chips"><code>WriteGate</code><code>Guard DSL</code><code>B8-B11</code></div></article><article class="feature reveal"><span class="feature__num">06 / AGENT</span><h3>工具网关与 Agent 运行时</h3><p>S1-S10 工具网关；read_entity / query_aggregate / update_ai_summary 白名单；JSON Schema 校验与修复重试；人工确认闸门；B13 运行记录与人工反馈。</p><div class="chips"><code>S1-S10</code><code>B13</code><code>schema</code></div></article><article class="feature reveal"><span class="feature__num">07 / DASH</span><h3>看板与 AI 问答</h3><p>看板 DSL 与只读兜底页；管理层 AI 问答（qa_roles）答案附主对象编码、记录 ID 与平台链接；无依据时明确说明无相关记录，不编造。</p><div class="chips"><code>DB1-11</code><code>citations</code><code>/qa</code></div></article><article class="feature reveal"><span class="feature__num">08 / AUDIT</span><h3>审计与安全</h3><p>B12 仅追加操作日志；租户隔离；LLM 数据最小化与脱敏；间接提示词注入防护；附件与图纸保护；行业包签名与受审迁移；留存与销毁。</p><div class="chips"><code>B12</code><code>SEC1-19</code><code>T1-18</code></div></article><article class="feature reveal"><span class="feature__num">09 / CONSOLE</span><h3>Console 与服务托管兜底</h3><p>14 个管理页面：租户/选行业向导、行业包管理、升级/切换控制台、覆盖层、能力矩阵、凭据、审计、任务告警、健康漂移与归档清理；服务托管表单/只读看板/问答页兜底。</p><div class="chips"><code>Console</code><code>14 pages</code><code>H5/Web</code></div></article></div>
+      <div class="btn-row" style="margin-top:24px"><a class="btn btn--ghost" href="features.html">查看完整功能地图与开发路线 →</a></div>
+    </div>
+  </section>
+
+  <section class="section" id="architecture">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">架构设计</p>
+        <h2>一套服务，三个平台，控制面与数据面分离</h2>
+        <p class="lead">控制面运行态库只存租户、包注册/绑定、任务幂等、覆盖层、资源映射与凭据引用；业务数据仍在平台 AI 表格。平台适配层 S9 统一 8 类适配器契约，平台差异全部收口在适配层。</p>
+      </div>
+      <div class="tabs reveal" role="tablist" aria-label="架构图切换">
+        <button class="tab" type="button" role="tab" id="tab-arch" aria-selected="true" aria-controls="diagram-arch" data-diagram="diagram-arch">总体架构</button>
+        <button class="tab" type="button" role="tab" id="tab-life" aria-selected="false" aria-controls="diagram-life" data-diagram="diagram-life" tabindex="-1">行业包生命周期</button>
+        <button class="tab" type="button" role="tab" id="tab-flow" aria-selected="false" aria-controls="diagram-flow" data-diagram="diagram-flow" tabindex="-1">写回链路</button>
+        <button class="tab" type="button" role="tab" id="tab-plan" aria-selected="false" aria-controls="diagram-plan" data-diagram="diagram-plan" tabindex="-1">开发路线</button>
+      </div>
+      <div class="diagram-panel is-active reveal" id="diagram-arch" role="tabpanel" aria-labelledby="tab-arch">
+        <figure class="diagram-frame reveal"><img src="assets/img/zh/diagrams/architecture.svg" alt="ai-industry-saas 总体架构图：管理后台 Console、通用服务、平台适配层、三平台、数据面与控制面" width="980" height="720"><figcaption class="diagram-caption">Console → 通用服务（包引擎 / 状态机 / 通知审批调度 / Agent 运行时 / 工具网关）→ 平台适配层 S9 → 钉钉 / 企业微信 / 飞书；数据面在平台 AI 表格，控制面在服务运行态库。</figcaption></figure>
+      </div>
+      <div class="diagram-panel" id="diagram-life" role="tabpanel" aria-labelledby="tab-life">
+        <figure class="diagram-frame reveal"><img src="assets/img/zh/diagrams/pack-lifecycle.svg" alt="ai-industry-saas 行业包生命周期图：INIT1-INIT9 选行业初始化与 SW1-SW10 受控切换" width="980" height="750" loading="lazy"><figcaption class="diagram-caption">选行业初始化 INIT1-INIT9 与受控切换 SW1-SW10：预览、事务安装、冻结、快照/导出、归档只读、映射、校验激活、审计与留存清理。</figcaption></figure>
+      </div>
+      <div class="diagram-panel" id="diagram-flow" role="tabpanel" aria-labelledby="tab-flow">
+        <figure class="diagram-frame reveal"><img src="assets/img/zh/diagrams/request-flow.svg" alt="ai-industry-saas 写回链路图：入口层、统一入口、WriteGate、平台表写回与副作用" width="980" height="740" loading="lazy"><figcaption class="diagram-caption">所有入口（平台表单、卡片回调、托管表单、自动化/扫描、Agent/导入）经统一入口与 WriteGate S6：绑定、权限、字段、状态机、幂等校验后写回平台表与 B12，再派发事件、通知、审批与 Agent/看板。</figcaption></figure>
+      </div>
+      <div class="diagram-panel" id="diagram-plan" role="tabpanel" aria-labelledby="tab-plan">
+        <figure class="diagram-frame reveal"><img src="assets/img/zh/diagrams/planning.svg" alt="ai-industry-saas 开发路线图：P0-P8 阶段、22 周排期与里程碑" width="980" height="700" loading="lazy"><figcaption class="diagram-caption">P0-P8 阶段、22 周 / 11 Sprint、约 315 人天（含 15% 缓冲 300-340 人天）；飞书与企业微信适配可并行。</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--paper" id="packs">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">首批行业包</p>
+        <h2>七个行业包，一份声明式规范</h2>
+        <p class="lead">每个包按同一详略模板给出主对象、端到端流程与状态机、数据表字典 D、角色 R、表单 F、自动化 A、Agent G、看板 DB、字典/编码、防呆规则 PY、初始化套用与验收清单。</p>
+        <span class="section-cameo"><img src="assets/img/zh/pet/leilei-packs.svg" alt="垒垒（装包形态）" width="48" height="48" loading="lazy"><span>垒垒：把七个行业包一块块装上底座。</span></span>
+      </div>
+      <div class="pack-grid"><article class="pack-card reveal" style="--pack:#F0A81E"><span class="pack-card__code">01 · MOLD</span><h3>模具</h3><p class="pack-card__obj">模号（mold_no）</p><p class="pack-card__flow">立项 → 设计 → 采购 → 收货 → 产能评估 → 编程 → 排程 → 上机 → 外发 → 交付</p><p class="pack-card__counts">D1-D25 · R1-R14 · F1-F26 · A1-A22 · G1-G8 · DB1-DB9 · PY1-PY24</p></article><article class="pack-card reveal" style="--pack:#E85D8A"><span class="pack-card__code">02 · TEXT</span><h3>纺织</h3><p class="pack-card__obj">布号（fabric_no）/ 订单号（order_no）</p><p class="pack-card__flow">订单/来样 → 工艺设计/打样 → 采购 → 织造 → 印染/后整理 → 验布 → 包装入库 → 出货</p><p class="pack-card__counts">D1-D31 · R1-R16 · F1-F32 · A1-A24 · G1-G8 · DB1-DB9 · PY1-PY24</p></article><article class="pack-card reveal" style="--pack:#2E8FA8"><span class="pack-card__code">03 · CONS</span><h3>3C</h3><p class="pack-card__obj">工单号（work_order_no）</p><p class="pack-card__flow">订单/预测 → NPI（EVT/DVT/PVT）→ BOM/采购 → IQC → SMT/组装 → 测试 → 出货 → ECN/追溯</p><p class="pack-card__counts">D1-D35 · R1-R17 · F1-F30 · A1-A26 · G1-G9 · DB1-DB10 · PY1-PY28</p></article><article class="pack-card reveal" style="--pack:#2FA866"><span class="pack-card__code">04 · CHGR</span><h3>充电器</h3><p class="pack-card__obj">批次号（batch_no）/ 订单号</p><p class="pack-card__flow">订单 → 规格评审 → 采购 → IQC → 组装 → 老化 → 安规 → QC → 出货 → 认证/追溯</p><p class="pack-card__counts">D1-D32 · R1-R18 · F1-F32 · A1-A27 · G1-G9 · DB1-DB11 · PY1-PY26</p></article><article class="pack-card reveal" style="--pack:#F2C94C"><span class="pack-card__code">05 · LIGHT</span><h3>照明灯具</h3><p class="pack-card__obj">订单号（order_no）/ 产品型号</p><p class="pack-card__flow">订单选型 → 设计 → 采购 → IQC（BIN）→ 组装 → 老化 → 光电测试 → 出货 → 工程安装</p><p class="pack-card__counts">D1-D29 · R1-R17 · F1-F30 · A1-A26 · G1-G9 · DB1-DB10 · PY1-PY28</p></article><article class="pack-card reveal" style="--pack:#B4763F"><span class="pack-card__code">06 · FURN</span><h3>家具</h3><p class="pack-card__obj">订单号（order_no）</p><p class="pack-card__flow">订单/量尺 → 设计拆单 → 采购/IQC → 开料 → 封边打孔 → 涂装组装 → 包装 → 配送安装</p><p class="pack-card__counts">D1-D31 · R1-R18 · F1-F32 · A1-A27 · G1-G9 · DB1-DB11 · PY1-PY28</p></article><article class="pack-card reveal" style="--pack:#7D5BE0"><span class="pack-card__code">07 · DSGN</span><h3>设计</h3><p class="pack-card__obj">项目号（project_no）</p><p class="pack-card__flow">商机 → 提案 → 合同 → 立项 → 设计评审 → 交付验收 → 回款</p><p class="pack-card__counts">D1-D26 · R1-R14 · F1-F29 · A1-A25 · G1-G9 · DB1-DB10 · PY1-PY26</p></article><article class="pack-card pack-card--more reveal"><span class="pack-card__code">EXTEND</span><h3>按规范扩展更多行业</h3><p>五金 · 包装 · 医疗器械 · 服装等按同一 manifest 规范声明表字段、状态机、角色、表单、自动化、Agent、看板、字典与防呆规则；二期扩展独立排期。</p></article></div>
+      <div class="btn-row" style="margin-top:24px">
+        <a class="btn btn--ghost" href="intro.html#packs">查看行业包规范与平台落地重点 →</a>
+        <a class="btn btn--ghost" href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">行业包文档 ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="timeline">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">开发路线</p>
+        <h2>从规范与底座，到三平台 7 包验收</h2>
+        <p class="lead">开发任务规划 v1.0 将交付拆成 P0-P8 九个阶段、22 周 / 11 个双周 Sprint；建议 7-8 人团队，细化工作量约 315 人天（含 15% 缓冲 300-340 人天）。</p>
+      </div>
+      <ol class="timeline"><li class="tl-item reveal"><div class="tl-meta"><span class="tl-ver">P0-P1</span><span class="tl-date">第 1-6 周</span></div><h3>平台 PoC、规范与通用底座</h3><p>三平台能力矩阵与接口 PoC；元模型与 manifest 规范 v1；B1-B20 字典；FastAPI 服务骨架、运行态库、契约接口、钉钉参考适配器与 PackInstaller 引擎。</p></li><li class="tl-item reveal"><div class="tl-meta"><span class="tl-ver">P2-P4</span><span class="tl-date">第 4-12 周</span></div><h3>流程框架、Agent、看板与选行业</h3><p>状态机 / WriteGate / 自动化 / 通知 / 审批与模具参考包钉钉落地；工具网关与 Agent 运行时、看板与问答；后台选行业初始化、同包升级、受控切换与覆盖层。</p></li><li class="tl-item reveal"><div class="tl-meta"><span class="tl-ver">P5-P7</span><span class="tl-date">第 10-18 周</span></div><h3>7 个行业包与三平台适配</h3><p>其余 6 个行业包定义与首平台落地；飞书、企业微信适配器与 7 包逐平台安装自检、关键路径 E2E、升级/切换演练；企业微信受限能力兜底。</p></li><li class="tl-item reveal"><div class="tl-meta"><span class="tl-ver">P8</span><span class="tl-date">第 17-22 周</span></div><h3>多平台联调、安全与验收</h3><p>三平台逐项回归 7.1-7.15 与 MVP；安全/渗透/备份恢复/性能与配额测试；部署监控、培训、上线与 1 周护航；22 周 / 11 Sprint，约 315 人天。</p></li><li class="tl-item reveal"><div class="tl-meta"><span class="tl-ver">NOW</span><span class="tl-date">2026-12-25</span></div><h3>当前阶段：方案与设计文档</h3><p>通用底座规划 v2.0、7 个行业包 v2.0、详细功能设计 00-04 v1.0、开发任务规划 v1.0 已完成；仓库尚未包含业务代码，开发按 P0-P8 推进。</p></li></ol>
+      <div class="btn-row" style="margin-top:24px">
+        <a class="btn btn--ghost" href="releases.html">查看版本日志 →</a>
+        <a class="btn btn--ghost" href="features.html">查看功能迭代 →</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="pet">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">项目宠物 · 垒垒</p>
+        <h2>把底座垒稳，把行业包一块块装上</h2>
+        <p class="lead">垒垒（Leilei）是 ai-industry-saas 的河狸：戴着底座安全帽、腰带挂着 7 个行业包方块。五种形态跟着平台场景切换，十二种表情跟着你点。</p>
+      </div>
+      <div class="pet-states">
+        <div class="pet-state reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒 值守 形态" width="512" height="512" loading="lazy"><b>值守</b><code>(⌐■_■)</code><span>抱着通用底座模块待命</span></div><div class="pet-state reveal"><img src="assets/img/zh/pet/leilei-packs.svg" alt="垒垒 装包 形态" width="512" height="512" loading="lazy"><b>装包</b><code>(＾▽＾)</code><span>把 7 个行业包方块装上底座</span></div><div class="pet-state reveal"><img src="assets/img/zh/pet/leilei-switch.svg" alt="垒垒 切换 形态" width="512" height="512" loading="lazy"><b>切换</b><code>(・_・)?</code><span>双箭头卡片，执行受控切换与升级</span></div><div class="pet-state reveal"><img src="assets/img/zh/pet/leilei-agent.svg" alt="垒垒 巡检 形态" width="512" height="512" loading="lazy"><b>巡检</b><code>(⌐■_■)🔍</code><span>戴耳麦拿放大镜，查看看板与问答</span></div><div class="pet-state reveal"><img src="assets/img/zh/pet/leilei-dozing.svg" alt="垒垒 打盹 形态" width="512" height="512" loading="lazy"><b>打盹</b><code>(-_-)zZ</code><span>非工作时段安静休息</span></div>
+      </div>
+      <div class="mood-layout">
+        <div class="mood-stage reveal">
+          <img data-mood-img src="assets/img/zh/pet/expressions/smile.svg" alt="垒垒的笑表情" width="512" height="512">
+          <p class="mood-name">当前形态：<b data-mood-name>笑</b></p>
+        </div>
+        <div class="reveal">
+          <p>点小图放大；点图片下方的名字切换形态。每个 SVG 自带表情、情绪特效与整体动效，并遵循 prefers-reduced-motion。返回顶部按钮也由垒垒担任（只有图片、没有文字）。</p>
+          <div class="expression-grid">
+            <button class="expression" type="button" data-mood="smile" data-mood-name="笑" aria-pressed="true"><img src="assets/img/zh/pet/expressions/smile.svg" alt="" loading="lazy" width="88" height="88"><b>笑</b><code>:emoji-smile:</code></button><button class="expression" type="button" data-mood="joy" data-mood-name="欢乐" aria-pressed="false"><img src="assets/img/zh/pet/expressions/joy.svg" alt="" loading="lazy" width="88" height="88"><b>欢乐</b><code>:emoji-joy:</code></button><button class="expression" type="button" data-mood="cry" data-mood-name="哭" aria-pressed="false"><img src="assets/img/zh/pet/expressions/cry.svg" alt="" loading="lazy" width="88" height="88"><b>哭</b><code>:emoji-cry:</code></button><button class="expression" type="button" data-mood="depressed" data-mood-name="沮丧" aria-pressed="false"><img src="assets/img/zh/pet/expressions/depressed.svg" alt="" loading="lazy" width="88" height="88"><b>沮丧</b><code>:emoji-depressed:</code></button><button class="expression" type="button" data-mood="terrified" data-mood-name="惊恐" aria-pressed="false"><img src="assets/img/zh/pet/expressions/terrified.svg" alt="" loading="lazy" width="88" height="88"><b>惊恐</b><code>:emoji-terrified:</code></button><button class="expression" type="button" data-mood="angry" data-mood-name="愤怒" aria-pressed="false"><img src="assets/img/zh/pet/expressions/angry.svg" alt="" loading="lazy" width="88" height="88"><b>愤怒</b><code>:emoji-angry:</code></button><button class="expression" type="button" data-mood="coquettish" data-mood-name="撒娇" aria-pressed="false"><img src="assets/img/zh/pet/expressions/coquettish.svg" alt="" loading="lazy" width="88" height="88"><b>撒娇</b><code>:emoji-coquettish:</code></button><button class="expression" type="button" data-mood="cute" data-mood-name="卖萌" aria-pressed="false"><img src="assets/img/zh/pet/expressions/cute.svg" alt="" loading="lazy" width="88" height="88"><b>卖萌</b><code>:emoji-cute:</code></button><button class="expression" type="button" data-mood="pleasing" data-mood-name="讨好" aria-pressed="false"><img src="assets/img/zh/pet/expressions/pleasing.svg" alt="" loading="lazy" width="88" height="88"><b>讨好</b><code>:emoji-pleasing:</code></button><button class="expression" type="button" data-mood="knocking" data-mood-name="敲打" aria-pressed="false"><img src="assets/img/zh/pet/expressions/knocking.svg" alt="" loading="lazy" width="88" height="88"><b>敲打</b><code>:emoji-knocking:</code></button><button class="expression" type="button" data-mood="facepalm" data-mood-name="捂脸" aria-pressed="false"><img src="assets/img/zh/pet/expressions/facepalm.svg" alt="" loading="lazy" width="88" height="88"><b>捂脸</b><code>:emoji-facepalm:</code></button><button class="expression" type="button" data-mood="tongue" data-mood-name="吐舌头" aria-pressed="false"><img src="assets/img/zh/pet/expressions/tongue.svg" alt="" loading="lazy" width="88" height="88"><b>吐舌头</b><code>:emoji-tongue:</code></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--paper" id="quickstart">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">快速开始</p>
+        <h2>先读文档，五份详细设计加一份任务规划</h2>
+        <p class="lead">当前仓库处于方案与设计阶段，尚未包含服务代码；开发按 P0-P8 推进。建议先读下列文档。</p>
+      </div>
+      <div class="quick-grid">
+        <div class="quick-card quick-card--steps reveal">
+          <h3>阅读路径</h3>
+          <ol class="steps">
+            <li><div><b>项目总览</b><br><code>README.md</code> ：定位、架构、核心能力、7 个行业包与文档索引。</div></li>
+            <li><div><b>通用底座规划</b><br><code>docs/通用底座-项目规划与功能拆分.md</code> ：元模型、B1-B20、IP / INIT / SW / S / T / SEC / GP。</div></li>
+            <li><div><b>详细功能设计 00-04</b><br>架构与平台适配 · 数据模型与运行态存储 · 行业包引擎 · 流程表单通知审批与工具网关 · Agent 看板安全测试与 7 包配置。</div></li>
+            <li><div><b>开发任务规划</b><br><code>docs/开发任务规划.md</code> ：P0-P8 任务、依赖、Sprint 排期、质量门禁与 DoD。</div></li>
+          </ol>
+          <div class="quick-links"><a class="btn" href="install.html">完整安装文档</a><a class="btn btn--ghost" href="usage.html">使用说明</a></div>
+        </div>
+        <div class="quick-card quick-card--term reveal">
+          <h3>文档地图</h3>
+          <p>仓库按「方案 → 行业包 → 详细设计 → 开发任务」组织，与本站栏目一一对应：</p>
+          <ul class="doc-map-list">
+            <li><code>README.md</code> — 项目总览、架构与文档索引</li>
+            <li><code>docs/通用底座-项目规划与功能拆分.md</code> — 通用底座规划 v2.0</li>
+            <li><code>docs/行业包/01~07</code> — 7 个行业包完整配置 v2.0</li>
+            <li><code>docs/详细功能设计/00~04</code> — 可开发级详细设计 v1.0</li>
+            <li><code>docs/开发任务规划.md</code> — P0-P8 任务、排期与质量门禁</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="support">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">支持项目</p>
+        <h2>请垒垒吃根木头</h2>
+        <p class="lead">如果这份方案帮你省了时间，欢迎随缘打赏。二维码点一下可放大。</p>
+      </div>
+      <div class="donate-grid">
+        <figure class="donate-card donate-card--wechat reveal">
+          <img src="assets/img/zh/donate/weixinpay.png" alt="微信支付打赏二维码" width="386" height="423" loading="lazy">
+          <figcaption><b>微信支付</b><span>扫码打赏，金额随意</span></figcaption>
+        </figure>
+        <figure class="donate-card donate-card--alipay reveal">
+          <img src="assets/img/zh/donate/alipay.png" alt="支付宝打赏二维码" width="412" height="450" loading="lazy">
+          <figcaption><b>支付宝</b><span>扫码打赏，金额随意</span></figcaption>
+        </figure>
+      </div>
+      <p class="donate-note">打赏完全自愿，不影响项目文档与方案许可。</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer" id="footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
+          <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
+        </div>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前为方案与设计文档阶段。</p>
+      </div>
+      <div>
+        <h3>项目</h3>
+        <ul class="footer-links">
+          <li><a href="intro.html">项目介绍</a></li>
+          <li><a href="features.html">功能迭代</a></li>
+          <li><a href="releases.html">版本日志</a></li>
+          <li><a href="index.html#support">打赏支持</a></li>
+          <li><a href="en/index.html" hreflang="en" lang="en">English</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>文档</h3>
+        <ul class="footer-links">
+          <li><a href="install.html">安装文档</a></li>
+          <li><a href="usage.html">使用说明</a></li>
+          <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">项目文档 ↗</a></li>
+          <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">开发任务规划 ↗</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>链接</h3>
+        <ul class="footer-links">
+          <li><a href="https://github.com/erikwang2013/ai-industry-saas" target="_blank" rel="noopener">GitHub 仓库 ↗</a></li>
+          <li><a href="https://erik.xyz" target="_blank" rel="noopener">艾瑞可erik ↗</a></li>
+          <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">行业包文档 ↗</a></li>
+          <li><a href="https://github.com/erikwang2013/ai-industry" target="_blank" rel="noopener">自建版仓库 ↗</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© <span data-year>2026</span> erik · 方案与设计文档阶段</span>
+      <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
+    </div>
+  </div>
+</footer>
+
+<button class="to-top" id="to-top" type="button" aria-label="返回顶部">
+  <img src="assets/img/zh/pet/leilei-onduty.svg" alt="" width="76" height="76">
+</button>
+
+<script src="assets/js/site.js" defer></script>
+<script type="module" src="assets/js/three-bg.js"></script>
+</body>
+</html>

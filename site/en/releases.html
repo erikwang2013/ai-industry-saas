@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Releases · ai-industry-saas — From mold-only blueprint to universal base + packs</title>
+<meta name="description" content="ai-industry-saas release log: v1.0.0 mold-only multi-platform baseline; v2.0.0 refactor to universal base + 7 industry packs; detailed design 00-04 &amp; dev task plan v1.0; v2.0.1 project rename to ai-industry-saas and static site launch.">
+<meta name="keywords" content="ai-industry-saas releases, changelog, v2.0.0, v2.0.1, universal base, industry packs, detailed design, dev task plan">
+<meta name="author" content="erik">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#f4f7fc">
+<link rel="canonical" href="https://package.erik.xyz/ai-industry-saas/en/releases.html">
+<link rel="alternate" hreflang="zh-CN" href="https://package.erik.xyz/ai-industry-saas/releases.html">
+<link rel="alternate" hreflang="en" href="https://package.erik.xyz/ai-industry-saas/en/releases.html">
+<link rel="alternate" hreflang="x-default" href="https://package.erik.xyz/ai-industry-saas/releases.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ai-industry-saas">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:title" content="Releases · ai-industry-saas — From mold-only blueprint to universal base + packs">
+<meta property="og:description" content="ai-industry-saas release log: v1.0.0 mold-only multi-platform baseline; v2.0.0 refactor to universal base + 7 industry packs; detailed design 00-04 &amp; dev task plan v1.0; v2.0.1 project rename to ai-industry-saas and static site launch.">
+<meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/releases.html">
+<meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Releases · ai-industry-saas — From mold-only blueprint to universal base + packs">
+<meta name="twitter:description" content="ai-industry-saas release log: v1.0.0 mold-only multi-platform baseline; v2.0.0 refactor to universal base + 7 industry packs; detailed design 00-04 &amp; dev task plan v1.0; v2.0.1 project rename to ai-industry-saas and static site launch.">
+<meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "Releases · ai-industry-saas — From mold-only blueprint to universal base + packs",
+  "description": "ai-industry-saas release log: v1.0.0 mold-only multi-platform baseline; v2.0.0 refactor to universal base + 7 industry packs; detailed design 00-04 & dev task plan v1.0; v2.0.1 project rename to ai-industry-saas and static site launch.",
+  "url": "https://package.erik.xyz/ai-industry-saas/en/releases.html",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "ai-industry-saas",
+    "url": "https://package.erik.xyz/ai-industry-saas/"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "erik",
+    "url": "https://erik.xyz"
+  }
+}
+</script>
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/base.css">
+<link rel="stylesheet" href="../assets/css/components.css">
+<link rel="stylesheet" href="../assets/css/search.css">
+</head>
+<body data-base="../">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="index.html" aria-label="ai-industry-saas home">
+      <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="38" height="38">
+      <span>ai-industry-saas<small>AI INDUSTRY SAAS</small></span>
+    </a>
+    <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="Open navigation"><span></span></button>
+    <nav class="nav" id="site-nav" aria-label="Main navigation">
+      <a href="index.html">Home</a><a href="intro.html">Introduction</a><a href="features.html">Features</a><a href="releases.html">Releases</a><a href="install.html">Installation</a><a href="usage.html">Usage</a>
+      <button class="nav-search" type="button" data-search-open aria-haspopup="dialog">Search</button>
+      <a class="nav-lang" href="../releases.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      <a class="nav-ext" href="https://github.com/erikwang2013/ai-industry-saas" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="nav-ext" href="https://erik.xyz" target="_blank" rel="noopener">艾瑞可erik ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="release-hero">
+  <div class="container">
+    <p class="eyebrow">RELEASES</p>
+    <h1>From a mold-only blueprint to universal base + packs</h1>
+    <p class="lead">Tracks the evolution of the blueprint and design documents. Currently at the blueprint & design-docs stage (v2.0, 2026-12-25) with no application release yet; version labels follow document headers.</p>
+    <div class="release-meta">
+      <span class="badge badge--honey">Latest v2.0.1 · site launch</span>
+      <span class="badge">Base plan v2.0</span>
+      <span class="badge badge--cyan">Detailed design 00-04 v1.0</span>
+      <span class="badge">Dev task plan v1.0</span>
+    </div>
+    <span class="section-cameo"><img src="../assets/img/en/pet/leilei-dozing.svg" alt="Leilei dozing" width="48" height="48" loading="lazy"><span>Leilei: docs stage — the service is still dozing; once P0 starts, inspection begins.</span></span>
+  </div>
+</section>
+<div class="container">
+  <div class="release-list">
+    ['<article class="release-item reveal"><div class="release-head"><span class="ver">v2.0.1</span><span class="date">2026-12-25</span><span class="latest">Latest</span></div><h2 class="rel-title">Project rename &amp; static site launch</h2><p class="rel-summary">Project names unified to ai-industry-saas (multi-platform) and ai-industry (self-hosted); README intro and roadmap aligned with detailed design and dev plan; bilingual static site launched with Leilei the pet, site search, image zoom lightbox, donate QR codes, 404 page and SEO.</p></article>', '<article class="release-item reveal"><div class="release-head"><span class="ver">v2.0 Detailed design</span><span class="date">2026-12-23</span></div><h2 class="rel-title">Detailed design 00-04 &amp; dev task plan v1.0</h2><p class="rel-summary">Added five development-grade design docs (architecture &amp; platform adaptation; data model &amp; runtime storage; pack engine, onboarding &amp; switching; forms, automations, notifications, approvals &amp; tool gateway; Agents, dashboards, security, testing &amp; 7-pack configuration); dev task plan v1.0: P0-P8, 22 weeks / 11 sprints, ~315 person-days (300-340 incl. 15% buffer), roles, quality gates and DoD.</p></article>', '<article class="release-item reveal"><div class="release-head"><span class="ver">v2.0.0</span><span class="date">2026-12-22</span></div><h2 class="rel-title">Refactor to universal base + industry packs</h2><p class="rel-summary">Refactored from a mold-only blueprint to universal base + industry packs: added 7 initial packs (MOLD, TEXT, CONS, CHGR, LIGHT, FURN, DSGN); base plan v2.0: B1-B20, IP1-IP12, INIT1-INIT9, SW1-SW10, S1-S10, T1-T18, SEC1-SEC19, GP1-GP15; multi-platform and self-hosted editions share one business definition.</p></article>', '<article class="release-item reveal"><div class="release-head"><span class="ver">v1.0.0</span><span class="date">2026-12-22</span></div><h2 class="rel-title">Mold-only multi-platform baseline (historical)</h2><p class="rel-summary">The original mold collaborative management AI Agent workflow (multi-platform) blueprint; superseded by the v2.0.0 universal base + industry packs refactor and kept as the historical v1.0.0 tag.</p></article>']
+  </div>
+  <div class="section-head reveal" style="margin-top:20px">
+    <p class="eyebrow">NEXT</p>
+    <h2>Planned releases follow P0-P8</h2>
+    <p class="lead">Implementation has not started: P0 platform PoC & pack spec → P1 base & DingTalk reference → P2 flow framework & MOLD pack → P3 Agent/dashboards → P4 onboarding & switch → P5 remaining 6 packs → P6 Feishu → P7 WeCom → P8 QA & acceptance; 22 weeks / 11 sprints, ~315 person-days.</p>
+    <div class="doc-actions">
+      <a class="btn" href="features.html#phases">See P0-P8 details</a>
+      <a class="btn btn--ghost" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">Dev task plan ↗</a>
+    </div>
+  </div>
+</div>
+</main>
+
+<footer class="site-footer" id="footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
+          <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
+        </div>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Currently at the blueprint & design-docs stage.</p>
+      </div>
+      <div>
+        <h3>Project</h3>
+        <ul class="footer-links">
+          <li><a href="intro.html">Introduction</a></li>
+          <li><a href="features.html">Features</a></li>
+          <li><a href="releases.html">Releases</a></li>
+          <li><a href="index.html#support">Donate</a></li>
+          <li><a href="../releases.html" hreflang="zh-CN" lang="zh-CN">中文</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Docs</h3>
+        <ul class="footer-links">
+          <li><a href="install.html">Installation</a></li>
+          <li><a href="usage.html">Usage</a></li>
+          <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">Project docs ↗</a></li>
+          <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">Dev task plan ↗</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Links</h3>
+        <ul class="footer-links">
+          <li><a href="https://github.com/erikwang2013/ai-industry-saas" target="_blank" rel="noopener">GitHub repository ↗</a></li>
+          <li><a href="https://erik.xyz" target="_blank" rel="noopener">艾瑞可erik ↗</a></li>
+          <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">Industry pack docs ↗</a></li>
+          <li><a href="https://github.com/erikwang2013/ai-industry" target="_blank" rel="noopener">Self-hosted edition ↗</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© <span data-year>2026</span> erik · Blueprint & design-docs stage</span>
+      <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
+    </div>
+  </div>
+</footer>
+
+<button class="to-top" id="to-top" type="button" aria-label="Back to top">
+  <img src="../assets/img/en/pet/leilei-onduty.svg" alt="" width="76" height="76">
+</button>
+
+<script src="../assets/js/site.js" defer></script>
+<script type="module" src="../assets/js/three-bg.js"></script>
+</body>
+</html>
