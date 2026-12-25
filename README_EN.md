@@ -181,32 +181,89 @@ ai-industry-saas/
 └── .github/workflows/ci.yml
 ```
 
-## Usage
+## Installation and Usage
 
-### 1. Environment and Startup
+### 1. Requirements
 
-Requires Python 3.12 (`uv` recommended for virtualenv management). By default it uses SQLite + the `memory` adapter, so the full flow can be exercised without platform accounts.
+- Python 3.12+ (`uv` recommended for virtualenv management)
+- SQLite (default, zero-config) or PostgreSQL 16 (recommended for production / Docker)
+- Optional: Docker + Docker Compose
+- Default `ADAPTER_MODE=memory`: no DingTalk / WeCom / Feishu account is needed to exercise pack install, activation and business flows
+
+### 2. Local Installation
 
 ```bash
-# Install dependencies
+git clone https://github.com/erikwang2013/ai-industry-saas.git
+cd ai-industry-saas
+
+# Recommended: create a virtualenv and install dependencies with uv
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 
+# Or use standard venv + pip
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+```
+
+Copy the environment template and adjust `SECRET_KEY`, `BOOTSTRAP_ADMIN_PASSWORD`, `DATABASE_URL`, etc.:
+
+```bash
+cp .env.example .env
+mkdir -p data
+```
+
+Key settings:
+
+| Variable | Default | Description |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./data/runtime.db` | Runtime control-plane DB; production example `postgresql+psycopg://aiis:aiis@localhost:5432/aiis` |
+| `SECRET_KEY` | `change-me-in-production` | Session/signature secret; must be changed in production |
+| `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` | `admin` / `admin123456` | Platform admin created on first startup; change immediately |
+| `ADAPTER_MODE` | `memory` | `memory` local in-memory adapter / `dingtalk` DingTalk adapter |
+| `LLM_PROVIDER` | `anthropic` | Agent model provider adapter |
+
+### 3. Start and Verify
+
+```bash
 # Run the full test suite (expect 249 passed)
 .venv/bin/pytest -q
 
 # Start the service (default http://127.0.0.1:8000)
-cp .env.example .env          # adjust SECRET_KEY / BOOTSTRAP_ADMIN_PASSWORD etc. as needed
 .venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000
 ```
 
-On first startup the service creates tables, seeds the platform capability matrix and creates platform admin `admin` (default password `admin123456` from `.env.example`; change it immediately). For production or Docker, set `DATABASE_URL=postgresql+psycopg://...`, `SECRET_KEY`, `BOOTSTRAP_ADMIN_PASSWORD`; or simply:
+On first startup the service creates tables, seeds the platform capability matrix and creates platform admin `admin` (default password `admin123456`; change it immediately). Then open:
+
+- Console: `http://127.0.0.1:8000/console/login`
+- Health check: `http://127.0.0.1:8000/healthz`
+- Metrics: `http://127.0.0.1:8000/metrics`
+
+Press `Ctrl+C` to stop the local service.
+
+### 4. Docker Deployment
 
 ```bash
-docker compose up --build
+# Set SECRET_KEY, POSTGRES_PASSWORD, BOOTSTRAP_ADMIN_PASSWORD, etc. in .env or the shell as needed
+docker compose up --build -d
+
+# Check status and logs
+docker compose ps
+docker compose logs -f api
+
+# Stop and remove containers (keeps the pgdata volume)
+docker compose down
 ```
 
-### 2. First-Time Flow (Industry Onboarding)
+`docker compose` starts the API (port 8000) and PostgreSQL 16, with data persisted in the `pgdata` volume. You can also run a single container (SQLite by default, with the data directory mounted to a volume):
+
+```bash
+docker build -t ai-industry-saas .
+docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai-industry-saas
+```
+
+Note: mount `/app/data` when using SQLite inside the container; set `DATABASE_URL` in `.env` to connect to an external PostgreSQL.
+
+### 5. First-Time Flow (Industry Onboarding)
 
 Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP API:
 
@@ -244,7 +301,7 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
    After activation the tenant becomes `active`, bound to `MOLD@1.0.0`; inspect health via
    `GET /admin/api/v1/tenants/<TENANT_ID>/health`.
 
-### 3. Entry Points and APIs
+### 6. Entry Points and APIs
 
 > **API versioning**: all JSON APIs carry a version prefix — service APIs are `/api/v1/*`, Console admin APIs are `/admin/api/v1/*` (constants `API_PREFIX` / `ADMIN_API_PREFIX` in `app/constants.py`). `/healthz`, `/metrics`, Console pages (`/console/*`) and hosted HTML pages (`/f/*`, `/dashboard/*`, `/qa/*`) are unversioned.
 
@@ -268,12 +325,12 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
   .venv/bin/python -m app.cli tenant list
   ```
 
-### 4. Configuration and Adapters
+### 7. Configuration and Adapters
 
 - Environment variables are listed in [`.env.example`](.env.example): `DATABASE_URL`, `SECRET_KEY`, `CONFIRM_TOKEN_TTL_SECONDS`, platform credential references, `ADAPTER_MODE`, `LLM_PROVIDER`, etc.
 - `ADAPTER_MODE=memory` (default): local in-memory adapter for development/testing/demo; tenant data is namespace-isolated.
 - `ADAPTER_MODE=dingtalk`: DingTalk reference adapter (real open-platform API endpoints and signing must be verified against the P0 capability matrix); Feishu/WeCom adapters are placeholders (P6/P7).
-- Capability boundaries and remaining gaps: see [`docs/实现进度.md`](docs/实现进度.md); this milestone is P0-P3 core; real platform sandbox, real LLM channels and P4-P8 remain for later iterations.
+- Current implementation covers P0-P3 core capabilities; real platform sandbox and real LLM channels are not yet integrated.
 
 ## Project Pet · Leilei
 

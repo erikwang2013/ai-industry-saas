@@ -181,32 +181,89 @@ ai-industry-saas/
 └── .github/workflows/ci.yml
 ```
 
-## 使用说明
+## 安装与使用
 
-### 1. 环境与启动
+### 1. 环境要求
 
-要求 Python 3.12（推荐 `uv` 管理虚拟环境）；默认使用 SQLite + `memory` 适配器，无需平台账号即可体验完整流程。
+- Python 3.12+（推荐使用 `uv` 管理虚拟环境）
+- SQLite（默认，零配置）或 PostgreSQL 16（生产 / Docker 推荐）
+- 可选：Docker + Docker Compose
+- 默认 `ADAPTER_MODE=memory`，无需钉钉 / 企业微信 / 飞书账号即可跑通行业包安装、激活与业务流程
+
+### 2. 本地安装
 
 ```bash
-# 安装依赖
+git clone https://github.com/erikwang2013/ai-industry-saas.git
+cd ai-industry-saas
+
+# 推荐：uv 创建虚拟环境并安装依赖
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 
-# 运行全量测试（应有 249 passed）
+# 或使用标准 venv + pip
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+```
+
+复制环境变量模板，并按需修改 `SECRET_KEY`、`BOOTSTRAP_ADMIN_PASSWORD`、`DATABASE_URL` 等：
+
+```bash
+cp .env.example .env
+mkdir -p data
+```
+
+主要配置项：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./data/runtime.db` | 运行态库；生产示例 `postgresql+psycopg://aiis:aiis@localhost:5432/aiis` |
+| `SECRET_KEY` | `change-me-in-production` | 会话与签名密钥，生产环境必须替换 |
+| `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` | `admin` / `admin123456` | 首次启动创建的平台管理员，请立即修改 |
+| `ADAPTER_MODE` | `memory` | `memory` 本地内存适配器 / `dingtalk` 钉钉适配器 |
+| `LLM_PROVIDER` | `anthropic` | Agent 模型供应商适配 |
+
+### 3. 启动与验证
+
+```bash
+# 运行全量测试（应为 249 passed）
 .venv/bin/pytest -q
 
 # 启动服务（默认 http://127.0.0.1:8000）
-cp .env.example .env          # 按需修改 SECRET_KEY / BOOTSTRAP_ADMIN_PASSWORD 等
 .venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000
 ```
 
-首次启动会自动建表、写入平台能力矩阵，并创建平台管理员 `admin`（默认密码 `admin123456`，来自 `.env.example`，请立即修改）。生产或 Docker 环境请设置 `DATABASE_URL=postgresql+psycopg://...`、`SECRET_KEY`、`BOOTSTRAP_ADMIN_PASSWORD`；也可直接：
+首次启动会自动建表、写入平台能力矩阵，并创建平台管理员 `admin`（默认密码 `admin123456`，请立即修改）。启动后访问：
+
+- 管理后台：`http://127.0.0.1:8000/console/login`
+- 健康检查：`http://127.0.0.1:8000/healthz`
+- 运行指标：`http://127.0.0.1:8000/metrics`
+
+本地停止服务按 `Ctrl+C`。
+
+### 4. Docker 部署
 
 ```bash
-docker compose up --build
+# 按需在 .env 或 shell 中设置 SECRET_KEY、POSTGRES_PASSWORD、BOOTSTRAP_ADMIN_PASSWORD 等
+docker compose up --build -d
+
+# 查看状态与日志
+docker compose ps
+docker compose logs -f api
+
+# 停止并移除容器（保留 pgdata 数据卷）
+docker compose down
 ```
 
-### 2. 首次使用流程（选行业开通）
+`docker compose` 会启动 API（8000 端口）和 PostgreSQL 16，数据持久化在 `pgdata` 卷。也可单容器运行（默认 SQLite，数据目录挂载到卷）：
+
+```bash
+docker build -t ai-industry-saas .
+docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai-industry-saas
+```
+
+注意：容器内使用 SQLite 时需挂载 `/app/data`；连接外部 PostgreSQL 时在 `.env` 设置 `DATABASE_URL`。
+
+### 5. 首次使用流程（选行业开通）
 
 服务启动后打开 `http://127.0.0.1:8000/console/login`，或使用 CLI/HTTP API：
 
@@ -244,7 +301,7 @@ docker compose up --build
    激活后租户状态变为 `active`，绑定 `MOLD@1.0.0`，可查看健康检查：
    `GET /admin/api/v1/tenants/<TENANT_ID>/health`。
 
-### 3. 业务入口与接口
+### 6. 业务入口与接口
 
 > **API 版本化**：所有 JSON API 统一带版本前缀——服务 API 为 `/api/v1/*`，Console 管理 API 为 `/admin/api/v1/*`（版本常量见 `app/constants.py` 的 `API_PREFIX` / `ADMIN_API_PREFIX`）。`/healthz`、`/metrics`、Console 页面（`/console/*`）与服务托管 HTML 页面（`/f/*`、`/dashboard/*`、`/qa/*`）不带版本前缀。
 
@@ -268,12 +325,12 @@ docker compose up --build
   .venv/bin/python -m app.cli tenant list
   ```
 
-### 4. 配置与适配器
+### 7. 配置与适配器
 
 - 环境变量见 [`.env.example`](.env.example)：`DATABASE_URL`、`SECRET_KEY`、`CONFIRM_TOKEN_TTL_SECONDS`、平台凭据引用、`ADAPTER_MODE`、`LLM_PROVIDER` 等。
 - `ADAPTER_MODE=memory`（默认）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
 - `ADAPTER_MODE=dingtalk`：钉钉参考适配器（真实开放平台 API 端点与签名需按 P0 能力矩阵核实后配置）；飞书/企业微信适配器目前为占位（P6/P7）。
-- 当前能力边界与未完成项见 [`docs/实现进度.md`](docs/实现进度.md)；本阶段为 P0-P3 核心，真实平台沙箱、真实 LLM 通道、P4-P8 待后续迭代。
+- 当前已实现 P0-P3 核心能力；真实平台沙箱与真实 LLM 通道尚未接入。
 
 ## 项目宠物 · 垒垒（Leilei）
 
