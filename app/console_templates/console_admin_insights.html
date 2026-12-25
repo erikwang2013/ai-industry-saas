@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}看板与问答 · {{ tenant.name }}{% endblock %}
+{% block content %}
+<h1>看板与问答 <span class="muted" style="font-size:13px;">{{ tenant.name }} #{{ tenant.id }}</span></h1>
+<p><a href="/console/tenants/{{ tenant.id }}">← 返回租户详情</a></p>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<div class="panel">
+  <h2 style="margin-top:0;">看板（{{ dashboards|length }}）</h2>
+  {% if dashboards %}
+  <table>
+    <thead><tr><th>Key</th><th>名称</th><th>模式</th><th>组件数</th></tr></thead>
+    <tbody>
+    {% for d in dashboards %}
+      <tr>
+        <td><code>{{ d.key }}</code></td>
+        <td>{{ d.name }}</td>
+        <td><span class="badge">{{ d.mode or '-' }}</span></td>
+        <td>{{ d.widget_count }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">暂无已安装看板。</div>{% endif %}
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">Agent 问答（{{ agents|length }}）</h2>
+  {% if agents %}
+  <table>
+    <thead><tr><th>Key</th><th>名称</th><th>触发</th><th>可问答角色</th><th>写入工具</th></tr></thead>
+    <tbody>
+    {% for a in agents %}
+      <tr>
+        <td><code>{{ a.key }}</code></td>
+        <td>{{ a.name }}</td>
+        <td>{{ a.triggers|join(', ') if a.triggers else '-' }}</td>
+        <td>{{ a.qa_roles|join(', ') if a.qa_roles else '-' }}</td>
+        <td>{{ a.write_tools|join(', ') if a.write_tools else '-' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">暂无已安装 Agent。</div>{% endif %}
+</div>
+{% endblock %}

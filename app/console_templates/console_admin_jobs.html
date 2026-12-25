@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}任务告警{% endblock %}
+{% block content %}
+<h1>任务监控</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<div class="panel">
+  <form class="inline" method="get" action="/console/jobs">
+    <label class="field">状态
+      <select name="status">
+        <option value="">全部</option>
+        {% for s in job_statuses %}<option value="{{ s }}" {{ 'selected' if filters.status == s else '' }}>{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">告警
+      <select name="alert_flag">
+        <option value="">全部</option>
+        <option value="true" {{ 'selected' if filters.alert_flag == 'true' else '' }}>仅告警</option>
+        <option value="false" {{ 'selected' if filters.alert_flag == 'false' else '' }}>非告警</option>
+      </select>
+    </label>
+    <label class="field">Job Key<input name="job_key" value="{{ filters.job_key }}"></label>
+    <button class="primary" type="submit">筛选</button>
+  </form>
+  <p class="muted" style="margin-top:10px;">共 {{ total }} 条，显示最新 {{ jobs|length }} 条</p>
+  {% if jobs %}
+  <table>
+    <thead><tr><th>ID</th><th>Job Key</th><th>租户</th><th>状态</th><th>重试</th><th>标记</th><th>锁</th><th>上次运行</th><th>错误</th><th>更新时间</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for j in jobs %}
+      <tr>
+        <td>{{ j.id }}</td>
+        <td>{{ j.job_key }}</td>
+        <td>{{ j.tenant_id if j.tenant_id is not none else '全局' }}</td>
+        <td><span class="badge {{ 'ok' if j.status == 'succeeded' else ('bad' if j.status in ['failed', 'dead'] else 'warn') }}">{{ j.status }}</span></td>
+        <td>{{ j.retries }}</td>
+        <td>
+          {% if j.alert_flag %}<span class="badge bad">告警</span>{% endif %}
+          {% if j.stale %}<span class="badge warn">锁超时</span>{% endif %}
+          {% if not j.alert_flag and not j.stale %}-{% endif %}
+        </td>
+        <td class="muted">{{ j.lock_owner or '-' }}{% if j.lock_expires_at %}<br>{{ j.lock_expires_at }}{% endif %}</td>
+        <td class="muted">{{ j.last_run_at or '-' }}</td>
+        <td class="muted" style="word-break:break-all;">{{ j.error or '-' }}</td>
+        <td class="muted">{{ j.updated_at or '-' }}</td>
+        <td>
+          {% if j.status in ['failed', 'dead'] %}
+          <form method="post" action="/console/jobs/{{ j.id }}/retry"><button class="primary" type="submit">重试</button></form>
+          {% else %}-{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">暂无任务记录。</div>{% endif %}
+</div>
+{% endblock %}

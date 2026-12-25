@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}审计查询{% endblock %}
+{% block content %}
+<h1>审计查询</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<div class="panel">
+  <form class="inline" method="get" action="/console/audit">
+    {% if can_filter_tenant %}
+    <label class="field">租户 ID<input name="tenant_id" value="{{ filters.tenant_id }}" placeholder="全部"></label>
+    {% endif %}
+    <label class="field">动作<input name="action" value="{{ filters.action }}" placeholder="如 tenant.pack.install"></label>
+    <label class="field">结果<input name="result" value="{{ filters.result }}" placeholder="ok / failed"></label>
+    <label class="field">对象类型<input name="object_type" value="{{ filters.object_type }}"></label>
+    <label class="field">操作者<input name="actor_id" value="{{ filters.actor_id }}"></label>
+    <button class="primary" type="submit">查询</button>
+  </form>
+  <p class="muted" style="margin-top:10px;">共 {{ total }} 条，显示最新 {{ logs|length }} 条</p>
+  {% if logs %}
+  <table>
+    <thead><tr><th>ID</th><th>时间</th><th>租户</th><th>操作者</th><th>动作</th><th>对象</th><th>结果</th><th>原因</th><th>变更前 / 变更后</th></tr></thead>
+    <tbody>
+    {% for row in logs %}
+      <tr>
+        <td>{{ row.id }}</td>
+        <td class="muted">{{ row.created_at or '-' }}</td>
+        <td>{{ row.tenant_id if row.tenant_id is not none else '-' }}</td>
+        <td>{{ row.actor_type }}:{{ row.actor_id or '-' }}</td>
+        <td>{{ row.action }}</td>
+        <td>{{ row.object_type }}{% if row.object_id %}#{{ row.object_id }}{% endif %}</td>
+        <td><span class="badge {{ 'ok' if row.result == 'ok' else 'bad' }}">{{ row.result }}</span></td>
+        <td class="muted">{{ row.reason or '-' }}</td>
+        <td style="word-break:break-all;font-size:12px;">
+          <code>{{ (row.before_json | tojson) if row.before_json is not none else '-' }}</code><br>
+          <code>{{ (row.after_json | tojson) if row.after_json is not none else '-' }}</code>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">暂无审计记录。</div>{% endif %}
+</div>
+{% endblock %}

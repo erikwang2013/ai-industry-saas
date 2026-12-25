@@ -34,6 +34,19 @@ class Settings(BaseSettings):
     wecom_corp_id_ref: str = "env:WECOM_CORP_ID"
     wecom_secret_ref: str = "env:WECOM_SECRET"
 
+    # Notification channels (empty = simulated adapter path; secrets are env refs).
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password_ref: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+    smtp_use_ssl: bool = False
+    smtp_timeout_seconds: float = 10.0
+    sms_api_url: str = ""
+    sms_api_key_ref: str = ""
+    sms_sender: str = ""
+
     # "memory" keeps the service runnable without platform accounts (tests/dev/demo).
     adapter_mode: str = "memory"
 

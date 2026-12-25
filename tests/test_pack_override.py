@@ -301,7 +301,8 @@ async def test_other_override_types_apply_and_audit(db, tmp_path):
     assert entity_eff["override_json"]["_applied"]["target_kind"] == "entity"
     assert entity_eff["override_json"]["_applied"]["label"] == "项目"
     assert entity_eff["override_json"]["_applied"]["before_label"] == "测试项目"
-    assert entity_eff["override_json"]["_applied"]["adapter_rename_supported"] is False
+    assert entity_eff["override_json"]["_applied"]["adapter_rename_supported"] is True
+    assert entity_eff["override_json"]["_applied"]["table_asset_key"] == "test_project"
 
     field_eff = await submit_and_approve(svc, tenant, "rename_label", "test_project.title", {"label": "项目标题"})
     assert field_eff["override_json"]["_applied"]["target_kind"] == "field"

@@ -1,12 +1,16 @@
 """Tenant override layer (B20): validate / submit / approve / apply / rollback / upgrade compatibility.
 
-Limitation: the PlatformAdapter contract (S9) exposes no rename/label API and no
-enum-option mutation API. ``rename_label`` on entities/fields and
-``add_enum_option`` are therefore persisted as B20 metadata plus cached installed
-definitions (``pack_installed_definition``) only. ``add_field`` creates a real
-platform field through ``create_fields``; form/dashboard overrides update the
-cached installed definitions consumed by the service layer. Upgrade-time
-compatibility is informational (``needs_review``) and never blocks an upgrade.
+``add_enum_option`` and field-level ``rename_label`` update real platform field
+metadata through ``PlatformAdapter.update_field`` (label/type/required/options/meta)
+in addition to B20 asset metadata and cached installed definitions
+(``pack_installed_definition``). ``add_field`` creates a real platform field
+through ``create_fields``. Entity/table label renames update the platform table
+label through ``PlatformAdapter.update_table`` and installed table asset
+metadata when the adapter supports it; otherwise they fall back to override
+metadata only. Form/dashboard/agent label renames update cached installed
+definitions only; other form/dashboard overrides update the cached installed
+definitions consumed by the service layer. Upgrade-time compatibility is
+informational (``needs_review``) and never blocks an upgrade.
 """
 from __future__ import annotations
 
@@ -107,6 +111,10 @@ def _state_context(manifest: dict, defs: dict) -> tuple[str | None, str | None, 
     if main_key is None and isinstance(states.get("main_object"), str):
         main_key = states.get("main_object")
     return state_entity, main_entity, main_key
+
+
+def _is_table_rename_unsupported(exc: PlatformError) -> bool:
+    return exc.code == "PLATFORM_OPERATION_FAILED" and "not supported" in exc.message.lower()
 
 
 def _resolve_rename_target(manifest: dict, defs: dict, target_ref: str) -> tuple[str | None, dict | None]:
@@ -555,42 +563,82 @@ class OverrideService:
             "table_key": entity, "field": spec.key,
         })
 
-    async def _apply_add_enum_option(self, row: TenantPackOverride, binding: TenantPackBinding,
-                                     adapter: Any, ctx: AdapterContext, applied: dict) -> None:
-        entity_key, _, field_key = row.target_ref.partition(".")
-        new_options = list((row.override_json or {}).get("options") or [])
-        asset = (
+    def _field_asset(self, row: TenantPackOverride, entity_key: str,
+                     field_key: str) -> PackInstalledAsset | None:
+        return (
             self.db.query(PackInstalledAsset)
             .filter(
                 PackInstalledAsset.tenant_id == row.tenant_id,
+                PackInstalledAsset.pack_id == row.pack_id,
                 PackInstalledAsset.asset_type == "field",
                 PackInstalledAsset.asset_key == f"{entity_key}.{field_key}",
             )
             .first()
         )
+
+    @staticmethod
+    def _field_table_ref(ref: dict, entity_key: str) -> TableRef:
+        table_key = str(ref.get("table_key") or entity_key)
+        return TableRef(table_id=str(ref.get("table_id") or ""), name=table_key, key=table_key)
+
+    @staticmethod
+    def _field_update_spec(registry_field: dict, meta_doc: dict, *, field_key: str,
+                           label: str, options: list) -> FieldSpec:
+        meta = dict(registry_field.get("meta") or {}) if isinstance(registry_field.get("meta"), dict) else {}
+        if meta_doc.get("unique"):
+            meta["unique"] = True
+        if meta_doc.get("ref"):
+            meta["ref"] = meta_doc["ref"]
+        return FieldSpec(
+            key=str(registry_field.get("key") or field_key),
+            label=label,
+            type=str(meta_doc.get("type") or registry_field.get("type") or "string"),
+            required=bool(meta_doc.get("required", registry_field.get("required", False))),
+            options=list(options),
+            meta=meta,
+        )
+
+    async def _apply_add_enum_option(self, row: TenantPackOverride, binding: TenantPackBinding,
+                                     adapter: Any, ctx: AdapterContext, applied: dict) -> None:
+        entity_key, _, field_key = row.target_ref.partition(".")
+        new_options = list((row.override_json or {}).get("options") or [])
+        asset = self._field_asset(row, entity_key, field_key)
         if asset is None:
             applied.update({"field_asset_key": None, "options_added": new_options})
             return
         before_meta = copy.deepcopy(asset.meta or {})
+        ref = asset.platform_ref or {}
+        registry_field = self._registry_field(row.pack_id, binding.pack_version, entity_key, field_key)
         base_options = before_meta.get("options")
         if not isinstance(base_options, list):
-            base_options = self._registry_field_options(row.pack_id, binding.pack_version, entity_key, field_key)
+            base_options = list(registry_field.get("options") or [])
         merged = list(base_options) + [o for o in new_options if o not in base_options]
+        field_id = str(ref.get("field_id") or "")
+        label = str(ref.get("name") or registry_field.get("label")
+                    or registry_field.get("name") or field_key)
+        spec = self._field_update_spec(registry_field, before_meta, field_key=field_key,
+                                       label=label, options=merged)
+        await adapter.update_field(ctx, self._field_table_ref(ref, entity_key), field_id, spec)
         asset.meta = json_safe({**before_meta, "options": merged, "override_options": new_options})
         applied.update({
             "field_asset_key": asset.asset_key,
+            "field_id": field_id,
+            "before_options": list(base_options),
+            "after_options": merged,
             "before_meta": json_safe(before_meta),
             "options_added": new_options,
         })
 
-    def _registry_field_options(self, pack_id: str, version: str, entity_key: str, field_key: str) -> list:
+    def _registry_field(self, pack_id: str, version: str | None,
+                        entity_key: str, field_key: str) -> dict:
+        if not version:
+            return {}
         try:
             _, defs = self._pack_defs(pack_id, version)
         except AppError:
-            return []
+            return {}
         field = _find_field(_find_entity(defs, entity_key), field_key)
-        options = field.get("options") if isinstance(field, dict) else None
-        return list(options) if isinstance(options, list) else []
+        return field if isinstance(field, dict) else {}
 
     def _update_definition(self, tenant_id: int, def_type: str, code: str, mutate, applied: dict) -> None:
         row = (
@@ -630,11 +678,73 @@ class OverrideService:
                 body["label"] = value
                 body["name"] = value
             self._update_definition(row.tenant_id, kind, row.target_ref, mutate, applied)
-        elif info:
-            if kind == "field":
-                applied["before_label"] = (info.get("field") or {}).get("label")
-            elif kind == "entity":
-                applied["before_label"] = (info.get("entity") or {}).get("label")
+        elif kind == "field":
+            entity_key, _, field_key = row.target_ref.partition(".")
+            registry_field = (info or {}).get("field") or {}
+            asset = self._field_asset(row, entity_key, field_key)
+            if asset is not None:
+                before_meta = copy.deepcopy(asset.meta or {})
+                ref = dict(asset.platform_ref or {})
+                field_id = str(ref.get("field_id") or "")
+                before_label = ref.get("name") or registry_field.get("label")
+                base_options = before_meta.get("options")
+                if not isinstance(base_options, list):
+                    base_options = list(registry_field.get("options") or [])
+                spec = self._field_update_spec(registry_field, before_meta, field_key=field_key,
+                                               label=str(value), options=base_options)
+                await adapter.update_field(ctx, self._field_table_ref(ref, entity_key), field_id, spec)
+                asset.platform_ref = json_safe({**ref, "name": value})
+                applied.update({
+                    "adapter_rename_supported": True,
+                    "field_asset_key": asset.asset_key,
+                    "field_id": field_id,
+                    "before_label": before_label,
+                    "after_label": value,
+                    "before_meta": json_safe(before_meta),
+                })
+            else:
+                applied["before_label"] = registry_field.get("label")
+        elif info and kind == "entity":
+            entity = info.get("entity") or {}
+            entity_label = entity.get("label")
+            applied["before_label"] = entity_label
+            table_asset = (
+                self.db.query(PackInstalledAsset)
+                .filter(
+                    PackInstalledAsset.tenant_id == row.tenant_id,
+                    PackInstalledAsset.asset_type == "table",
+                    PackInstalledAsset.asset_key == row.target_ref,
+                    PackInstalledAsset.status == "active",
+                )
+                .first()
+            )
+            if table_asset is None or adapter is None:
+                return
+            ref = dict(table_asset.platform_ref or {})
+            before_meta = copy.deepcopy(table_asset.meta or {})
+            table_label = ref.get("label") or before_meta.get("label") or entity_label
+            table_ref = TableRef(
+                table_id=str(ref.get("table_id") or ""),
+                name=str(ref.get("name") or entity.get("name") or row.target_ref),
+                key=str(ref.get("key") or row.target_ref),
+            )
+            try:
+                updated = await adapter.update_table(ctx, table_ref, str(value))
+            except PlatformError as exc:
+                if not _is_table_rename_unsupported(exc):
+                    raise
+                applied["before_label"] = table_label
+                return
+            table_asset.platform_ref = json_safe({**ref, "label": value})
+            table_asset.meta = json_safe({**before_meta, "label": value})
+            applied.update({
+                "adapter_rename_supported": True,
+                "table_asset_key": table_asset.asset_key,
+                "table_id": updated.table_id,
+                "before_label": table_label,
+                "after_label": value,
+                "before_meta": json_safe(before_meta),
+            })
 
     async def _apply_form_layout(self, row: TenantPackOverride, binding: TenantPackBinding,
                                  adapter: Any, ctx: AdapterContext, applied: dict) -> None:
@@ -675,6 +785,78 @@ class OverrideService:
         self._update_definition(row.tenant_id, "dashboard", row.target_ref, mutate, applied)
 
     # --- rollback ----------------------------------------------------------
+    async def _rollback_field_update(self, row: TenantPackOverride, binding: TenantPackBinding | None,
+                                     adapter: Any, ctx: AdapterContext, applied: dict) -> None:
+        asset_key = applied.get("field_asset_key")
+        if not asset_key or adapter is None:
+            return
+        asset = (
+            self.db.query(PackInstalledAsset)
+            .filter_by(tenant_id=row.tenant_id, asset_type="field", asset_key=asset_key)
+            .first()
+        )
+        if asset is None:
+            return
+        entity_key, _, field_key = row.target_ref.partition(".")
+        ref = asset.platform_ref or {}
+        field_id = str(applied.get("field_id") or ref.get("field_id") or "")
+        meta_doc = applied.get("before_meta")
+        meta_doc = dict(meta_doc) if isinstance(meta_doc, dict) else dict(asset.meta or {})
+        registry_field = self._registry_field(
+            row.pack_id, binding.pack_version if binding is not None else None, entity_key, field_key)
+        if row.override_type == "add_enum_option":
+            label = str(ref.get("name") or registry_field.get("label") or field_key)
+            options = list(applied.get("before_options") or [])
+        else:
+            label = str(applied.get("before_label") or ref.get("name") or field_key)
+            options = meta_doc.get("options")
+            if not isinstance(options, list):
+                options = list(registry_field.get("options") or [])
+        spec = self._field_update_spec(registry_field, meta_doc, field_key=field_key,
+                                       label=label, options=options)
+        try:
+            await adapter.update_field(ctx, self._field_table_ref(ref, entity_key), field_id, spec)
+        except PlatformError as exc:
+            if exc.code != "NOT_FOUND" and exc.raw_status != 404:
+                raise
+        if row.override_type == "rename_label":
+            asset.platform_ref = json_safe(
+                {**ref, "name": applied.get("before_label") or ref.get("name")})
+
+    async def _rollback_table_update(self, row: TenantPackOverride, adapter: Any,
+                                     ctx: AdapterContext, applied: dict) -> None:
+        asset = (
+            self.db.query(PackInstalledAsset)
+            .filter_by(tenant_id=row.tenant_id, asset_type="table",
+                       asset_key=applied["table_asset_key"])
+            .first()
+        )
+        if asset is None:
+            return
+        before_label = applied.get("before_label")
+        ref = dict(asset.platform_ref or {})
+        if adapter is not None and before_label is not None:
+            table_ref = TableRef(
+                table_id=str(applied.get("table_id") or ref.get("table_id") or ""),
+                name=str(ref.get("name") or asset.asset_key),
+                key=str(ref.get("key") or asset.asset_key),
+            )
+            try:
+                await adapter.update_table(ctx, table_ref, str(before_label))
+            except PlatformError as exc:
+                if (exc.code != "NOT_FOUND" and exc.raw_status != 404
+                        and not _is_table_rename_unsupported(exc)):
+                    raise
+        restored_ref = dict(ref)
+        if before_label is None:
+            restored_ref.pop("label", None)
+        else:
+            restored_ref["label"] = before_label
+        asset.platform_ref = json_safe(restored_ref)
+        before_meta = applied.get("before_meta")
+        if isinstance(before_meta, dict):
+            asset.meta = json_safe(before_meta)
+
     async def rollback(self, override_id: int, actor: str) -> dict[str, Any]:
         row = self._load(override_id)
         if row.status != "effective":
@@ -700,6 +882,12 @@ class OverrideService:
             except PlatformError as exc:
                 if exc.code != "NOT_FOUND":
                     raise
+        if adapter is not None and applied.get("field_asset_key") and row.override_type in (
+            "add_enum_option", "rename_label",
+        ):
+            await self._rollback_field_update(row, binding, adapter, ctx, applied)
+        if applied.get("table_asset_key") and applied.get("adapter_rename_supported"):
+            await self._rollback_table_update(row, adapter, ctx, applied)
         override_assets = (
             self.db.query(PackInstalledAsset)
             .filter(

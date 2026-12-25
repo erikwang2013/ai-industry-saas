@@ -1,0 +1,87 @@
+"""Alembic migration contract: offline PostgreSQL SQL and SQLite upgrade/downgrade."""
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PG_URL = "postgresql+psycopg://user:pass@localhost:5432/db"
+
+EXPECTED_TABLES = {
+    "pack_registry", "platform_capability", "tenants", "console_user",
+    "job_run_state", "pack_installed_asset", "pack_installed_definition",
+    "pack_operation_record", "platform_credential", "runtime_audit_log",
+    "tenant_pack_binding", "tenant_pack_override", "console_session",
+    "pack_snapshot", "pack_archive",
+}
+
+
+def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[str]:
+    env = {**os.environ, "DATABASE_URL": database_url}
+    return subprocess.run(
+        [sys.executable, "-m", "alembic", *args],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=60,
+    )
+
+
+def test_alembic_single_head_is_0002():
+    proc = _run_alembic("heads", database_url="sqlite:///:memory:")
+    assert proc.returncode == 0, proc.stderr
+    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    assert lines == ["0002 (head)"], proc.stdout
+
+
+def test_sqlite_upgrade_head_creates_schema(tmp_path):
+    db_path = tmp_path / "migrations.db"
+    url = f"sqlite:///{db_path}"
+
+    up = _run_alembic("upgrade", "head", database_url=url)
+    assert up.returncode == 0, up.stderr
+    con = sqlite3.connect(db_path)
+    try:
+        tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        indexes = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        version = con.execute("SELECT version_num FROM alembic_version").fetchone()
+    finally:
+        con.close()
+    assert EXPECTED_TABLES | {"alembic_version"} <= tables
+    assert "idx_archive_tenant_status" in indexes
+    assert version == ("0002",)
+
+
+def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
+    # app.db builds a module-level engine at import time; import it before switching
+    # DATABASE_URL to PostgreSQL so offline SQL generation needs no native PG driver.
+    import app.db  # noqa: F401
+    from alembic import command
+    from alembic.config import Config
+    from app.config import get_settings
+
+    monkeypatch.setenv("DATABASE_URL", PG_URL)
+    get_settings.cache_clear()
+    try:
+        cfg = Config(str(ROOT / "alembic.ini"))
+        cfg.set_main_option("script_location", str(ROOT / "alembic"))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            command.upgrade(cfg, "head", sql=True)
+        sql = buf.getvalue()
+    finally:
+        get_settings.cache_clear()
+
+    assert "CREATE TABLE alembic_version" in sql
+    for table in EXPECTED_TABLES:
+        assert re.search(rf"CREATE TABLE {table}\b", sql), f"missing CREATE TABLE {table}"
+    assert "CREATE INDEX idx_archive_tenant_status ON pack_archive" in sql
+    assert "UPDATE alembic_version SET version_num='0002'" in sql
+    assert "BIGSERIAL" in sql
+    lowered = sql.lower()
+    assert "autoincrement" not in lowered
+    assert "pragma" not in lowered
+    assert "sqlite" not in lowered

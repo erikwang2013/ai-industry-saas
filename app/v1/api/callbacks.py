@@ -10,7 +10,7 @@ the adapter; ``webhook/test`` is an admin-only verification helper.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -56,11 +56,13 @@ def require_admin(request: Request, db: Session = Depends(get_db)):
     settings = get_settings_from_app(request)
     token = request.cookies.get(settings.session_cookie_name)
     user = resolve_session_user(db, settings, token)
+    # Returned rather than raised: routers mounted on a bare FastAPI() lack the
+    # app's AppError handler, so the endpoint converts it via _error_response.
     if user is None:
-        raise HTTPException(status_code=401, detail="未登录或会话已过期",
-                            headers={"WWW-Authenticate": "Cookie"})
+        return AppError(ErrorCode.UNAUTHORIZED, "未登录或会话已过期", 401,
+                        headers={"WWW-Authenticate": "Cookie"})
     if user.role != "platform_admin":
-        raise HTTPException(status_code=403, detail="当前角色无权执行此操作")
+        return AppError(ErrorCode.FORBIDDEN, "当前角色无权执行此操作", 403)
     return user
 
 
@@ -109,6 +111,8 @@ async def platform_callback(platform: str, request: Request,
 async def webhook_test(platform: str, request: Request,
                        db: Session = Depends(get_db),
                        _admin=Depends(require_admin)):
+    if isinstance(_admin, AppError):
+        return _error_response(request, _admin)
     raw_body = await request.body()
     headers = {k.lower(): v for k, v in request.headers.items()}
     try:

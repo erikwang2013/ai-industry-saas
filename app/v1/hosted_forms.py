@@ -7,11 +7,13 @@ and the installed pack definitions/tables.
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import hmac
 import json
 import logging
 import mimetypes
+import threading
 import time
 import uuid
 from collections.abc import Mapping
@@ -319,6 +321,12 @@ class _Ctx:
 class HostedFormService:
     """Hosted form fallback entry points bound to a control-plane DB session."""
 
+    # shortcut: process-local dashboard cache; move to a shared cache when deployed multi-instance
+    _dashboard_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+    _dashboard_cache_lock = threading.Lock()
+    _dashboard_cache_max_entries = 256
+    _dashboard_cache_counters = {"hits": 0, "misses": 0}
+
     def __init__(self, db: Session, *, adapter_factory=None, secret: str | None = None,
                  upload_root: str | Path | None = None,
                  idempotency: IdempotencyGuard | None = None):
@@ -327,6 +335,7 @@ class HostedFormService:
         self.secret = secret
         self.upload_root = Path(upload_root) if upload_root else DEFAULT_UPLOAD_ROOT
         self.idempotency = idempotency
+        self.dashboard_cache_ttl = 60.0
 
     # -- context ---------------------------------------------------------
     def _adapter(self, platform: str) -> PlatformAdapter:
@@ -735,6 +744,7 @@ class HostedFormService:
             )
         except PlatformError as exc:
             raise _platform_to_app_error(exc) from exc
+        self.clear_dashboard_cache()
         return {"record": result["record"], "allowed_actions": result.get("allowed_actions", [])}
 
     async def _do_action(self, ctx: _Ctx, form: Mapping[str, Any], entity_key: str, form_code: str,
@@ -764,6 +774,7 @@ class HostedFormService:
             )
         except PlatformError as exc:
             raise _platform_to_app_error(exc) from exc
+        self.clear_dashboard_cache()
         return {"record": result["record"], "allowed_actions": result.get("allowed_actions", [])}
 
     async def perform_action(self, tenant_code: str | None, form_code: str, action: str,
@@ -1191,6 +1202,7 @@ class HostedFormService:
         if isinstance(filters, list):
             records = [rec for rec in records
                        if all(_match_filter(rec, flt) for flt in filters if isinstance(flt, Mapping))]
+        records = self._apply_data_scope(ctx, records)
         aggregates = query.get("aggregates") or widget.get("aggregates")
         if not isinstance(aggregates, list) or not aggregates:
             aggregates = [{"field": "record_id", "op": "count", "alias": "count"}]
@@ -1241,9 +1253,66 @@ class HostedFormService:
             out["data"] = data
         return out
 
+    @staticmethod
+    def _dashboard_cache_key(ctx: _Ctx, dashboard_code: str) -> str:
+        scope = {key: ctx.user.get(key) for key in (
+            "scope", "data_scope", "dept", "dept_id", "department", "department_id",
+        ) if ctx.user.get(key) is not None}
+        material = {
+            "tenant_id": ctx.tenant.id,
+            "pack_id": ctx.binding.pack_id,
+            "pack_version": ctx.binding.pack_version,
+            "dashboard_code": str(dashboard_code),
+            "roles": sorted(ctx.roles),
+            "user_id": str(ctx.user.get("user_id") or ""),
+            "scope": scope,
+        }
+        encoded = json.dumps(material, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    @classmethod
+    def clear_dashboard_cache(cls) -> None:
+        with cls._dashboard_cache_lock:
+            cls._dashboard_cache.clear()
+
+    @classmethod
+    def dashboard_cache_stats(cls) -> dict[str, int]:
+        with cls._dashboard_cache_lock:
+            return {
+                "hits": cls._dashboard_cache_counters["hits"],
+                "misses": cls._dashboard_cache_counters["misses"],
+                "entries": len(cls._dashboard_cache),
+            }
+
+    @classmethod
+    def _dashboard_cache_get(cls, key: str) -> dict[str, Any] | None:
+        now = time.monotonic()
+        with cls._dashboard_cache_lock:
+            entry = cls._dashboard_cache.get(key)
+            if entry is not None:
+                expires_at, payload = entry
+                if expires_at > now:
+                    cls._dashboard_cache_counters["hits"] += 1
+                    return payload
+                cls._dashboard_cache.pop(key, None)
+            cls._dashboard_cache_counters["misses"] += 1
+            return None
+
+    @classmethod
+    def _dashboard_cache_put(cls, key: str, payload: dict[str, Any], ttl: float) -> None:
+        now = time.monotonic()
+        with cls._dashboard_cache_lock:
+            if key not in cls._dashboard_cache and len(cls._dashboard_cache) >= cls._dashboard_cache_max_entries:
+                for stale in [k for k, (expires_at, _) in cls._dashboard_cache.items() if expires_at <= now]:
+                    cls._dashboard_cache.pop(stale, None)
+                while len(cls._dashboard_cache) >= cls._dashboard_cache_max_entries:
+                    cls._dashboard_cache.pop(next(iter(cls._dashboard_cache)))
+            cls._dashboard_cache[key] = (now + ttl, copy.deepcopy(payload))
+
     async def get_dashboard_data(self, tenant_code: str | None, dashboard_code: str,
                                  user_ctx: Mapping[str, Any] | None, *,
-                                 request_id: str | None = None) -> dict[str, Any]:
+                                 request_id: str | None = None,
+                                 use_cache: bool = True) -> dict[str, Any]:
         ctx = await self._resolve(tenant_code, user_ctx, request_id=request_id)
         dash = self._installed_definition(ctx, "dashboard", dashboard_code)
         if dash is None:
@@ -1262,11 +1331,18 @@ class HostedFormService:
             if allowed_roles and "*" not in allowed_roles and not ctx.roles.intersection(allowed_roles):
                 raise AppError(ErrorCode.FORBIDDEN, "当前角色无权查看该看板", 403,
                                {"roles": sorted(ctx.roles), "allowed_roles": sorted(allowed_roles)})
+        ttl = float(self.dashboard_cache_ttl or 0.0)
+        cache_key = None
+        if use_cache and ttl > 0:
+            cache_key = self._dashboard_cache_key(ctx, str(dashboard_code))
+            cached = self._dashboard_cache_get(cache_key)
+            if cached is not None:
+                return copy.deepcopy(cached)
         widgets = []
         for widget in dash.get("widgets") or []:
             if isinstance(widget, Mapping):
                 widgets.append(await self._eval_widget(ctx, widget))
-        return {
+        payload = {
             "tenant_code": ctx.tenant.tenant_code,
             "dashboard": {
                 "key": dash.get("key") or dashboard_code,
@@ -1276,6 +1352,9 @@ class HostedFormService:
             "widgets": widgets,
             "generated_at": datetime.now(timezone.utc).isoformat(),
         }
+        if cache_key is not None:
+            self._dashboard_cache_put(cache_key, payload, ttl)
+        return payload
 
     # -- QA -----------------------------------------------------------------
     async def check_qa_access(self, tenant_code: str | None, user_ctx: Mapping[str, Any] | None, *,

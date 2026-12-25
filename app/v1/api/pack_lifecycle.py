@@ -299,11 +299,9 @@ def get_switch_operation(
     return api_ok(request, PackEngine(db)._serialize_operation(record))
 
 
-@router.api_route("/pack-switch/{op_id}/impact", methods=["GET", "POST"])
-async def switch_impact(
-    op_id: int, request: Request,
-    db: Session = Depends(get_db), user=Depends(get_current_user),
-):
+async def _switch_impact_impl(
+    op_id: int, request: Request, db: Session, user,
+) -> dict:
     record = db.get(PackOperationRecord, op_id)
     if record is None:
         raise AppError(ErrorCode.NOT_FOUND, "操作记录不存在", 404)
@@ -315,6 +313,22 @@ async def switch_impact(
         tenant_id=record.tenant_id, request_id=get_request_id(request),
     )
     return api_ok(request, data)
+
+
+@router.get("/pack-switch/{op_id}/impact")
+async def switch_impact(
+    op_id: int, request: Request,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    return await _switch_impact_impl(op_id, request, db, user)
+
+
+@router.post("/pack-switch/{op_id}/impact")
+async def switch_impact_post(
+    op_id: int, request: Request,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    return await _switch_impact_impl(op_id, request, db, user)
 
 
 async def _decide_switch(op_id: int, request: Request, db: Session, user,

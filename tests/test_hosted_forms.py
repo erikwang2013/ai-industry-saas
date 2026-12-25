@@ -482,8 +482,12 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     assert meta["size_bytes"] == len(content)
     assert meta["mime"] == "application/pdf"
     assert meta["download_url"] == f"/api/v1/attachments/{att_id}/download"
+    assert "cloud_link" not in meta  # API must not leak server storage paths
 
-    stored = Path(meta["cloud_link"])
+    assets = asyncio.run(_inspect(tenant))
+    att_table = _table_for(assets, "base_attachment")
+    att_rec = next(r for r in assets["tables"][att_table.table_id]["records"] if r.id == att_id)
+    stored = Path(_fields_of(att_rec)["cloud_link"])
     assert stored.is_file()
     assert stored.read_bytes() == content
     assert stored.resolve().is_relative_to(upload_root.resolve())
@@ -499,7 +503,10 @@ def test_attachment_upload_download_audit_and_limits(client, settings, app, tmp_
     assert trav.status_code == 200, trav.text
     trav_meta = trav.json()["data"]
     assert trav_meta["filename"] == "evil.txt"
-    trav_path = Path(trav_meta["cloud_link"]).resolve()
+    assert "cloud_link" not in trav_meta
+    trav_rec = next(r for r in asyncio.run(_inspect(tenant))["tables"][att_table.table_id]["records"]
+                    if r.id == trav_meta["id"])
+    trav_path = Path(_fields_of(trav_rec)["cloud_link"]).resolve()
     assert trav_path.parent == (upload_root / "acme").resolve()
     assert not (upload_root.parent / "evil.txt").exists()
     assert not (tmp_path / "evil.txt").exists()

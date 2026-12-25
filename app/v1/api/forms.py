@@ -301,7 +301,7 @@ async def upload_attachment(
         code, business_type, business_id, field_code, file.filename, content, user,
         mime=file.content_type, form_code=effective_form, request_id=get_request_id(request),
     )
-    return api_ok(request, meta)
+    return api_ok(request, {k: v for k, v in meta.items() if k != "cloud_link"})
 
 
 @router.get(API_PREFIX + "/attachments/{attachment_id}/download")

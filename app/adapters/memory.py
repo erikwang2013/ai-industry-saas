@@ -287,6 +287,14 @@ class MemoryAdapter(PlatformAdapter):
                 self._put_field(table, fs)
             return TableRef(table_id=table_id, name=table.name, key=table.key)
 
+    async def update_table(self, ctx: AdapterContext, table_ref: TableRef, label: str) -> TableRef:
+        with self._lock:
+            self._faults.check("update_table")
+            ns = self._ns(ctx)
+            table = self._get_table(ns, table_ref)
+            table.label = label
+            return TableRef(table_id=table.table_id, name=table.name, key=table.key)
+
     async def delete_table(self, ctx: AdapterContext, ref: TableRef) -> None:
         with self._lock:
             self._faults.check("delete_table")
@@ -312,6 +320,23 @@ class MemoryAdapter(PlatformAdapter):
                 info = self._put_field(table, spec)
                 result[spec.key] = FieldRef(field_id=info["field_id"], key=info["key"], name=info["name"])
             return result
+
+    async def update_field(self, ctx: AdapterContext, table_ref: TableRef, field_id: str,
+                           spec: FieldSpec) -> FieldRef:
+        with self._lock:
+            self._faults.check("update_field")
+            ns = self._ns(ctx)
+            table = self._get_table(ns, table_ref)
+            info = next((f for f in table.fields.values() if f["field_id"] == field_id), None)
+            if info is None:
+                raise _not_found("field", field_id)
+            info["name"] = spec.label or info["name"]
+            info["label"] = spec.label or info["label"]
+            info["type"] = spec.type
+            info["required"] = bool(spec.required)
+            info["options"] = list(spec.options)
+            info["meta"] = dict(spec.meta)
+            return FieldRef(field_id=info["field_id"], key=info["key"], name=info["name"])
 
     async def list_records(self, ctx: AdapterContext, table_ref: TableRef, query: QuerySpec) -> Page:
         with self._lock:

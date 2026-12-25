@@ -5,9 +5,8 @@ gateway exposing ``async request(method, path, json=None, params=None) -> dict``
 See ``app.adapters.feishu_gateway`` for endpoint path assumptions, the
 in-memory emulator and the HTTP transport.
 
-Note: the S9 contract lists ``update_table`` and ``list_roles`` /
-``create_webhook_trigger`` etc. in the design doc, but ``base.PlatformAdapter``
-is the authoritative ABC implemented here (same surface as DingTalkAdapter).
+Note: ``base.PlatformAdapter`` is the authoritative ABC implemented here;
+``update_table`` (label rename) is supported through gateway PUT tables.
 """
 from __future__ import annotations
 
@@ -113,6 +112,15 @@ class FeishuAdapter(PlatformAdapter):
             await self.create_fields(ctx, ref, spec.fields)
         return ref
 
+    async def update_table(self, ctx: AdapterContext, table_ref: TableRef, label: str) -> TableRef:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "PUT", f"{self._bitable()}/tables/{table_id}", {"name": label})
+        return TableRef(
+            table_id=res.get("tableId", table_id),
+            name=res.get("name", table_ref.name),
+            key=res.get("key", table_ref.key),
+        )
+
     async def delete_table(self, ctx: AdapterContext, ref: TableRef) -> None:
         await self._delete(ctx, f"{self._bitable()}/tables/{_ref_get(ref, 'table_id', 'id', 'key')}")
 
@@ -127,6 +135,14 @@ class FeishuAdapter(PlatformAdapter):
                                   name=item.get("name", item["key"]))
             for item in res.get("fields", [])
         }
+
+    async def update_field(self, ctx: AdapterContext, table_ref: TableRef, field_id: str,
+                           spec: FieldSpec) -> FieldRef:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "PUT", f"{self._bitable()}/tables/{table_id}/fields/{field_id}",
+                                  _field_spec_to_json(spec))
+        return FieldRef(field_id=res.get("fieldId", field_id), key=res.get("key", spec.key),
+                        name=res.get("name", spec.label or spec.key))
 
     async def list_records(self, ctx: AdapterContext, table_ref: TableRef, query: QuerySpec) -> Page:
         table_id = _ref_get(table_ref, "table_id", "id")
@@ -354,6 +370,19 @@ class FeishuAdapter(PlatformAdapter):
         else:
             raise PlatformError(code="VALIDATION_ERROR", message=f"unknown asset_type: {asset_type}",
                                 retryable=False, raw_status=400)
+
+    async def inspect_assets(self, ctx: AdapterContext) -> dict[str, Any]:
+        """Snapshot platform assets when the gateway supports inspection.
+
+        The P0-PoC HTTP gateway has no list-all endpoints, so drift/health
+        report ADAPTER_INSPECTION_FAILED for it; in-memory gateway supports it.
+        """
+        inspector = getattr(self.gateway, "inspect_assets", None)
+        if not callable(inspector):
+            raise PlatformError(code="PLATFORM_OPERATION_FAILED",
+                                message="inspect_assets not supported by this gateway",
+                                retryable=False)
+        return await inspector(ctx)
 
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:

@@ -102,6 +102,17 @@ class WeComAdapter(PlatformAdapter):
             await self.create_fields(ctx, ref, spec.fields)
         return ref
 
+    async def update_table(self, ctx: AdapterContext, table_ref: TableRef, label: str) -> TableRef:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "PUT", "/cgi-bin/wedoc/smartsheet/update_sheet", {
+            "table_id": table_id, "name": label,
+        })
+        return TableRef(
+            table_id=res.get("table_id", table_id),
+            name=res.get("name", table_ref.name),
+            key=res.get("key", table_ref.key),
+        )
+
     async def delete_table(self, ctx: AdapterContext, ref: TableRef) -> None:
         await self._delete(ctx, "POST", "/cgi-bin/wedoc/smartsheet/delete_sheet", {
             "table_id": _ref_get(ref, "table_id", "id", "key"),
@@ -119,6 +130,15 @@ class WeComAdapter(PlatformAdapter):
                                   name=item.get("name", item["key"]))
             for item in res.get("fields", [])
         }
+
+    async def update_field(self, ctx: AdapterContext, table_ref: TableRef, field_id: str,
+                           spec: FieldSpec) -> FieldRef:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "PUT", "/cgi-bin/wedoc/smartsheet/update_fields", {
+            "table_id": table_id, "field_id": field_id, "field": _field_spec_to_json(spec),
+        })
+        return FieldRef(field_id=res.get("field_id", field_id), key=res.get("key", spec.key),
+                        name=res.get("name", spec.label or spec.key))
 
     async def list_records(self, ctx: AdapterContext, table_ref: TableRef, query: QuerySpec) -> Page:
         table_id = _ref_get(table_ref, "table_id", "id")
@@ -363,6 +383,19 @@ class WeComAdapter(PlatformAdapter):
         else:
             raise PlatformError(code="VALIDATION_ERROR", message=f"unknown asset_type: {asset_type}",
                                 retryable=False, raw_status=400)
+
+    async def inspect_assets(self, ctx: AdapterContext) -> dict[str, Any]:
+        """Snapshot platform assets when the gateway supports inspection.
+
+        The P0-PoC HTTP gateway has no list-all endpoints, so drift/health
+        report ADAPTER_INSPECTION_FAILED for it; in-memory gateway supports it.
+        """
+        inspector = getattr(self.gateway, "inspect_assets", None)
+        if not callable(inspector):
+            raise PlatformError(code="PLATFORM_OPERATION_FAILED",
+                                message="inspect_assets not supported by this gateway",
+                                retryable=False)
+        return await inspector(ctx)
 
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:

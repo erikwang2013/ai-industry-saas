@@ -53,6 +53,11 @@
     <a href="/console/tenants" class="{{ 'active' if active == 'tenants' else '' }}">租户</a>
     <a href="/console/packs" class="{{ 'active' if active == 'packs' else '' }}">行业包</a>
     <a href="/console/operations" class="{{ 'active' if active == 'operations' else '' }}">操作记录</a>
+    <a href="/console/audit" class="{{ 'active' if active == 'audit' else '' }}">审计</a>
+    {% if user.role == 'platform_admin' %}
+    <a href="/console/credentials" class="{{ 'active' if active == 'credentials' else '' }}">凭据</a>
+    <a href="/console/jobs" class="{{ 'active' if active == 'jobs' else '' }}">任务</a>
+    {% endif %}
   </nav>
   <div class="who">
     <span>{{ user.name }}（{{ role_label }}）</span>
