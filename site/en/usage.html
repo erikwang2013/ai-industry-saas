@@ -87,7 +87,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>This site is at the docs stage; the "System usage" section below describes target behaviour once implemented, not live features. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>This site is at the docs stage; the "System usage" section below describes target behaviour once implemented, not live features. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
 <article class="doc">
 
 <h2 id="site">1. Using this site</h2>
@@ -127,11 +127,11 @@
   <li><strong>INIT8 Self-check</strong>: verifies platform object existence, field mapping, permissions, forms, automations, dashboards and Agent config; failure blocks activation.</li>
   <li><strong>INIT9 Activate</strong>: B5/B1 → active, writes platform config and notifies admins.</li>
 </ol>
-<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/pack-lifecycle.svg" alt="ai-industry-saas 行业包生命周期图：INIT1-INIT9 与 SW1-SW10" width="980" height="750" loading="lazy"><figcaption class="diagram-caption">Onboarding INIT1-INIT9 and controlled switch SW1-SW10 at a glance.</figcaption></figure></figure>
+<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/pack-lifecycle.svg" alt="ai-industry-saas pack lifecycle: INIT1-INIT9 and SW1-SW10" width="980" height="750" loading="lazy"><figcaption class="diagram-caption">Onboarding INIT1-INIT9 and controlled switch SW1-SW10 at a glance.</figcaption></figure></figure>
 
 <h2 id="daily">4. Daily operations: writes, notifications, approvals and human gates</h2>
 <p>There are three entry layers: native platform forms/cards, message-card callbacks and hosted H5/Web forms; admin imports and Agent tools use the same write gate. Every write passes WriteGate S6: tenant/pack binding → role/data scope/dynamic grants → form field validation → state-machine check → idempotency/uniqueness/dedupe → write platform table → write B12 → dispatch events.</p>
-<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/request-flow.svg" alt="ai-industry-saas 写回链路图：入口、WriteGate、平台表写回与副作用" width="980" height="740" loading="lazy"><figcaption class="diagram-caption">Every entry passes the unified entry and WriteGate; platform writes and B12 then dispatch events, notifications B9, approvals B11 and Agent/dashboards; daily reconciliation T1/PY21 checks consistency.</figcaption></figure></figure>
+<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/request-flow.svg" alt="ai-industry-saas write path: entries, WriteGate, platform writes and side effects" width="980" height="740" loading="lazy"><figcaption class="diagram-caption">Every entry passes the unified entry and WriteGate; platform writes and B12 then dispatch events, notifications B9, approvals B11 and Agent/dashboards; daily reconciliation T1/PY21 checks consistency.</figcaption></figure></figure>
 <ul>
   <li><strong>Notification loop</strong>: write B9 outbox → send via primary channel → retry backoff (up to 5) → fallback channel (email/SMS) → receipts and read state → timeout reminder/escalation (24h/48h) → 08:30 daily digest; mandatory notifications cannot be disabled.</li>
   <li><strong>Approvals</strong>: approvers resolved from B14 routes, submitter self-approval blocked (at submit and callback), rejection requires a comment, duplicate callbacks idempotent, timeout reminders/escalation, transfer/withdraw/multi-level; recorded in B11.</li>

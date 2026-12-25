@@ -87,7 +87,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-packs.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>Leilei · Packing form</b><p>Plugging seven industry packs onto the same base from their manifests: each pack's tables, flows, roles, forms, automations, Agents and dashboards come from one declarative business definition shared with the self-hosted edition.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-packs.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · Packing form</b><p>Plugging seven industry packs onto the same base from their manifests: each pack's tables, flows, roles, forms, automations, Agents and dashboards come from one declarative business definition shared with the self-hosted edition.</p></div></aside>
 <article class="doc">
 
 <h2 id="what">1. What this is</h2>
@@ -123,7 +123,7 @@
 </ul>
 
 <h2 id="architecture">4. Architecture overview</h2>
-<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/architecture.svg" alt="ai-industry-saas 总体架构图：管理后台 Console、通用服务、平台适配层、三平台、数据面与控制面" width="980" height="720" loading="lazy"><figcaption class="diagram-caption">Admin Console → universal service (S10 pack engine, rules/state machine, notify/approve/schedule, Agent runtime, tool gateway S1-S10) → adapter layer S9 (Table / ViewForm / Message / Approval / Identity / Automation / Dashboard / PackInstaller) → DingTalk / WeCom / Feishu. The data plane lives in platform AI tables; the control plane in the service runtime DB.</figcaption></figure></figure>
+<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/architecture.svg" alt="ai-industry-saas overall architecture: admin Console, universal service, adapter layer, three platforms, data plane and control plane" width="980" height="720" loading="lazy"><figcaption class="diagram-caption">Admin Console → universal service (S10 pack engine, rules/state machine, notify/approve/schedule, Agent runtime, tool gateway S1-S10) → adapter layer S9 (Table / ViewForm / Message / Approval / Identity / Automation / Dashboard / PackInstaller) → DingTalk / WeCom / Feishu. The data plane lives in platform AI tables; the control plane in the service runtime DB.</figcaption></figure></figure>
 <table>
 <thead><tr><th>Layer</th><th>Store / component</th><th>Contents</th></tr></thead>
 <tbody>
@@ -143,7 +143,7 @@
 </table>
 
 <h2 id="packs">6. Pack spec and the 7 industry packs</h2>
-<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/packs.svg" alt="ai-industry-saas 7 个行业包：模具、纺织、3C、充电器、照明灯具、家具、设计" width="980" height="760" loading="lazy"><figcaption class="diagram-caption">Seven initial industry packs: main objects, end-to-end flows and configuration scale (tables D / roles R / forms F / automations A / Agents G / dashboards DB / poka-yoke PY).</figcaption></figure></figure>
+<figure class="diagram-frame reveal"><img src="../assets/img/en/diagrams/packs.svg" alt="ai-industry-saas 7 industry packs: mold, textile, 3C, charger, lighting, furniture and design" width="980" height="760" loading="lazy"><figcaption class="diagram-caption">Seven initial industry packs: main objects, end-to-end flows and configuration scale (tables D / roles R / forms F / automations A / Agents G / dashboards DB / poka-yoke PY).</figcaption></figure></figure>
 <p>Pack directory structure (same as the self-hosted edition; the multi-platform manifest adds platform capability declarations and adapter mappings):</p>
 <pre><code>packs/&lt;PACK_ID&gt;/
   manifest.yaml          # pack id / version / compatible core / main object / counts / platform capabilities
