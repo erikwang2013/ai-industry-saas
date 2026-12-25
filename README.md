@@ -298,3 +298,11 @@ docker compose up --build
 - [`docs/开发任务规划.md`](docs/开发任务规划.md)：分阶段任务清单（0.5-5 人天粒度）、依赖、里程碑、22 周/11 Sprint 排期、角色分配、工作量汇总与验收门禁
 - [`docs/实现进度.md`](docs/实现进度.md)：v2.1.0 实现进度（P0-P3 核心已落地模块、任务编号对照、本地运行与测试、已知缺口）
 - 关联仓库：[`../ai-industry`](../ai-industry)（自建版：Laravel + Filament + Vue3 H5 + PostgreSQL）
+
+## 开源许可
+
+本项目代码与文档以 [Apache-2.0](LICENSE) 许可开源。
+
+- `app/`、`packs/`、`docs/`、`site/`、`tests/`、`alembic/` 等仓库内容均遵循 Apache-2.0（除非文件另有说明）。
+- 第三方依赖遵循各自许可证；引入的 three.js 许可证见 `site/assets/js/THREE-LICENSE.txt`。
+- 项目宠物「垒垒」图集（`assets/pet/` 与 `site/assets/img/{zh,en}/pet/`）为本项目原创绘制，随项目一同开源。
