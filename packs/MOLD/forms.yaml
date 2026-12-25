@@ -1,0 +1,213 @@
+forms:
+  - key: F1
+    name: 项目立项表单
+    entity: mold_project
+    roles: [R2]
+    requires_server_validation: true
+    fields: [mold_no, customer, contract_no, mold_type, project_manager, start_time, notes]
+    required: [mold_no, customer, contract_no, mold_type, project_manager, start_time, notes]
+
+  - key: F2
+    name: 设计任务分配视图 + 任务卡片
+    entity: design_task
+    roles: [R3, R4]
+    requires_server_validation: true
+    fields: [task_no, mold_no, task_type, assignee, plan_start, plan_finish, task_status, overdue_reason, record_status]
+    required: [mold_no, task_type, assignee, plan_start, plan_finish]
+
+  - key: F3
+    name: 定料单上传
+    entity: design_task
+    roles: [R4]
+    requires_server_validation: true
+    fields: [mold_no, task_no, task_type, material_list, attachment, actual_finish, overdue_reason]
+    required: [mold_no, task_no, material_list]
+
+  - key: F4
+    name: 采购拆单视图
+    entity: purchase_order
+    action: purchase_split
+    roles: [R5]
+    requires_server_validation: true
+    fields: [mold_no, order_no, purchase_category, buyer, quantity, unit, plan_delivery, record_status]
+    required: [mold_no, purchase_category, buyer, quantity]
+
+  - key: F5
+    name: 我的采购视图 / 采购下单表单
+    entity: purchase_order
+    roles: [R6]
+    requires_server_validation: true
+    fields: [mold_no, order_no, supplier, supplier_contact, quantity, unit, order_date, plan_delivery, attachment]
+    required: [supplier, supplier_contact, quantity, unit, order_date, plan_delivery]
+
+  - key: F6
+    name: 收货表单
+    entity: warehouse_receipt
+    action: ready_for_capacity
+    roles: [R7]
+    requires_server_validation: true
+    fields: [mold_no, purchase_order, batch_no, received_qty, actual_arrival_time, inspection_result, delivery_note, inspection_report, nonconforming_handling, receiver, kitting_status]
+    required: [mold_no, purchase_order, received_qty, actual_arrival_time, inspection_result, delivery_note, inspection_report, receiver]
+
+  - key: F7
+    name: 产能评估视图 + 卡片
+    entity: mold_project
+    action: start_production
+    roles: [R8]
+    requires_server_validation: true
+    fields: [mold_no, plan_finish, production_type, decision_maker, decision_time, status, notes]
+    required: [mold_no, production_type, decision_maker]
+
+  - key: F8
+    name: 编程任务分配视图 + 任务卡片
+    entity: programming_task
+    roles: [R9, R10]
+    requires_server_validation: false
+    fields: [task_no, mold_no, programmer, plan_start, plan_finish, actual_start, actual_finish, task_status, overdue_reason]
+    required: [mold_no, programmer, plan_start, plan_finish]
+
+  - key: F9
+    name: 排程编辑（生产排程表视图）
+    entity: production_schedule
+    roles: [R8]
+    requires_server_validation: true
+    fields: [mold_no, part_no, machine_no, process_code, plan_start, plan_finish, planned_hours, schedule_status, conflict_flag, record_status]
+    required: [mold_no, part_no, machine_no, process_code, plan_start, plan_finish, planned_hours]
+
+  - key: F10
+    name: 上机/下机表单
+    entity: work_time_record
+    roles: [R11]
+    requires_server_validation: true
+    fields: [mold_no, part_no, machine_no, operator, start_time, end_time, actual_hours, is_backfill, abnormal_note, abnormal_photo, abnormal_flag]
+    required: [mold_no, part_no, machine_no, operator, start_time]
+
+  - key: F11
+    name: 外发记录表单 + 外发更新
+    entity: outsourcing_record
+    roles: [R8]
+    requires_server_validation: true
+    fields: [outsource_no, mold_no, outsource_content, supplier, issue_date, plan_finish, owner, actual_return_date, inspection_result, abnormal_note, attachment, record_status]
+    required: [mold_no, outsource_content, supplier, issue_date, plan_finish, owner]
+
+  - key: F12
+    name: 计划外变更申请 + 审批卡片
+    entity: unplanned_change
+    roles: [R1, R2, R3, R5, R6, R8, R12]
+    requires_server_validation: true
+    fields: [change_no, change_type, reason, description, initiator, related_object, mold_no, approver, approval_status, attachment, ai_impact_summary]
+    required: [change_type, related_object, reason, description, initiator, attachment]
+
+  - key: F13
+    name: 交付确认表单
+    entity: delivery_acceptance
+    action: delivery_confirm
+    roles: [R2]
+    requires_server_validation: true
+    fields: [delivery_no, mold_no, delivery_date, acceptance_status, issue_note, attachment, close_confirmer, close_time]
+    required: [mold_no, delivery_date, acceptance_status, attachment]
+
+  - key: F14
+    name: 装配完成确认表单
+    entity: mold_project
+    action: assembly_complete
+    roles: [R8]
+    requires_server_validation: true
+    fields: [mold_no, status, production_type, assembly_confirmer, assembly_finish_time, notes]
+    required: [mold_no, assembly_confirmer, assembly_finish_time]
+
+  - key: F15
+    name: 责任判定确认表单
+    entity: mold_responsibility_record
+    roles: [R8, R1]
+    requires_server_validation: true
+    fields: [mold_no, related_object, responsibility_type, responsible_party_type, responsible_party, basis, attachment, judge, confirm_status, confirm_time, change_ref]
+    required: [mold_no, related_object, responsibility_type, responsible_party_type, responsible_party, basis, attachment, judge]
+
+  - key: F16
+    name: 主数据维护页
+    entity: base_partner_master
+    roles: [R12]
+    requires_server_validation: true
+    fields: [code, name, partner_type, category, contact, contact_info, enabled, cooperation_stats]
+    required: [code, name, partner_type, category]
+
+  - key: F17
+    name: 通知规则与模板配置页
+    entity: mold_notification_rule
+    roles: [R12]
+    requires_server_validation: true
+    fields: [rule_code, trigger_node, receiver_roles, channels, enabled, template_code, quiet_hours, digest_strategy, advance_days, escalate_roles, need_receipt, fallback_channel]
+    required: [rule_code, trigger_node, receiver_roles, channels, template_code]
+
+  - key: F18
+    name: 归档解冻、重开与更正
+    entity: mold_project
+    roles: [R12]
+    requires_server_validation: true
+    fields: [mold_no, status, frozen, freeze_note, notes, project_manager]
+    required: [mold_no, notes]
+
+  - key: F19
+    name: 初始化导入工具
+    entity: mold_project
+    roles: [R12]
+    requires_server_validation: true
+    fields: [mold_no, customer, contract_no, mold_type, project_manager, start_time, plan_finish, notes]
+    required: [mold_no, customer, contract_no, mold_type, project_manager, start_time]
+
+  - key: F20
+    name: 交期变更申请/审批表单
+    entity: mold_delivery_change
+    roles: [R5, R6, R8]
+    requires_server_validation: true
+    fields: [change_no, business_type, business_id, mold_no, old_plan_date, new_plan_date, delay_reason, applicant, attachment, approval_status, impact_assessment]
+    required: [business_type, business_id, mold_no, old_plan_date, new_plan_date, delay_reason, applicant]
+
+  - key: F21
+    name: 系统参数、编码规则与审批路由配置页
+    entity: base_sys_config
+    roles: [R12]
+    requires_server_validation: true
+    fields: [scope, config_type, param_key, param_value, description, version, updated_by]
+    required: [scope, config_type, param_key, param_value]
+
+  - key: F22
+    name: 个人通知偏好设置
+    entity: base_notification_preference
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14]
+    requires_server_validation: true
+    fields: [user, rule_node, subscribed, quiet_hours, preferred_channel, fallback_channel, mandatory_locked]
+    required: [user, rule_node]
+
+  - key: F23
+    name: 数据请求与销毁处理页
+    entity: base_data_request
+    roles: [R12, R1]
+    requires_server_validation: true
+    fields: [request_type, target_object, applicant, process_steps, approver, completed_time, deletion_proof, result]
+    required: [request_type, target_object, applicant, approver]
+
+  - key: F24
+    name: 归档导出与到期清理
+    entity: mold_project
+    roles: [R12, R1]
+    requires_server_validation: true
+    fields: [mold_no, status, frozen, project_manager, customer, notes]
+    required: [mold_no]
+
+  - key: F25
+    name: 站内消息中心（自建版）
+    entity: base_notification_outbox
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14]
+    requires_server_validation: false
+    fields: [recipient, template_code, content, status, scheduled_at, sent_at, read_status, read_at, object_ref]
+    required: [recipient]
+
+  - key: F26
+    name: 个人中心与账号安全（自建版）
+    entity: mold_project
+    roles: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14]
+    requires_server_validation: true
+    fields: [mold_no, project_manager, status, frozen, notes]
+    required: [mold_no]

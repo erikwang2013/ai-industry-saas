@@ -1,0 +1,239 @@
+dashboards:
+  - key: DB1
+    name: 全流程总进度（在制项目/阶段分布）
+    widgets:
+      - type: kpi
+        title: 在制项目数
+        entity: mold_project
+        query:
+          group_by: []
+          aggregates: [{field: mold_no, op: count, alias: active_projects}]
+          filters: [{field: status, op: not_in, value: [已完成, 已终止]}]
+      - type: bar
+        title: 项目阶段分布
+        entity: mold_project
+        query:
+          group_by: [status]
+          aggregates: [{field: mold_no, op: count, alias: project_count}]
+          filters: []
+      - type: bar
+        title: 设计任务状态分布
+        entity: design_task
+        query:
+          group_by: [task_status]
+          aggregates: [{field: task_no, op: count, alias: task_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 采购到货状态分布
+        entity: purchase_order
+        query:
+          group_by: [arrival_status]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+
+  - key: DB2
+    name: 设计超时
+    widgets:
+      - type: kpi
+        title: 超时设计任务数
+        entity: design_task
+        query:
+          group_by: []
+          aggregates: [{field: task_no, op: count, alias: overdue_tasks}]
+          filters: [{field: is_overdue, op: eq, value: true}, {field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 按负责人超时任务
+        entity: design_task
+        query:
+          group_by: [assignee]
+          aggregates: [{field: task_no, op: count, alias: overdue_tasks}]
+          filters: [{field: is_overdue, op: eq, value: true}, {field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 超时任务清单
+        entity: design_task
+        query:
+          group_by: [mold_no, task_no, assignee, plan_finish]
+          aggregates: [{field: task_no, op: count, alias: overdue_count}]
+          filters: [{field: is_overdue, op: eq, value: true}, {field: record_status, op: eq, value: 有效}]
+
+  - key: DB3
+    name: 采购齐套
+    widgets:
+      - type: pie
+        title: 采购到货状态分布
+        entity: purchase_order
+        query:
+          group_by: [arrival_status]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 收货齐套状态分布
+        entity: warehouse_receipt
+        query:
+          group_by: [kitting_status]
+          aggregates: [{field: received_qty, op: count, alias: receipt_count}]
+          filters: []
+      - type: kpi
+        title: 待产能评估项目数
+        entity: mold_project
+        query:
+          group_by: []
+          aggregates: [{field: mold_no, op: count, alias: capacity_pending}]
+          filters: [{field: status, op: eq, value: 待产能评估}]
+
+  - key: DB4
+    name: 仓库缺料
+    widgets:
+      - type: bar
+        title: 未齐套采购单按分类
+        entity: purchase_order
+        query:
+          group_by: [purchase_category]
+          aggregates: [{field: order_no, op: count, alias: pending_orders}]
+          filters: [{field: arrival_status, op: in, value: [未到, 部分到货]}, {field: record_status, op: eq, value: 有效}]
+      - type: kpi
+        title: 待检收货批次数
+        entity: warehouse_receipt
+        query:
+          group_by: []
+          aggregates: [{field: received_qty, op: count, alias: pending_inspection}]
+          filters: [{field: inspection_result, op: eq, value: 待检}]
+      - type: table
+        title: 缺料项目清单
+        entity: purchase_order
+        query:
+          group_by: [mold_no, purchase_category, arrival_status]
+          aggregates: [{field: order_no, op: count, alias: order_count}]
+          filters: [{field: arrival_status, op: in, value: [未到, 部分到货]}, {field: record_status, op: eq, value: 有效}]
+
+  - key: DB5
+    name: 设备负荷
+    widgets:
+      - type: bar
+        title: 设备每日可用工时
+        entity: equipment
+        query:
+          group_by: [machine_no]
+          aggregates: [{field: daily_available_hours, op: sum, alias: available_hours}]
+          filters: [{field: enabled, op: eq, value: true}]
+      - type: bar
+        title: 排程计划工时
+        entity: production_schedule
+        query:
+          group_by: [machine_no]
+          aggregates: [{field: planned_hours, op: sum, alias: planned_hours}]
+          filters: [{field: schedule_status, op: neq, value: 已取消}, {field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 实际工时
+        entity: work_time_record
+        query:
+          group_by: [machine_no]
+          aggregates: [{field: actual_hours, op: sum, alias: actual_hours}]
+          filters: []
+      - type: kpi
+        title: 厂历当月可用工时
+        entity: base_work_calendar
+        query:
+          group_by: []
+          aggregates: [{field: available_hours, op: sum, alias: calendar_hours}]
+          filters: [{field: is_workday, op: eq, value: true}]
+
+  - key: DB6
+    name: 生产排程
+    widgets:
+      - type: pie
+        title: 排程状态分布
+        entity: production_schedule
+        query:
+          group_by: [schedule_status]
+          aggregates: [{field: planned_hours, op: count, alias: schedule_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: bar
+        title: 工序计划工时
+        entity: production_schedule
+        query:
+          group_by: [process_code]
+          aggregates: [{field: planned_hours, op: sum, alias: planned_hours}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 冲突排程清单
+        entity: production_schedule
+        query:
+          group_by: [mold_no, machine_no, process_code]
+          aggregates: [{field: planned_hours, op: count, alias: conflict_count}]
+          filters: [{field: conflict_flag, op: eq, value: true}, {field: record_status, op: eq, value: 有效}]
+
+  - key: DB7
+    name: 外发风险
+    widgets:
+      - type: kpi
+        title: 未接回外发数
+        entity: outsourcing_record
+        query:
+          group_by: []
+          aggregates: [{field: outsource_no, op: count, alias: open_outsourcing}]
+          filters: [{field: record_status, op: eq, value: 有效}, {field: actual_return_date, op: is_null, value: true}]
+      - type: bar
+        title: 外发质检结果分布
+        entity: outsourcing_record
+        query:
+          group_by: [inspection_result]
+          aggregates: [{field: outsource_no, op: count, alias: outsource_count}]
+          filters: [{field: record_status, op: eq, value: 有效}]
+      - type: table
+        title: 外发超期风险清单
+        entity: outsourcing_record
+        query:
+          group_by: [mold_no, outsource_no, plan_finish, owner]
+          aggregates: [{field: outsource_no, op: count, alias: risk_count}]
+          filters: [{field: record_status, op: eq, value: 有效}, {field: plan_finish, op: lt_today, value: ""}]
+
+  - key: DB8
+    name: 计划外变更
+    widgets:
+      - type: pie
+        title: 变更类型分布
+        entity: unplanned_change
+        query:
+          group_by: [change_type]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: []
+      - type: bar
+        title: 审批状态分布
+        entity: unplanned_change
+        query:
+          group_by: [approval_status]
+          aggregates: [{field: change_no, op: count, alias: change_count}]
+          filters: []
+      - type: table
+        title: 待审批变更清单
+        entity: unplanned_change
+        query:
+          group_by: [mold_no, change_no, change_type, approval_status]
+          aggregates: [{field: change_no, op: count, alias: pending_count}]
+          filters: [{field: approval_status, op: in, value: [待审批, 审批中]}]
+
+  - key: DB9
+    name: 项目交付
+    widgets:
+      - type: kpi
+        title: 待交付确认项目数
+        entity: mold_project
+        query:
+          group_by: []
+          aggregates: [{field: mold_no, op: count, alias: delivery_pending}]
+          filters: [{field: status, op: eq, value: 待交付确认}]
+      - type: bar
+        title: 客户验收状态分布
+        entity: delivery_acceptance
+        query:
+          group_by: [acceptance_status]
+          aggregates: [{field: delivery_no, op: count, alias: delivery_count}]
+          filters: []
+      - type: table
+        title: 验收问题记录
+        entity: delivery_acceptance
+        query:
+          group_by: [mold_no, delivery_no, acceptance_status]
+          aggregates: [{field: delivery_no, op: count, alias: issue_count}]
+          filters: [{field: acceptance_status, op: in, value: [验收不通过, 有条件通过]}]

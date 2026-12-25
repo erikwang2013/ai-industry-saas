@@ -1,0 +1,103 @@
+dictionaries:
+  - code: mold_type
+    label: 模具类型
+    items:
+      - {code: 注塑模具, label: 注塑模具}
+      - {code: 压铸模具, label: 压铸模具}
+      - {code: 冲压模具, label: 冲压模具}
+      - {code: 挤出模具, label: 挤出模具}
+      - {code: 其他, label: 其他}
+
+  - code: project_status
+    label: 项目主状态
+    items:
+      - {code: 设计中, label: 设计中}
+      - {code: 采购中, label: 采购中}
+      - {code: 待产能评估, label: 待产能评估}
+      - {code: 生产中, label: 生产中}
+      - {code: 待交付确认, label: 待交付确认}
+      - {code: 已完成, label: 已完成}
+      - {code: 已暂停, label: 已暂停}
+      - {code: 已终止, label: 已终止}
+
+  - code: production_type
+    label: 生产方式
+    items:
+      - {code: internal, label: 内部}
+      - {code: external, label: 外发}
+
+  - code: change_type
+    label: 计划外变更类型
+    items:
+      - {code: 计划外变更, label: 计划外变更}
+      - {code: 项目暂停, label: 项目暂停}
+      - {code: 项目终止, label: 项目终止}
+      - {code: 任务改期, label: 任务改期}
+      - {code: 采购/外发取消, label: 采购/外发取消}
+      - {code: 作废, label: 作废}
+      - {code: 更正, label: 更正}
+
+  - code: design_task_type
+    label: 设计任务类型
+    items:
+      - {code: DFM, label: DFM}
+      - {code: "3D", label: 3D}
+      - {code: "2D", label: 2D}
+      - {code: 定料单, label: 定料单}
+
+  - code: purchase_category
+    label: 采购分类
+    items:
+      - {code: 模胚, label: 模胚}
+      - {code: 热流道, label: 热流道}
+      - {code: 钢料, label: 钢料}
+      - {code: 配件, label: 配件}
+
+  - code: arrival_status
+    label: 到货状态
+    items:
+      - {code: 未到, label: 未到}
+      - {code: 部分到货, label: 部分到货}
+      - {code: 已到齐, label: 已到齐}
+
+  - code: inspection_result
+    label: 质检结果
+    items:
+      - {code: 合格, label: 合格}
+      - {code: 不合格, label: 不合格}
+      - {code: 让步接收, label: 让步接收}
+      - {code: 待检, label: 待检}
+
+  - code: responsibility_type
+    label: 责任类型
+    items:
+      - {code: 设计, label: 设计}
+      - {code: 采购, label: 采购}
+      - {code: 供应商, label: 供应商}
+      - {code: 生产, label: 生产}
+      - {code: 外协, label: 外协}
+      - {code: 其他, label: 其他}
+
+  - code: responsible_party_type
+    label: 责任方类型
+    items:
+      - {code: 部门, label: 部门}
+      - {code: 个人, label: 个人}
+      - {code: 供应商, label: 供应商}
+
+  - code: record_status
+    label: 记录状态
+    items:
+      - {code: 有效, label: 有效}
+      - {code: 取消, label: 取消}
+      - {code: 作废, label: 作废}
+
+  - code: equipment_type
+    label: 设备类型
+    items:
+      - {code: CNC, label: CNC}
+      - {code: EDM, label: EDM}
+      - {code: 线切割, label: 线切割}
+      - {code: 磨床, label: 磨床}
+      - {code: 钻床, label: 钻床}
+      - {code: 装配工位, label: 装配工位}

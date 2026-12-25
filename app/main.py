@@ -1,0 +1,420 @@
+"""FastAPI application factory, middleware, error handlers and console pages."""
+from __future__ import annotations
+
+import html
+import logging
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Form, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.adapters.base import PlatformError
+from app.adapters.capabilities import seed_default_capabilities
+from app.api import admin, auth
+from app.api.admin import serialize_pack
+from app.api.auth import authenticate, clear_session_cookie, set_session_cookie
+from app.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
+from app.api.utils import error_envelope, get_request_id
+from app.config import Settings, get_settings
+from app.db import build_engine, init_db, make_session_factory
+from app.errors import AppError, ErrorCode
+from app.models import ConsoleSession, ConsoleUser, PackOperationRecord, PackRegistry, Tenant
+from app.security import ensure_bootstrap_admin, hash_token
+from app import tenants as tenant_service
+
+logger = logging.getLogger("ai-industry-saas")
+
+TEMPLATES_DIR = Path(__file__).parent / "console_templates"
+ROLE_LABELS = {
+    "platform_admin": "平台管理员",
+    "tenant_owner": "租户负责人",
+    "tenant_admin": "租户管理员",
+}
+
+
+def _iso(dt: datetime | None) -> str | None:
+    return dt.isoformat() if dt else None
+
+
+def _serialize_operation(op: PackOperationRecord) -> dict:
+    return {
+        "id": op.id,
+        "tenant_id": op.tenant_id,
+        "op_type": op.op_type,
+        "from_pack": f"{op.from_pack_id}@{op.from_version}" if op.from_pack_id else None,
+        "to_pack": f"{op.to_pack_id}@{op.to_version}",
+        "status": op.status,
+        "requested_by": op.requested_by,
+        "executed_by": op.executed_by,
+        "error_message": op.error_message,
+        "created_at": _iso(op.created_at),
+        "finished_at": _iso(op.finished_at),
+    }
+
+
+def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAPI:
+    settings = settings or get_settings()
+    engine = build_engine(settings.database_url)
+    session_factory = make_session_factory(engine)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        init_db(engine)
+        with session_factory() as db:
+            seed_default_capabilities(db)
+            ensure_bootstrap_admin(db, settings)
+        yield
+
+    app = FastAPI(title=settings.app_name, version=settings.core_version, lifespan=lifespan)
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.session_factory = session_factory
+    app.state.adapter_factory = adapter_factory
+    app.state.validated_pack_dirs = {}
+    app.state.metrics = {"http_requests_total": 0, "http_errors_total": 0}
+    templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+    @app.middleware("http")
+    async def request_context(request: Request, call_next):
+        rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        request.state.request_id = rid
+        try:
+            response = await call_next(request)
+        except Exception:
+            app.state.metrics["http_requests_total"] += 1
+            app.state.metrics["http_errors_total"] += 1
+            raise
+        app.state.metrics["http_requests_total"] += 1
+        if response.status_code >= 400:
+            app.state.metrics["http_errors_total"] += 1
+        response.headers["X-Request-ID"] = rid
+        return response
+
+    # ------------------------------------------------------------ error handlers
+    @app.exception_handler(AppError)
+    async def app_error_handler(request: Request, exc: AppError):
+        rid = get_request_id(request)
+        headers = {**exc.headers, "X-Request-ID": rid or ""}
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error_envelope(exc.code, exc.message, rid, exc.details or None),
+            headers=headers,
+        )
+
+    @app.exception_handler(PlatformError)
+    async def platform_error_handler(request: Request, exc: PlatformError):
+        rid = get_request_id(request)
+        code = exc.code if exc.code.startswith("PLATFORM_") else ErrorCode.PLATFORM_OPERATION_FAILED
+        status = 502
+        headers = {"X-Request-ID": rid or ""}
+        if exc.code == "PLATFORM_RATE_LIMITED":
+            status = 429
+            headers["Retry-After"] = "5"
+        elif exc.code == "PLATFORM_AUTH_FAILED":
+            status = 401
+        return JSONResponse(
+            status_code=status,
+            content=error_envelope(code, exc.message or exc.code, rid, {"raw_status": exc.raw_status}),
+            headers=headers,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(request: Request, exc: RequestValidationError):
+        rid = get_request_id(request)
+        return JSONResponse(
+            status_code=422,
+            content=error_envelope(
+                ErrorCode.VALIDATION_ERROR, "请求参数校验失败", rid,
+                {"errors": jsonable_encoder(exc.errors())},
+            ),
+            headers={"X-Request-ID": rid or ""},
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+        rid = get_request_id(request)
+        headers = {**(exc.headers or {}), "X-Request-ID": rid or ""}
+        path = request.url.path
+        if path.startswith("/admin/api") or path.startswith("/api/"):
+            code = ErrorCode.NOT_FOUND if exc.status_code == 404 else f"HTTP_{exc.status_code}"
+            return JSONResponse(
+                status_code=exc.status_code,
+                content=error_envelope(code, str(exc.detail or code), rid),
+                headers=headers,
+            )
+        body = (
+            "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+            f"<title>{exc.status_code}</title></head>"
+            "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+            f"<h1>{exc.status_code}</h1><p>{html.escape(str(exc.detail or ''))}</p>"
+            "<p><a href='/console/login'>返回管理后台</a></p></body></html>"
+        )
+        return HTMLResponse(body, status_code=exc.status_code, headers=headers)
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception):
+        rid = get_request_id(request)
+        logger.exception("unhandled error request_id=%s path=%s", rid, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content=error_envelope(ErrorCode.INTERNAL_ERROR, "服务器内部错误", rid),
+            headers={"X-Request-ID": rid or ""},
+        )
+
+    from app.api.callbacks import router as callbacks_router
+    from app.api.forms import router as forms_router
+    from app.api.qa import router as qa_router
+
+    app.include_router(auth.router)
+    app.include_router(admin.router)
+    app.include_router(forms_router)
+    app.include_router(callbacks_router)
+    app.include_router(qa_router)
+
+    # ------------------------------------------------------------ console helpers
+    def _console_user(request: Request, db: Session) -> ConsoleUser | None:
+        s = get_settings_from_app(request)
+        return resolve_session_user(db, s, request.cookies.get(s.session_cookie_name))
+
+    def _ctx(request: Request, user: ConsoleUser, **extra) -> dict:
+        return {
+            "request": request,
+            "user": user,
+            "role_label": ROLE_LABELS.get(user.role, user.role),
+            **extra,
+        }
+
+    def _visible_tenants(db: Session, user: ConsoleUser):
+        if is_platform_admin(user):
+            return tenant_service.list_tenants(db)
+        if user.tenant_id:
+            return [tenant_service.get_tenant(db, user.tenant_id)]
+        return []
+
+    def _visible_operations(db: Session, user: ConsoleUser, limit: int = 100):
+        query = db.query(PackOperationRecord)
+        if not is_platform_admin(user):
+            if user.tenant_id is None:
+                return []
+            query = query.filter(PackOperationRecord.tenant_id == user.tenant_id)
+        return query.order_by(PackOperationRecord.id.desc()).limit(limit).all()
+
+    def _list_pack_data(db: Session, user: ConsoleUser) -> list[dict]:
+        from app.pack.registry import PackRegistryService
+
+        packs = PackRegistryService(db).list_packs()
+        data = [serialize_pack(p) for p in packs]
+        if not is_platform_admin(user):
+            data = [p for p in data if p.get("status") == "published"]
+        return data
+
+    # ------------------------------------------------------------ health / metrics
+    @app.get("/healthz")
+    def healthz(request: Request, db: Session = Depends(get_db)):
+        s = get_settings_from_app(request)
+        db_ok = True
+        try:
+            db.execute(text("SELECT 1"))
+        except Exception:
+            db_ok = False
+        rid = get_request_id(request)
+        payload = {
+            "status": "ok" if db_ok else "degraded",
+            "db": "ok" if db_ok else "error",
+            "scheduler": {"mode": s.scheduler_mode, "status": "placeholder"},
+            "adapters": {
+                "mode": s.adapter_mode,
+                "factory": request.app.state.adapter_factory is not None,
+            },
+            "version": s.core_version,
+            "request_id": rid,
+        }
+        return JSONResponse(
+            payload, status_code=200 if db_ok else 503,
+            headers={"X-Request-ID": rid or ""},
+        )
+
+    @app.get("/metrics")
+    def metrics(request: Request, db: Session = Depends(get_db)):
+        m = request.app.state.metrics
+        lines = [
+            "# HELP aiis_up Service up indicator",
+            "# TYPE aiis_up gauge",
+            "aiis_up 1",
+            "# HELP aiis_http_requests_total Total HTTP requests handled",
+            "# TYPE aiis_http_requests_total counter",
+            f"aiis_http_requests_total {m.get('http_requests_total', 0)}",
+            "# HELP aiis_http_errors_total Total HTTP responses with status >= 400",
+            "# TYPE aiis_http_errors_total counter",
+            f"aiis_http_errors_total {m.get('http_errors_total', 0)}",
+        ]
+        try:
+            lines += [
+                "# HELP aiis_tenants_total Tenants in runtime DB",
+                "# TYPE aiis_tenants_total gauge",
+                f"aiis_tenants_total {db.query(Tenant).count()}",
+                "# HELP aiis_packs_published_total Published packs",
+                "# TYPE aiis_packs_published_total gauge",
+                f"aiis_packs_published_total {db.query(PackRegistry).filter(PackRegistry.status == 'published').count()}",
+                "# HELP aiis_pack_operations_total Pack operations recorded",
+                "# TYPE aiis_pack_operations_total gauge",
+                f"aiis_pack_operations_total {db.query(PackOperationRecord).count()}",
+            ]
+        except Exception:
+            logger.warning("metrics db query failed", exc_info=True)
+        return PlainTextResponse(
+            "\n".join(lines) + "\n",
+            media_type="text/plain; version=0.0.4; charset=utf-8",
+        )
+
+    # ------------------------------------------------------------ console pages
+    @app.get("/", include_in_schema=False)
+    def root_redirect():
+        return RedirectResponse("/console/login", status_code=302)
+
+    @app.get("/console/login", response_class=HTMLResponse, include_in_schema=False)
+    def console_login_page(request: Request, db: Session = Depends(get_db)):
+        if _console_user(request, db) is not None:
+            return RedirectResponse("/console/", status_code=303)
+        return templates.TemplateResponse(
+            request=request, name="login.html", context={"request": request, "error": None},
+        )
+
+    @app.post("/console/login", response_class=HTMLResponse, include_in_schema=False)
+    def console_login_submit(
+        request: Request, username: str = Form(...), password: str = Form(...),
+        db: Session = Depends(get_db),
+    ):
+        s = get_settings_from_app(request)
+        ip = request.client.host if request.client else None
+        try:
+            _user, token = authenticate(db, s, username, password, ip=ip)
+        except AppError as exc:
+            status = exc.status_code if exc.status_code in (401, 423) else 400
+            return templates.TemplateResponse(
+                request=request, name="login.html",
+                context={"request": request, "error": exc.message}, status_code=status,
+            )
+        response = RedirectResponse("/console/", status_code=303)
+        set_session_cookie(response, s, token)
+        return response
+
+    @app.post("/console/logout", include_in_schema=False)
+    def console_logout(request: Request, db: Session = Depends(get_db)):
+        s = get_settings_from_app(request)
+        token = request.cookies.get(s.session_cookie_name)
+        if token:
+            row = db.query(ConsoleSession).filter(ConsoleSession.token_hash == hash_token(token)).first()
+            if row is not None:
+                db.delete(row)
+                db.commit()
+        response = RedirectResponse("/console/login", status_code=303)
+        clear_session_cookie(response, s)
+        return response
+
+    @app.get("/console/", response_class=HTMLResponse, include_in_schema=False)
+    def console_dashboard(request: Request, db: Session = Depends(get_db)):
+        user = _console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        tenants = _visible_tenants(db, user)
+        ops_query = db.query(PackOperationRecord)
+        if not is_platform_admin(user):
+            ops_query = ops_query.filter(PackOperationRecord.tenant_id == (user.tenant_id or -1))
+        published = db.query(PackRegistry).filter(PackRegistry.status == "published").count()
+        recent_ops = _visible_operations(db, user, limit=10)
+        return templates.TemplateResponse(
+            request=request, name="dashboard.html",
+            context=_ctx(
+                request, user, active="dashboard",
+                tenant_count=len(tenants),
+                published_pack_count=published,
+                operation_count=ops_query.count(),
+                operations=[_serialize_operation(op) for op in recent_ops],
+            ),
+        )
+
+    @app.get("/console/tenants", response_class=HTMLResponse, include_in_schema=False)
+    def console_tenants_page(request: Request, db: Session = Depends(get_db)):
+        user = _console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        tenants = [tenant_service.serialize_tenant(t) for t in _visible_tenants(db, user)]
+        return templates.TemplateResponse(
+            request=request, name="tenants.html",
+            context=_ctx(request, user, active="tenants", tenants=tenants, error=None),
+        )
+
+    @app.post("/console/tenants", response_class=HTMLResponse, include_in_schema=False)
+    def console_create_tenant(
+        request: Request,
+        name: str = Form(...), tenant_code: str = Form(...),
+        platform: str = Form(...), platform_tenant_key: str = Form(...),
+        owner_username: str = Form(""), owner_password: str = Form(""),
+        owner_name: str = Form(""),
+        db: Session = Depends(get_db),
+    ):
+        user = _console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        error = None
+        if user.role != "platform_admin":
+            error = "仅平台管理员可创建租户"
+        else:
+            payload = {
+                "name": name, "tenant_code": tenant_code,
+                "platform": platform, "platform_tenant_key": platform_tenant_key,
+            }
+            if owner_username.strip():
+                payload.update(
+                    owner_username=owner_username.strip(),
+                    owner_password=owner_password,
+                    owner_name=owner_name.strip() or None,
+                )
+            try:
+                tenant_service.create_tenant(db, payload, actor=user.username)
+                return RedirectResponse("/console/tenants", status_code=303)
+            except AppError as exc:
+                error = exc.message
+        tenants = [tenant_service.serialize_tenant(t) for t in _visible_tenants(db, user)]
+        return templates.TemplateResponse(
+            request=request, name="tenants.html",
+            context=_ctx(request, user, active="tenants", tenants=tenants, error=error),
+            status_code=400 if error else 200,
+        )
+
+    @app.get("/console/packs", response_class=HTMLResponse, include_in_schema=False)
+    def console_packs_page(request: Request, db: Session = Depends(get_db)):
+        user = _console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        packs = _list_pack_data(db, user)
+        return templates.TemplateResponse(
+            request=request, name="packs.html",
+            context=_ctx(request, user, active="packs", packs=packs),
+        )
+
+    @app.get("/console/operations", response_class=HTMLResponse, include_in_schema=False)
+    def console_operations_page(request: Request, db: Session = Depends(get_db)):
+        user = _console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        operations = [_serialize_operation(op) for op in _visible_operations(db, user)]
+        return templates.TemplateResponse(
+            request=request, name="operations.html",
+            context=_ctx(request, user, active="operations", operations=operations),
+        )
+
+    return app
+
+
+app = create_app()

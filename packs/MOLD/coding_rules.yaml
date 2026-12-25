@@ -1,0 +1,72 @@
+coding_rules:
+  - key: mold_no
+    name: 模号
+    entity: mold_project
+    field: mold_no
+    prefix: "MJ{yyyy}"
+    seq_length: 5
+    reset: year
+
+  - key: design_task_no
+    name: 设计任务单号
+    entity: design_task
+    field: task_no
+    prefix: "DT{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: programming_task_no
+    name: 编程任务单号
+    entity: programming_task
+    field: task_no
+    prefix: "PT{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: purchase_no
+    name: 采购单号
+    entity: purchase_order
+    field: order_no
+    prefix: "PO{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: outsourcing_no
+    name: 外发单号
+    entity: outsourcing_record
+    field: outsource_no
+    prefix: "OS{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: change_no
+    name: 计划外变更单号
+    entity: unplanned_change
+    field: change_no
+    prefix: "CHG{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: delivery_no
+    name: 交付验收单号
+    entity: delivery_acceptance
+    field: delivery_no
+    prefix: "DL{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: delivery_change_no
+    name: 交期变更单号
+    entity: mold_delivery_change
+    field: change_no
+    prefix: "DC{yyyyMMdd}"
+    seq_length: 4
+    reset: day
+
+  - key: partner_no
+    name: 供应商/客户编码
+    entity: base_partner_master
+    field: code
+    prefix: "BP"
+    seq_length: 5
+    reset: none

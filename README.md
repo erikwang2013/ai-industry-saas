@@ -115,16 +115,16 @@
 
 ## 项目宠物 · 垒垒（Leilei）
 
-<img src="site/assets/img/zh/pet/leilei-onduty.svg" width="150" alt="垒垒（Leilei）值守形态">
+<img src="assets/pet/zh/leilei-onduty.svg" width="150" alt="垒垒（Leilei）值守形态">
 
-**垒垒（Leilei）** 是 ai-industry-saas 的河狸：戴着底座蓝安全帽（六边形徽记），腰带挂着 7 个行业包方块，寓意把通用底座垒稳、把 7 个行业包一块块装上。五种形态跟着平台场景切换，十二种表情跟着你点；在[项目站点](https://package.erik.xyz/ai-industry-saas/)里它担任首屏主角、内页提示、404 页的巡检员，以及「只有宠物、没有文字」的返回顶部按钮。中英文各有一套独立图集（`site/assets/img/zh/pet/` 与 `site/assets/img/en/pet/`）。
+**垒垒（Leilei）** 是 ai-industry-saas 的河狸：戴着底座蓝安全帽（六边形徽记），腰带挂着 7 个行业包方块，寓意把通用底座垒稳、把 7 个行业包一块块装上。五种形态跟着平台场景切换，十二种表情跟着你点；在[项目站点](https://package.erik.xyz/ai-industry-saas/)里它担任首屏主角、内页提示、404 页的巡检员，以及「只有宠物、没有文字」的返回顶部按钮。项目单独保存一套宠物图集（`assets/pet/zh/` 与 `assets/pet/en/`），与站点图集分开使用。
 
 | 值守 `(⌐■_■)` | 装包 `(＾▽＾)` | 切换 `(・_・)?` | 巡检 `(⌐■_■)🔍` | 打盹 `(-_-)zZ` |
 |---|---|---|---|---|
-| <img src="site/assets/img/zh/pet/leilei-onduty.svg" width="80" alt="值守"> | <img src="site/assets/img/zh/pet/leilei-packs.svg" width="80" alt="装包"> | <img src="site/assets/img/zh/pet/leilei-switch.svg" width="80" alt="切换"> | <img src="site/assets/img/zh/pet/leilei-agent.svg" width="80" alt="巡检"> | <img src="site/assets/img/zh/pet/leilei-dozing.svg" width="80" alt="打盹"> |
+| <img src="assets/pet/zh/leilei-onduty.svg" width="80" alt="值守"> | <img src="assets/pet/zh/leilei-packs.svg" width="80" alt="装包"> | <img src="assets/pet/zh/leilei-switch.svg" width="80" alt="切换"> | <img src="assets/pet/zh/leilei-agent.svg" width="80" alt="巡检"> | <img src="assets/pet/zh/leilei-dozing.svg" width="80" alt="打盹"> |
 | 抱着通用底座模块待命 | 把 7 个行业包方块装上底座 | 双箭头卡片，执行受控切换与升级 | 戴耳麦拿放大镜，查看看板与问答 | 非工作时段安静休息 |
 
-十二种表情（`site/assets/img/zh/pet/expressions/*.svg`，英文版在 `site/assets/img/en/pet/expressions/`）：笑、欢乐、哭、沮丧、惊恐、愤怒、撒娇、卖萌、讨好、敲打、捂脸、吐舌头，每个 SVG 自带情绪特效与循环动画并遵循 `prefers-reduced-motion`。
+十二种表情（`assets/pet/zh/expressions/*.svg`，英文版在 `assets/pet/en/expressions/`）：笑、欢乐、哭、沮丧、惊恐、愤怒、撒娇、卖萌、讨好、敲打、捂脸、吐舌头，每个 SVG 自带情绪特效与循环动画并遵循 `prefers-reduced-motion`。
 
 ## 文档
 
@@ -137,4 +137,5 @@
   - [`03-流程表单通知审批与工具网关.md`](docs/详细功能设计/03-流程表单通知审批与工具网关.md)：表单与写回闸门、状态机、自动化、通知、审批、工具网关 S1-S10、服务托管页面与 Console API
   - [`04-Agent看板安全测试与7个行业包配置开发.md`](docs/详细功能设计/04-Agent看板安全测试与7个行业包配置开发.md)：Agent 运行时、看板与查询、安全合规、测试验收、7 包配置开发
 - [`docs/开发任务规划.md`](docs/开发任务规划.md)：分阶段任务清单（0.5-5 人天粒度）、依赖、里程碑、22 周/11 Sprint 排期、角色分配、工作量汇总与验收门禁
+- [`docs/实现进度.md`](docs/实现进度.md)：v2.1.0 实现进度（P0-P3 核心已落地模块、任务编号对照、本地运行与测试、已知缺口）
 - 关联仓库：[`../ai-industry`](../ai-industry)（自建版：Laravel + Filament + Vue3 H5 + PostgreSQL）

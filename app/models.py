@@ -1,0 +1,284 @@
+"""Control-plane runtime ORM models (B1/B4/B5/B6/B18/B20 + helpers)."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Optional
+
+from sqlalchemy import (
+    JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text,
+    UniqueConstraint, func, text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base, utcnow
+
+PK = BigInteger().with_variant(Integer, "sqlite")
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now(), nullable=False)
+
+
+class Tenant(TimestampMixin, Base):
+    __tablename__ = "tenants"
+    __table_args__ = (
+        UniqueConstraint("platform", "platform_tenant_key", name="uq_tenant_platform_key"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="provisioning", nullable=False, index=True)
+    platform: Mapped[str] = mapped_column(String(16), nullable=False)
+    platform_tenant_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Shanghai", nullable=False)
+    locale: Mapped[str] = mapped_column(String(16), default="zh-CN", nullable=False)
+    current_pack_id: Mapped[Optional[str]] = mapped_column(String(32))
+    current_pack_version: Mapped[Optional[str]] = mapped_column(String(20))
+    data_region: Mapped[Optional[str]] = mapped_column(String(32))
+    contact_name: Mapped[Optional[str]] = mapped_column(String(64))
+    contact_phone: Mapped[Optional[str]] = mapped_column(String(64))
+    contact_email: Mapped[Optional[str]] = mapped_column(String(128))
+
+
+class PackRegistry(TimestampMixin, Base):
+    __tablename__ = "pack_registry"
+    __table_args__ = (
+        UniqueConstraint("pack_id", "version", name="uq_pack_version"),
+        Index("idx_pack_status", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    version: Mapped[str] = mapped_column(String(20), nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    core_version_range: Mapped[str] = mapped_column(String(64), nullable=False)
+    manifest: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    manifest_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    signature: Mapped[Optional[str]] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
+    counts: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class TenantPackBinding(TimestampMixin, Base):
+    __tablename__ = "tenant_pack_binding"
+    __table_args__ = (
+        Index(
+            "uq_binding_active_tenant", "tenant_id", unique=True,
+            sqlite_where=text("binding_status IN ('installing','active','frozen','switching')"),
+            postgresql_where=text("binding_status IN ('installing','active','frozen','switching')"),
+        ),
+        Index("idx_binding_tenant_status", "tenant_id", "binding_status"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    pack_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    binding_status: Mapped[str] = mapped_column(String(16), default="installing", nullable=False)
+    resource_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
+    config_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    installed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    activated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class PackOperationRecord(TimestampMixin, Base):
+    __tablename__ = "pack_operation_record"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_operation_idempotency"),
+        Index("idx_operation_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    op_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    from_pack_id: Mapped[Optional[str]] = mapped_column(String(32))
+    from_version: Mapped[Optional[str]] = mapped_column(String(20))
+    to_pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    to_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    preview_report: Mapped[Optional[dict]] = mapped_column(JSON)
+    migration_log: Mapped[Optional[list]] = mapped_column(JSON)
+    approval_id: Mapped[Optional[str]] = mapped_column(String(64))
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    executed_by: Mapped[Optional[str]] = mapped_column(String(128))
+    rollback_point: Mapped[Optional[str]] = mapped_column(String(255))
+    confirm_token: Mapped[Optional[str]] = mapped_column(String(128))
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    error_message: Mapped[Optional[str]] = mapped_column(Text)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class JobRunState(TimestampMixin, Base):
+    __tablename__ = "job_run_state"
+    __table_args__ = (
+        UniqueConstraint("run_id", name="uq_job_run_id"),
+        UniqueConstraint("idempotency_key", name="uq_job_idempotency_key"),
+        UniqueConstraint("platform_event_id", name="uq_job_platform_event"),
+        Index("idx_job_key_status", "job_key", "status", "lock_expires_at"),
+        Index("idx_job_tenant_key", "tenant_id", "job_key", "last_run_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"))
+    job_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    run_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[Optional[str]] = mapped_column(String(160))
+    platform_event_id: Mapped[Optional[str]] = mapped_column(String(160))
+    lock_owner: Mapped[Optional[str]] = mapped_column(String(64))
+    lock_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    retries: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_run_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    cursor: Mapped[Optional[dict]] = mapped_column(JSON)
+    payload_summary: Mapped[Optional[dict]] = mapped_column(JSON)
+    error: Mapped[Optional[str]] = mapped_column(Text)
+    alert_flag: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class TenantPackOverride(TimestampMixin, Base):
+    __tablename__ = "tenant_pack_override"
+    __table_args__ = (Index("idx_override_tenant_pack_status", "tenant_id", "pack_id", "status"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    override_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    target_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    override_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False)
+    requested_by: Mapped[Optional[str]] = mapped_column(String(128))
+    approved_by: Mapped[Optional[str]] = mapped_column(String(128))
+    effective_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class PackInstalledAsset(TimestampMixin, Base):
+    __tablename__ = "pack_installed_asset"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "asset_type", "asset_key", name="uq_asset_tenant_type_key"),
+        Index("idx_asset_tenant_pack", "tenant_id", "pack_id", "pack_version"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    pack_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    asset_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    asset_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    platform_ref: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    checksum: Mapped[Optional[str]] = mapped_column(String(64))
+    meta: Mapped[Optional[dict]] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+
+
+class PackSnapshot(Base):
+    __tablename__ = "pack_snapshot"
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    operation_id: Mapped[Optional[int]] = mapped_column(ForeignKey("pack_operation_record.id", ondelete="SET NULL"))
+    snapshot_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    storage_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger)
+    row_counts: Mapped[Optional[dict]] = mapped_column(JSON)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
+class PlatformCredential(TimestampMixin, Base):
+    __tablename__ = "platform_credential"
+    __table_args__ = (UniqueConstraint("tenant_id", "platform", "credential_key", name="uq_credential_ref"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    platform: Mapped[str] = mapped_column(String(16), nullable=False)
+    credential_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    secret_ref: Mapped[str] = mapped_column(String(255), nullable=False)
+    scope: Mapped[Optional[dict]] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+
+
+class PlatformCapability(TimestampMixin, Base):
+    __tablename__ = "platform_capability"
+    __table_args__ = (UniqueConstraint("platform", "capability", name="uq_platform_capability"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    platform: Mapped[str] = mapped_column(String(16), nullable=False)
+    capability: Mapped[str] = mapped_column(String(64), nullable=False)
+    level: Mapped[str] = mapped_column(String(16), nullable=False)
+    detail: Mapped[Optional[dict]] = mapped_column(JSON)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+
+
+class PackInstalledDefinition(TimestampMixin, Base):
+    __tablename__ = "pack_installed_definition"
+    __table_args__ = (UniqueConstraint("tenant_id", "def_type", "code", name="uq_installed_definition"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    pack_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    def_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    body_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class ConsoleUser(TimestampMixin, Base):
+    __tablename__ = "console_user"
+    __table_args__ = (
+        Index("uq_console_user_tenant_username", text("coalesce(tenant_id, 0)"), "username", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    username: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class ConsoleSession(Base):
+    __tablename__ = "console_session"
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("console_user.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    ip: Mapped[Optional[str]] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
+class RuntimeAuditLog(Base):
+    """Append-only service-side audit fallback/mirror (B12 lives on platform tables)."""
+
+    __tablename__ = "runtime_audit_log"
+    __table_args__ = (Index("idx_runtime_audit_obj", "object_type", "object_id"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"))
+    actor_type: Mapped[str] = mapped_column(String(16), default="human", nullable=False)
+    actor_id: Mapped[Optional[str]] = mapped_column(String(128))
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_id: Mapped[Optional[str]] = mapped_column(String(128))
+    before_json: Mapped[Optional[dict]] = mapped_column(JSON)
+    after_json: Mapped[Optional[dict]] = mapped_column(JSON)
+    request_id: Mapped[Optional[str]] = mapped_column(String(64))
+    pack_id: Mapped[Optional[str]] = mapped_column(String(32))
+    pack_version: Mapped[Optional[str]] = mapped_column(String(20))
+    result: Mapped[str] = mapped_column(String(16), default="ok", nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)

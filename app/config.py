@@ -1,0 +1,50 @@
+"""Application configuration (environment-driven)."""
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "ai-industry-saas"
+    app_env: str = "development"
+    core_version: str = "1.0.0"
+
+    database_url: str = "sqlite:///./data/runtime.db"
+    secret_key: str = "dev-change-me-in-production"
+    session_cookie_name: str = "aiis_session"
+    session_ttl_seconds: int = 12 * 3600
+    confirm_token_ttl_seconds: int = 30 * 60
+    lock_timeout_seconds: int = 30
+
+    platform_callback_base: str = "https://localhost"
+    request_timeout_seconds: int = 10
+    scheduler_mode: str = "apscheduler"
+    scheduler_scan_interval_minutes: int = 10
+    llm_provider: str = "anthropic"
+
+    # Platform app credentials are stored as secret references, never plaintext in logs.
+    dingtalk_app_key_ref: str = "env:DINGTALK_APP_KEY"
+    dingtalk_app_secret_ref: str = "env:DINGTALK_APP_SECRET"
+    feishu_app_id_ref: str = "env:FEISHU_APP_ID"
+    feishu_app_secret_ref: str = "env:FEISHU_APP_SECRET"
+    wecom_corp_id_ref: str = "env:WECOM_CORP_ID"
+    wecom_secret_ref: str = "env:WECOM_SECRET"
+
+    # "memory" keeps the service runnable without platform accounts (tests/dev/demo).
+    adapter_mode: str = "memory"
+
+    # Bootstrap admin for first local run (change on first login).
+    bootstrap_admin_username: str = "admin"
+    bootstrap_admin_password: str = "admin123456"
+
+    pack_signature_required: bool = False
+    pack_signature_key: str = ""
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

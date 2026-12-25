@@ -1,0 +1,146 @@
+"""Console session auth API: login / logout / me."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.audit import audit_action
+from app.config import Settings
+from app.db import utcnow
+from app.errors import AppError, ErrorCode
+from app.models import ConsoleSession, ConsoleUser
+from app.security import (
+    generate_session_token, hash_token, is_locked, lock_remaining_seconds,
+    record_failed_login, reset_failed_login, verify_password,
+)
+from app.api.deps import get_current_user, get_db, get_settings_from_app
+from app.api.utils import api_ok
+
+router = APIRouter(prefix="/admin/api/auth", tags=["auth"])
+
+# Used to equalize timing when the username does not exist.
+_DUMMY_HASH = "pbkdf2_sha256$260000$" + "00" * 16 + "$" + "00" * 32
+
+
+def serialize_user(user: ConsoleUser) -> dict:
+    return {
+        "id": user.id,
+        "tenant_id": user.tenant_id,
+        "username": user.username,
+        "name": user.name,
+        "role": user.role,
+        "must_change_password": bool(user.must_change_password),
+        "status": user.status,
+        "last_login_at": user.last_login_at.isoformat() if isinstance(user.last_login_at, datetime) else None,
+    }
+
+
+def set_session_cookie(response: Response, settings: Settings, token: str) -> None:
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=token,
+        max_age=settings.session_ttl_seconds,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=settings.app_env == "production",
+    )
+
+
+def clear_session_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(key=settings.session_cookie_name, path="/")
+
+
+def authenticate(db: Session, settings: Settings, username: str, password: str, ip: str | None = None) -> tuple[ConsoleUser, str]:
+    username = (username or "").strip()
+    users = (
+        db.query(ConsoleUser)
+        .filter(ConsoleUser.username == username, ConsoleUser.status == "active")
+        .all()
+    )
+    invalid = AppError(ErrorCode.UNAUTHORIZED, "用户名或密码错误", 401)
+    if not users:
+        verify_password(password, _DUMMY_HASH)
+        raise invalid
+    now = utcnow()
+    matched: ConsoleUser | None = None
+    for user in users:
+        if is_locked(user, now):
+            continue
+        if verify_password(password, user.password_hash):
+            matched = user
+            break
+    if matched is None:
+        unlocked = [u for u in users if not is_locked(u, now)]
+        if not unlocked:
+            remaining = max(lock_remaining_seconds(u, now) for u in users)
+            raise AppError(
+                ErrorCode.UNAUTHORIZED, "账号已锁定，请稍后再试", 423,
+                headers={"Retry-After": str(max(remaining, 1))},
+            )
+        for user in unlocked:
+            record_failed_login(user, now)
+        db.commit()
+        audit_action(
+            db, actor=username, action="auth.login", object_type="console_user",
+            object_id=username, result="failed", reason="invalid_credentials",
+        )
+        raise invalid
+    reset_failed_login(matched)
+    matched.last_login_at = now
+    token = generate_session_token()
+    db.add(ConsoleSession(
+        user_id=matched.id,
+        token_hash=hash_token(token),
+        ip=ip,
+        expires_at=now + timedelta(seconds=settings.session_ttl_seconds),
+    ))
+    db.commit()
+    db.refresh(matched)
+    audit_action(
+        db, actor=matched, action="auth.login", object_type="console_user",
+        object_id=str(matched.id), tenant_id=matched.tenant_id, result="ok",
+    )
+    return matched, token
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+@router.post("/login")
+def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    settings = get_settings_from_app(request)
+    ip = request.client.host if request.client else None
+    user, token = authenticate(db, settings, body.username, body.password, ip=ip)
+    set_session_cookie(response, settings, token)
+    return api_ok(request, serialize_user(user))
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    settings = get_settings_from_app(request)
+    token = request.cookies.get(settings.session_cookie_name)
+    user = None
+    if token:
+        row = db.query(ConsoleSession).filter(ConsoleSession.token_hash == hash_token(token)).first()
+        if row is not None:
+            user = db.get(ConsoleUser, row.user_id)
+            db.delete(row)
+            db.commit()
+            if user is not None:
+                audit_action(
+                    db, actor=user, action="auth.logout", object_type="console_user",
+                    object_id=str(user.id), tenant_id=user.tenant_id,
+                )
+    clear_session_cookie(response, settings)
+    return api_ok(request, {"logged_out": True})
+
+
+@router.get("/me")
+def me(request: Request, user: ConsoleUser = Depends(get_current_user)):
+    return api_ok(request, serialize_user(user))

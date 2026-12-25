@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}管理后台{% endblock %} · ai-industry-saas</title>
+<style>
+  :root { --bg:#f5f7fb; --card:#fff; --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --brand:#2457d6; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
+  a { color:var(--brand); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  .topbar { display:flex; align-items:center; gap:24px; padding:12px 24px; background:#0f1f3d; color:#fff; }
+  .topbar a { color:#dbe6ff; }
+  .brand { font-weight:600; font-size:15px; }
+  .topbar nav { display:flex; gap:16px; flex:1; }
+  .topbar nav a.active { color:#fff; font-weight:600; }
+  .who { display:flex; align-items:center; gap:12px; color:#cbd5e1; }
+  .who form { margin:0; }
+  .who button { background:transparent; border:1px solid #475569; color:#e2e8f0; border-radius:6px; padding:4px 10px; cursor:pointer; }
+  main { max-width:1120px; margin:24px auto; padding:0 20px; }
+  h1 { font-size:20px; margin:0 0 16px; }
+  h2 { font-size:16px; margin:24px 0 12px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px; margin-bottom:24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .card .label { color:var(--muted); font-size:12px; }
+  .card .value { font-size:26px; font-weight:600; margin-top:6px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:20px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; background:#f9fafb; }
+  tr:last-child td { border-bottom:none; }
+  .empty { color:var(--muted); padding:16px 0; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; background:#eef2ff; color:#3730a3; }
+  .badge.ok { background:#dcfce7; color:var(--ok); }
+  .badge.warn { background:#fef3c7; color:var(--warn); }
+  .badge.bad { background:#fee2e2; color:var(--bad); }
+  .error { background:#fee2e2; color:var(--bad); border:1px solid #fecaca; border-radius:8px; padding:10px 12px; margin-bottom:14px; }
+  .muted { color:var(--muted); }
+  form.inline { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+  label.field { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  input, select { border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; font-size:14px; background:#fff; }
+  button.primary { background:var(--brand); color:#fff; border:none; border-radius:6px; padding:7px 14px; cursor:pointer; }
+</style>
+</head>
+<body>
+{% block body %}
+<header class="topbar">
+  <div class="brand">ai-industry-saas 管理后台</div>
+  {% if user %}
+  <nav>
+    <a href="/console/" class="{{ 'active' if active == 'dashboard' else '' }}">概览</a>
+    <a href="/console/tenants" class="{{ 'active' if active == 'tenants' else '' }}">租户</a>
+    <a href="/console/packs" class="{{ 'active' if active == 'packs' else '' }}">行业包</a>
+    <a href="/console/operations" class="{{ 'active' if active == 'operations' else '' }}">操作记录</a>
+  </nav>
+  <div class="who">
+    <span>{{ user.name }}（{{ role_label }}）</span>
+    <form method="post" action="/console/logout"><button type="submit">退出</button></form>
+  </div>
+  {% endif %}
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+{% endblock %}
+</body>
+</html>

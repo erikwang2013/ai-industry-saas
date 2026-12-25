@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}行业包{% endblock %}
+{% block content %}
+<h1>行业包</h1>
+<div class="panel">
+  {% if packs %}
+  <table>
+    <thead><tr><th>包标识</th><th>名称</th><th>版本</th><th>状态</th><th>底座版本范围</th><th>计数</th><th>发布时间</th></tr></thead>
+    <tbody>
+    {% for p in packs %}
+      <tr>
+        <td>{{ p.pack_id }}</td>
+        <td>{{ p.name }}</td>
+        <td>{{ p.version }}</td>
+        <td><span class="badge {{ 'ok' if p.status == 'published' else ('warn' if p.status == 'deprecated' else '') }}">{{ p.status }}</span></td>
+        <td><code>{{ p.core_version_range }}</code></td>
+        <td class="muted">{{ p.counts }}</td>
+        <td class="muted">{{ p.published_at or '-' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">暂无已发布行业包。可先通过 CLI 或 API 校验并发布行业包。</div>
+  {% endif %}
+</div>
+{% endblock %}

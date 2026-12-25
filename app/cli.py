@@ -1,0 +1,113 @@
+"""Management CLI: python -m app.cli {pack validate|publish|health, tenant list, serve}."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+
+from app.adapters.capabilities import seed_default_capabilities
+from app.audit import audit_action
+from app.config import get_settings
+from app.db import build_engine, init_db, make_session_factory
+from app.errors import AppError
+from app.security import ensure_bootstrap_admin
+from app.tenants import list_tenants, serialize_tenant
+
+
+def _print(data) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
+
+
+def _bootstrap(settings):
+    engine = build_engine(settings.database_url)
+    init_db(engine)
+    factory = make_session_factory(engine)
+    with factory() as db:
+        seed_default_capabilities(db)
+        ensure_bootstrap_admin(db, settings)
+    return engine, factory
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m app.cli", description="ai-industry-saas 管理命令行")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    pack = sub.add_parser("pack", help="行业包管理")
+    pack_sub = pack.add_subparsers(dest="pack_command", required=True)
+    p = pack_sub.add_parser("validate", help="校验行业包目录")
+    p.add_argument("dir")
+    p = pack_sub.add_parser("publish", help="发布行业包目录")
+    p.add_argument("dir")
+    p.add_argument("--signature", default=None)
+    p = pack_sub.add_parser("health", help="租户行业包健康检查")
+    p.add_argument("tenant_id", type=int)
+
+    tenant = sub.add_parser("tenant", help="租户管理")
+    tenant_sub = tenant.add_subparsers(dest="tenant_command", required=True)
+    tenant_sub.add_parser("list", help="列出全部租户")
+
+    serve = sub.add_parser("serve", help="启动 HTTP 服务")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    settings = get_settings()
+    try:
+        if args.command == "serve":
+            import uvicorn
+
+            from app.main import create_app
+
+            uvicorn.run(create_app(settings), host=args.host, port=args.port)
+            return 0
+
+        _engine, factory = _bootstrap(settings)
+        with factory() as db:
+            if args.command == "pack":
+                if args.pack_command == "health":
+                    from app.pack.installer import PackEngine
+
+                    result = asyncio.run(PackEngine(db).health(args.tenant_id))
+                    _print(result)
+                    return 0
+                from app.pack.registry import PackRegistryService
+
+                service = PackRegistryService(db)
+                if args.pack_command == "validate":
+                    _print(service.validate_dir(args.dir))
+                    return 0
+                if args.pack_command == "publish":
+                    pack = service.publish(args.dir, signature=args.signature)
+                    from app.api.admin import serialize_pack
+
+                    data = serialize_pack(pack)
+                    audit_action(
+                        db, actor="cli", action="pack.publish", object_type="pack",
+                        object_id=f"{data.get('pack_id')}@{data.get('version')}",
+                        pack_id=data.get("pack_id"), pack_version=data.get("version"),
+                        after={"status": data.get("status"),
+                               "manifest_checksum": data.get("manifest_checksum")},
+                    )
+                    _print(data)
+                    return 0
+            if args.command == "tenant" and args.tenant_command == "list":
+                _print([serialize_tenant(t) for t in list_tenants(db)])
+                return 0
+        return 0
+    except AppError as exc:
+        print(
+            json.dumps({"code": exc.code, "message": exc.message, "details": exc.details}, ensure_ascii=False),
+            file=sys.stderr,
+        )
+        return 1
+    except Exception as exc:  # noqa: BLE001 - CLI boundary
+        print(json.dumps({"code": "INTERNAL_ERROR", "message": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

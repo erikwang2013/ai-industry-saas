@@ -1,0 +1,436 @@
+entities:
+  # ---------- 核心业务表 D1-D13 ----------
+  - key: mold_project
+    name: D1
+    label: 项目主表
+    main_object: true
+    fields:
+      - {key: mold_no, label: 模号, type: string, required: true, unique: true, meta: {coding_rule: mold_no}}
+      - {key: customer, label: 客户, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 客户}}
+      - {key: contract_no, label: 合同号, type: string, required: true, unique: false}
+      - {key: mold_type, label: 模具类型, type: enum, required: true, unique: false, options: [注塑模具, 压铸模具, 冲压模具, 挤出模具, 其他], meta: {dict: mold_type}}
+      - {key: project_manager, label: 项目经理, type: user, required: true, unique: false}
+      - {key: start_time, label: 启动时间, type: date, required: true, unique: false}
+      - {key: plan_finish, label: 预计完成时间, type: datetime, required: false, unique: false}
+      - {key: status, label: 当前状态, type: enum, required: true, unique: false, options: [设计中, 采购中, 待产能评估, 生产中, 待交付确认, 已完成, 已暂停, 已终止], meta: {dict: project_status, default: 设计中}}
+      - {key: production_type, label: 生产方式, type: enum, required: false, unique: false, options: [internal, external], meta: {dict: production_type, labels: {internal: 内部, external: 外发}}}
+      - {key: decision_maker, label: 生产决策人, type: user, required: false, unique: false}
+      - {key: decision_time, label: 生产决策时间, type: datetime, required: false, unique: false}
+      - {key: dfm_finish_time, label: DFM 完成时间, type: datetime, required: false, unique: false}
+      - {key: assembly_finish_time, label: 装配完成时间, type: datetime, required: false, unique: false}
+      - {key: assembly_confirmer, label: 装配确认人, type: user, required: false, unique: false}
+      - {key: material_list, label: 定料单附件, type: attachment, required: false, unique: false, meta: {source_entity: design_task, note: 定料单任务完成后同步/关联的定料单附件}}
+      - {key: ai_summary, label: AI 项目摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_summary}}
+      - {key: frozen, label: 冻结状态, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: freeze_note, label: 解冻/冻结记录, type: text, required: false, unique: false}
+      - {key: notes, label: 备注, type: text, required: false, unique: false}
+
+  - key: design_task
+    name: D2
+    label: 设计任务表
+    main_object: false
+    fields:
+      - {key: task_no, label: 任务单号, type: string, required: true, unique: true, meta: {coding_rule: design_task_no}}
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: task_type, label: 任务类型, type: enum, required: true, unique: false, options: [DFM, 3D, 2D, 定料单], meta: {dict: design_task_type}}
+      - {key: assignee, label: 负责人, type: user, required: false, unique: false}
+      - {key: plan_start, label: 计划开始, type: datetime, required: false, unique: false}
+      - {key: plan_finish, label: 计划完成, type: datetime, required: false, unique: false}
+      - {key: actual_start, label: 实际开始, type: datetime, required: false, unique: false}
+      - {key: actual_finish, label: 实际完成, type: datetime, required: false, unique: false}
+      - {key: attachment, label: 设计附件, type: attachment, required: false, unique: false, meta: {note: 3D/2D 文件使用云盘链接或对象存储}}
+      - {key: material_list, label: 定料单附件, type: attachment, required: false, unique: false, meta: {required_on_task_type: 定料单}}
+      - {key: task_status, label: 任务状态, type: enum, required: true, unique: false, options: [待接收, 已开始, 已完成, 已取消], meta: {default: 待接收}}
+      - {key: is_overdue, label: 超时状态, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: overdue_reason, label: 超时原因, type: text, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: purchase_order
+    name: D3
+    label: 采购单表
+    main_object: false
+    fields:
+      - {key: order_no, label: 采购单号, type: string, required: true, unique: true, meta: {coding_rule: purchase_no}}
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: purchase_category, label: 采购分类, type: enum, required: true, unique: false, options: [模胚, 热流道, 钢料, 配件], meta: {dict: purchase_category}}
+      - {key: buyer, label: 采购员, type: user, required: false, unique: false}
+      - {key: supplier, label: 供应商, type: reference, required: false, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: supplier_contact, label: 联系方式, type: string, required: false, unique: false}
+      - {key: quantity, label: 数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: unit, label: 单位, type: string, required: false, unique: false}
+      - {key: order_date, label: 下单日期, type: date, required: false, unique: false}
+      - {key: plan_delivery, label: 当前计划交期, type: date, required: false, unique: false, meta: {note: 由 D22 最新已审批交期变更更新}}
+      - {key: arrival_status, label: 到货状态, type: enum, required: true, unique: false, options: [未到, 部分到货, 已到齐], meta: {dict: arrival_status, default: 未到}}
+      - {key: received_qty, label: 累计实收数量, type: decimal, required: false, unique: false, meta: {computed: true, note: 由 D4 收货记录汇总}}
+      - {key: attachment, label: 采购单附件, type: attachment, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: warehouse_receipt
+    name: D4
+    label: 仓库收货表
+    main_object: false
+    fields:
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: purchase_order, label: 采购单, type: reference, required: true, unique: false, ref: purchase_order, meta: {ref_field: order_no}}
+      - {key: batch_no, label: 收货批次, type: string, required: false, unique: false, meta: {note: 一单多收分批标识}}
+      - {key: received_qty, label: 实收数量, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: actual_arrival_time, label: 实际到货时间, type: datetime, required: true, unique: false}
+      - {key: delivery_note, label: 送货单附件, type: attachment, required: true, unique: false}
+      - {key: inspection_report, label: 质检单附件, type: attachment, required: true, unique: false}
+      - {key: inspection_result, label: 质检结果, type: enum, required: true, unique: false, options: [合格, 不合格, 让步接收, 待检], meta: {dict: inspection_result}}
+      - {key: nonconforming_handling, label: 不合格处理, type: text, required: false, unique: false}
+      - {key: receiver, label: 收货人, type: user, required: true, unique: false}
+      - {key: kitting_status, label: 齐套状态, type: enum, required: true, unique: false, options: [未齐套, 已齐套], meta: {default: 未齐套}}
+
+  - key: programming_task
+    name: D5
+    label: 编程任务表
+    main_object: false
+    fields:
+      - {key: task_no, label: 编程任务单号, type: string, required: true, unique: true, meta: {coding_rule: programming_task_no}}
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: programmer, label: 程序员, type: user, required: false, unique: false}
+      - {key: plan_start, label: 计划开始, type: datetime, required: false, unique: false}
+      - {key: plan_finish, label: 计划完成, type: datetime, required: false, unique: false}
+      - {key: actual_start, label: 实际开始, type: datetime, required: false, unique: false}
+      - {key: actual_finish, label: 实际完成, type: datetime, required: false, unique: false}
+      - {key: task_status, label: 任务状态, type: enum, required: true, unique: false, options: [待分配, 待接收, 已开始, 已完成, 已取消], meta: {default: 待分配}}
+      - {key: is_overdue, label: 超时状态, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: overdue_reason, label: 超时原因, type: text, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: production_schedule
+    name: D6
+    label: 生产排程表
+    main_object: false
+    fields:
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: part_no, label: 零件号, type: reference, required: true, unique: false, ref: mold_part_bom, meta: {ref_field: part_no}}
+      - {key: machine_no, label: 机器编号, type: reference, required: true, unique: false, ref: equipment, meta: {ref_field: machine_no}}
+      - {key: process_code, label: 工序, type: reference, required: true, unique: false, ref: mold_process_dict, meta: {ref_field: process_code}}
+      - {key: plan_start, label: 计划开始, type: datetime, required: true, unique: false}
+      - {key: plan_finish, label: 计划结束, type: datetime, required: true, unique: false}
+      - {key: planned_hours, label: 预计工时, type: decimal, required: true, unique: false, meta: {min: 0, exclusive_min: true}}
+      - {key: schedule_status, label: 排程状态, type: enum, required: true, unique: false, options: [待排程, 已排程, 进行中, 已完成, 已取消], meta: {default: 待排程}}
+      - {key: conflict_flag, label: 排程冲突, type: boolean, required: false, unique: false, meta: {computed: true, default: false}}
+      - {key: delivery_impact, label: 交期影响, type: text, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: work_time_record
+    name: D7
+    label: 工时记录表
+    main_object: false
+    fields:
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: part_no, label: 零件号, type: reference, required: false, unique: false, ref: mold_part_bom, meta: {ref_field: part_no}}
+      - {key: machine_no, label: 机器编号, type: reference, required: true, unique: false, ref: equipment, meta: {ref_field: machine_no}}
+      - {key: operator, label: 操作工, type: user, required: true, unique: false}
+      - {key: start_time, label: 上机时间, type: datetime, required: true, unique: false}
+      - {key: end_time, label: 下机时间, type: datetime, required: false, unique: false}
+      - {key: actual_hours, label: 实际工时, type: decimal, required: false, unique: false, meta: {computed: true, min: 0, max: 24}}
+      - {key: is_backfill, label: 补录标记, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: abnormal_flag, label: 异常标记, type: boolean, required: false, unique: false, meta: {computed: true, default: false}}
+      - {key: abnormal_note, label: 异常说明, type: text, required: false, unique: false}
+      - {key: abnormal_photo, label: 异常照片, type: attachment, required: false, unique: false}
+
+  - key: equipment
+    name: D8
+    label: 设备表
+    main_object: false
+    fields:
+      - {key: machine_no, label: 机器编号, type: string, required: true, unique: true}
+      - {key: machine_type, label: 机器类型, type: enum, required: true, unique: false, options: [CNC, EDM, 线切割, 磨床, 钻床, 装配工位], meta: {dict: equipment_type}}
+      - {key: department, label: 所属部门, type: string, required: false, unique: false}
+      - {key: daily_available_hours, label: 每日可用工时, type: decimal, required: true, unique: false, meta: {min: 0, default: 8}}
+      - {key: status, label: 当前状态, type: enum, required: true, unique: false, options: [可用, 占用, 维修, 停用], meta: {default: 可用}}
+      - {key: maintenance_status, label: 维护状态, type: enum, required: true, unique: false, options: [正常, 待维护, 维护中], meta: {default: 正常}}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+
+  - key: outsourcing_record
+    name: D9
+    label: 外发记录表
+    main_object: false
+    fields:
+      - {key: outsource_no, label: 外发单号, type: string, required: true, unique: true, meta: {coding_rule: outsourcing_no}}
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: outsource_content, label: 外发内容, type: text, required: true, unique: false}
+      - {key: supplier, label: 供应商, type: reference, required: true, unique: false, ref: base_partner_master, meta: {ref_field: code, partner_type: 供应商}}
+      - {key: issue_date, label: 发出日期, type: date, required: true, unique: false}
+      - {key: plan_finish, label: 当前计划完成, type: date, required: false, unique: false, meta: {note: 由 D22 最新已审批交期变更更新}}
+      - {key: actual_return_date, label: 实际接回, type: date, required: false, unique: false}
+      - {key: owner, label: 负责人, type: user, required: true, unique: false, meta: {dynamic_auth: 本人负责记录}}
+      - {key: inspection_result, label: 质检结果, type: enum, required: false, unique: false, options: [合格, 不合格, 让步接收, 待检], meta: {dict: inspection_result}}
+      - {key: abnormal_note, label: 异常说明, type: text, required: false, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+      - {key: record_status, label: 记录状态, type: enum, required: true, unique: false, options: [有效, 取消, 作废], meta: {dict: record_status, default: 有效}}
+
+  - key: unplanned_change
+    name: D10
+    label: 计划外变更表
+    main_object: false
+    fields:
+      - {key: change_no, label: 变更单号, type: string, required: true, unique: true, meta: {coding_rule: change_no}}
+      - {key: change_type, label: 变更类型, type: enum, required: true, unique: false, options: [计划外变更, 项目暂停, 项目终止, 任务改期, 采购/外发取消, 作废, 更正], meta: {dict: change_type}}
+      - {key: reason, label: 原因, type: text, required: true, unique: false}
+      - {key: description, label: 说明, type: text, required: false, unique: false}
+      - {key: initiator, label: 发起人, type: user, required: true, unique: false}
+      - {key: related_object, label: 关联对象, type: string, required: true, unique: false, meta: {refs: [mold_project, production_schedule, design_task, purchase_order, outsourcing_record]}}
+      - {key: mold_no, label: 影响项目, type: reference, required: false, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: before_value, label: 变更前值, type: text, required: false, unique: false}
+      - {key: after_value, label: 变更后值, type: text, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: false, unique: false, meta: {routing: B14}}
+      - {key: approval_status, label: 审批状态, type: enum, required: true, unique: false, options: [待审批, 审批中, 已通过, 已驳回, 已撤回], meta: {default: 待审批}}
+      - {key: ai_impact_summary, label: AI 影响摘要, type: text, required: false, unique: false, meta: {ai_writable: true, ai_tool: update_ai_impact_summary}}
+      - {key: responsibility_ref, label: 责任判定关联, type: reference, required: false, unique: false, ref: mold_responsibility_record}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+
+  - key: delivery_acceptance
+    name: D11
+    label: 交付验收表
+    main_object: false
+    fields:
+      - {key: delivery_no, label: 交付单号, type: string, required: true, unique: true, meta: {coding_rule: delivery_no}}
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: delivery_date, label: 交付日期, type: date, required: true, unique: false}
+      - {key: acceptance_status, label: 客户验收状态, type: enum, required: true, unique: false, options: [待验收, 验收通过, 验收不通过, 有条件通过], meta: {default: 待验收}}
+      - {key: issue_note, label: 问题记录, type: text, required: false, unique: false}
+      - {key: attachment, label: 交付附件, type: attachment, required: false, unique: false}
+      - {key: close_confirmer, label: 关闭确认人, type: user, required: false, unique: false}
+      - {key: close_time, label: 关闭时间, type: datetime, required: false, unique: false}
+
+  - key: mold_notification_rule
+    name: D12
+    label: 通知规则表
+    main_object: false
+    fields:
+      - {key: rule_code, label: 规则编码, type: string, required: true, unique: true}
+      - {key: trigger_node, label: 触发节点, type: string, required: true, unique: false}
+      - {key: receiver_roles, label: 接收角色, type: text, required: true, unique: false, meta: {note: 逗号分隔 R 编码}}
+      - {key: receiver_users, label: 接收人, type: text, required: false, unique: false}
+      - {key: channels, label: 通知通道, type: text, required: true, unique: false}
+      - {key: enabled, label: 是否启用, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: template_code, label: 通知模板, type: string, required: true, unique: false, meta: {refs: B8}}
+      - {key: quiet_hours, label: 静默时段, type: string, required: false, unique: false, meta: {default: "20:00-08:00"}}
+      - {key: digest_strategy, label: 汇总策略, type: enum, required: true, unique: false, options: [实时, 每日汇总], meta: {default: 实时}}
+      - {key: advance_days, label: 提前天数, type: integer, required: false, unique: false, meta: {default: 3}}
+      - {key: threshold, label: 阈值, type: text, required: false, unique: false}
+      - {key: escalate_roles, label: 升级对象, type: text, required: false, unique: false}
+      - {key: escalate_hours, label: 升级时限, type: integer, required: false, unique: false, meta: {default: 48}}
+      - {key: need_receipt, label: 是否需回执, type: boolean, required: false, unique: false, meta: {default: false}}
+      - {key: fallback_channel, label: 降级通道, type: string, required: false, unique: false}
+      - {key: channel_alert, label: 通道故障告警, type: boolean, required: false, unique: false, meta: {default: true}}
+
+  - key: base_operation_log
+    name: D13
+    label: 操作日志表（B12）
+    main_object: false
+    fields:
+      - {key: object_type, label: 操作对象类型, type: string, required: true, unique: false}
+      - {key: object_id, label: 操作对象 ID, type: string, required: false, unique: false}
+      - {key: mold_no, label: 模号, type: reference, required: false, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: business_no, label: 业务单号, type: string, required: false, unique: false}
+      - {key: platform, label: 平台标识, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 自建]}
+      - {key: actor, label: 操作人, type: user, required: false, unique: false}
+      - {key: actor_type, label: 操作来源, type: enum, required: true, unique: false, options: [人工, 自动化, AI Agent]}
+      - {key: action, label: 动作, type: string, required: true, unique: false}
+      - {key: before_value, label: 变更前值, type: text, required: false, unique: false}
+      - {key: after_value, label: 变更后值, type: text, required: false, unique: false}
+      - {key: request_id, label: 请求 ID, type: string, required: false, unique: false}
+      - {key: approval_ref, label: 关联审批/业务单号, type: string, required: false, unique: false}
+      - {key: result, label: 结果, type: enum, required: true, unique: false, options: [成功, 拒绝, 失败]}
+      - {key: is_sensitive, label: 敏感操作标记, type: boolean, required: false, unique: false, meta: {default: false, note: 敏感查询/下载/导出/打印}}
+      - {key: occurred_at, label: 操作时间, type: datetime, required: true, unique: false}
+
+  # ---------- 支撑与基础表 D14-D25 ----------
+  - key: base_notification_outbox
+    name: D14
+    label: 通知发件箱与发送记录（B9）
+    main_object: false
+    fields:
+      - {key: rule_id, label: 规则 ID, type: reference, required: false, unique: false, ref: mold_notification_rule, meta: {ref_field: rule_code}}
+      - {key: dedupe_key, label: 去重键, type: string, required: true, unique: true, meta: {format: "规则+对象+日期"}}
+      - {key: recipient, label: 接收人, type: user, required: true, unique: false}
+      - {key: channel, label: 通道, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: fallback_channel, label: 降级通道, type: enum, required: false, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: template_code, label: 模板编码, type: string, required: false, unique: false}
+      - {key: content, label: 内容摘要, type: text, required: false, unique: false}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [待发, 已发, 送达, 失败], meta: {default: 待发}}
+      - {key: retry_count, label: 重试次数, type: integer, required: true, unique: false, meta: {default: 0}}
+      - {key: error, label: 错误, type: text, required: false, unique: false}
+      - {key: scheduled_at, label: 计划发送时间, type: datetime, required: false, unique: false}
+      - {key: sent_at, label: 发送时间, type: datetime, required: false, unique: false}
+      - {key: delivered_at, label: 送达时间, type: datetime, required: false, unique: false}
+      - {key: receipt, label: 回执, type: text, required: false, unique: false}
+      - {key: read_status, label: 已读状态, type: enum, required: true, unique: false, options: [未读, 已读], meta: {default: 未读}}
+      - {key: read_at, label: 已读时间, type: datetime, required: false, unique: false}
+      - {key: object_ref, label: 关联对象, type: string, required: false, unique: false, meta: {note: 模号/业务记录跳转引用}}
+
+  - key: base_agent_run
+    name: D15
+    label: Agent 运行与报告（B13）
+    main_object: false
+    fields:
+      - {key: agent_code, label: Agent 编码, type: string, required: true, unique: false}
+      - {key: trigger_type, label: 触发方式, type: enum, required: true, unique: false, options: [定时, 事件, 问答]}
+      - {key: trigger_source, label: 触发来源, type: string, required: false, unique: false}
+      - {key: model, label: 模型, type: string, required: false, unique: false}
+      - {key: input_summary, label: 输入摘要, type: text, required: false, unique: false}
+      - {key: output_json, label: 输出 JSON, type: text, required: false, unique: false}
+      - {key: report_type, label: 报告类型, type: enum, required: false, unique: false, options: [日报, 周报, 约谈摘要, 结案报告, 摘要, 复盘, 问答]}
+      - {key: status, label: 状态, type: enum, required: true, unique: false, options: [运行中, 成功, 失败, schema_failed]}
+      - {key: error, label: 错误, type: text, required: false, unique: false}
+      - {key: token_usage, label: token 用量, type: integer, required: false, unique: false}
+      - {key: feedback, label: 人工反馈, type: enum, required: false, unique: false, options: [采纳, 驳回, 修正]}
+      - {key: feedback_note, label: 修正备注, type: text, required: false, unique: false}
+      - {key: started_at, label: 开始时间, type: datetime, required: true, unique: false}
+      - {key: finished_at, label: 结束时间, type: datetime, required: false, unique: false}
+      - {key: object_ref, label: 关联对象, type: string, required: false, unique: false}
+
+  - key: base_partner_master
+    name: D16
+    label: 供应商/客户主数据（B17）
+    main_object: false
+    fields:
+      - {key: code, label: 编码, type: string, required: true, unique: true, meta: {coding_rule: partner_no}}
+      - {key: name, label: 名称, type: string, required: true, unique: false}
+      - {key: partner_type, label: 类型, type: enum, required: true, unique: false, options: [供应商, 客户]}
+      - {key: category, label: 类别, type: enum, required: true, unique: false, options: [模胚, 热流道, 钢料, 配件, 外协, 客户, 其他]}
+      - {key: contact, label: 联系人, type: string, required: false, unique: false}
+      - {key: contact_info, label: 联系方式, type: string, required: false, unique: false}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: cooperation_stats, label: 历史合作统计, type: text, required: false, unique: false, meta: {note: 交期/质量统计}}
+
+  - key: mold_process_dict
+    name: D17
+    label: 工序/工艺路线字典
+    main_object: false
+    fields:
+      - {key: process_code, label: 工序编码, type: string, required: true, unique: true}
+      - {key: process_name, label: 工序名称, type: string, required: true, unique: false}
+      - {key: applicable_equipment_type, label: 适用设备类型, type: string, required: false, unique: false}
+      - {key: standard_hours, label: 标准工时, type: decimal, required: false, unique: false, meta: {min: 0}}
+      - {key: default_seq, label: 默认顺序, type: integer, required: false, unique: false, meta: {min: 1}}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+
+  - key: mold_part_bom
+    name: D18
+    label: 零件/BOM 清单
+    main_object: false
+    fields:
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: part_no, label: 零件号, type: string, required: true, unique: false, meta: {unique_with: [mold_no]}}
+      - {key: part_name, label: 零件名称, type: string, required: true, unique: false}
+      - {key: material, label: 材质, type: enum, required: false, unique: false, options: [S136, H13, NAK80, 718, 其他]}
+      - {key: quantity, label: 数量, type: integer, required: true, unique: false, meta: {min: 1, default: 1}}
+      - {key: process_route, label: 工序路线, type: text, required: false, unique: false, meta: {refs: mold_process_dict}}
+      - {key: design_task_ref, label: 关联设计任务, type: reference, required: false, unique: false, ref: design_task, meta: {ref_field: task_no}}
+      - {key: schedule_ref, label: 关联排程, type: reference, required: false, unique: false, ref: production_schedule}
+      - {key: enabled, label: 启用状态, type: boolean, required: true, unique: false, meta: {default: true}}
+
+  - key: base_work_calendar
+    name: D19
+    label: 工作日历/班次表（B15）
+    main_object: false
+    fields:
+      - {key: work_date, label: 日期, type: date, required: true, unique: false}
+      - {key: is_workday, label: 是否工作日, type: boolean, required: true, unique: false}
+      - {key: day_type, label: 日期类型, type: enum, required: true, unique: false, options: [工作日, 节假日, 休息日]}
+      - {key: shift, label: 班次, type: string, required: false, unique: false}
+      - {key: shift_start, label: 班次开始时间, type: string, required: false, unique: false, meta: {format: "HH:mm"}}
+      - {key: shift_end, label: 班次结束时间, type: string, required: false, unique: false, meta: {format: "HH:mm"}}
+      - {key: available_hours, label: 每日可用工时, type: decimal, required: true, unique: false, meta: {min: 0}}
+      - {key: exception_scope, label: 部门/设备例外, type: string, required: false, unique: false}
+
+  - key: mold_responsibility_record
+    name: D20
+    label: 责任判定记录
+    main_object: false
+    fields:
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: related_object, label: 关联对象, type: string, required: true, unique: false, meta: {refs: [mold_project, design_task, unplanned_change, work_time_record, production_schedule]}}
+      - {key: responsibility_type, label: 责任类型, type: enum, required: true, unique: false, options: [设计, 采购, 供应商, 生产, 外协, 其他], meta: {dict: responsibility_type}}
+      - {key: responsible_party_type, label: 责任方类型, type: enum, required: true, unique: false, options: [部门, 个人, 供应商], meta: {dict: responsible_party_type}}
+      - {key: responsible_party, label: 责任方, type: string, required: true, unique: false}
+      - {key: basis, label: 判定依据, type: text, required: true, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+      - {key: judge, label: 判定人, type: user, required: true, unique: false}
+      - {key: confirm_status, label: 确认状态, type: enum, required: true, unique: false, options: [待确认, 已确认, 已复核, 已驳回], meta: {default: 待确认}}
+      - {key: confirm_time, label: 确认时间, type: datetime, required: false, unique: false}
+      - {key: confirmer, label: 确认人, type: user, required: false, unique: false, meta: {dynamic_auth: 本人确认记录, default_role: R8}}
+      - {key: change_ref, label: 关联变更, type: reference, required: false, unique: false, ref: unplanned_change, meta: {ref_field: change_no}}
+
+  - key: base_approval_record
+    name: D21
+    label: 审批记录（B11）
+    main_object: false
+    fields:
+      - {key: business_type, label: 业务类型, type: enum, required: true, unique: false, options: [计划外变更, 交期变更, 责任判定, 生产决策, 其他]}
+      - {key: business_id, label: 业务 ID, type: string, required: true, unique: false}
+      - {key: business_no, label: 业务单号, type: string, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: true, unique: false}
+      - {key: action, label: 动作, type: enum, required: true, unique: false, options: [同意, 驳回, 转交, 撤回, 超时提醒]}
+      - {key: opinion, label: 意见, type: text, required: false, unique: false}
+      - {key: original_approver, label: 原审批人, type: user, required: false, unique: false}
+      - {key: action_time, label: 时间, type: datetime, required: true, unique: false}
+      - {key: request_id, label: 请求 ID, type: string, required: false, unique: false}
+      - {key: related_ref, label: 关联业务记录, type: string, required: false, unique: false, meta: {note: 关联 D10/D20/D22}}
+
+  - key: mold_delivery_change
+    name: D22
+    label: 交期变更记录
+    main_object: false
+    fields:
+      - {key: change_no, label: 交期变更单号, type: string, required: true, unique: true, meta: {coding_rule: delivery_change_no}}
+      - {key: business_type, label: 业务类型, type: enum, required: true, unique: false, options: [采购单, 外发]}
+      - {key: business_id, label: 业务 ID, type: string, required: true, unique: false}
+      - {key: mold_no, label: 模号, type: reference, required: true, unique: false, ref: mold_project, meta: {ref_field: mold_no}}
+      - {key: old_plan_date, label: 原计划交期, type: date, required: true, unique: false}
+      - {key: new_plan_date, label: 新计划交期, type: date, required: true, unique: false}
+      - {key: delay_reason, label: 延期原因, type: text, required: true, unique: false}
+      - {key: applicant, label: 申请人, type: user, required: true, unique: false}
+      - {key: attachment, label: 附件, type: attachment, required: false, unique: false}
+      - {key: approval_status, label: 审批状态, type: enum, required: true, unique: false, options: [待审批, 审批中, 已通过, 已驳回, 已撤回], meta: {default: 待审批}}
+      - {key: approval_ref, label: 审批记录, type: reference, required: false, unique: false, ref: base_approval_record}
+      - {key: impact_assessment, label: 影响评估, type: text, required: false, unique: false}
+      - {key: effective_time, label: 生效时间, type: datetime, required: false, unique: false}
+
+  - key: base_sys_config
+    name: D23
+    label: 系统参数与编码规则（B14）
+    main_object: false
+    fields:
+      - {key: scope, label: 作用域, type: enum, required: true, unique: false, options: [租户, 行业包], meta: {default: 行业包}}
+      - {key: config_type, label: 配置类型, type: enum, required: true, unique: false, options: [编码规则, 审批路由, 阈值, 留存期限, 通知默认, 枚举字典, 其他]}
+      - {key: param_key, label: 参数键, type: string, required: true, unique: false, meta: {unique_with: [scope, param_key]}}
+      - {key: param_value, label: 参数值, type: text, required: true, unique: false}
+      - {key: description, label: 说明, type: text, required: false, unique: false}
+      - {key: version, label: 版本, type: integer, required: true, unique: false, meta: {default: 1}}
+      - {key: updated_by, label: 更新人, type: user, required: false, unique: false}
+      - {key: updated_time, label: 更新时间, type: datetime, required: false, unique: false}
+
+  - key: base_data_request
+    name: D24
+    label: 数据请求与销毁记录（B16）
+    main_object: false
+    fields:
+      - {key: request_type, label: 请求类型, type: enum, required: true, unique: false, options: [数据主体访问, 数据主体更正, 数据主体删除, 退租删除, 到期清理]}
+      - {key: target_object, label: 对象, type: text, required: true, unique: false}
+      - {key: applicant, label: 申请人, type: user, required: true, unique: false}
+      - {key: process_steps, label: 处理步骤, type: text, required: false, unique: false}
+      - {key: approver, label: 审批人, type: user, required: true, unique: false}
+      - {key: completed_time, label: 完成时间, type: datetime, required: false, unique: false}
+      - {key: deletion_proof, label: 删除证明附件, type: attachment, required: false, unique: false}
+      - {key: result, label: 结果, type: enum, required: true, unique: false, options: [待处理, 处理中, 已完成, 已驳回], meta: {default: 待处理}}
+
+  - key: base_notification_preference
+    name: D25
+    label: 用户通知偏好（B10）
+    main_object: false
+    fields:
+      - {key: user, label: 用户, type: user, required: true, unique: false}
+      - {key: rule_node, label: 规则/节点, type: string, required: true, unique: false}
+      - {key: subscribed, label: 是否订阅, type: boolean, required: true, unique: false, meta: {default: true}}
+      - {key: quiet_hours, label: 免打扰时段, type: string, required: false, unique: false, meta: {default: "20:00-08:00"}}
+      - {key: preferred_channel, label: 首选通道, type: enum, required: true, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: fallback_channel, label: 降级通道, type: enum, required: false, unique: false, options: [钉钉, 企业微信, 飞书, 站内, 邮件, 短信]}
+      - {key: mandatory_locked, label: 必达锁定, type: boolean, required: false, unique: false, meta: {computed: true, default: false, note: 审批与关键告警为必达，不可关闭}}

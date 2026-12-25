@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}概览{% endblock %}
+{% block content %}
+<h1>概览</h1>
+<div class="cards">
+  <div class="card"><div class="label">租户数</div><div class="value">{{ tenant_count }}</div></div>
+  <div class="card"><div class="label">已发布行业包</div><div class="value">{{ published_pack_count }}</div></div>
+  <div class="card"><div class="label">操作记录</div><div class="value">{{ operation_count }}</div></div>
+</div>
+<div class="panel">
+  <h2 style="margin-top:0;">最近操作</h2>
+  {% if operations %}
+  <table>
+    <thead><tr><th>ID</th><th>租户</th><th>类型</th><th>行业包</th><th>状态</th><th>发起人</th><th>创建时间</th></tr></thead>
+    <tbody>
+    {% for op in operations %}
+      <tr>
+        <td>{{ op.id }}</td>
+        <td>{{ op.tenant_id }}</td>
+        <td>{{ op.op_type }}</td>
+        <td>{{ op.to_pack }}</td>
+        <td><span class="badge">{{ op.status }}</span></td>
+        <td>{{ op.requested_by }}</td>
+        <td class="muted">{{ op.created_at or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">暂无操作记录。可从「租户」页面创建租户，并在「行业包」页面查看已发布行业包。</div>
+  {% endif %}
+</div>
+{% endblock %}

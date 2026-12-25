@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if data %}{{ data.dashboard.name }}{% else %}看板{% endif %} · {{ tenant_code }}</title>
+<style>
+  :root { --bg:#f5f7fb; --card:#fff; --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --brand:#2457d6; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
+  main { max-width:1080px; margin:0 auto; padding:18px 14px 40px; }
+  .head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:14px; }
+  h1 { font-size:20px; margin:0; }
+  .muted { color:var(--muted); font-size:12px; }
+  .error { background:#fee2e2; color:var(--bad); border:1px solid #fecaca; border-radius:8px; padding:10px 12px; margin-bottom:14px; }
+  .widget { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+  .widget h2 { font-size:15px; margin:0 0 10px; display:flex; gap:8px; align-items:center; }
+  .tag { font-size:11px; font-weight:400; color:#3730a3; background:#eef2ff; border-radius:999px; padding:1px 8px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; }
+  .kpi { background:#f9fafb; border:1px solid var(--line); border-radius:9px; padding:10px 12px; }
+  .kpi .k { color:var(--muted); font-size:12px; word-break:break-all; }
+  .kpi .v { font-size:22px; font-weight:600; margin-top:4px; }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { font-size:12px; color:var(--muted); background:#f9fafb; }
+  tr:last-child td { border-bottom:none; }
+  .empty { color:var(--muted); padding:8px 0; }
+</style>
+</head>
+<body>
+<main>
+  {% if error and not data %}
+  <div class="error">{{ error }}</div>
+  {% else %}
+  <div class="head">
+    <h1>{{ data.dashboard.name }}</h1>
+    <span class="muted">租户 {{ tenant_code }} · 只读看板 · 生成时间 {{ data.generated_at }}</span>
+  </div>
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  {% for w in data.widgets %}
+  <section class="widget" data-widget="{{ w.title }}">
+    <h2>{{ w.title }} <span class="tag">{{ w.type }}</span></h2>
+    {% if w.error %}<div class="muted">数据源不可用：{{ w.error }}</div>{% endif %}
+    {% if w.data is mapping %}
+      {% if w.data %}
+      <div class="kpis">
+        {% for k, v in w.data.items() %}
+        <div class="kpi"><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty">暂无数据</div>{% endif %}
+    {% elif w.data is iterable and w.data is not string %}
+      {% if w.data %}
+      {% set cols = w.data[0].keys()|list %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr>{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for row in w.data %}
+            <tr>{% for c in cols %}<td>{{ row.get(c) }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}<div class="empty">暂无数据</div>{% endif %}
+    {% else %}
+      <div class="empty">{{ w.data }}</div>
+    {% endif %}
+  </section>
+  {% else %}
+  <div class="widget"><div class="empty">该看板暂未配置组件</div></div>
+  {% endfor %}
+  {% endif %}
+</main>
+</body>
+</html>

@@ -1,0 +1,231 @@
+agents:
+  - key: G1
+    name: 项目总控 Agent
+    triggers: [schedule, qa]
+    qa_roles: [R1, R2]
+    read_entities: [mold_project, design_task, purchase_order, warehouse_receipt, production_schedule, work_time_record, base_work_calendar, base_partner_master]
+    write_tools: [update_ai_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        risks:
+          type: array
+          items:
+            type: object
+            properties:
+              mold_no: {type: string}
+              reason: {type: string}
+              level: {type: string, enum: [高, 中, 低]}
+            required: [mold_no, reason]
+            additionalProperties: false
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              entity: {type: string}
+              record_id: {type: string}
+              mold_no: {type: string}
+            required: [entity, record_id]
+            additionalProperties: false
+      required: [summary]
+      additionalProperties: false
+    prompt_file: prompts/G1.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G2
+    name: 设计进度 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [design_task, mold_project, base_sys_config]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              task_no: {type: string}
+              mold_no: {type: string}
+              reason: {type: string}
+            required: [task_no, reason]
+            additionalProperties: false
+        reassign_suggestions:
+          type: array
+          items:
+            type: object
+            properties:
+              task_no: {type: string}
+              suggested_assignee: {type: string}
+              reason: {type: string}
+            required: [task_no, reason]
+            additionalProperties: false
+        interview_summary: {type: string}
+      required: [reminders]
+      additionalProperties: false
+    prompt_file: prompts/G2.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G3
+    name: 采购齐套 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [purchase_order, warehouse_receipt, mold_project, base_partner_master, mold_delivery_change]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+        kitting_risks:
+          type: array
+          items:
+            type: object
+            properties:
+              mold_no: {type: string}
+              order_no: {type: string}
+              reason: {type: string}
+            required: [mold_no, reason]
+            additionalProperties: false
+        reminders: {type: array, items: {type: object}}
+        supplier_suggestions: {type: array, items: {type: object}}
+      required: [summary, kitting_risks]
+      additionalProperties: false
+    prompt_file: prompts/G3.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G4
+    name: 仓库收货 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [warehouse_receipt, purchase_order, mold_project]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        long_unready:
+          type: array
+          items:
+            type: object
+            properties:
+              mold_no: {type: string}
+              order_no: {type: string}
+              days_waiting: {type: integer}
+              reason: {type: string}
+            required: [mold_no, reason]
+            additionalProperties: false
+        shortage_summary: {type: string}
+        reminders: {type: array, items: {type: object}}
+      required: [long_unready, shortage_summary]
+      additionalProperties: false
+    prompt_file: prompts/G4.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G5
+    name: 生产产能 Agent
+    triggers: [event, schedule]
+    qa_roles: []
+    read_entities: [equipment, production_schedule, work_time_record, outsourcing_record, base_work_calendar, mold_process_dict, mold_part_bom]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        recommendation: {type: string, enum: [internal, external]}
+        explanation: {type: string}
+        capacity_gap: {type: string}
+        machine_load: {type: array, items: {type: object}}
+        schedule_conflicts: {type: array, items: {type: object}}
+      required: [recommendation, explanation]
+      additionalProperties: false
+    prompt_file: prompts/G5.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G6
+    name: 计划外变更 Agent
+    triggers: [event]
+    qa_roles: []
+    read_entities: [production_schedule, work_time_record, unplanned_change, mold_project]
+    write_tools: [update_ai_impact_summary, create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        impact_scope: {type: string}
+        approval_summary: {type: string}
+        delivery_impact: {type: string}
+        cause_category: {type: string}
+        affected_molds: {type: array, items: {type: string}}
+      required: [impact_scope, approval_summary, delivery_impact]
+      additionalProperties: false
+    prompt_file: prompts/G6.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G7
+    name: 外发跟踪 Agent
+    triggers: [schedule]
+    qa_roles: []
+    read_entities: [outsourcing_record, mold_project, base_partner_master, mold_delivery_change]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        advance_reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              outsource_no: {type: string}
+              mold_no: {type: string}
+              days_left: {type: integer}
+            required: [outsource_no, mold_no]
+            additionalProperties: false
+        overdue_alerts:
+          type: array
+          items:
+            type: object
+            properties:
+              outsource_no: {type: string}
+              mold_no: {type: string}
+              overdue_days: {type: integer}
+              reason: {type: string}
+            required: [outsource_no, mold_no]
+            additionalProperties: false
+        risk_daily_items: {type: array, items: {type: string}}
+      required: [overdue_alerts]
+      additionalProperties: false
+    prompt_file: prompts/G7.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}
+
+  - key: G8
+    name: 交付复盘 Agent
+    triggers: [event]
+    qa_roles: []
+    read_entities: [mold_project, design_task, programming_task, production_schedule, work_time_record, unplanned_change, mold_responsibility_record, delivery_acceptance]
+    write_tools: [create_outbox_notification]
+    output_schema:
+      type: object
+      properties:
+        close_report: {type: string}
+        elapsed_stats:
+          type: object
+          properties:
+            total_days: {type: number}
+            design_days: {type: number}
+            purchase_days: {type: number}
+            production_days: {type: number}
+          additionalProperties: false
+        exception_count: {type: integer}
+        retro_suggestions: {type: array, items: {type: string}}
+      required: [close_report, elapsed_stats]
+      additionalProperties: false
+    prompt_file: prompts/G8.md
+    prompt_version: "1.0.0"
+    limits: {max_tool_rounds: 8, timeout_seconds: 30}

@@ -1,0 +1,230 @@
+automations:
+  - key: A1
+    name: 项目立项
+    trigger: {type: event, event: mold_project.created, entity: mold_project}
+    actions:
+      - {type: create_record, entity: design_task, fields: {task_type: DFM, task_status: 待接收}, detail: 自动创建 DFM 任务}
+      - {type: update_record, entity: mold_project, fields: {status: 设计中}, detail: 项目状态→设计中}
+    notify_roles: [R3]
+    capabilities: [automation.native]
+    description: 写项目主表、自动创建 DFM 任务、项目状态→设计中；推送"新项目待分解"卡片给设计组长（3.1）
+
+  - key: A2
+    name: 设计任务分配
+    trigger: {type: event, event: design_task.assigned, entity: design_task}
+    actions:
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送设计任务卡片}
+      - {type: update_record, entity: design_task, fields: {task_status: 待接收}, detail: 记录开始/完成时间}
+    notify_roles: [R4]
+    capabilities: [automation.native]
+    description: 推送设计任务卡片给设计师；记录开始/完成时间（3.2/3.3）
+
+  - key: A3
+    name: DFM 完成
+    trigger: {type: event, event: design_task.completed, entity: design_task}
+    actions:
+      - {type: update_record, entity: mold_project, fields: {dfm_finish_time: "$now"}, detail: DFM 完成时间同步回项目主表}
+    notify_roles: []
+    capabilities: [automation.native]
+    description: DFM 完成时间同步回项目主表（3.3）
+
+  - key: A4
+    name: 定料单提交
+    trigger: {type: event, event: design_task.material_list_submitted, entity: design_task}
+    actions:
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送"定料单已提交"卡片}
+    notify_roles: [R5]
+    capabilities: [automation.native]
+    description: 定料单提交通知采购经理（3.4）
+
+  - key: A5
+    name: 采购拆单
+    trigger: {type: event, event: purchase_order.split, entity: purchase_order}
+    actions:
+      - {type: create_record, entity: purchase_order, detail: 按模胚/热流道/钢料/配件分类生成采购单并分配采购员}
+      - {type: update_record, entity: mold_project, fields: {status: 采购中}, detail: 项目状态→采购中}
+    notify_roles: [R6]
+    capabilities: [automation.native]
+    description: 按分类生成采购单、分配采购员、项目状态→采购中；通知采购员（3.4）
+
+  - key: A6
+    name: 采购交期跟踪
+    trigger: {type: schedule, cron: "30 8 * * *", entity: purchase_order}
+    actions:
+      - {type: scan_overdue, entity: purchase_order, detail: 按 B15 厂历计算临期（交期前 3 天）与超期}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 交期前 3 天提醒采购员与仓库；超期提醒}
+    notify_roles: [R6, R7]
+    capabilities: [automation.native]
+    description: 计算临期/超期（按 B15 厂历）；交期前 3 天提醒采购员与仓库（可配置），超期提醒（3.5）
+
+  - key: A7
+    name: 仓库收货
+    trigger: {type: event, event: warehouse_receipt.created, entity: warehouse_receipt}
+    actions:
+      - {type: update_record, entity: purchase_order, detail: 回写采购单到货状态（未到/部分到货/已到齐），累计实收数量校验不超过采购数量}
+      - {type: compute_kitting, entity: mold_project, detail: 按采购单汇总判断齐套}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 齐套结果通知}
+    notify_roles: [R7]
+    capabilities: [automation.native]
+    description: 写收货表（支持分批/部分到货，累计实收数量）、回写采购单到货状态、按采购单汇总判断齐套（3.6）
+
+  - key: A8
+    name: 项目齐套
+    trigger: {type: event, event: mold_project.kitting_complete, entity: mold_project}
+    actions:
+      - {type: transition_state, entity: mold_project, action: ready_for_capacity, detail: 齐套后项目状态→待产能评估}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送产能评估入口}
+    notify_roles: [R8]
+    capabilities: [automation.native]
+    description: 齐套后推送产能评估入口，"待产能评估"卡片→生产经理（3.7）
+
+  - key: A9
+    name: 编程任务
+    trigger: {type: event, event: programming_task.assigned, entity: programming_task}
+    actions:
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 任务卡片→程序员；编程完成提醒→生产经理}
+      - {type: update_record, entity: programming_task, detail: 分配/开始/完成记录}
+    notify_roles: [R10, R8]
+    capabilities: [automation.native]
+    description: 分配/开始/完成记录；任务卡片→程序员，编程完成提醒→生产经理（3.8）
+
+  - key: A10
+    name: 排程保存
+    trigger: {type: event, event: production_schedule.saved, entity: production_schedule}
+    actions:
+      - {type: compute_conflict, entity: production_schedule, detail: 计算机器占用、计划工时、排程冲突}
+      - {type: compute_delivery_impact, entity: mold_project, detail: 计算交期影响}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 冲突/影响提醒}
+    notify_roles: [R8]
+    capabilities: [automation.native]
+    description: 计算机器占用、计划工时、排程冲突、交期影响；冲突/影响提醒（3.9）
+
+  - key: A11
+    name: 上机/下机
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: work_time_record}
+    actions:
+      - {type: compute_actual_hours, entity: work_time_record, detail: 写工时记录表、计算实际工时、补录标记、异常状态}
+      - {type: detect_abnormal, entity: work_time_record, detail: 当日未打卡、机器排程时段开始后 2 小时无上机记录、实际工时超预计 120%、上下游断档}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 异常提醒}
+    notify_roles: [R11, R8]
+    capabilities: [automation.native]
+    description: 写工时记录表、算实际工时、补录标记、异常状态；异常提醒：当日未打卡、排程开始后 2 小时无上机记录、实际工时超预计 120%、上下游断档（3.10）
+
+  - key: A12
+    name: 外发更新
+    trigger: {type: event, event: outsourcing_record.updated, entity: outsourcing_record}
+    actions:
+      - {type: compute_outsourcing_status, entity: outsourcing_record, detail: 记录接回/质检，计算交期与超期状态}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 计划完成前 3 天提醒、超期告警}
+    notify_roles: [R8]
+    capabilities: [automation.native]
+    description: 记录接回/质检、计算交期与超期状态；计划完成前 3 天提醒、超期告警（3.11）
+
+  - key: A13
+    name: 变更审批通过
+    trigger: {type: event, event: base_approval_record.approved, entity: base_approval_record}
+    actions:
+      - {type: apply_change_effect, entity: unplanned_change, detail: 对应排程/状态变更生效（含项目暂停/终止、重开回原状态、任务/采购/外发取消/作废生效，逻辑删除+审计）}
+      - {type: transition_state, entity: mold_project, action: by_change_type, detail: 暂停→已暂停、终止→已终止、重开/恢复→设计中或原状态}
+      - {type: write_audit_log, entity: base_operation_log, detail: 变更生效写入审计（变更前后值、请求 ID）}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 审批结果通知发起人/相关人}
+    notify_roles: [R2, R8]
+    capabilities: [automation.native]
+    description: 对应排程/状态变更生效（含项目暂停/终止、重开回原状态、任务/采购/外发取消/作废生效，逻辑删除+审计）；审批结果通知发起人/相关人（3.12）
+
+  - key: A14
+    name: 交付确认
+    trigger: {type: event, event: delivery_acceptance.confirmed, entity: delivery_acceptance}
+    actions:
+      - {type: update_record, entity: mold_project, fields: {status: 已完成}, detail: 状态→已完成}
+      - {type: freeze_project, entity: mold_project, detail: 冻结关键数据}
+      - {type: generate_archive_view, entity: mold_project, detail: 生成归档视图}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 通知项目经理/管理层}
+    notify_roles: [R2, R1]
+    capabilities: [automation.native]
+    description: 状态→已完成、冻结关键数据、生成归档视图；通知项目经理/管理层（3.13）
+
+  - key: A15
+    name: 通用写操作
+    trigger: {type: event, event: entity.written, entity: base_operation_log}
+    actions:
+      - {type: write_audit_log, entity: base_operation_log, detail: 所有人工/自动化/Agent 写操作写操作日志（B12，含变更前后值、请求 ID）；敏感查询/下载/导出/打印同样记录}
+    notify_roles: []
+    capabilities: [automation.native]
+    description: 所有人工/自动化/Agent 写操作写操作日志表（B12，含变更前后值、请求 ID）（6.5/7.7）
+
+  - key: A16
+    name: 生产方式决策
+    trigger: {type: event, event: mold_project.production_decided, entity: mold_project}
+    actions:
+      - {type: update_record, entity: mold_project, fields: {status: 生产中}, detail: 记录生产方式（内部/外发）、决策人、时间}
+      - {type: transition_state, entity: mold_project, action: start_production, detail: 待产能评估→生产中}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 内部分支通知编程组长/排程；外发分支通知外发负责人登记 D9}
+    notify_roles: [R9, R8]
+    capabilities: [automation.native]
+    description: 记录生产方式（内部/外发）、决策人、时间；状态→生产中；内部通知编程组长/排程，外发通知外发负责人登记 D9（3.7/3.11）
+
+  - key: A17
+    name: 装配完成确认
+    trigger: {type: event, event: mold_project.assembly_completed, entity: mold_project}
+    actions:
+      - {type: update_record, entity: mold_project, fields: {status: 待交付确认}, detail: 记录装配完成时间/确认人，状态→待交付确认}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 推送"待交付确认"卡片}
+    notify_roles: [R2]
+    capabilities: [automation.native]
+    description: 记录装配完成时间/确认人；状态→待交付确认；"待交付确认"卡片→项目经理（3.13）
+
+  - key: A18
+    name: 通知升级/催办
+    trigger: {type: schedule, cron: "*/10 * * * *", entity: base_notification_outbox}
+    actions:
+      - {type: escalate_unhandled, entity: unplanned_change, detail: 待审批超 24h 提醒、48h 升级至上级角色/管理员（按 D12 升级规则，可配置）}
+      - {type: escalate_unhandled, entity: design_task, detail: 任务超时催办与升级；记录 B9}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 升级通知→上级/管理员}
+    notify_roles: [R8, R1, R12]
+    capabilities: [automation.native]
+    description: 超时未处理按 D12 升级规则升级至上级角色/管理员（默认为待审批/任务超 24h 提醒、48h 升级，可配置）；记录 B9；升级通知→上级/管理员
+
+  - key: A19
+    name: 责任判定确认
+    trigger: {type: event, event: mold_responsibility_record.confirmed, entity: mold_responsibility_record}
+    actions:
+      - {type: update_record, entity: mold_responsibility_record, fields: {confirm_status: 已确认}, detail: 写 D20、关联 D10/异常、写审计}
+      - {type: link_related, entity: unplanned_change, detail: 关联责任判定记录}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 判定结果通知相关人}
+    notify_roles: [R8, R2]
+    capabilities: [automation.native]
+    description: 写 D20、关联 D10/异常、通知相关人、写审计；判定结果通知相关人（6.4）
+
+  - key: A20
+    name: 交期变更审批通过
+    trigger: {type: event, event: mold_delivery_change.approved, entity: mold_delivery_change}
+    actions:
+      - {type: update_record, entity: purchase_order, fields: {plan_delivery: "$change.new_plan_date"}, detail: 更新 D3 当前计划交期}
+      - {type: update_record, entity: outsourcing_record, fields: {plan_finish: "$change.new_plan_date"}, detail: 更新 D9 当前计划完成}
+      - {type: update_record, entity: mold_delivery_change, fields: {effective_time: "$now"}, detail: 写 D22 生效时间}
+      - {type: recompute_risk, entity: mold_project, detail: 重算临期/超期、齐套/交付影响}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 通知采购员/仓库/外发负责人/项目经理}
+    notify_roles: [R6, R7, R8, R2]
+    capabilities: [automation.native]
+    description: 更新 D3/D9 当前计划交期、写 D22；重算临期/超期、齐套/交付影响；通知采购员/仓库/外发负责人/项目经理（3.5/3.11）
+
+  - key: A21
+    name: 归档到期清理
+    trigger: {type: schedule, cron: "0 2 * * *", entity: mold_project}
+    actions:
+      - {type: scan_retention_expiry, entity: mold_project, detail: 按 B14 留存期限扫描到期项目/日志/临时文件，生成清理待办}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 清理待办→系统管理员；人工确认后归档导出或删除，写审计与 B16}
+    notify_roles: [R12]
+    capabilities: [automation.native]
+    description: 按 B14 留存期限扫描到期项目/日志/临时文件，生成清理待办；人工确认后归档导出或删除，写审计与 B16；清理待办→系统管理员
+
+  - key: A22
+    name: 数据请求与删除到期提醒
+    trigger: {type: schedule, cron: "0 9 * * *", entity: base_data_request}
+    actions:
+      - {type: scan_request_deadline, entity: base_data_request, detail: 按法定期限提醒处理人；完成后写 B16/审计}
+      - {type: create_outbox_notification, entity: base_notification_outbox, detail: 通知系统管理员/审批人}
+    notify_roles: [R12, R1]
+    capabilities: [automation.native]
+    description: 按法定期限提醒处理人；完成后写 B16/审计；通知系统管理员/审批人

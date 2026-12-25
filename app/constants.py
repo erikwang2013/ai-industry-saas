@@ -1,0 +1,27 @@
+"""Shared constants / enums used across services."""
+from __future__ import annotations
+
+PLATFORMS = ("dingtalk", "wecom", "feishu")
+
+TENANT_STATUSES = ("provisioning", "active", "frozen", "terminated")
+
+PACK_STATUSES = ("draft", "validated", "published", "deprecated")
+
+BINDING_STATUSES = ("installing", "active", "frozen", "switching", "archived")
+ACTIVE_BINDING_STATUSES = ("installing", "active", "frozen", "switching")
+
+OP_TYPES = ("install", "upgrade", "switch", "rollback")
+OP_STATUSES = ("pending", "previewed", "approved", "running", "succeeded", "failed", "rolled_back")
+
+JOB_STATUSES = ("pending", "running", "succeeded", "failed", "skipped", "dead")
+
+ASSET_TYPES = (
+    "table", "field", "view", "form", "role", "automation", "agent",
+    "dashboard", "dictionary", "permission", "webhook",
+)
+
+CAPABILITY_LEVELS = ("native", "workaround", "service_fallback")
+
+CONSOLE_ROLES = ("platform_admin", "tenant_owner", "tenant_admin")
+
+TRIGGER_OWNERS = ("platform", "service")

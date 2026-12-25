@@ -1,0 +1,863 @@
+"""DingTalk reference adapter (detailed design 00 §4, §7.1).
+
+Transport is a pluggable gateway exposing
+``async request(method, path, json=None, params=None) -> dict``.
+
+The endpoint paths below are **plausible P0-PoC shapes** and must be verified
+against current DingTalk open-platform docs/scopes before production use:
+
+  POST   /v1.0/oauth2/accessToken
+  POST   /v1.0/aiTable/tables
+  DELETE /v1.0/aiTable/tables/{tableId}
+  POST   /v1.0/aiTable/tables/{tableId}/fields
+  DELETE /v1.0/aiTable/tables/{tableId}/fields/{fieldId}
+  GET    /v1.0/aiTable/tables/{tableId}/records
+  POST   /v1.0/aiTable/tables/{tableId}/records
+  GET    /v1.0/aiTable/tables/{tableId}/records/{recordId}
+  PUT    /v1.0/aiTable/tables/{tableId}/records/{recordId}
+  DELETE /v1.0/aiTable/tables/{tableId}/records/{recordId}
+  POST   /v1.0/aiTable/tables/{tableId}/views
+  DELETE /v1.0/aiTable/views/{viewId}
+  POST   /v1.0/aiTable/tables/{tableId}/forms
+  DELETE /v1.0/aiTable/forms/{formId}
+  PUT    /v1.0/aiTable/resources/{resourceId}/permissions
+  DELETE /v1.0/aiTable/resources/{resourceId}/permissions
+  POST   /v1.0/robot/interactiveCards/send
+  POST   /v1.0/robot/messages/send
+  POST   /v1.0/robot/callback/register
+  DELETE /v1.0/robot/callback/register
+  POST   /v1.0/workflow/processInstances
+  GET    /v1.0/workflow/processInstances/{approvalId}
+  POST   /v1.0/workflow/processInstances/{approvalId}/cancel
+  GET    /v1.0/contact/users
+  GET    /v1.0/contact/users/{userId}
+  PUT    /v1.0/contact/users/{userId}/roles
+  GET    /v1.0/contact/departments
+  POST   /v1.0/automation/flows
+  PUT    /v1.0/automation/flows/{automationId}/status
+  DELETE /v1.0/automation/flows/{automationId}
+  POST   /v1.0/dashboard/dashboards
+  DELETE /v1.0/dashboard/dashboards/{dashboardId}
+"""
+from __future__ import annotations
+
+import asyncio
+import json as _json
+import os
+import re
+import time
+from contextvars import ContextVar
+from typing import Any, Optional, Protocol, runtime_checkable
+
+import httpx
+
+from app.adapters.base import (
+    AdapterContext, ApprovalRef, ApprovalSpec, ApprovalStatus, AutomationSpec,
+    CallbackEvent, DashboardSpec, FieldRef, FieldSpec, FormSpec, Page,
+    PlatformAdapter, PlatformError, QuerySpec, Record, RoleSpec, SendResult,
+    TableRef, TableSpec, ViewSpec,
+)
+from app.adapters.capabilities import DEFAULT_CAPABILITY_MATRIX
+from app.adapters.memory import MemoryAdapter, parse_callback_event
+
+# Tenant id propagated from the adapter to the gateway without changing the
+# 4-argument gateway protocol (ContextVar keeps concurrent calls isolated).
+_CURRENT_TENANT: ContextVar[Optional[int]] = ContextVar("dingtalk_tenant_id", default=None)
+
+
+@runtime_checkable
+class DingTalkGateway(Protocol):
+    async def request(self, method: str, path: str, json: dict | None = None,
+                      params: dict | None = None) -> dict: ...
+
+
+def _record_to_json(record: Record) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "fields": dict(record.fields),
+        "createdAt": record.created_at,
+        "updatedAt": record.updated_at,
+        "version": record.version,
+    }
+
+
+def _record_from_json(data: dict[str, Any]) -> Record:
+    return Record(
+        id=data["id"],
+        fields=dict(data.get("fields") or {}),
+        created_at=data.get("createdAt"),
+        updated_at=data.get("updatedAt"),
+        version=data.get("version"),
+    )
+
+
+def _field_spec_from_json(item: dict[str, Any]) -> FieldSpec:
+    return FieldSpec(
+        key=item["key"],
+        label=item.get("name") or item.get("label") or item["key"],
+        type=item.get("type", "string"),
+        required=bool(item.get("required", False)),
+        options=list(item.get("options") or []),
+        meta=dict(item.get("meta") or {}),
+    )
+
+
+def _field_spec_to_json(spec: FieldSpec) -> dict[str, Any]:
+    return {
+        "key": spec.key,
+        "name": spec.label or spec.key,
+        "type": spec.type,
+        "required": bool(spec.required),
+        "options": list(spec.options),
+        "meta": dict(spec.meta),
+    }
+
+
+def _ref_get(ref: Any, *keys: str) -> Any:
+    if ref is None:
+        return None
+    if isinstance(ref, dict):
+        for key in keys:
+            if ref.get(key) is not None:
+                return ref[key]
+        return None
+    for key in keys:
+        value = getattr(ref, key, None)
+        if value is not None:
+            return value
+    return None
+
+
+def _resource_id(resource_ref: dict[str, Any]) -> str:
+    for key in ("table_id", "view_id", "form_id", "resource_id", "id", "key"):
+        if isinstance(resource_ref, dict) and resource_ref.get(key) is not None:
+            return str(resource_ref[key])
+    raise PlatformError(code="VALIDATION_ERROR", message="resource_ref must contain a resource id",
+                        retryable=False, raw_status=400)
+
+
+class InMemoryDingTalkGateway:
+    """Deterministic DingTalk API emulator backed by MemoryAdapter storage."""
+
+    def __init__(self, memory: Optional[MemoryAdapter] = None) -> None:
+        self.memory = memory if memory is not None else MemoryAdapter(platform="dingtalk")
+        self.token_requests = 0
+        self._routes = [
+            ("POST", r"/v1\.0/oauth2/accessToken", self._token),
+            ("POST", r"/v1\.0/aiTable/tables", self._create_table),
+            ("DELETE", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)", self._delete_table),
+            ("POST", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/fields", self._create_fields),
+            ("DELETE", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/fields/(?P<field_id>[^/]+)", self._delete_field),
+            ("GET", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/records", self._list_records),
+            ("POST", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/records", self._create_record),
+            ("GET", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/records/(?P<record_id>[^/]+)", self._get_record),
+            ("PUT", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/records/(?P<record_id>[^/]+)", self._update_record),
+            ("DELETE", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/records/(?P<record_id>[^/]+)", self._delete_record),
+            ("POST", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/views", self._create_view),
+            ("DELETE", r"/v1\.0/aiTable/views/(?P<view_id>[^/]+)", self._delete_view),
+            ("POST", r"/v1\.0/aiTable/tables/(?P<table_id>[^/]+)/forms", self._create_form),
+            ("DELETE", r"/v1\.0/aiTable/forms/(?P<form_id>[^/]+)", self._delete_form),
+            ("PUT", r"/v1\.0/aiTable/resources/(?P<resource_id>[^/]+)/permissions", self._set_permissions),
+            ("DELETE", r"/v1\.0/aiTable/resources/(?P<resource_id>[^/]+)/permissions", self._delete_permissions),
+            ("POST", r"/v1\.0/robot/interactiveCards/send", self._send_card),
+            ("POST", r"/v1\.0/robot/messages/send", self._send_app_message),
+            ("POST", r"/v1\.0/robot/callback/register", self._register_callback),
+            ("DELETE", r"/v1\.0/robot/callback/register", self._unregister_callback),
+            ("POST", r"/v1\.0/workflow/processInstances", self._create_approval),
+            ("POST", r"/v1\.0/workflow/processInstances/(?P<approval_id>[^/]+)/cancel", self._cancel_approval),
+            ("GET", r"/v1\.0/workflow/processInstances/(?P<approval_id>[^/]+)", self._query_approval),
+            ("GET", r"/v1\.0/contact/users", self._list_users),
+            ("PUT", r"/v1\.0/contact/users/(?P<user_id>[^/]+)/roles", self._assign_roles),
+            ("GET", r"/v1\.0/contact/users/(?P<user_id>[^/]+)", self._get_user),
+            ("GET", r"/v1\.0/contact/departments", self._sync_departments),
+            ("POST", r"/v1\.0/automation/flows", self._create_automation),
+            ("PUT", r"/v1\.0/automation/flows/(?P<automation_id>[^/]+)/status", self._enable_automation),
+            ("DELETE", r"/v1\.0/automation/flows/(?P<automation_id>[^/]+)", self._delete_automation),
+            ("POST", r"/v1\.0/dashboard/dashboards", self._create_dashboard),
+            ("DELETE", r"/v1\.0/dashboard/dashboards/(?P<dashboard_id>[^/]+)", self._delete_dashboard),
+        ]
+        self._compiled = [(method, re.compile(pattern), handler) for method, pattern, handler in self._routes]
+
+    def _ctx(self) -> AdapterContext:
+        return AdapterContext(tenant_id=_CURRENT_TENANT.get(), platform="dingtalk")
+
+    async def request(self, method: str, path: str, json: dict | None = None,
+                      params: dict | None = None) -> dict:
+        body = json if isinstance(json, dict) else {}
+        query = params or {}
+        for route_method, pattern, handler in self._compiled:
+            if route_method != method.upper():
+                continue
+            match = pattern.fullmatch(path)
+            if match:
+                return await handler(match.groupdict(), body, query)
+        raise PlatformError(
+            code="PLATFORM_OPERATION_FAILED",
+            message=f"unknown DingTalk endpoint: {method} {path}",
+            retryable=False,
+            raw_status=404,
+        )
+
+    # --- handlers -------------------------------------------------------
+    async def _token(self, match, body, params) -> dict:
+        self.token_requests += 1
+        return {"accessToken": "inmem-dingtalk-token", "expireIn": 7200}
+
+    async def _create_table(self, match, body, params) -> dict:
+        fields = [_field_spec_from_json(f) for f in (body.get("fields") or [])]
+        spec = TableSpec(key=body.get("key") or body["name"], name=body["name"],
+                         label=body.get("label", ""), fields=fields, meta=dict(body.get("meta") or {}))
+        ref = await self.memory.create_table(self._ctx(), spec)
+        return {"tableId": ref.table_id, "name": ref.name, "key": ref.key}
+
+    async def _delete_table(self, match, body, params) -> dict:
+        await self.memory.delete_table(self._ctx(), TableRef(match["table_id"], "", match["table_id"]))
+        return {}
+
+    async def _create_fields(self, match, body, params) -> dict:
+        specs = [_field_spec_from_json(f) for f in (body.get("fields") or [])]
+        refs = await self.memory.create_fields(
+            self._ctx(), TableRef(match["table_id"], "", ""), specs)
+        return {"fields": [
+            {"fieldId": ref.field_id, "key": ref.key, "name": ref.name}
+            for ref in refs.values()
+        ]}
+
+    async def _delete_field(self, match, body, params) -> dict:
+        await self.memory.delete_asset(self._ctx(), "field", {
+            "table_id": match["table_id"],
+            "field_id": match["field_id"],
+            "key": match["field_id"],
+        })
+        return {}
+
+    async def _list_records(self, match, body, params) -> dict:
+        filters: dict[str, Any] = {}
+        if params.get("filter"):
+            try:
+                filters = _json.loads(params["filter"])
+            except (TypeError, ValueError) as exc:
+                raise PlatformError(code="VALIDATION_ERROR", message=f"invalid filter: {exc}",
+                                    retryable=False, raw_status=400) from exc
+        order_by = [part for part in str(params.get("orderBy", "")).split(",") if part]
+        query = QuerySpec(
+            filters=filters,
+            order_by=order_by,
+            limit=int(params.get("limit", 100)),
+            cursor=params.get("cursor"),
+        )
+        page = await self.memory.list_records(self._ctx(), TableRef(match["table_id"], "", ""), query)
+        return {
+            "records": [_record_to_json(r) for r in page.items],
+            "nextCursor": page.next_cursor,
+            "total": page.total,
+        }
+
+    async def _create_record(self, match, body, params) -> dict:
+        record = await self.memory.create_record(
+            self._ctx(), TableRef(match["table_id"], "", ""), body.get("fields", body))
+        return {"record": _record_to_json(record)}
+
+    async def _get_record(self, match, body, params) -> dict:
+        record = await self.memory.get_record(
+            self._ctx(), TableRef(match["table_id"], "", ""), match["record_id"])
+        return {"record": _record_to_json(record)}
+
+    async def _update_record(self, match, body, params) -> dict:
+        record = await self.memory.update_record(
+            self._ctx(), TableRef(match["table_id"], "", ""), match["record_id"],
+            body.get("fields", {}), body.get("version"))
+        return {"record": _record_to_json(record)}
+
+    async def _delete_record(self, match, body, params) -> dict:
+        await self.memory.delete_record(
+            self._ctx(), TableRef(match["table_id"], "", ""), match["record_id"])
+        return {}
+
+    async def _create_view(self, match, body, params) -> dict:
+        view = await self.memory.create_view(
+            self._ctx(), TableRef(match["table_id"], "", ""),
+            ViewSpec(key=body.get("key", ""), table_key=body.get("tableKey", ""),
+                     name=body.get("name", ""), config=dict(body.get("config") or {})))
+        return {"viewId": view["view_id"], "key": view["key"], "tableId": view["table_id"],
+                "tableKey": view["table_key"], "name": view["name"], "config": view["config"]}
+
+    async def _delete_view(self, match, body, params) -> dict:
+        await self.memory.delete_asset(self._ctx(), "view",
+                                       {"view_id": match["view_id"], "key": match["view_id"]})
+        return {}
+
+    async def _create_form(self, match, body, params) -> dict:
+        form = await self.memory.create_form(
+            self._ctx(), TableRef(match["table_id"], "", ""),
+            FormSpec(key=body.get("key", ""), table_key=body.get("tableKey", ""),
+                     name=body.get("name", ""), fields=list(body.get("fields") or []),
+                     config=dict(body.get("config") or {})))
+        return {"formId": form["form_id"], "key": form["key"], "tableId": form["table_id"],
+                "tableKey": form["table_key"], "name": form["name"],
+                "fields": form["fields"], "config": form["config"]}
+
+    async def _delete_form(self, match, body, params) -> dict:
+        await self.memory.delete_asset(self._ctx(), "form",
+                                       {"form_id": match["form_id"], "key": match["form_id"]})
+        return {}
+
+    async def _set_permissions(self, match, body, params) -> dict:
+        roles = [
+            RoleSpec(key=r["key"], name=r.get("name", ""),
+                     permissions=list(r.get("permissions") or []),
+                     data_scope=dict(r.get("data_scope") or {}))
+            for r in (body.get("roles") or [])
+        ]
+        await self.memory.set_permissions(self._ctx(), {"resource_id": match["resource_id"]}, roles)
+        return {}
+
+    async def _delete_permissions(self, match, body, params) -> dict:
+        await self.memory.delete_asset(self._ctx(), "permission", {"resource_id": match["resource_id"]})
+        return {}
+
+    async def _send_card(self, match, body, params) -> dict:
+        result = await self.memory.send_card(
+            self._ctx(), body.get("recipient", ""), body.get("template", ""),
+            body.get("data") or {}, body.get("actions"))
+        return {"messageId": result.message_id, "delivered": result.delivered, "detail": result.detail}
+
+    async def _send_app_message(self, match, body, params) -> dict:
+        result = await self.memory.send_app_message(
+            self._ctx(), body.get("recipient", ""), body.get("template", ""), body.get("data") or {})
+        return {"messageId": result.message_id, "delivered": result.delivered, "detail": result.detail}
+
+    async def _register_callback(self, match, body, params) -> dict:
+        await self.memory.register_callback(self._ctx(), body.get("callbackUrl", ""))
+        return {}
+
+    async def _unregister_callback(self, match, body, params) -> dict:
+        await self.memory.delete_asset(self._ctx(), "webhook", {})
+        return {}
+
+    async def _create_approval(self, match, body, params) -> dict:
+        ref = await self.memory.create_approval(self._ctx(), ApprovalSpec(
+            business_type=body.get("businessType", ""), business_id=body.get("businessId", ""),
+            title=body.get("title", ""), approver=body.get("approver", ""),
+            fields=dict(body.get("fields") or {})))
+        return {"approvalId": ref.approval_id}
+
+    async def _cancel_approval(self, match, body, params) -> dict:
+        await self.memory.cancel_approval(
+            self._ctx(), ApprovalRef(match["approval_id"]), body.get("reason", ""))
+        return {}
+
+    async def _query_approval(self, match, body, params) -> dict:
+        status = await self.memory.query_approval(self._ctx(), ApprovalRef(match["approval_id"]))
+        return {"approvalId": status.approval_id, "status": status.status, "detail": status.detail}
+
+    async def _list_users(self, match, body, params) -> dict:
+        return {"users": await self.memory.list_users(self._ctx(), params.get("query"))}
+
+    async def _get_user(self, match, body, params) -> dict:
+        return {"user": await self.memory.get_user(self._ctx(), match["user_id"])}
+
+    async def _assign_roles(self, match, body, params) -> dict:
+        await self.memory.assign_roles(self._ctx(), match["user_id"], list(body.get("roles") or []))
+        return {}
+
+    async def _sync_departments(self, match, body, params) -> dict:
+        return {"departments": await self.memory.sync_departments(self._ctx())}
+
+    async def _create_automation(self, match, body, params) -> dict:
+        info = await self.memory.create_automation(self._ctx(), AutomationSpec(
+            key=body.get("key", ""), name=body.get("name", ""),
+            trigger=dict(body.get("trigger") or {}), actions=list(body.get("actions") or []),
+            config=dict(body.get("config") or {})))
+        return {"automationId": info["automation_id"], "key": info["key"], "name": info["name"],
+                "trigger": info["trigger"], "actions": info["actions"],
+                "config": info["config"], "enabled": info["enabled"]}
+
+    async def _enable_automation(self, match, body, params) -> dict:
+        await self.memory.enable_automation(
+            self._ctx(), {"automation_id": match["automation_id"], "key": match["automation_id"]},
+            bool(body.get("enabled", False)))
+        return {}
+
+    async def _delete_automation(self, match, body, params) -> dict:
+        await self.memory.delete_asset(self._ctx(), "automation",
+                                       {"automation_id": match["automation_id"], "key": match["automation_id"]})
+        return {}
+
+    async def _create_dashboard(self, match, body, params) -> dict:
+        info = await self.memory.create_dashboard(self._ctx(), DashboardSpec(
+            key=body.get("key", ""), name=body.get("name", ""), config=dict(body.get("config") or {})))
+        return {"dashboardId": info["dashboard_id"], "key": info["key"],
+                "name": info["name"], "config": info["config"]}
+
+    async def _delete_dashboard(self, match, body, params) -> dict:
+        await self.memory.delete_asset(self._ctx(), "dashboard",
+                                       {"dashboard_id": match["dashboard_id"], "key": match["dashboard_id"]})
+        return {}
+
+
+class HttpDingTalkGateway:
+    """HTTP transport for DingTalk open platform (token cache + retry/backoff).
+
+    Credentials default to env refs from app.config (``env:DINGTALK_APP_KEY`` /
+    ``env:DINGTALK_APP_SECRET``); a ``httpx.MockTransport`` can be injected for
+    tests via ``transport=``. Endpoint paths are P0-PoC to verify.
+    """
+
+    TOKEN_PATH = "/v1.0/oauth2/accessToken"
+
+    def __init__(
+        self,
+        app_key: Optional[str] = None,
+        app_secret: Optional[str] = None,
+        *,
+        base_url: str = "https://api.dingtalk.com",
+        timeout: float = 10.0,
+        max_retries: int = 3,
+        backoff_base: float = 0.5,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
+        client: Optional[httpx.AsyncClient] = None,
+        settings: Any = None,
+    ) -> None:
+        self.app_key = app_key
+        self.app_secret = app_secret
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self.max_retries = max_retries
+        self.backoff_base = backoff_base
+        self._transport = transport
+        self._client = client
+        self._owns_client = client is None
+        self._settings = settings
+        self._token: Optional[str] = None
+        self._token_expires_at = 0.0
+        self._token_lock = asyncio.Lock()
+
+    def _resolve_credentials(self) -> tuple[str, str]:
+        if self.app_key and self.app_secret:
+            return self.app_key, self.app_secret
+        if self._settings is None:
+            from app.config import get_settings
+            self._settings = get_settings()
+        key = self.app_key or _resolve_env_ref(getattr(self._settings, "dingtalk_app_key_ref", None))
+        secret = self.app_secret or _resolve_env_ref(getattr(self._settings, "dingtalk_app_secret_ref", None))
+        if not key or not secret:
+            raise PlatformError(code="PLATFORM_AUTH_FAILED", message="missing DingTalk app credentials",
+                                retryable=False, raw_status=401)
+        self.app_key, self.app_secret = key, secret
+        return key, secret
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None:
+            kwargs: dict[str, Any] = {"timeout": self.timeout}
+            if self._transport is not None:
+                kwargs["transport"] = self._transport
+            self._client = httpx.AsyncClient(**kwargs)
+        return self._client
+
+    async def _get_token(self, client: httpx.AsyncClient) -> str:
+        if self._token and time.monotonic() < self._token_expires_at:
+            return self._token
+        async with self._token_lock:
+            if self._token and time.monotonic() < self._token_expires_at:
+                return self._token
+            key, secret = self._resolve_credentials()
+            try:
+                data = await self._send(client, "POST", self.TOKEN_PATH,
+                                        {"appKey": key, "appSecret": secret})
+            except PlatformError as exc:
+                if exc.raw_status in (400, 401, 403) or exc.code == "PLATFORM_AUTH_FAILED":
+                    raise PlatformError(code="PLATFORM_AUTH_FAILED",
+                                        message=exc.message or "DingTalk auth failed",
+                                        retryable=False, raw_status=exc.raw_status) from exc
+                raise
+            token = data.get("accessToken")
+            if not token:
+                raise PlatformError(code="PLATFORM_AUTH_FAILED",
+                                    message="DingTalk token response missing accessToken",
+                                    retryable=False, raw_status=401)
+            expire_in = float(data.get("expireIn", 7200) or 7200)
+            self._token = str(token)
+            self._token_expires_at = time.monotonic() + max(0.0, expire_in - 300.0)
+            return self._token
+
+    async def request(self, method: str, path: str, json: dict | None = None,
+                      params: dict | None = None) -> dict:
+        client = self._get_client()
+        token = await self._get_token(client)
+        return await self._send(client, method, path, json, params, token=token)
+
+    async def _send(self, client: httpx.AsyncClient, method: str, path: str,
+                    body: dict | None = None, params: dict | None = None,
+                    *, token: Optional[str] = None) -> dict:
+        headers = {"Authorization": f"Bearer {token}"} if token else None
+        url = self.base_url + path
+        attempt = 0
+        while True:
+            try:
+                response = await client.request(method, url, json=body, params=params,
+                                                headers=headers, timeout=self.timeout)
+            except httpx.TimeoutException as exc:
+                error = PlatformError(code="PLATFORM_OPERATION_FAILED",
+                                      message=f"DingTalk timeout: {exc}", retryable=True, raw_status=0)
+            except httpx.HTTPError as exc:
+                error = PlatformError(code="PLATFORM_OPERATION_FAILED",
+                                      message=f"DingTalk transport error: {exc}", retryable=True, raw_status=0)
+            else:
+                status = response.status_code
+                if 200 <= status < 300:
+                    try:
+                        payload = response.json()
+                    except ValueError as exc:
+                        raise PlatformError(code="PLATFORM_OPERATION_FAILED",
+                                            message="non-JSON DingTalk response",
+                                            retryable=False, raw_status=status) from exc
+                    if isinstance(payload, dict) and payload.get("success") is False:
+                        raise PlatformError(
+                            code=str(payload.get("code") or "PLATFORM_OPERATION_FAILED"),
+                            message=str(payload.get("message") or "DingTalk operation failed"),
+                            retryable=False, raw_status=status)
+                    if not isinstance(payload, dict):
+                        raise PlatformError(code="PLATFORM_OPERATION_FAILED",
+                                            message="unexpected DingTalk response shape",
+                                            retryable=False, raw_status=status)
+                    return payload
+                error = self._normalize_error(response)
+            if not error.retryable or attempt >= self.max_retries:
+                raise error
+            await asyncio.sleep(self.backoff_base * (2 ** attempt))
+            attempt += 1
+
+    @staticmethod
+    def _normalize_error(response: httpx.Response) -> PlatformError:
+        status = response.status_code
+        detail = _response_message(response)
+        if status in (401, 403):
+            return PlatformError(code="PLATFORM_AUTH_FAILED",
+                                 message=detail or f"DingTalk auth failed ({status})",
+                                 retryable=False, raw_status=status)
+        if status == 429:
+            return PlatformError(code="PLATFORM_RATE_LIMITED",
+                                 message=detail or "DingTalk rate limited",
+                                 retryable=True, raw_status=status)
+        if status == 404:
+            return PlatformError(code="NOT_FOUND",
+                                 message=detail or "DingTalk resource not found",
+                                 retryable=False, raw_status=status)
+        if status >= 500:
+            return PlatformError(code="PLATFORM_OPERATION_FAILED",
+                                 message=detail or f"DingTalk server error ({status})",
+                                 retryable=True, raw_status=status)
+        return PlatformError(code="PLATFORM_OPERATION_FAILED",
+                             message=detail or f"DingTalk request failed ({status})",
+                             retryable=False, raw_status=status)
+
+    async def aclose(self) -> None:
+        if self._client is not None and self._owns_client:
+            await self._client.aclose()
+            self._client = None
+
+
+def _resolve_env_ref(ref: Optional[str]) -> Optional[str]:
+    if not ref:
+        return None
+    if ref.startswith("env:"):
+        return os.environ.get(ref[4:])
+    return None
+
+
+def _response_message(response: httpx.Response) -> Optional[str]:
+    try:
+        body = response.json()
+    except ValueError:
+        text = (response.text or "").strip()
+        return text[:200] or None
+    if isinstance(body, dict):
+        message = body.get("message") or body.get("errmsg") or body.get("code")
+        return str(message) if message else None
+    return None
+
+
+class DingTalkAdapter(PlatformAdapter):
+    """DingTalk adapter translating the S9 contract to open-platform endpoints."""
+
+    platform = "dingtalk"
+
+    def __init__(self, gateway: Optional[DingTalkGateway] = None, *,
+                 callback_secret: Optional[str] = None) -> None:
+        self.gateway: DingTalkGateway = gateway if gateway is not None else HttpDingTalkGateway()
+        self.callback_secret = callback_secret
+
+    async def _request(self, ctx: AdapterContext, method: str, path: str,
+                       json: dict | None = None, params: dict | None = None) -> dict:
+        token = _CURRENT_TENANT.set(ctx.tenant_id if ctx else None)
+        try:
+            return await self.gateway.request(method, path, json=json, params=params)
+        except PlatformError:
+            raise
+        except Exception as exc:  # gateway bugs/network surprises become retryable PlatformError
+            raise PlatformError(code="PLATFORM_OPERATION_FAILED",
+                                message=f"DingTalk gateway error: {exc}",
+                                retryable=True, raw_status=0) from exc
+        finally:
+            _CURRENT_TENANT.reset(token)
+
+    async def _delete(self, ctx: AdapterContext, path: str) -> None:
+        """Idempotent delete: treat transport-level 404/NOT_FOUND as already gone."""
+        try:
+            await self._request(ctx, "DELETE", path)
+        except PlatformError as exc:
+            if exc.code == "NOT_FOUND" or exc.raw_status == 404:
+                return
+            raise
+
+    @staticmethod
+    def _table_ref(table_id: str) -> TableRef:
+        return TableRef(table_id=table_id, name="", key="")
+
+    # --- TableAdapter ---------------------------------------------------
+    async def create_table(self, ctx: AdapterContext, spec: TableSpec) -> TableRef:
+        res = await self._request(ctx, "POST", "/v1.0/aiTable/tables", {
+            "name": spec.name, "key": spec.key, "label": spec.label, "meta": dict(spec.meta),
+        })
+        ref = TableRef(table_id=res["tableId"], name=res.get("name", spec.name), key=res.get("key", spec.key))
+        if spec.fields:
+            await self.create_fields(ctx, ref, spec.fields)
+        return ref
+
+    async def delete_table(self, ctx: AdapterContext, ref: TableRef) -> None:
+        await self._delete(ctx, f"/v1.0/aiTable/tables/{_ref_get(ref, 'table_id', 'id', 'key')}")
+
+    async def create_fields(self, ctx: AdapterContext, table_ref: TableRef,
+                            fields: list[FieldSpec]) -> dict[str, FieldRef]:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "POST", f"/v1.0/aiTable/tables/{table_id}/fields", {
+            "fields": [_field_spec_to_json(f) for f in fields],
+        })
+        return {
+            item["key"]: FieldRef(field_id=item["fieldId"], key=item["key"],
+                                  name=item.get("name", item["key"]))
+            for item in res.get("fields", [])
+        }
+
+    async def list_records(self, ctx: AdapterContext, table_ref: TableRef, query: QuerySpec) -> Page:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        params: dict[str, Any] = {
+            "limit": str(query.limit if query.limit is not None else 100),
+        }
+        if query.filters:
+            params["filter"] = _json.dumps(query.filters, ensure_ascii=False, sort_keys=True)
+        if query.order_by:
+            params["orderBy"] = ",".join(query.order_by)
+        if query.cursor is not None:
+            params["cursor"] = query.cursor
+        res = await self._request(ctx, "GET", f"/v1.0/aiTable/tables/{table_id}/records", params=params)
+        return Page(
+            items=[_record_from_json(r) for r in res.get("records", [])],
+            next_cursor=res.get("nextCursor"),
+            total=res.get("total"),
+        )
+
+    async def get_record(self, ctx: AdapterContext, table_ref: TableRef, record_id: str) -> Record:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "GET", f"/v1.0/aiTable/tables/{table_id}/records/{record_id}")
+        return _record_from_json(res["record"])
+
+    async def create_record(self, ctx: AdapterContext, table_ref: TableRef, data: dict[str, Any]) -> Record:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "POST", f"/v1.0/aiTable/tables/{table_id}/records",
+                                  {"fields": data})
+        return _record_from_json(res["record"])
+
+    async def update_record(self, ctx: AdapterContext, table_ref: TableRef, record_id: str,
+                            data: dict[str, Any], version: Optional[int] = None) -> Record:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        body: dict[str, Any] = {"fields": data}
+        if version is not None:
+            body["version"] = version
+        res = await self._request(ctx, "PUT", f"/v1.0/aiTable/tables/{table_id}/records/{record_id}", body)
+        return _record_from_json(res["record"])
+
+    async def delete_record(self, ctx: AdapterContext, table_ref: TableRef, record_id: str) -> None:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        await self._delete(ctx, f"/v1.0/aiTable/tables/{table_id}/records/{record_id}")
+
+    # --- ViewFormAdapter ------------------------------------------------
+    async def create_view(self, ctx: AdapterContext, table_ref: TableRef, spec: ViewSpec) -> dict[str, Any]:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "POST", f"/v1.0/aiTable/tables/{table_id}/views", {
+            "key": spec.key, "tableKey": spec.table_key, "name": spec.name, "config": dict(spec.config),
+        })
+        return {
+            "view_id": res.get("viewId") or res.get("view_id"),
+            "key": res.get("key", spec.key),
+            "table_id": res.get("tableId") or res.get("table_id") or table_id,
+            "table_key": res.get("tableKey", spec.table_key),
+            "name": res.get("name", spec.name or spec.key),
+            "config": res.get("config", dict(spec.config)),
+        }
+
+    async def create_form(self, ctx: AdapterContext, table_ref: TableRef, spec: FormSpec) -> dict[str, Any]:
+        table_id = _ref_get(table_ref, "table_id", "id")
+        res = await self._request(ctx, "POST", f"/v1.0/aiTable/tables/{table_id}/forms", {
+            "key": spec.key, "tableKey": spec.table_key, "name": spec.name,
+            "fields": list(spec.fields), "config": dict(spec.config),
+        })
+        return {
+            "form_id": res.get("formId") or res.get("form_id"),
+            "key": res.get("key", spec.key),
+            "table_id": res.get("tableId") or res.get("table_id") or table_id,
+            "table_key": res.get("tableKey", spec.table_key),
+            "name": res.get("name", spec.name or spec.key),
+            "fields": res.get("fields", list(spec.fields)),
+            "config": res.get("config", dict(spec.config)),
+        }
+
+    async def set_permissions(self, ctx: AdapterContext, resource_ref: dict[str, Any],
+                              role_specs: list[RoleSpec]) -> None:
+        resource_id = _resource_id(resource_ref)
+        await self._request(ctx, "PUT", f"/v1.0/aiTable/resources/{resource_id}/permissions", {
+            "roles": [
+                {"key": r.key, "name": r.name or r.key,
+                 "permissions": list(r.permissions), "data_scope": dict(r.data_scope)}
+                for r in role_specs
+            ],
+        })
+
+    # --- MessageAdapter -------------------------------------------------
+    async def send_card(self, ctx: AdapterContext, recipient: str, template: str,
+                        data: dict[str, Any], actions: Optional[list[dict]] = None) -> SendResult:
+        res = await self._request(ctx, "POST", "/v1.0/robot/interactiveCards/send", {
+            "recipient": recipient, "template": template, "data": data, "actions": actions or [],
+        })
+        return SendResult(message_id=res.get("messageId", ""), delivered=bool(res.get("delivered", True)),
+                          detail=res.get("detail") or {})
+
+    async def send_app_message(self, ctx: AdapterContext, recipient: str, template: str,
+                               data: dict[str, Any]) -> SendResult:
+        res = await self._request(ctx, "POST", "/v1.0/robot/messages/send", {
+            "recipient": recipient, "template": template, "data": data,
+        })
+        return SendResult(message_id=res.get("messageId", ""), delivered=bool(res.get("delivered", True)),
+                          detail=res.get("detail") or {})
+
+    async def register_callback(self, ctx: AdapterContext, callback_url: str) -> None:
+        await self._request(ctx, "POST", "/v1.0/robot/callback/register", {"callbackUrl": callback_url})
+
+    async def verify_callback(self, ctx: AdapterContext | None, headers: dict[str, str],
+                              body: bytes) -> CallbackEvent:
+        return parse_callback_event(self.callback_secret, headers, body, ctx)
+
+    # --- ApprovalAdapter ------------------------------------------------
+    async def create_approval(self, ctx: AdapterContext, spec: ApprovalSpec) -> ApprovalRef:
+        res = await self._request(ctx, "POST", "/v1.0/workflow/processInstances", {
+            "businessType": spec.business_type, "businessId": spec.business_id,
+            "title": spec.title, "approver": spec.approver, "fields": spec.fields,
+        })
+        return ApprovalRef(approval_id=res["approvalId"], business_type=spec.business_type,
+                           business_id=spec.business_id)
+
+    async def cancel_approval(self, ctx: AdapterContext, ref: ApprovalRef, reason: str = "") -> None:
+        await self._request(ctx, "POST", f"/v1.0/workflow/processInstances/{ref.approval_id}/cancel",
+                            {"reason": reason})
+
+    async def query_approval(self, ctx: AdapterContext, ref: ApprovalRef) -> ApprovalStatus:
+        res = await self._request(ctx, "GET", f"/v1.0/workflow/processInstances/{ref.approval_id}")
+        return ApprovalStatus(status=res.get("status", "unknown"),
+                              approval_id=res.get("approvalId", ref.approval_id),
+                              detail=res.get("detail") or {})
+
+    # --- IdentityAdapter ------------------------------------------------
+    async def list_users(self, ctx: AdapterContext, query: Optional[str] = None) -> list[dict[str, Any]]:
+        params = {"query": query} if query else None
+        res = await self._request(ctx, "GET", "/v1.0/contact/users", params=params)
+        return list(res.get("users", []))
+
+    async def get_user(self, ctx: AdapterContext, user_id: str) -> dict[str, Any]:
+        res = await self._request(ctx, "GET", f"/v1.0/contact/users/{user_id}")
+        return res["user"]
+
+    async def assign_roles(self, ctx: AdapterContext, user_id: str, roles: list[str]) -> None:
+        await self._request(ctx, "PUT", f"/v1.0/contact/users/{user_id}/roles", {"roles": list(roles)})
+
+    async def sync_departments(self, ctx: AdapterContext) -> list[dict[str, Any]]:
+        res = await self._request(ctx, "GET", "/v1.0/contact/departments")
+        return list(res.get("departments", []))
+
+    # --- AutomationAdapter ----------------------------------------------
+    async def create_automation(self, ctx: AdapterContext, spec: AutomationSpec) -> dict[str, Any]:
+        res = await self._request(ctx, "POST", "/v1.0/automation/flows", {
+            "key": spec.key, "name": spec.name, "trigger": spec.trigger,
+            "actions": spec.actions, "config": spec.config,
+        })
+        return {
+            "automation_id": res.get("automationId") or res.get("automation_id"),
+            "key": res.get("key", spec.key),
+            "name": res.get("name", spec.name or spec.key),
+            "trigger": res.get("trigger", spec.trigger),
+            "actions": res.get("actions", spec.actions),
+            "config": res.get("config", spec.config),
+            "enabled": res.get("enabled", False),
+        }
+
+    async def enable_automation(self, ctx: AdapterContext, ref: dict[str, Any], enabled: bool) -> None:
+        ident = _ref_get(ref, "automation_id", "id", "key")
+        if ident is None:
+            raise PlatformError(code="VALIDATION_ERROR", message="automation ref missing id",
+                                retryable=False, raw_status=400)
+        await self._request(ctx, "PUT", f"/v1.0/automation/flows/{ident}/status",
+                            {"enabled": bool(enabled)})
+
+    # --- DashboardAdapter -----------------------------------------------
+    async def create_dashboard(self, ctx: AdapterContext, spec: DashboardSpec) -> dict[str, Any]:
+        res = await self._request(ctx, "POST", "/v1.0/dashboard/dashboards", {
+            "key": spec.key, "name": spec.name, "config": spec.config,
+        })
+        return {
+            "dashboard_id": res.get("dashboardId") or res.get("dashboard_id"),
+            "key": res.get("key", spec.key),
+            "name": res.get("name", spec.name or spec.key),
+            "config": res.get("config", spec.config),
+        }
+
+    # --- generic cleanup for rollback ------------------------------------
+    async def delete_asset(self, ctx: AdapterContext, asset_type: str,
+                           platform_ref: dict[str, Any]) -> None:
+        ref = platform_ref or {}
+
+        def _need(*keys: str) -> str:
+            ident = _ref_get(ref, *keys)
+            if ident is None:
+                raise PlatformError(code="VALIDATION_ERROR",
+                                    message=f"platform_ref missing id for {asset_type}",
+                                    retryable=False, raw_status=400)
+            return str(ident)
+
+        if asset_type == "table":
+            await self._delete(ctx, f"/v1.0/aiTable/tables/{_need('table_id', 'id', 'key')}")
+        elif asset_type == "field":
+            table_id = _need("table_id")
+            field_id = _need("field_id", "id")
+            await self._delete(ctx, f"/v1.0/aiTable/tables/{table_id}/fields/{field_id}")
+        elif asset_type == "view":
+            await self._delete(ctx, f"/v1.0/aiTable/views/{_need('view_id', 'id', 'key')}")
+        elif asset_type == "form":
+            await self._delete(ctx, f"/v1.0/aiTable/forms/{_need('form_id', 'id', 'key')}")
+        elif asset_type in ("permission", "role"):
+            resource_id = _resource_id(ref)
+            await self._delete(ctx, f"/v1.0/aiTable/resources/{resource_id}/permissions")
+        elif asset_type == "automation":
+            await self._delete(ctx, f"/v1.0/automation/flows/{_need('automation_id', 'id', 'key')}")
+        elif asset_type == "dashboard":
+            await self._delete(ctx, f"/v1.0/dashboard/dashboards/{_need('dashboard_id', 'id', 'key')}")
+        elif asset_type == "webhook":
+            await self._delete(ctx, "/v1.0/robot/callback/register")
+        elif asset_type in ("agent", "dictionary"):
+            return  # adapter-side state lives in runtime DB / manifest only
+        else:
+            raise PlatformError(code="VALIDATION_ERROR", message=f"unknown asset_type: {asset_type}",
+                                retryable=False, raw_status=400)
+
+    # --- capability discovery --------------------------------------------
+    async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:
+        return dict(DEFAULT_CAPABILITY_MATRIX["dingtalk"])

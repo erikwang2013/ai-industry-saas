@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}登录{% endblock %}
+{% block body %}
+<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);">
+  <div class="panel" style="width:360px;padding:28px;">
+    <h1 style="text-align:center;margin-bottom:4px;">ai-industry-saas</h1>
+    <p class="muted" style="text-align:center;margin-top:0;margin-bottom:20px;">通用底座 + 行业包 · 管理后台</p>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <form method="post" action="/console/login" style="display:flex;flex-direction:column;gap:14px;">
+      <label class="field">用户名
+        <input name="username" type="text" autocomplete="username" required autofocus>
+      </label>
+      <label class="field">密码
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="primary" type="submit" style="padding:9px;">登录</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

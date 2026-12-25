@@ -1,0 +1,25 @@
+entity: mold_project
+main_object: mold_no
+initial_state: 设计中
+states:
+  - {key: 设计中, label: 设计中, terminal: false}
+  - {key: 采购中, label: 采购中, terminal: false}
+  - {key: 待产能评估, label: 待产能评估, terminal: false}
+  - {key: 生产中, label: 生产中, terminal: false}
+  - {key: 待交付确认, label: 待交付确认, terminal: false}
+  - {key: 已完成, label: 已完成, terminal: false}
+  - {key: 已暂停, label: 已暂停, terminal: false}
+  - {key: 已终止, label: 已终止, terminal: true}
+guards:
+  has_material_list: "has_attachment('material_list')"
+  is_internal_or_outsource: "production_type in ['internal', 'external']"
+transitions:
+  - {from: 设计中, to: 采购中, action: purchase_split, label: 采购拆单, roles: [R5], guard: has_material_list}
+  - {from: 采购中, to: 待产能评估, action: ready_for_capacity, label: 齐套待产能评估, roles: [R7, R8]}
+  - {from: 待产能评估, to: 生产中, action: start_production, label: 生产决策, roles: [R8], guard: is_internal_or_outsource}
+  - {from: 生产中, to: 待交付确认, action: assembly_complete, label: 装配完成, roles: [R8]}
+  - {from: 待交付确认, to: 已完成, action: delivery_confirm, label: 交付确认, roles: [R2]}
+  - {from: 生产中, to: 已暂停, action: suspend_project, label: 暂停项目, roles: [R8, R2]}
+  - {from: 生产中, to: 已终止, action: terminate_project, label: 终止项目, roles: [R8, R2, R1]}
+  - {from: 已暂停, to: 设计中, action: resume_project, label: 恢复项目, roles: [R12, R8]}
+  - {from: 已完成, to: 设计中, action: reopen_project, label: 重开项目, roles: [R12]}

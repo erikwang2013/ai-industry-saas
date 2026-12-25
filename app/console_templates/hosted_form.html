@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if schema %}{{ schema.form.name }}{% else %}表单{% endif %} · {{ tenant_code }}</title>
+<style>
+  :root { --bg:#f5f7fb; --card:#fff; --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --brand:#2457d6; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); font-size:14px; line-height:1.55; }
+  main { max-width:640px; margin:0 auto; padding:16px 14px 40px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 16px; margin-bottom:14px; }
+  h1 { font-size:19px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:12px; margin-bottom:14px; }
+  .error { background:#fee2e2; color:var(--bad); border:1px solid #fecaca; border-radius:8px; padding:10px 12px; margin-bottom:14px; }
+  .msg { display:none; border-radius:8px; padding:10px 12px; margin-bottom:14px; }
+  .msg.ok { display:block; background:#dcfce7; color:var(--ok); border:1px solid #bbf7d0; }
+  .msg.bad { display:block; background:#fee2e2; color:var(--bad); border:1px solid #fecaca; }
+  .field { display:flex; flex-direction:column; gap:5px; margin-bottom:14px; }
+  .field label { font-size:13px; color:var(--ink); font-weight:500; }
+  .field .req { color:var(--bad); margin-left:2px; }
+  .field .hint { color:var(--muted); font-size:12px; }
+  input, select, textarea { width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:9px 10px; font-size:15px; background:#fff; color:var(--ink); font-family:inherit; }
+  textarea { min-height:88px; resize:vertical; }
+  input[disabled], select[disabled], textarea[disabled] { background:#f3f4f6; color:#6b7280; }
+  .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; }
+  button { border:none; border-radius:8px; padding:10px 16px; font-size:15px; cursor:pointer; }
+  button.primary { background:var(--brand); color:#fff; }
+  button.action { background:#eef2ff; color:#3730a3; }
+  button:disabled { opacity:.6; cursor:not-allowed; }
+  .meta { color:var(--muted); font-size:12px; margin-top:12px; word-break:break-all; }
+  .upload-row { display:flex; gap:8px; align-items:center; }
+  .upload-row input[type=file] { border:1px dashed #cbd5e1; padding:7px; font-size:13px; }
+  @media (max-width: 480px) { main { padding:10px 10px 32px; } .card { padding:14px 12px; } }
+</style>
+</head>
+<body>
+<main>
+  {% if error and not schema %}
+  <div class="card">
+    <h1>无法打开表单</h1>
+    <div class="error">{{ error }}</div>
+  </div>
+  {% else %}
+  {% set form = schema.form %}
+  {% set record = schema.record %}
+  <div class="card">
+    <h1>{{ form.name }}</h1>
+    <div class="sub">租户：{{ schema.tenant.name }}（{{ tenant_code }}） · 表单：{{ form_code }}{% if record %} · 记录：{{ record.record_id }}{% endif %}</div>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <div id="msg" class="msg"></div>
+    <form id="hosted-form" novalidate>
+      {% for f in schema.fields %}
+      {% set val = record.get(f.key) if record and f.key in record else f.default %}
+      <div class="field" data-field-wrap="{{ f.key }}">
+        <label for="f-{{ f.key }}">{{ f.label }}{% if f.required %}<span class="req">*</span>{% endif %}</label>
+        {% if f.type in ('text', 'textarea') %}
+        <textarea id="f-{{ f.key }}" data-field="{{ f.key }}" data-type="{{ f.type }}" {% if f.readonly %}disabled{% endif %} placeholder="{{ f.placeholder or '' }}">{{ '' if val is none else val }}</textarea>
+        {% elif f.type in ('integer', 'decimal', 'number') %}
+        <input id="f-{{ f.key }}" type="number" step="{{ '1' if f.type == 'integer' else 'any' }}" data-field="{{ f.key }}" data-type="{{ f.type }}" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %} placeholder="{{ f.placeholder or '' }}">
+        {% elif f.type == 'boolean' %}
+        <select id="f-{{ f.key }}" data-field="{{ f.key }}" data-type="boolean" {% if f.readonly %}disabled{% endif %}>
+          <option value="">请选择</option>
+          <option value="true" {% if val is sameas true %}selected{% endif %}>是</option>
+          <option value="false" {% if val is sameas false %}selected{% endif %}>否</option>
+        </select>
+        {% elif f.options %}
+        <select id="f-{{ f.key }}" data-field="{{ f.key }}" data-type="{{ f.type }}" {% if f.readonly %}disabled{% endif %}>
+          {% if not f.required %}<option value="">请选择</option>{% endif %}
+          {% for opt in f.options %}
+          <option value="{{ opt.value }}" {% if val is not none and val|string == opt.value|string %}selected{% endif %}>{{ opt.label }}</option>
+          {% endfor %}
+        </select>
+        {% elif f.type == 'attachment' %}
+        <div class="upload-row">
+          <input id="f-{{ f.key }}" type="text" data-field="{{ f.key }}" data-type="attachment" value="{{ '' if val is none else (val if val is string else val|tojson) }}" {% if f.readonly %}disabled{% endif %} placeholder="附件地址或上传结果">
+          {% if not f.readonly %}<input type="file" data-upload="{{ f.key }}" aria-label="上传{{ f.label }}">{% endif %}
+        </div>
+        <span class="hint">可先保存记录再上传附件（不超过 20MB）</span>
+        {% elif f.type == 'date' %}
+        <input id="f-{{ f.key }}" type="date" data-field="{{ f.key }}" data-type="date" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %}>
+        {% elif f.type == 'datetime' %}
+        <input id="f-{{ f.key }}" type="datetime-local" data-field="{{ f.key }}" data-type="datetime" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %}>
+        {% else %}
+        <input id="f-{{ f.key }}" type="text" data-field="{{ f.key }}" data-type="{{ f.type }}" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %} placeholder="{{ f.placeholder or '' }}">
+        {% endif %}
+        {% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}
+      </div>
+      {% endfor %}
+      <input type="hidden" id="record-id" value="{{ record.record_id if record else (record_id or '') }}">
+      <div class="actions">
+        <button type="submit" class="primary" id="submit-btn">提交</button>
+        {% for action in schema.allowed_actions %}
+        <button type="button" class="action" data-action="{{ action.action }}">{{ action.label or action.action }}</button>
+        {% endfor %}
+      </div>
+    </form>
+    <div class="meta">令牌已内嵌于页面；表单提交至 /api/forms/{{ form_code }}/submit</div>
+  </div>
+  {% endif %}
+</main>
+{% if schema %}
+<script>
+(function () {
+  const CFG = {{ {"token": token, "tenant_code": schema.tenant_code, "form_code": form_code, "entity": schema.form.entity}|tojson }};
+  const form = document.getElementById('hosted-form');
+  const msg = document.getElementById('msg');
+  const recordIdInput = document.getElementById('record-id');
+  function show(kind, text) { msg.className = 'msg ' + kind; msg.textContent = text; }
+  function collect() {
+    const data = {};
+    form.querySelectorAll('[data-field]').forEach(function (el) {
+      if (el.disabled) return;
+      const type = el.dataset.type || 'string';
+      const raw = el.value;
+      if (raw === '' && !el.hasAttribute('required')) { if (el.tagName === 'SELECT' && raw === '') return; return; }
+      let value = raw;
+      if (type === 'integer') value = parseInt(raw, 10);
+      else if (type === 'decimal' || type === 'number') value = Number(raw);
+      else if (type === 'boolean') value = raw === 'true';
+      else if (type === 'attachment') { try { value = JSON.parse(raw); } catch (e) { value = raw; } }
+      data[el.dataset.field] = value;
+    });
+    return data;
+  }
+  async function call(url, payload) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-Form-Token': CFG.token},
+      body: JSON.stringify(payload)
+    });
+    let body = null;
+    try { body = await res.json(); } catch (e) {}
+    if (!res.ok || !body || body.code !== 0) {
+      const detail = body && body.details && body.details.errors ? JSON.stringify(body.details.errors) : '';
+      throw new Error((body && body.message) || ('请求失败: ' + res.status) + (detail ? ' ' + detail : ''));
+    }
+    return body.data;
+  }
+  form.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    const btn = document.getElementById('submit-btn');
+    btn.disabled = true;
+    try {
+      const payload = {tenant_code: CFG.tenant_code, data: collect()};
+      if (recordIdInput.value) payload.record_id = recordIdInput.value;
+      const data = await call('/api/forms/' + encodeURIComponent(CFG.form_code) + '/submit', payload);
+      if (data.record && data.record.record_id) recordIdInput.value = data.record.record_id;
+      show('ok', '提交成功');
+    } catch (err) { show('bad', err.message || String(err)); }
+    finally { btn.disabled = false; }
+  });
+  form.querySelectorAll('button[data-action]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const recordId = recordIdInput.value;
+      if (!recordId) { show('bad', '请先保存记录后再执行动作'); return; }
+      btn.disabled = true;
+      try {
+        const data = await call('/api/forms/' + encodeURIComponent(CFG.form_code) + '/actions/' + encodeURIComponent(btn.dataset.action),
+          {tenant_code: CFG.tenant_code, record_id: recordId, data: collect()});
+        if (data.record) {
+          const statusField = form.querySelector('[data-field="status"]');
+          if (statusField && data.record.status !== undefined) statusField.value = data.record.status;
+        }
+        show('ok', '操作成功');
+      } catch (err) { show('bad', err.message || String(err)); }
+      finally { btn.disabled = false; }
+    });
+  });
+  form.querySelectorAll('input[type=file][data-upload]').forEach(function (input) {
+    input.addEventListener('change', async function () {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const field = input.dataset.upload;
+      const recordId = recordIdInput.value;
+      if (!recordId) { show('bad', '请先保存记录再上传附件'); input.value = ''; return; }
+      const fd = new FormData();
+      fd.append('tenant_code', CFG.tenant_code);
+      fd.append('form_code', CFG.form_code);
+      fd.append('business_type', CFG.entity);
+      fd.append('business_id', recordId);
+      fd.append('field_code', field);
+      fd.append('file', file);
+      try {
+        const res = await fetch('/api/attachments', {method: 'POST', headers: {'X-Form-Token': CFG.token}, body: fd});
+        const body = await res.json();
+        if (!res.ok || !body || body.code !== 0) throw new Error((body && body.message) || ('上传失败: ' + res.status));
+        const target = form.querySelector('[data-field="' + field + '"]');
+        if (target) target.value = JSON.stringify(body.data);
+        show('ok', '附件上传成功：' + body.data.filename);
+      } catch (err) { show('bad', err.message || String(err)); }
+      finally { input.value = ''; }
+    });
+  });
+})();
+</script>
+{% endif %}
+</body>
+</html>

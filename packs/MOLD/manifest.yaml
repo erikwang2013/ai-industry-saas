@@ -1,0 +1,28 @@
+pack_id: MOLD
+name: 模具行业包
+version: "1.0.0"
+core_version: ">=1.0 <2.0"
+main_object: {key: "mold_no", label: "模号", entity: "mold_project"}
+counts: {tables: 25, roles: 14, forms: 26, automations: 22, agents: 8, dashboards: 9}
+platforms:
+  dingtalk:
+    min_api: "v1"
+    capabilities_required: [table.create, form.view, robot.card, approval, dashboard]
+  feishu:
+    min_api: "v1"
+    capabilities_required: [bitable.create, form.view, card.message, approval, dashboard]
+  wecom:
+    min_api: "v1"
+    capabilities_required: [smart_sheet.manage, app_message, approval]
+  fallback_allow: [automation.native, form.callback, dashboard.native, table.create]
+entrypoints:
+  entities: entities.yaml
+  states: states.yaml
+  roles: roles.yaml
+  forms: forms.yaml
+  automations: automations.yaml
+  agents: agents.yaml
+  dashboards: dashboards.yaml
+  dictionaries: dictionaries.yaml
+  coding_rules: coding_rules.yaml
+  poka_yoke: poka_yoke.yaml
