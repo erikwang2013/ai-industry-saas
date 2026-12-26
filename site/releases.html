@@ -78,11 +78,11 @@
   <div class="container">
     <p class="eyebrow">版本日志</p>
     <h1>从方案与设计，到可运行的服务实现</h1>
-    <p class="lead">记录项目从方案、设计文档到可运行服务的版本演进。当前最新版本 v2.5.0（2026-12-26）：22 个国内外主流大模型与 Console /console/llm 配置、安全加固与构建期混淆发布、P8 离线加固，565 项测试通过；真实平台沙箱、真实大模型生产联调、P6/P7 逐包验收、渗透 / 实机压测与生产上线待后续。</p>
+    <p class="lead">记录项目从方案、设计文档到可运行服务的版本演进。当前最新版本 v2.5.0（2026-12-26）：22 个国内外主流大模型与 Console /console/llm 配置、安全加固与构建期混淆发布、P8 离线加固，569 项测试通过；真实平台沙箱、真实大模型生产联调、P6/P7 逐包验收、渗透 / 实机压测与生产上线待后续。</p>
     <div class="release-meta">
       <span class="badge badge--honey">最新 v2.5.0 · 国内外主流大模型 + Console 大模型配置 + 安全加固</span>
       <span class="badge">22 个 LLM 供应商预设</span>
-      <span class="badge badge--cyan">565 项测试通过</span>
+      <span class="badge badge--cyan">569 项测试通过</span>
       <span class="badge">实现进度 v2.5.0</span>
     </div>
     <span class="section-cameo"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒值守形态" width="48" height="48" loading="lazy"><span>垒垒：已上岗巡检——底座、7 个行业包、三平台适配器与 P8 加固都已就位，真实平台沙箱联调还在路上。</span></span>
@@ -93,7 +93,7 @@
     <article class="release-item reveal">
       <div class="release-head"><span class="ver">v2.5.0</span><span class="date">2026-12-26</span><span class="latest">最新</span></div>
       <h2 class="rel-title">国内外主流大模型支持 + Console 大模型配置 + 安全加固</h2>
-      <p class="rel-summary">新增 22 个国内外主流大模型供应商预设（OpenAI、Anthropic Claude、Google Gemini、Azure OpenAI、Mistral、Groq、xAI、DeepSeek、通义千问 Qwen、智谱 GLM、月之暗面 Kimi、豆包 Doubao、腾讯混元、百度文心 ERNIE、MiniMax、讯飞星火、百川、零一万物、OpenRouter、硅基流动、Ollama 与自定义 OpenAI 兼容端点）；Console 新增 /console/llm 配置接口地址、模型与 API Key（env: 引用或 AES-256-GCM 加密存储），管理 API /admin/api/v1/llm-config 与 /providers；运行时优先控制台配置，其次环境变量/应用设置，再回退预设默认值；新增 llm_config 表与 Alembic 0003 迁移。安全加固：入站限流、AES-256-GCM 载荷加解密中间件、回调验签+时间戳/nonce 防重放与飞书/企微原生 AES 回调解密、快照落盘加密、Redis 缓存击穿/穿透/雪崩防护、平台出站令牌桶；新增 README SVG 架构/功能/请求周期/生命周期图与构建期混淆发布脚本；统一 565 项测试通过。</p>
+      <p class="rel-summary">新增 22 个国内外主流大模型供应商预设（OpenAI、Anthropic Claude、Google Gemini、Azure OpenAI、Mistral、Groq、xAI、DeepSeek、通义千问 Qwen、智谱 GLM、月之暗面 Kimi、豆包 Doubao、腾讯混元、百度文心 ERNIE、MiniMax、讯飞星火、百川、零一万物、OpenRouter、硅基流动、Ollama 与自定义 OpenAI 兼容端点）；Console 新增 /console/llm 配置接口地址、模型与 API Key（env: 引用或 AES-256-GCM 加密存储），管理 API /admin/api/v1/llm-config 与 /providers；运行时优先控制台配置，其次环境变量/应用设置，再回退预设默认值；新增 llm_config 表与 Alembic 0003 迁移。安全加固：入站限流、AES-256-GCM 载荷加解密中间件、回调验签+时间戳/nonce 防重放与飞书/企微原生 AES 回调解密、快照落盘加密、Redis 缓存击穿/穿透/雪崩防护、平台出站令牌桶；新增 README SVG 架构/功能/请求周期/生命周期图与构建期混淆发布脚本；统一 569 项测试通过。</p>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">运维手册 ↗</a>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
     </article>

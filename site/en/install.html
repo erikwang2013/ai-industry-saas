@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup</title>
-<meta name="description" content="ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (565 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.">
+<meta name="description" content="ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (569 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.">
 <meta name="keywords" content="ai-industry-saas installation, local startup, Python 3.12, FastAPI, Alembic, Docker, DingTalk, Feishu, WeCom, pack install">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:title" content="Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup">
-<meta property="og:description" content="ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (565 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.">
+<meta property="og:description" content="ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (569 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/install.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup">
-<meta name="twitter:description" content="ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (565 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.">
+<meta name="twitter:description" content="ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (569 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Installation · ai-industry-saas — Local startup, tests & three-platform setup",
-  "description": "ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (565 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.",
+  "description": "ai-industry-saas installation guide: local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (569 tests), validating/publishing 7 packs, Docker deployment, first onboarding flow and three-platform setup.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/install.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -87,14 +87,14 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>With the default <code>ADAPTER_MODE=memory</code>, no platform account is needed to run preview, install, self-check and activation for all 7 packs; 565 tests cover adapter contracts, engine, flows, P4 lifecycle, INIT7 import, Console admin, real notification channels, compliance backup restore, performance, security baseline, 7-pack real E2E and OpenAPI/migration contracts. Real platform sandboxes await credentials; 22 international/Chinese LLM providers are built in and configurable in Console <code>/console/llm</code>.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>With the default <code>ADAPTER_MODE=memory</code>, no platform account is needed to run preview, install, self-check and activation for all 7 packs; 569 tests cover adapter contracts, engine, flows, P4 lifecycle, INIT7 import, Console admin, real notification channels, compliance backup restore, performance, security baseline, 7-pack real E2E and OpenAPI/migration contracts. Real platform sandboxes await credentials; 22 international/Chinese LLM providers are built in and configurable in Console <code>/console/llm</code>.</p></div></aside>
 <article class="doc">
 
 <h2 id="stage">1. Current stage and deliverables</h2>
 <table>
 <thead><tr><th>Status</th><th>Contents</th></tr></thead>
 <tbody>
-<tr><td><strong>Implemented v2.5.0</strong></td><td>FastAPI service (<code>app/main.py</code> + <code>app/v1/</code> business directory), control-plane models and Alembic migrations 0001 / 0002 / 0003, Console (login / overview / tenants / tenant detail / packs / operations / audit / platform credentials / LLM configuration / jobs / tenant Agent runs / dashboard &amp; Q&amp;A insights / initial import), pack registry validation &amp; publish, preview / transactional install / compensation / self-check / activation / rollback, override layer B20 (including real platform field/table label updates), same-pack upgrade IP7 (field metadata update and resource rollback resurrection), controlled switch SW1-SW10, archive management &amp; retention cleanup, health drift inspection and daily reconcile, INIT7 initial import, B16 data requests, tenant backup export/verify/restore apply, real notification channels (SMTP/SMS), 60s dashboard cache; 7 industry packs under <code>packs/{mold,text,cons,chgr,light,furn,dsgn}</code>; DingTalk / Feishu / WeCom adapters (<code>update_field</code>/<code>update_table</code>/in-memory gateway <code>inspect_assets</code>); 22 international/Chinese LLM presets with Console <code>/console/llm</code> configuration (base URL/model/key, env: reference or AES-256-GCM encrypted); security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections); 565 tests; Docker / Compose / CI.</td></tr>
+<tr><td><strong>Implemented v2.5.0</strong></td><td>FastAPI service (<code>app/main.py</code> + <code>app/v1/</code> business directory), control-plane models and Alembic migrations 0001 / 0002 / 0003 / 0004 (erik_ table prefix), Console (login / overview / tenants / tenant detail / packs / operations / audit / platform credentials / LLM configuration / jobs / tenant Agent runs / dashboard &amp; Q&amp;A insights / initial import), pack registry validation &amp; publish, preview / transactional install / compensation / self-check / activation / rollback, override layer B20 (including real platform field/table label updates), same-pack upgrade IP7 (field metadata update and resource rollback resurrection), controlled switch SW1-SW10, archive management &amp; retention cleanup, health drift inspection and daily reconcile, INIT7 initial import, B16 data requests, tenant backup export/verify/restore apply, real notification channels (SMTP/SMS), automatic tenant backups (scheduled export + expiry pruning + pre-restore safety snapshot), 60s dashboard cache; 7 industry packs under <code>packs/{mold,text,cons,chgr,light,furn,dsgn}</code>; DingTalk / Feishu / WeCom adapters (<code>update_field</code>/<code>update_table</code>/in-memory gateway <code>inspect_assets</code>); 22 international/Chinese LLM presets with Console <code>/console/llm</code> configuration (base URL/model/key, env: reference or AES-256-GCM encrypted); security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections); 569 tests; Docker / Compose / CI.</td></tr>
 <tr><td><strong>Pending external inputs / next</strong></td><td>Real platform sandboxes and credentials (open-platform endpoint checks, Feishu event encryption, WeCom sha1+AES-XML callback verification, app authorisation/listing), production LLM integration, P6/P7 per-pack install self-checks and E2E, WeCom template import wizard, P8 live platform regression / penetration / live load and quotas / production deployment / launch drills and training.</td></tr>
 </tbody>
 </table>
@@ -116,10 +116,10 @@ mkdir -p data
 .venv/bin/python -m app.cli tenant restore-dry-run &lt;tenant_id&gt; &lt;snapshot_id&gt;
 .venv/bin/python -m app.cli tenant restore &lt;tenant_id&gt; &lt;snapshot_id&gt; --confirm-token &lt;TOKEN&gt;
 
-# Full test suite (expect 565 passed)
+# Full test suite (expect 569 passed)
 .venv/bin/pytest -q
 
-# Control-plane migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config)
+# Control-plane migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix)
 .venv/bin/alembic upgrade head
 
 # Validate / publish packs (example: MOLD; same for the other 6)
@@ -137,6 +137,8 @@ mkdir -p data
 <tr><td><code>ADAPTER_MODE</code></td><td><code>memory</code></td><td><code>memory</code> in-memory / <code>dingtalk</code> / <code>feishu</code> / <code>wecom</code></td></tr>
 <tr><td><code>LLM_PROVIDER</code></td><td><code>anthropic</code></td><td>LLM provider preset (openai/anthropic/gemini/azure_openai/deepseek/qwen/zhipu/moonshot/doubao/hunyuan/ernie/minimax/spark/baichuan/yi/openrouter/siliconflow/ollama/openai_compatible etc.; Console <code>/console/llm</code> config wins)</td></tr>
 <tr><td><code>LLM_BASE_URL</code> / <code>LLM_MODEL</code> / <code>LLM_API_KEY</code></td><td>empty</td><td>LLM base URL, model and API key (<code>env:NAME</code> reference or provider env vars such as <code>DEEPSEEK_API_KEY</code> / <code>DASHSCOPE_API_KEY</code> / <code>OPENAI_API_KEY</code>; <code>/console/llm</code> saved config wins)</td></tr>
+<tr><td><code>BACKUP_ENABLED</code> / <code>BACKUP_INTERVAL_SECONDS</code> / <code>BACKUP_RETENTION_DAYS</code></td><td><code>true</code> / <code>86400</code> / <code>30</code></td><td>Automatic tenant backup loop (interval &lt;=0 disables) and retention days for automatic backups (0 keeps forever); CLI: <code>tenant backup-all</code> / <code>tenant prune-snapshots</code>; restore creates a pre-restore safety snapshot</td></tr>
+<tr><td><code>SNAPSHOT_DIR</code></td><td>empty (<code>data/snapshots</code>)</td><td>Snapshot directory; Docker Compose persists it with the <code>api_data:/app/data</code> volume</td></tr>
 <tr><td>Notification channels (optional)</td><td>empty (disabled)</td><td><code>SMTP_HOST/PORT/USERNAME/PASSWORD_REF/FROM/STARTTLS/USE_SSL/TIMEOUT_SECONDS</code>; <code>SMS_API_URL/API_KEY_REF/SENDER</code>; simulated path kept when unset</td></tr>
 <tr><td><code>CONFIRM_TOKEN_TTL_SECONDS</code></td><td><code>1800</code></td><td>Preview confirm_token TTL (one-time, 30 minutes)</td></tr>
 <tr><td>Platform credential refs</td><td><code>env:DINGTALK_APP_KEY</code> etc.</td><td>DingTalk / Feishu / WeCom credentials configured as references, never plaintext</td></tr>
@@ -162,7 +164,7 @@ mkdir -p data
 
 <h2 id="deliverables">4. Verification and smoke checks</h2>
 <ul>
-  <li><strong>Automated checks</strong>: <code>.venv/bin/pytest -q</code> → 565 passed; all 7 packs <code>pack validate</code> → <code>valid=true</code> (errors / blockers empty); <code>alembic upgrade head</code> creates <code>pack_archive</code> / <code>llm_config</code> and other control-plane tables; PostgreSQL offline DDL generation and OpenAPI contract tests pass.</li>
+  <li><strong>Automated checks</strong>: <code>.venv/bin/pytest -q</code> → 569 passed; all 7 packs <code>pack validate</code> → <code>valid=true</code> (errors / blockers empty); <code>alembic upgrade head</code> creates <code>erik_</code>-prefixed control-plane tables (e.g. <code>erik_pack_archive</code> / <code>erik_llm_config</code>); PostgreSQL offline DDL generation and OpenAPI contract tests pass.</li>
   <li><strong>Startup &amp; self-check</strong>: <code>GET /healthz</code>, <code>GET /metrics</code>; Console login; tenant detail wizard preview → install → health → activate; CLI <code>pack health / drift / reconcile</code>; failures write runtime audit and return stable error codes.</li>
   <li><strong>P8 launch targets (real platform and performance acceptance not yet run)</strong>: platform callback ack P95 &lt; 1s; write-back P95 &lt; 1.5s (excluding platform rate-limit backoff); notification delivery ≤5 minutes; 10-minute scan window; LLM timeout 30s with ≤2 retries; availability ≥99.5%; RPO ≤24h / RTO ≤4h; backup recovery and switch drills.</li>
   <li><strong>Release gates</strong>: three platforms pass the 7.1-7.15 acceptance checklist, security/penetration, backup recovery, switch drills, performance and quotas, and platform app authorisation; one-week post-launch support.</li>
