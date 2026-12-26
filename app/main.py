@@ -84,7 +84,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             seed_default_capabilities(db)
             ensure_bootstrap_admin(db, settings)
         backup_task = None
-        if settings.backup_enabled and settings.backup_interval_seconds > 0:
+        backup_active = bool(settings.backup_enabled and settings.backup_interval_seconds > 0)
+        if backup_active or bool(settings.retention_enabled):
             from app.v1.backup_runner import auto_backup_loop
             backup_task = asyncio.create_task(auto_backup_loop(_app))
         if settings.app_env == "production" and not settings.snapshot_encryption_key:

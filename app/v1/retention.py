@@ -7,7 +7,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.db import utcnow
@@ -40,7 +40,7 @@ class RetentionService:
         self.now = as_utc(now or utcnow())
 
     def _delete_batches(self, model, *criteria) -> tuple[int, int]:
-        """Delete matching rows by id in bounded batches; returns (deleted, batches)."""
+        """Delete matching rows by id in batches, re-checking criteria on DELETE."""
         deleted = batches = 0
         while True:
             ids = [
@@ -53,9 +53,13 @@ class RetentionService:
             ]
             if not ids:
                 break
-            self.db.query(model).filter(model.id.in_(ids)).delete(synchronize_session=False)
+            removed = (
+                self.db.query(model)
+                .filter(model.id.in_(ids), *criteria)
+                .delete(synchronize_session=False)
+            )
             self.db.commit()
-            deleted += len(ids)
+            deleted += removed
             batches += 1
             if len(ids) < self.batch_size:
                 break
@@ -87,8 +91,11 @@ class RetentionService:
                 JobRunState.alert_flag.is_(False),
             ),
         )
+        last_activity = func.coalesce(
+            JobRunState.last_run_at, JobRunState.updated_at, JobRunState.created_at,
+        )
         return self._delete_batches(
-            JobRunState, JobRunState.created_at < cutoff, terminal,
+            JobRunState, last_activity < cutoff, terminal,
         )
 
     def run(self, *, audit_log_retention_days: int = 0,

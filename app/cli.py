@@ -163,8 +163,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.command == "retention":
                 from app.v1.retention import run_retention_cycle
 
-                _print(asyncio.run(run_retention_cycle(factory, settings)))
-                return 0
+                stats = asyncio.run(run_retention_cycle(factory, settings))
+                _print(stats)
+                return 1 if stats.get("errors") else 0
         return 0
     except AppError as exc:
         print(
