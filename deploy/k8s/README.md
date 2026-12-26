@@ -1,0 +1,66 @@
+# Kubernetes 部署基线（ai-industry-saas）
+
+本目录提供 `ai-industry-saas` 的生产部署基线清单（Deployment / Service / Ingress / ConfigMap / Secret 示例 / ServiceAccount / PVC / NetworkPolicy / PDB / HPA），使用 Kustomize 管理：
+
+```bash
+kubectl apply -k deploy/k8s
+```
+
+镜像与 `deploy/k8s/kustomization.yaml` 的 `images.newTag` 保持一致（默认 `2.6.3`，仓库 `ghcr.io/erikwang2013/ai-industry-saas`）。
+
+## 部署前必须替换的项
+
+1. **Secret（禁止提交真实值）**：`secret.example.yaml` 中所有 `REPLACE_ME_*` 均为占位符，`APP_ENV=production` 会 fail-fast 拒绝弱密钥/默认管理员密码。推荐用集群 Secret 管理方式覆盖后从 `kustomization.yaml` 移除示例文件：
+   ```bash
+   kubectl create namespace ai-industry-saas --dry-run=client -o yaml | kubectl apply -f -
+   kubectl -n ai-industry-saas create secret generic ai-industry-saas-secrets \
+     --from-literal=SECRET_KEY="$(openssl rand -hex 32)" \
+     --from-literal=BOOTSTRAP_ADMIN_PASSWORD='<强密码，>=8 位且非纯数字>' \
+     --from-literal=DATABASE_URL='postgresql+psycopg://aiis:<db-password>@postgres.ai-industry-saas.svc.cluster.local:5432/aiis' \
+     --from-literal=SNAPSHOT_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+     --from-literal=API_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+     --dry-run=client -o yaml | kubectl apply -f -
+   ```
+   需要替换/确认的键：`SECRET_KEY`、`BOOTSTRAP_ADMIN_PASSWORD`、`DATABASE_URL`、`SNAPSHOT_ENCRYPTION_KEY`；按需设置 `API_ENCRYPTION_ENABLED=true` 与 `API_ENCRYPTION_KEY`、`REDIS_URL`、`LLM_API_KEY`/各平台凭据。
+2. **外部依赖**：准备 PostgreSQL 16（`DATABASE_URL` 指向实际服务；若同命名空间部署，确保 Pod 标签符合 `networkpolicy.yaml` 的 `app.kubernetes.io/name: postgres`，或按需调整 NetworkPolicy 出站规则）。可选 Redis 同理；`ADAPTER_MODE=memory` 时无需平台出站即可启动。
+3. **域名与证书**：替换 `ingress.yaml` 中的 `aiis.example.com` 与 `cert-manager.io/cluster-issuer`，并在 ConfigMap 将 `PLATFORM_CALLBACK_BASE` 改为实际 HTTPS 域名。
+4. **存储**：`pvc.yaml` 的 `storageClassName` 需为支持 `ReadWriteMany` 的 StorageClass（多副本共享 `/app/data` 快照/备份；单副本可改 `ReadWriteOnce`，或把 Deployment 中 `data` 卷改为 `emptyDir` 并接受快照不持久化）。
+5. **HPA**：依赖集群 metrics-server；未安装时从 `kustomization.yaml` 移除 `hpa.yaml`。当前 `minReplicas: 2`，PDB `minAvailable: 1`。
+6. **NetworkPolicy**：按集群实际 Ingress 控制器/监控命名空间标签调整入站白名单；数据库为外部托管实例时调整出站 5432 规则。部分 CNI 会按 NetworkPolicy 拦截 kubelet 健康探针，此时需为节点网段放行 TCP 8000 或使用支持探针豁免的 CNI。
+
+## 日志与调度
+
+- `LOG_FORMAT=json` 输出 JSON 行日志（含 `request_id/method/path/status/duration_ms/event`），由容器运行时/日志采集器收集到 stdout/stderr；`LOG_LEVEL`、`LOG_REQUESTS` 可在 ConfigMap 调整。
+- 调度 Worker 运行在 API 进程内：`SCHEDULER_ENABLED=true`、`SCHEDULER_INTERVAL_SECONDS=600`、`SCHEDULER_LOCK_TTL_SECONDS=1800`；多副本通过控制面数据库 `JobRunState` 全局锁 `scheduler:global` 与租约心跳防重复。自动备份/保留期维护循环使用 `maintenance:global` 锁，同样多副本安全。
+- 健康检查：`/healthz`（liveness/readiness 均指向该路径），指标 `/metrics`（Prometheus 注解已配置）。生产环境应用自动下发 HSTS 安全响应头。
+
+## 数据库迁移与回滚
+
+发布前先校验迁移链（无副作用，只读 AST 解析）：
+
+```bash
+python scripts/migration_guard.py check
+# 可选：校验期望 head，防止漏合并迁移
+python scripts/migration_guard.py check --expected-head <revision>
+```
+
+迁移步骤：
+
+```bash
+# 1. 备份控制面数据库（PostgreSQL）
+kubectl -n ai-industry-saas exec deploy/ai-industry-saas -- \
+  python -m app.cli db backup --output /app/data/control-plane-backups/pre-release.dump
+
+# 2. 在备份副本演练后，对生产执行 Alembic 迁移（单实例执行一次）
+kubectl -n ai-industry-saas exec deploy/ai-industry-saas -- alembic upgrade head
+
+# 3. 验证并滚动发布新镜像（更新 kustomization.yaml images.newTag 后）
+kubectl apply -k deploy/k8s
+kubectl -n ai-industry-saas rollout status deploy/ai-industry-saas
+```
+
+回滚：
+
+- 应用回滚：`kubectl -n ai-industry-saas rollout undo deploy/ai-industry-saas`（镜像回退到上一版本）。
+- 迁移回滚：仅限已演练的回退窗口，`alembic downgrade <previous_head>`；若数据已不一致，停止写入并从步骤 1 的控制面备份恢复（`python -m app.cli db verify --input <path>` 校验后恢复）。
+- 紧急止血：可在 ConfigMap 关闭对应 `FEATURE_*_ENABLED` 开关（如 `FEATURE_NOTIFICATIONS_ENABLED=false`、`FEATURE_AI_ENABLED=false`）并重启滚动更新，详见 `docs/运维手册.md`。
