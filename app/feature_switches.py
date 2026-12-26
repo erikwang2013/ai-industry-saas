@@ -40,6 +40,8 @@ _PREFIX_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("forms", (
         "/f", "/api/v1/forms", "/api/v1/attachments",
         "/api/v1/lookup", "/api/v1/meta", "/api/v1/work-calendar",
+        "/messages", "/api/v1/notifications", "/api/v1/me/notification-preferences",
+        "/api/v1/approvals",
     )),
     ("dashboards", ("/dashboard", "/api/v1/dashboards")),
     ("ai", ("/qa", "/api/v1/qa")),

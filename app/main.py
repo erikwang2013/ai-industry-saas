@@ -335,10 +335,12 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             headers={"X-Request-ID": rid or ""},
         )
 
+    from app.v1.api.approvals import router as approvals_router
     from app.v1.api.callbacks import router as callbacks_router
     from app.v1.api.compliance import router as compliance_router
     from app.v1.api.forms import router as forms_router
     from app.v1.api.imports import router as imports_router
+    from app.v1.api.messages import router as messages_router
     from app.v1.api.qa import router as qa_router
 
     app.include_router(auth.router)
@@ -350,6 +352,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.include_router(compliance_router)
     app.include_router(imports_router)
     app.include_router(forms_router)
+    app.include_router(messages_router)
+    app.include_router(approvals_router)
     app.include_router(callbacks_router)
     app.include_router(qa_router)
 

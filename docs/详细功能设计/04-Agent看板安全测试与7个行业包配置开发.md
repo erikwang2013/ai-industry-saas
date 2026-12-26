@@ -71,6 +71,14 @@
 - **安全加固**：Console/Admin API CSRF Origin/Referer 校验（403 `CSRF_FAILED`）、统一安全响应头（生产 HSTS）、`env:` 之外密钥引用 fail-closed、`/metrics` 功能开关指标；对应测试 `tests/test_scheduler_runner.py` 与 `tests/test_production_hardening.py`。
 - **P9 规划**：生产化/商业化/生态任务详见 dev 分支 `docs/开发任务规划.md` 第 11 节。
 
+### 1.8 凭据运行时、账号安全与托管闭环（v2.6.2）
+
+- **调度与锁**：scheduler/maintenance 全局锁增加租约 heartbeat，新增 CLI `scheduler run`/`scheduler status`，调度延迟/错误可观测，剩余队列化/死信/任务历史见 P9-OPS-04。
+- **凭据运行时与 DB 备份**：`platform_credentials.py` 从 `erik_platform_credential` 解析 active 凭据（tenant 覆盖 global；`env:` 解析；其余前缀 fail-closed）并在非 memory 模式构造平台 HTTP adapter；`db_backup.py` + CLI `db backup` 支持 SQLite 在线备份 / PostgreSQL `pg_dump`（自动备份/PITR/对象存储仍属 P9-OPS-02）。
+- **Console 账号与用户管理**：自助改密、会话列表/注销其他会话、平台管理员 console-users 列表/创建/更新/软停用/重置；密码强度、最后管理员与自停用保护、审计；HTML 页面/SSO/MFA 仍属 P9-SEC-02/P9-CON-02。
+- **托管消息与审批**：消息中心页、通知列表/已读、通知偏好、托管审批查询/动作 API；租户/角色/参与人校验与幂等键；消息相关路径纳入 forms 开关。
+- **测试与规划**：新增 `test_scheduler_ops.py`、`test_platform_credentials_runtime.py`、`test_db_backup.py`、`test_console_account_security.py`、`test_hosted_messages.py`、`test_hosted_approvals.py`；全量 **709 passed**；P9 任务规划新增 P9-OPS-04 / P9-SEC-04 / P9-CON-02 并标注已交付/剩余状态。
+
 ## 2. 看板与查询服务
 
 - 行业包 `dashboards.yaml` 定义（同自建版 DSL：widgets/type/query group_by/aggregates/filters/order/limit/drilldown）。

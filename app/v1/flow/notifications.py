@@ -443,6 +443,90 @@ def _quiet_end(quiet: Any, when: datetime) -> datetime | None:
     return min(ends) if ends else None
 
 
+_CHANNEL_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+
+
+def _preference_node(value: Any) -> str:
+    text = str(value).strip() if value is not None else ""
+    return text or "*"
+
+
+def _preference_quiet(value: Any) -> str | None:
+    if value is None or value is False:
+        return None
+    if isinstance(value, str) and not value.strip():
+        return None
+    if isinstance(value, Mapping) and value.get("enabled") is False:
+        return None
+    if not _quiet_windows(value):
+        raise AppError(ErrorCode.VALIDATION_ERROR, "quiet_hours 格式无效", 422,
+                       {"errors": {"quiet_hours": "invalid quiet hours window"}})
+    if isinstance(value, (Mapping, list, tuple)):
+        return _json_dumps(value)
+    return str(value).strip()
+
+
+def _preference_channel(name: str, value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if not text:
+        return None
+    if not _CHANNEL_NAME_RE.match(text):
+        raise AppError(ErrorCode.VALIDATION_ERROR, f"{name} 无效", 422,
+                       {"errors": {name: "invalid channel"}})
+    return text
+
+
+def _notification_view(record: Any) -> dict[str, Any]:
+    fields = dict(getattr(record, "fields", None) or {})
+    payload = _json_load(fields.get("payload_json"), {})
+    if not isinstance(payload, Mapping):
+        payload = {}
+    read_at = fields.get("read_at") or None
+    return {
+        "id": record.id,
+        "record_id": record.id,
+        "rule_id": fields.get("rule_id") or payload.get("rule_node"),
+        "dedupe_key": fields.get("dedupe_key") or payload.get("dedupe_key"),
+        "recipient_id": fields.get("recipient_id") or payload.get("recipient_id"),
+        "recipient_type": fields.get("recipient_type") or "user",
+        "channel": fields.get("channel") or payload.get("channel"),
+        "fallback_channel": fields.get("fallback_channel"),
+        "template_code": fields.get("template_code") or payload.get("template_code"),
+        "title": payload.get("title") or fields.get("title") or "",
+        "body": payload.get("body") or "",
+        "notify_type": payload.get("notify_type"),
+        "object_ref": payload.get("object_ref"),
+        "mandatory": _truthy(fields.get("mandatory", payload.get("mandatory")), False),
+        "status": fields.get("status"),
+        "sent_at": fields.get("sent_at"),
+        "delivered_at": fields.get("delivered_at"),
+        "read_at": read_at,
+        "read": bool(read_at),
+        "created_at": getattr(record, "created_at", None),
+    }
+
+
+def _preference_view(user_id: str, rule_node: str, fields: Mapping[str, Any],
+                     record_id: str | None, mandatory: bool) -> dict[str, Any]:
+    subscribed = True if mandatory else _truthy(fields.get("subscribed", True), True)
+    return {
+        "id": record_id,
+        "record_id": record_id,
+        "user_id": str(user_id),
+        "rule_node": rule_node,
+        "subscribed": subscribed,
+        "quiet_hours": fields.get("quiet_hours"),
+        "preferred_channel": fields.get("preferred_channel"),
+        "fallback_channel": fields.get("fallback_channel"),
+        "mandatory": bool(mandatory),
+        "can_disable": not mandatory,
+        "mandatory_note": fields.get("mandatory_note") or (
+            "强制必达通知，不可关闭" if mandatory else None),
+    }
+
+
 # ---------------------------------------------------------------------------
 # NotificationService
 # ---------------------------------------------------------------------------
@@ -605,6 +689,36 @@ class NotificationService:
             elif node in ("*", "default", "all", None, ""):
                 wildcard = dict(fields)
         return exact if exact is not None else (wildcard or {})
+
+    async def _preference_records(self, user_id: str) -> list[Record]:
+        if self.preferences is None:
+            return []
+        try:
+            records = await self._list_all(self.preferences)
+        except Exception:
+            return []
+        return [
+            record for record in records
+            if (record.fields or {}).get("user_id") is not None
+            and str((record.fields or {}).get("user_id")) == str(user_id)
+        ]
+
+    @staticmethod
+    def _pref_node(fields: Mapping[str, Any]) -> Any:
+        return fields.get("rule_node", fields.get("rule_id"))
+
+    async def _preference_record(self, user_id: str, rule_node: str
+                                 ) -> tuple[Record | None, dict[str, Any]]:
+        exact: Record | None = None
+        wildcard: Record | None = None
+        for record in await self._preference_records(user_id):
+            node = self._pref_node(record.fields or {})
+            if node == rule_node:
+                exact = record
+            elif node in ("*", "default", "all", None, ""):
+                wildcard = record
+        chosen = exact or wildcard
+        return chosen, (dict(chosen.fields or {}) if chosen is not None else {})
 
     # -- template rendering ---------------------------------------------
     def render_template(self, template: Any, variables: Mapping[str, Any] | None = None,
@@ -1188,15 +1302,154 @@ class NotificationService:
         )
         return _record_dict(updated)
 
-    async def mark_read(self, identifier: Any, now: Any = None) -> dict[str, Any]:
+    async def mark_read(self, identifier: Any, now: Any = None, *,
+                        user_id: str | None = None) -> dict[str, Any]:
         outbox = self._require_outbox()
         now_dt = _now_aware(now)
         record = await self._find_outbox_record(identifier)
+        fields = record.fields or {}
+        if user_id is not None:
+            uid = str(user_id).strip()
+            if not uid:
+                raise AppError(ErrorCode.UNAUTHORIZED, "缺少用户上下文", 401)
+            payload = _json_load(fields.get("payload_json"), {})
+            owners = {str(fields.get("recipient_id") or "")}
+            if isinstance(payload, Mapping):
+                owners.add(str(payload.get("recipient_id") or ""))
+            owners.discard("")
+            if uid not in owners:
+                raise AppError(ErrorCode.NOT_FOUND, "notification not found", 404,
+                               {"id": str(identifier)})
+        if fields.get("read_at"):
+            return _record_dict(record)
         updated = await self.adapter.update_record(
             self.ctx, outbox, record.id, {"read_at": _iso(now_dt)},
             version=getattr(record, "version", None),
         )
         return _record_dict(updated)
+
+    # -- hosted message center / preferences -----------------------------
+    async def list_notifications(self, user_id: str, *, unread: bool | None = None,
+                                 limit: int = 50, channel: str | None = None) -> dict[str, Any]:
+        uid = str(user_id or "").strip()
+        if not uid:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "user_id is required", 422,
+                           {"errors": {"user_id": "is required"}})
+        if not isinstance(limit, int) or limit < 1 or limit > 200:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "limit must be between 1 and 200", 422,
+                           {"errors": {"limit": "must be between 1 and 200"}})
+        outbox = self._require_outbox()
+        channel_filter = str(channel).strip().lower() if channel else None
+        items: list[tuple[Any, dict[str, Any]]] = []
+        unread_count = 0
+        for record in await self._list_all(outbox):
+            fields = record.fields or {}
+            if str(fields.get("recipient_id") or "") != uid:
+                continue
+            if channel_filter and str(fields.get("channel") or "").lower() != channel_filter:
+                continue
+            view = _notification_view(record)
+            if not view["read"]:
+                unread_count += 1
+            if unread is True and view["read"]:
+                continue
+            if unread is False and not view["read"]:
+                continue
+            items.append((record, view))
+        items.sort(key=lambda pair: (
+            _parse_dt(getattr(pair[0], "created_at", None))
+            or datetime.min.replace(tzinfo=timezone.utc), str(pair[0].id)), reverse=True)
+        views = [view for _, view in items]
+        return {
+            "user_id": uid,
+            "items": views[:limit],
+            "total": len(views),
+            "unread_count": unread_count,
+            "limit": limit,
+        }
+
+    async def get_preferences(self, user_id: str, rule_node: str | None = None
+                              ) -> dict[str, Any]:
+        uid = str(user_id or "").strip()
+        if not uid:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "user_id is required", 422,
+                           {"errors": {"user_id": "is required"}})
+        if rule_node is not None:
+            node = _preference_node(rule_node)
+            record, fields = await self._preference_record(uid, node)
+            mandatory = await self._rule_mandatory(node) or bool(fields.get("mandatory_note"))
+            view = _preference_view(uid, node, fields, record.id if record else None, mandatory)
+            return {"user_id": uid, "rule_node": node, "items": [view], "total": 1}
+        items: list[dict[str, Any]] = []
+        for record in await self._preference_records(uid):
+            fields = dict(record.fields or {})
+            node = _preference_node(self._pref_node(fields))
+            mandatory = await self._rule_mandatory(node) or bool(fields.get("mandatory_note"))
+            items.append(_preference_view(uid, node, fields, record.id, mandatory))
+        items.sort(key=lambda item: item["rule_node"])
+        return {"user_id": uid, "items": items, "total": len(items)}
+
+    async def update_preferences(self, user_id: str, payload: Mapping[str, Any]
+                                 ) -> dict[str, Any]:
+        uid = str(user_id or "").strip()
+        if not uid:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "user_id is required", 422,
+                           {"errors": {"user_id": "is required"}})
+        if self.preferences is None:
+            raise AppError(ErrorCode.NOT_FOUND, "notification preference table is not configured", 500)
+        if not isinstance(payload, Mapping):
+            raise AppError(ErrorCode.VALIDATION_ERROR, "preference payload must be an object", 422)
+        node = _preference_node(payload.get("rule_node"))
+        updates: dict[str, Any] = {}
+        if "subscribed" in payload:
+            value = payload.get("subscribed")
+            if not isinstance(value, bool):
+                raise AppError(ErrorCode.VALIDATION_ERROR, "subscribed 必须为布尔值", 422,
+                               {"errors": {"subscribed": "must be a boolean"}})
+            updates["subscribed"] = value
+        if "quiet_hours" in payload:
+            updates["quiet_hours"] = _preference_quiet(payload.get("quiet_hours"))
+        if "preferred_channel" in payload:
+            updates["preferred_channel"] = _preference_channel(
+                "preferred_channel", payload.get("preferred_channel"))
+        if "fallback_channel" in payload:
+            updates["fallback_channel"] = _preference_channel(
+                "fallback_channel", payload.get("fallback_channel"))
+        if not updates:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "至少提供一个通知偏好字段", 422,
+                           {"errors": {"_payload": "no preference fields provided"}})
+        target: Record | None = None
+        for record in await self._preference_records(uid):
+            stored = self._pref_node(record.fields or {})
+            if stored == node or (node == "*" and stored in ("default", "all", None, "")):
+                target = record
+        existing = dict(target.fields or {}) if target is not None else {}
+        mandatory = await self._rule_mandatory(node) or bool(existing.get("mandatory_note"))
+        if mandatory:
+            if updates.get("subscribed") is False:
+                raise AppError(ErrorCode.VALIDATION_ERROR, "强制必达规则不可关闭", 422,
+                               {"errors": {"subscribed": "mandatory rule cannot be disabled"},
+                                "rule_node": node, "mandatory": True})
+            updates["subscribed"] = True
+        merged = {
+            "user_id": uid,
+            "rule_node": node,
+            "subscribed": _truthy(existing.get("subscribed", True), True),
+            "quiet_hours": existing.get("quiet_hours"),
+            "preferred_channel": existing.get("preferred_channel"),
+            "fallback_channel": existing.get("fallback_channel"),
+            "mandatory_note": existing.get("mandatory_note"),
+        }
+        merged.update(updates)
+        if target is not None:
+            updated = await self.adapter.update_record(
+                self.ctx, self.preferences, target.id, merged,
+                version=getattr(target, "version", None))
+            record_id = getattr(updated, "id", target.id)
+        else:
+            created = await self.adapter.create_record(self.ctx, self.preferences, merged)
+            record_id = getattr(created, "id", None)
+        return _preference_view(uid, node, merged, record_id, mandatory)
 
     # -- overdue escalation ----------------------------------------------
     async def escalate_overdue(self, now: Any = None) -> dict[str, Any]:

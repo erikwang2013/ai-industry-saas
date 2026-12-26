@@ -18,6 +18,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Mapping
+from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -168,6 +169,79 @@ def acquire_global_lock(session_factory, job_key: str, *, owner_prefix: str,
                 continue
             return {"state": "acquired", "row_id": row.id, "owner": owner}
     return {"state": "locked", "row_id": None, "owner": None}
+
+
+def renew_global_lock(session_factory, job_key: str, row_id: int | None, owner: str | None,
+                      ttl_seconds: int = 300, *, now: datetime | None = None) -> bool:
+    """Extend an owned lock lease; returns False when the lock is missing or owned elsewhere."""
+    if session_factory is None or row_id is None or not owner:
+        return False
+    lock_now = as_utc(now) if isinstance(now, datetime) else utcnow()
+    expires = lock_now + timedelta(seconds=max(1, int(ttl_seconds or 300)))
+    try:
+        session = session_factory()
+    except Exception:  # noqa: BLE001 - lock maintenance must not mask caller errors
+        logger.warning("failed to open session to renew lock %s", job_key, exc_info=True)
+        return False
+    if session is None:
+        return False
+    try:
+        with session as db:
+            renewed = (
+                db.query(JobRunState)
+                .filter(
+                    JobRunState.id == row_id,
+                    JobRunState.job_key == job_key,
+                    JobRunState.lock_owner == owner,
+                )
+                .update({
+                    JobRunState.lock_expires_at: expires,
+                    JobRunState.last_run_at: lock_now,
+                }, synchronize_session=False)
+            )
+            if not renewed:
+                db.rollback()
+                return False
+            db.commit()
+            return True
+    except Exception:  # noqa: BLE001
+        logger.warning("failed to renew global lock %s", job_key, exc_info=True)
+        return False
+
+
+async def _lock_heartbeat_loop(session_factory, job_key: str, row_id: int | None,
+                               owner: str | None, ttl_seconds: int,
+                               interval_seconds: float | None = None) -> None:
+    interval = float(interval_seconds if interval_seconds is not None else max(0.05, ttl_seconds / 3))
+    while True:
+        await asyncio.sleep(interval)
+        if not renew_global_lock(session_factory, job_key, row_id, owner, ttl_seconds):
+            logger.warning("scheduler lock heartbeat lost lock %s owner=%s", job_key, owner)
+            return
+
+
+def start_lock_heartbeat(session_factory, job_key: str, lock: Mapping[str, Any],
+                         ttl_seconds: int, *, interval_seconds: float | None = None) -> asyncio.Task | None:
+    """Start a background lease-renewal task for an acquired global lock."""
+    if lock.get("state") != "acquired" or session_factory is None:
+        return None
+    row_id, owner = lock.get("row_id"), lock.get("owner")
+    if row_id is None or not owner:
+        return None
+    return asyncio.create_task(
+        _lock_heartbeat_loop(
+            session_factory, job_key, row_id, owner, ttl_seconds,
+            interval_seconds=interval_seconds,
+        )
+    )
+
+
+async def stop_lock_heartbeat(task: asyncio.Task | None) -> None:
+    if task is None:
+        return
+    task.cancel()
+    with suppress(asyncio.CancelledError, Exception):
+        await task
 
 
 def release_global_lock(session_factory, job_key: str, row_id: int | None, owner: str | None,
@@ -375,6 +449,9 @@ async def run_scheduler_cycle(session_factory, settings, adapter_factory=None, *
         now_value = now
     failed = False
     error_text: str | None = None
+    heartbeat = start_lock_heartbeat(
+        session_factory, SCHEDULER_JOB_KEY, lock, _lock_ttl(settings),
+    )
     try:
         tenant_ids = _load_cycle_tenants(session_factory)
         for tenant_id in tenant_ids:
@@ -395,6 +472,7 @@ async def run_scheduler_cycle(session_factory, settings, adapter_factory=None, *
         logger.exception("scheduler cycle failed")
         stats["errors"].append({"tenant_id": None, "task": "cycle", "error": error_text})
     finally:
+        await stop_lock_heartbeat(heartbeat)
         if stats["errors"]:
             failed = True
             if not error_text:

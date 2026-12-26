@@ -1,6 +1,6 @@
 # Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
 # SPDX-License-Identifier: Apache-2.0
-"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, retention run, serve}."""
+"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, retention run, scheduler run|status, db backup, serve}."""
 from __future__ import annotations
 
 import argparse
@@ -71,6 +71,16 @@ def build_parser() -> argparse.ArgumentParser:
     retention_sub = retention.add_subparsers(dest="retention_command", required=True)
     retention_sub.add_parser("run", help="清理过期控制面运行态数据（审计日志/终态任务/过期会话）")
 
+    scheduler = sub.add_parser("scheduler", help="生产调度 Worker")
+    scheduler_sub = scheduler.add_subparsers(dest="scheduler_command", required=True)
+    scheduler_sub.add_parser("run", help="立即执行一轮租户调度（通知/自动化/审批超时/漂移巡检）")
+    scheduler_sub.add_parser("status", help="查看最近一次调度全局锁与运行状态")
+
+    db = sub.add_parser("db", help="控制面数据库运维")
+    db_sub = db.add_subparsers(dest="db_command", required=True)
+    p = db_sub.add_parser("backup", help="备份控制面运行态数据库（SQLite 在线备份 / PostgreSQL pg_dump）")
+    p.add_argument("--output", required=True, help="备份文件输出路径")
+
     serve = sub.add_parser("serve", help="启动 HTTP 服务")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
@@ -87,6 +97,12 @@ def main(argv: list[str] | None = None) -> int:
             from app.main import create_app
 
             uvicorn.run(create_app(settings), host=args.host, port=args.port)
+            return 0
+
+        if args.command == "db":
+            from app.db_backup import backup_database
+
+            _print(backup_database(settings.database_url, args.output))
             return 0
 
         _engine, factory = _bootstrap(settings)
@@ -166,6 +182,31 @@ def main(argv: list[str] | None = None) -> int:
                 stats = asyncio.run(run_retention_cycle(factory, settings))
                 _print(stats)
                 return 1 if stats.get("errors") else 0
+            if args.command == "scheduler":
+                if args.scheduler_command == "run":
+                    from app.v1.scheduler_runner import run_scheduler_cycle
+
+                    stats = asyncio.run(run_scheduler_cycle(factory, settings))
+                    _print(stats)
+                    return 1 if stats.get("errors") else 0
+                from app.models import JobRunState
+
+                row = (
+                    db.query(JobRunState)
+                    .filter(JobRunState.job_key == "scheduler:global")
+                    .order_by(JobRunState.id.desc())
+                    .first()
+                )
+                _print(None if row is None else {
+                    "id": row.id, "job_key": row.job_key, "status": row.status,
+                    "lock_owner": row.lock_owner,
+                    "lock_expires_at": row.lock_expires_at,
+                    "last_run_at": row.last_run_at,
+                    "updated_at": row.updated_at,
+                    "error": row.error,
+                    "payload_summary": row.payload_summary,
+                })
+                return 0
         return 0
     except AppError as exc:
         print(

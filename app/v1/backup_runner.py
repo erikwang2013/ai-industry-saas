@@ -48,7 +48,9 @@ async def run_maintenance_cycle(session_factory, settings, adapter_factory=None,
                                 actor: str = "system:auto-backup") -> dict[str, Any]:
     """Run tenant backup/prune when enabled, then retention cleanup; failures are isolated."""
     from app.v1.retention import run_retention_cycle
-    from app.v1.scheduler_runner import acquire_global_lock, release_global_lock
+    from app.v1.scheduler_runner import (
+        acquire_global_lock, release_global_lock, start_lock_heartbeat, stop_lock_heartbeat,
+    )
 
     backup_active, retention_active = _backup_flags(settings)
     lock_key = "maintenance:global"
@@ -66,6 +68,7 @@ async def run_maintenance_cycle(session_factory, settings, adapter_factory=None,
 
     failed = False
     error_text: str | None = None
+    heartbeat = start_lock_heartbeat(session_factory, lock_key, lock, ttl)
     try:
         if backup_active:
             try:
@@ -105,6 +108,7 @@ async def run_maintenance_cycle(session_factory, settings, adapter_factory=None,
         error_text = str(exc)
         raise
     finally:
+        await stop_lock_heartbeat(heartbeat)
         release_global_lock(
             session_factory, lock_key, lock.get("row_id"), lock.get("owner"),
             status="failed" if failed or error_text else "succeeded", error=error_text,
