@@ -9,8 +9,12 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
-RUN mkdir -p /app/data
+RUN useradd --create-home --shell /usr/sbin/nologin app
+COPY --chown=app:app . .
+RUN mkdir -p /app/data && chown -R app:app /app/data \
+    && chmod -R a-w /app/app /app/alembic /app/packs
+
+USER app
 
 EXPOSE 8000
 

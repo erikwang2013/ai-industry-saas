@@ -8,7 +8,7 @@
 
 ## 简介
 
-本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.6.2）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
+本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.6.3）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
 
 - **通用底座**：租户与组织、角色权限、审计、通知、审批、Agent 工具网关与运行时、行业包引擎、通用数据表 B1-B20、管理后台 Console，以及**后台选行业初始化**与**受控行业切换/升级**机制。
 - **行业包**：声明式定义该行业的主对象、数据表、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换行业或升级行业包走受控流程（冻结→快照/归档→安装→校验→激活→审计）。
@@ -209,7 +209,7 @@ ai-industry-saas/
 │   ├── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
 │   └── mold/                     # 模具 MOLD（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
 ├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀）
-├── tests/                        # 709 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移/保留期清理/网关巡检/企微模板向导/业务关停开关/调度器/生产加固/凭据运行时/账号安全/托管消息审批）
+├── tests/                        # 721 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移/保留期清理/网关巡检/企微模板向导/业务关停开关/调度器/生产加固/凭据运行时/账号安全/托管消息审批/生产基线/集成测试）
 ├── docs/                         # 方案 / 行业包 / 详细功能设计 / 运维手册
 ├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
 ├── assets/diagrams/              # README SVG 图：架构设计 / 功能设计 / 请求周期 / 生命周期
@@ -266,7 +266,7 @@ mkdir -p data
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（应为 709 passed）
+# 运行全量测试（应为 721 passed；未设置 AIIS_TEST_* 时跳过 PostgreSQL/Redis 集成测试）
 .venv/bin/pytest -q
 
 # 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀；SQLite 默认）
@@ -388,6 +388,7 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   .venv/bin/python -m app.cli scheduler run
   .venv/bin/python -m app.cli scheduler status
   .venv/bin/python -m app.cli db backup --output /backup/runtime.dump
+  .venv/bin/python -m app.cli db verify --input /backup/runtime.dump
   .venv/bin/python -m app.cli tenant list
   .venv/bin/python -m app.cli tenant backup <tenant_id>
   .venv/bin/python -m app.cli tenant verify-backup <snapshot_id>
@@ -400,16 +401,18 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 - 环境变量见 [`.env.example`](.env.example)：`DATABASE_URL`、`SECRET_KEY`、`CONFIRM_TOKEN_TTL_SECONDS`、平台凭据引用、`ADAPTER_MODE`、`LLM_PROVIDER` 等。
 - `ADAPTER_MODE=memory`（默认）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
 - `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试，支持 `update_field`/`update_table`；三平台 HTTP 网关均已实现 `inspect_assets` 分页巡检：核心分节 tables/fields/按需 records 失败向上传播为 `ADAPTER_INSPECTION_FAILED`，可选分节 views/forms/permissions/users/departments/automations/dashboards/approvals 失败写入 `snapshot.errors` 并由 Drift/health 报 `ADAPTER_INSPECTION_PARTIAL`（不误报缺失）；records 默认按需拉取，对账仅拉 outbox；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
+- 生产配置校验与容器安全：`APP_ENV=production` 启动时 fail-fast 校验 `SECRET_KEY`（≥16 位且非默认）、`BOOTSTRAP_ADMIN_PASSWORD`（非默认、≥8 位且非纯数字）、启用自动备份时的 `SNAPSHOT_ENCRYPTION_KEY`、启用 `API_ENCRYPTION_ENABLED` 时的 `API_ENCRYPTION_KEY`；Dockerfile 以非 root 用户 `app` 运行并收紧应用目录写权限；`docker-compose.yml` 要求显式提供 `POSTGRES_PASSWORD`/`SECRET_KEY`/`BOOTSTRAP_ADMIN_PASSWORD`/`SNAPSHOT_ENCRYPTION_KEY`/`REDIS_PASSWORD`，Redis 启用 AOF 持久化与 `requirepass`。
+- 结构化日志与请求指标：`LOG_LEVEL`（默认 `INFO`）、`LOG_FORMAT=text|json`（生产 compose 默认 `json`，JSON 行含 `request_id/method/path/status/duration_ms`）、`LOG_REQUESTS`（默认 `true`）；`/healthz` 返回应用 `version` 与 `core_version`，`/metrics` 增加 `aiis_http_request_duration_seconds_sum`/`aiis_http_request_duration_seconds_count`。
 - 生产调度与维护锁：`SCHEDULER_ENABLED`（默认 `true`）、`SCHEDULER_INTERVAL_SECONDS`（默认 `0`，回退 `SCHEDULER_SCAN_INTERVAL_MINUTES × 60`，默认 600s）、`SCHEDULER_LOCK_TTL_SECONDS`（默认 `1800`）；调度 Worker 按租户执行通知外发、自动化扫描、审批超时与漂移巡检，租约 heartbeat 自动续期；`/healthz` 暴露 `scheduler` 状态与循环计数，`/metrics` 提供 `aiis_scheduler_running`/`aiis_scheduler_loops_total`/`aiis_feature_enabled`；CLI `scheduler run`/`scheduler status` 可手动执行或查看状态；备份/预留期维护循环使用 `maintenance:global` 全局锁与租约 heartbeat。
 - 安全响应头与密钥引用：Console/Admin API 写请求校验 Origin/Referer 同源（跨站 403 `CSRF_FAILED`，配合 SameSite=Lax），统一返回 nosniff/X-Frame-Options/Referrer-Policy/Permissions-Policy/COOP/CSP（生产追加 HSTS）；`env:` 以外的 `vault:/kms:/secret:` 引用在当前未配置解析器时 fail-closed 并告警（KMS/Vault 接入见 P9-SEC-01）；平台凭据表支持租户覆盖全局运行时解析（credential_key 约定：钉钉 `app_key/app_secret`、飞书 `app_id/app_secret/app_token`、企微 `corp_id/secret/callback_token/encoding_aes_key`），解析结果在非 memory 模式构造对应 HTTP adapter。
-- 控制面数据库备份：`python -m app.cli db backup --output <path>` 支持 SQLite 在线备份与 PostgreSQL `pg_dump --format=custom`（失败返回稳定 AppError，不打印连接串密码）；自动备份/PITR/对象存储仍按 P9-OPS-02 实施。
+- 控制面数据库备份：`python -m app.cli db backup --output <path>` 支持 SQLite 在线备份与 PostgreSQL `pg_dump --format=custom`；`db verify --input <path>` 校验 SQLite `integrity_check` 或 PostgreSQL `pg_restore --list`；自动控制面备份由 `CONTROL_PLANE_BACKUP_ENABLED`（默认 `false`，生产 compose 默认 `true`）、`CONTROL_PLANE_BACKUP_DIR`（默认回退 `SNAPSHOT_DIR` 或 `data/control-plane-backups`）、`CONTROL_PLANE_BACKUP_RETENTION_DAYS`（默认 `30`）控制，与租户备份共用 `maintenance:global` 锁；PITR/对象存储与恢复演练自动化仍按 P9-OPS-02 实施。
 - 业务关停开关（默认均为 `true`）：`FEATURE_FORMS_ENABLED`（托管表单与附件）、`FEATURE_DASHBOARDS_ENABLED`（看板）、`FEATURE_AI_ENABLED`（AI 问答/Agent）、`FEATURE_CALLBACKS_ENABLED`（平台回调）、`FEATURE_IMPORTS_ENABLED`（初始导入）、`FEATURE_COMPLIANCE_ENABLED`（数据请求/备份恢复 API）、`FEATURE_PACK_LIFECYCLE_ENABLED`（行业包生命周期写操作）、`FEATURE_WECOM_TEMPLATE_ENABLED`（企业微信模板导入向导）、`FEATURE_NOTIFICATIONS_ENABLED`（通知外发）；关闭后对应 HTTP 入口返回 503 `FEATURE_DISABLED`，`/healthz` 的 `features` 字段展示当前状态；通知开关仅暂停发件箱外发，重新开启后可补发。
 - 保留期清理：`RETENTION_ENABLED`（默认 `true`）、`AUDIT_LOG_RETENTION_DAYS`（默认 `180`，0=不删）、`JOB_RUN_RETENTION_DAYS`（默认 `90`，0=不删；清理无告警终态任务）、`SESSION_RETENTION_DAYS`（默认 `0`，仅清理已过期会话）、`RETENTION_BATCH_SIZE`（默认 `5000`）；维护循环在备份或保留期任一启用时启动，备份失败不影响清理，也可手动执行 `retention run`（有错误时返回非零退出码）。
 - 通知真实通道（可选，默认关闭走模拟）：`SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME`、`SMTP_PASSWORD_REF`、`SMTP_FROM`、`SMTP_STARTTLS`、`SMTP_USE_SSL`、`SMTP_TIMEOUT_SECONDS`、`SMS_API_URL`、`SMS_API_KEY_REF`、`SMS_SENDER`。
-- 安全与缓存相关开关（可选）：`REDIS_URL`（留空使用进程内缓存/限流）、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_REQUESTS`、`RATE_LIMIT_WINDOW_SECONDS`、`RATE_LIMIT_AUTH_REQUESTS`、`RATE_LIMIT_AUTH_WINDOW_SECONDS`、`API_ENCRYPTION_ENABLED`、`API_ENCRYPTION_KEY`（AES-256-GCM 载荷加密）、`SNAPSHOT_ENCRYPTION_KEY`（备份快照落盘加密）、`CALLBACK_MAX_SKEW_SECONDS`、`PLATFORM_RATE_LIMIT_RPS`、`PLATFORM_RATE_LIMIT_BURST`。
+- 安全与缓存相关开关（可选）：`REDIS_URL`（留空使用进程内缓存/限流）、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_REQUESTS`、`RATE_LIMIT_WINDOW_SECONDS`、`RATE_LIMIT_AUTH_REQUESTS`、`RATE_LIMIT_AUTH_WINDOW_SECONDS`、`API_ENCRYPTION_ENABLED`、`API_ENCRYPTION_KEY`（AES-256-GCM 载荷加密）、`SNAPSHOT_ENCRYPTION_KEY`（备份快照落盘加密）、`CALLBACK_MAX_SKEW_SECONDS`、`PLATFORM_RATE_LIMIT_RPS`、`PLATFORM_RATE_LIMIT_BURST`、`PLATFORM_CIRCUIT_BREAKER_THRESHOLD`（默认 `5`）、`PLATFORM_CIRCUIT_BREAKER_RECOVERY_SECONDS`（默认 `30`）；平台 HTTP 网关在令牌桶/指数退避重试之外增加熔断（打开时返回 `PLATFORM_CIRCUIT_OPEN`，HTTP 503 + `Retry-After`）。
 - 自动备份与恢复：`BACKUP_ENABLED`（默认 `true`）、`BACKUP_INTERVAL_SECONDS`（默认 `86400`，≤0 关闭）、`BACKUP_RETENTION_DAYS`（默认 `30`，自动租户备份过期清理，0 永久保留）、`SNAPSHOT_DIR`（默认 `data/snapshots`，Docker Compose 挂载 `api_data:/app/data` 持久化）。恢复执行 `restore` 前会自动生成当前状态的 pre-restore 快照（返回 `pre_restore_snapshot_id`）；也可用 `tenant backup-all` / `tenant prune-snapshots` 手动批量备份与清理；生产环境未配置 `SNAPSHOT_ENCRYPTION_KEY` 时启动会记录告警日志。
 - 大模型相关开关：`LLM_PROVIDER`、`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`（或各供应商环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`）、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_RETRIES`、`LLM_API_VERSION`（Azure 默认 `2024-10-21`）、`LLM_CONFIG_KEY`（控制台密钥加密材料，缺省回退 `API_ENCRYPTION_KEY`/`SECRET_KEY`）；管理后台 `/console/llm` 保存的配置优先于以上环境变量。
-- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器与 HTTP 网关真实巡检（核心/可选分节容错与按需 records）、P7-ADP-06 企业微信模板导入向导、控制面保留期清理、业务关停开关、生产调度 Worker/租约心跳/CLI、平台凭据运行时解析、控制面 DB 备份 CLI、Console 账号安全与用户管理 API、托管消息中心/通知偏好/托管审批 API、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护/CSRF Origin/安全响应头/密钥 fail-closed）与 22 个国内外主流大模型适配及 Console 配置（709 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。生产化与商业化后续任务（P9-A/B/C）见 dev 分支 `docs/开发任务规划.md` 第 11 节。
+- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器与 HTTP 网关真实巡检（核心/可选分节容错与按需 records）、P7-ADP-06 企业微信模板导入向导、控制面保留期清理、业务关停开关、生产调度 Worker/租约心跳/CLI、平台凭据运行时解析、控制面 DB 备份 CLI/校验、Console 账号安全与用户管理 API、生产配置 fail-fast/非 root 镜像/Redis 鉴权与持久化、JSON 结构化日志与请求耗时指标、平台网关熔断、控制面自动备份、托管消息中心/通知偏好/托管审批 API、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护/CSRF Origin/安全响应头/密钥 fail-closed）与 22 个国内外主流大模型适配及 Console 配置（721 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。生产化与商业化后续任务（P9-A/B/C）见 dev 分支 `docs/开发任务规划.md` 第 11 节。
 
 ## 项目宠物 · 垒垒（Leilei）
 
