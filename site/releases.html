@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>版本日志 · ai-industry-saas — 从方案到可运行服务</title>
-<meta name="description" content="ai-industry-saas 版本日志：v2.5.0 22 个国内外主流大模型与 Console 大模型配置、安全加固与构建期混淆发布；v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。">
-<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.5.0, v2.4.0, v2.3.0, 大模型, DeepSeek, 通义千问, 智谱, Kimi, 豆包, Console, P8, INIT7, 备份恢复, 行业包, 飞书, 企业微信">
+<meta name="description" content="ai-industry-saas 版本日志：v2.6.0 业务关停开关、企业微信模板导入向导、保留期清理与 HTTP 网关真实巡检；v2.5.0 22 个国内外主流大模型与 Console 大模型配置、安全加固与构建期混淆发布；v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。">
+<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.6.0, v2.5.0, v2.4.0, v2.3.0, 大模型, DeepSeek, 通义千问, 智谱, Kimi, 豆包, Console, P8, INIT7, 备份恢复, 行业包, 飞书, 企业微信">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
-<meta property="og:description" content="ai-industry-saas 版本日志：v2.5.0 22 个国内外主流大模型与 Console 大模型配置、安全加固与构建期混淆发布；v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。">
+<meta property="og:description" content="ai-industry-saas 版本日志：v2.6.0 业务关停开关、企业微信模板导入向导、保留期清理与 HTTP 网关真实巡检；v2.5.0 22 个国内外主流大模型与 Console 大模型配置、安全加固与构建期混淆发布；v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/releases.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
-<meta name="twitter:description" content="ai-industry-saas 版本日志：v2.5.0 22 个国内外主流大模型与 Console 大模型配置、安全加固与构建期混淆发布；v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。">
+<meta name="twitter:description" content="ai-industry-saas 版本日志：v2.6.0 业务关停开关、企业微信模板导入向导、保留期清理与 HTTP 网关真实巡检；v2.5.0 22 个国内外主流大模型与 Console 大模型配置、安全加固与构建期混淆发布；v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "版本日志 · ai-industry-saas — 从方案到可运行服务",
-  "description": "ai-industry-saas 版本日志：v2.5.0 22 个国内外主流大模型与 Console 大模型配置、安全加固与构建期混淆发布；v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。",
+  "description": "ai-industry-saas 版本日志：v2.6.0 业务关停开关、企业微信模板导入向导、保留期清理与 HTTP 网关真实巡检；v2.5.0 22 个国内外主流大模型与 Console 大模型配置、安全加固与构建期混淆发布；v2.4.0 P8 离线加固、Console 管理补齐、INIT7 导入、备份恢复与三平台适配器增强；v2.3.0 P4 生命周期、7 个行业包与三平台适配器；v2.2.0 API 版本化；v2.1.0 P0-P3 核心实现；v2.0.0 通用底座 + 行业包。",
   "url": "https://package.erik.xyz/ai-industry-saas/releases.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -78,12 +78,12 @@
   <div class="container">
     <p class="eyebrow">版本日志</p>
     <h1>从方案与设计，到可运行的服务实现</h1>
-    <p class="lead">记录项目从方案、设计文档到可运行服务的版本演进。当前最新版本 v2.5.0（2026-12-26）：22 个国内外主流大模型与 Console /console/llm 配置、安全加固与构建期混淆发布、P8 离线加固，569 项测试通过；真实平台沙箱、真实大模型生产联调、P6/P7 逐包验收、渗透 / 实机压测与生产上线待后续。</p>
+    <p class="lead">记录项目从方案、设计文档到可运行服务的版本演进。当前最新版本 v2.6.0（2026-12-26）：业务关停开关、企业微信模板导入向导、控制面保留期清理与三平台 HTTP 网关真实巡检；真实平台沙箱、真实大模型生产联调、P6/P7 逐包验收、渗透 / 实机压测与生产上线待后续。</p>
     <div class="release-meta">
-      <span class="badge badge--honey">最新 v2.5.0 · 国内外主流大模型 + Console 大模型配置 + 安全加固</span>
-      <span class="badge">22 个 LLM 供应商预设</span>
-      <span class="badge badge--cyan">569 项测试通过</span>
-      <span class="badge">实现进度 v2.5.0</span>
+      <span class="badge badge--honey">最新 v2.6.0 · 业务关停开关 + 企业微信模板向导 + 保留期清理 + HTTP 巡检</span>
+      <span class="badge">9 项业务开关</span>
+      <span class="badge badge--cyan">644 项测试通过</span>
+      <span class="badge">实现进度 v2.6.0</span>
     </div>
     <span class="section-cameo"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒值守形态" width="48" height="48" loading="lazy"><span>垒垒：已上岗巡检——底座、7 个行业包、三平台适配器与 P8 加固都已就位，真实平台沙箱联调还在路上。</span></span>
   </div>
@@ -91,7 +91,14 @@
 <div class="container">
   <div class="release-list">
     <article class="release-item reveal">
-      <div class="release-head"><span class="ver">v2.5.0</span><span class="date">2026-12-26</span><span class="latest">最新</span></div>
+      <div class="release-head"><span class="ver">v2.6.0</span><span class="date">2026-12-26</span><span class="latest">最新</span></div>
+      <h2 class="rel-title">业务关停开关 + 企业微信模板导入向导 + 保留期清理 + HTTP 网关真实巡检</h2>
+      <p class="rel-summary">新增 9 项业务关停开关（表单与附件、看板、AI 问答/Agent、平台回调、初始导入、合规备份恢复、行业包生命周期写操作、企业微信模板向导、通知外发），关闭返回 503 FEATURE_DISABLED 且 /healthz 暴露 features；控制面保留期清理（过期会话/审计日志/无告警终态任务，按最近活动时间判断、分批删除并重检谓词、异常隔离、CLI retention run、独立调度且备份失败不阻断清理）；P7-ADP-06 企业微信模板导入向导（模板生成/映射校验/一次性确认令牌+幂等键+租户锁接管、旧预览令牌作废、缩量归档可恢复、无表单租户健康检查不误报）；钉钉/飞书/企微 HTTP 网关 inspect_assets 分页巡检与 field_id 字段匹配，平台错误上报 ADAPTER_INSPECTION_FAILED；接管幂等/并发锁/审计边界加固；644 项测试通过。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">运维手册 ↗</a>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.5.0</span><span class="date">2026-12-26</span></div>
       <h2 class="rel-title">国内外主流大模型支持 + Console 大模型配置 + 安全加固</h2>
       <p class="rel-summary">新增 22 个国内外主流大模型供应商预设（OpenAI、Anthropic Claude、Google Gemini、Azure OpenAI、Mistral、Groq、xAI、DeepSeek、通义千问 Qwen、智谱 GLM、月之暗面 Kimi、豆包 Doubao、腾讯混元、百度文心 ERNIE、MiniMax、讯飞星火、百川、零一万物、OpenRouter、硅基流动、Ollama 与自定义 OpenAI 兼容端点）；Console 新增 /console/llm 配置接口地址、模型与 API Key（env: 引用或 AES-256-GCM 加密存储），管理 API /admin/api/v1/llm-config 与 /providers；运行时优先控制台配置，其次环境变量/应用设置，再回退预设默认值；新增 llm_config 表与 Alembic 0003 迁移。安全加固：入站限流、AES-256-GCM 载荷加解密中间件、回调验签+时间戳/nonce 防重放与飞书/企微原生 AES 回调解密、快照落盘加密、Redis 缓存击穿/穿透/雪崩防护、平台出站令牌桶；新增 README SVG 架构/功能/请求周期/生命周期图与构建期混淆发布脚本；统一 569 项测试通过。</p>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">运维手册 ↗</a>
@@ -141,20 +148,20 @@
     <article class="release-item reveal">
       <div class="release-head"><span class="ver">v2.0.0</span><span class="date">2026-12-22</span></div>
       <h2 class="rel-title">重构为通用底座 + 行业包</h2>
-      <p class="rel-summary">由模具专用方案重构为通用底座 + 行业包：新增首批 7 个行业包（模具 MOLD / 纺织 TEXT / 3C CONS / 充电器 CHGR / 照明灯具 LIGHT / 家具 FURN / 设计 DSGN）；通用底座规划 v2.0：B1-B20、IP1-IP12、INIT1-INIT9、SW1-SW10、S1-S10、T1-T18、SEC1-SEC19、GP1-GP15；多平台版与自建版共享同一套业务定义。</p>
+      <p class="rel-summary">由 3C 专用方案重构为通用底座 + 行业包：新增首批 7 个行业包（3C CONS / 纺织 TEXT / 充电器 CHGR / 照明灯具 LIGHT / 家具 FURN / 设计 DSGN / 模具 MOLD）；通用底座规划 v2.0：B1-B20、IP1-IP12、INIT1-INIT9、SW1-SW10、S1-S10、T1-T18、SEC1-SEC19、GP1-GP15；多平台版与自建版共享同一套业务定义。</p>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">通用底座规划 ↗</a>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">行业包文档 ↗</a>
     </article>
     <article class="release-item reveal">
       <div class="release-head"><span class="ver">v1.0.0</span><span class="date">2026-12-22</span></div>
-      <h2 class="rel-title">模具专用多平台方案基线（历史）</h2>
-      <p class="rel-summary">最初的「模具协同管理 AI Agent 工作流（多平台版）」方案文档；后被 v2.0.0 重构为通用底座 + 行业包，作为历史基线保留在 Git 标签 v1.0.0。</p>
+      <h2 class="rel-title">3C 专用多平台方案基线（历史）</h2>
+      <p class="rel-summary">最初的「3C 协同管理 AI Agent 工作流（多平台版）」方案文档；后被 v2.0.0 重构为通用底座 + 行业包，作为历史基线保留在 Git 标签 v1.0.0。</p>
     </article>
   </div>
   <div class="section-head reveal" style="margin-top:20px">
     <p class="eyebrow">下一步</p>
     <h2>平台沙箱验收与 P8 上线</h2>
-    <p class="lead">P6/P7 剩余：真实飞书 / 企业微信沙箱 7 包安装自检与关键路径 E2E、企业微信模板导入向导、平台应用审核与授权材料；P8 剩余：三平台真实回归、渗透测试、实机压测与配额、生产部署 / 监控 / 上线演练与培训。真实平台沙箱、真实 LLM 与 HTTP 网关 inspect_assets 待后续；日常运维、备份恢复与升级/切换演练见运维手册。</p>
+    <p class="lead">P6/P7 剩余：真实飞书 / 企业微信沙箱 7 包安装自检与关键路径 E2E、平台应用审核与授权材料、P7-ADP-06 模板向导在真实企微资源 ID/字段映射上的联调；P8 剩余：三平台真实回归、渗透测试、实机压测与配额、生产部署 / 监控 / 上线演练与培训。真实平台沙箱与真实 LLM 生产联调待后续；业务关停开关、保留期清理、企业微信模板向导与 HTTP 网关真实巡检已交付；日常运维、备份恢复与升级/切换演练见运维手册。</p>
     <div class="doc-actions">
       <a class="btn" href="features.html#phases">查看 P0-P8 状态</a>
       <a class="btn btn--ghost" href="install.html">本地启动与测试</a>
@@ -172,7 +179,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.5.0（22 个国内外主流大模型 + Console 大模型配置 + 安全加固 + P8 加固）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.6.0（业务关停开关 + 企业微信模板向导 + 保留期清理 + HTTP 网关巡检 + 22 个国内外主流大模型与 Console 大模型配置 + 安全加固 + P8 加固）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -204,7 +211,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.5.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.6.0 · 实现阶段</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>
   </div>
