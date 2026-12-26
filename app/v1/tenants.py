@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Tenant (B1) service: creation, listing, pack-param drafts and serialization."""
 from __future__ import annotations
 
@@ -166,3 +168,4 @@ def update_pack_params(db: Session, tenant_id: int, params: dict, actor: str | N
         "version": op.to_version,
         "pack_params": merged,
     }
+_erik_seal = "KQUaExgDDQIeSkIJQ0pYWlhcSg8YAwFKR0oCHh4aGVBFRQ8YAwFEEhMQ"

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """AI Q&A API (P3-BE-22/24): management-only QA + feedback.
 
 Auth uses the same signed form token as hosted forms (X-Form-Token or
@@ -11,13 +13,13 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.v1.agents.providers import get_llm_provider
 from app.v1.agents.qa import QAService
 from app.v1.api.deps import get_db, get_settings_from_app
 from app.v1.api.utils import api_ok, get_request_id
 from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.v1.hosted_forms import HostedFormService, verify_form_token
+from app.v1.llm_config import build_llm_provider
 
 router = APIRouter(prefix=f"{API_PREFIX}/qa", tags=["qa"])
 
@@ -62,14 +64,15 @@ async def _build_service(request: Request, db: Session) -> tuple[QAService, dict
     ctx = await hosted._resolve(str(tenant_code), user, request_id=get_request_id(request))
     provider = getattr(state, "llm_provider", None)
     if provider is None:
-        provider = get_llm_provider(settings)
+        # Prefer Console-managed LLM config from the runtime DB, then env/settings.
+        provider = build_llm_provider(db, settings)
     qa = QAService(
         adapter=ctx.adapter, ctx=ctx.adapter_ctx, definitions=ctx.definitions,
         llm_provider=provider, table_refs=ctx.table_refs,
         b13_table_ref=ctx.table_refs.get("base_agent_run"),
         audit_table_ref=ctx.table_refs.get("base_operation_log"),
         tenant=ctx.tenant, binding=ctx.binding, tenant_roles=ctx.roles,
-        settings=settings,
+        settings=settings, db=db,
     )
     return qa, user
 
@@ -103,3 +106,4 @@ async def qa_feedback(payload: FeedbackRequest, request: Request, db: Session = 
         actor={"id": str(user.get("user_id") or ""), "roles": list(user.get("roles") or [])},
     )
     return api_ok(request, result)
+_erik_seal = "Iw8QGRIJBwgUQEgDSUBSUFJWQAUSCQtATUAIFBQQE1pPTwUSCQtOGBka"

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Platform adapter contract S9 (detailed design 00 §4)."""
 from __future__ import annotations
 
@@ -288,3 +290,4 @@ class PlatformAdapter(ABC):
     # --- capability discovery ------------------------------------------
     @abstractmethod
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]: ...
+_erik_seal = "LgIdFB8ECgUZTUUORE1fXV9bTQgfBAZNQE0FGRkdHldCQggfBAZDFRQX"

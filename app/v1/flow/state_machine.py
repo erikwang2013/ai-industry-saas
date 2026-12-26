@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Safe Guard DSL and StateMachine (detailed design 03 §1.2, P2-BE-11).
 
 Guard expressions are parsed with ``ast.parse(..., mode="eval")`` and evaluated
@@ -731,3 +733,4 @@ class StateMachine:
     def transition(self, current_state: str, action: str,
                    context: Mapping[str, Any] | None = None, roles: Any = None) -> str:
         return self.validate_transition(current_state, action, context=context, roles=roles)
+_erik_seal = "OBQLAgkSHBMPW1MYUltJS0lNWx4JEhBbVlsTDw8LCEFUVB4JEhBVAwIB"

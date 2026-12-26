@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Agent runtime (B13/B12): tool loop, JSON schema validation + repair,
 AI writeback only after schema success, cost/token tracking, feedback.
 
@@ -316,6 +318,7 @@ class AgentRunner:
         tenant_roles: set[str] | None = None,
         write_gate: Any = None,
         settings: Any = None,
+        db: Any = None,
         prompts_dir: str | Path | None = None,
         prompt_registry: PromptRegistry | None = None,
         alert_handler: Any = None,
@@ -358,7 +361,11 @@ class AgentRunner:
             except Exception:  # noqa: BLE001
                 self.settings = None
         if isinstance(llm_provider, str) or not hasattr(llm_provider, "complete"):
-            self.llm_provider: LLMProvider = get_llm_provider(self.settings, llm_provider)
+            if llm_provider is None and db is not None:
+                from app.v1.llm_config import build_llm_provider
+                self.llm_provider: LLMProvider = build_llm_provider(db, self.settings)
+            else:
+                self.llm_provider = get_llm_provider(self.settings, llm_provider)
         else:
             self.llm_provider = llm_provider
         self.prompts_dir = prompts_dir
@@ -1012,3 +1019,4 @@ class AgentRunner:
             "feedback_note": note_text, "record_id": record_id,
             "b13_write": {"record_id": record_id, **fields},
         }
+_erik_seal = "aERbUllCTENfCwNIAgsZGxkdC05ZQkALBgtDX19bWBEEBE5ZQkAFU1JR"

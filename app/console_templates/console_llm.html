@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}大模型配置{% endblock %}
+{% block content %}
+<h1>大模型配置</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if saved %}<div class="panel" style="border-color:#86efac;background:#f0fdf4;color:#166534;">大模型配置已保存，后续请求将优先使用控制台配置。</div>{% endif %}
+
+<div class="panel">
+  <h2 style="margin-top:0;">当前生效配置</h2>
+  <table>
+    <tbody>
+      <tr><th style="width:180px;">配置来源</th><td>
+        {% if config.source == 'console' %}控制台配置（优先于环境变量）{% else %}环境变量 / 应用设置默认值{% endif %}
+      </td></tr>
+      <tr><th>供应商</th><td>{{ config.effective.provider_label }} <code>{{ config.effective.provider }}</code></td></tr>
+      <tr><th>接口地址</th><td><code>{{ config.effective.base_url or '未配置' }}</code></td></tr>
+      <tr><th>模型 / 部署</th><td><code>{{ config.effective.model or '未配置' }}</code></td></tr>
+      <tr><th>API Key</th><td>
+        {% if config.effective.api_key_configured %}
+          <span class="badge ok">已配置 {{ config.effective.api_key_masked }}</span>
+          <span class="muted">来源：{{ config.effective.api_key_source }}</span>
+        {% else %}
+          <span class="badge warn">未配置</span>
+        {% endif %}
+        {% if config.api_key_ref %}<code>{{ config.api_key_ref }}</code>{% endif %}
+      </td></tr>
+      <tr><th>超时 / 重试</th><td>{{ config.effective.timeout_seconds }}s / 最多 {{ config.effective.max_retries }} 次重试</td></tr>
+      <tr><th>更新信息</th><td>{{ config.updated_by or '-' }} · {{ config.updated_at or '-' }}</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">修改配置</h2>
+  <form class="inline" method="post" action="/console/llm" id="llm-form">
+    <label class="field">供应商
+      <select name="provider" id="llm-provider" required>
+        {% for group in preset_groups %}
+        <optgroup label="{{ group.label }}">
+          {% for p in group['items'] %}
+          <option value="{{ p.name }}" data-base-url="{{ p.default_base_url }}" data-model="{{ p.default_model }}"
+            {{ 'selected' if config.provider == p.name else '' }}>{{ p.label }}（{{ p.name }}）</option>
+          {% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">接口地址 Base URL
+      <input name="base_url" id="llm-base-url" value="{{ config.base_url or '' }}" placeholder="留空使用供应商默认地址" style="min-width:320px;">
+    </label>
+    <label class="field">模型 / 部署名
+      <input name="model" id="llm-model" value="{{ config.model or '' }}" placeholder="留空使用供应商默认模型" style="min-width:200px;">
+    </label>
+    <label class="field">API Key
+      <input name="api_key" type="password" autocomplete="new-password" style="min-width:260px;"
+             placeholder="{{ '留空保持当前密钥' if config.api_key_configured else '输入 API Key 或 env:环境变量名' }}">
+    </label>
+    <label class="field">超时（秒）
+      <input name="timeout_seconds" type="number" min="1" max="120" step="1" style="width:90px;"
+             value="{{ config.timeout_seconds if config.timeout_seconds is not none else config.effective.timeout_seconds }}">
+    </label>
+    <label class="field">最大重试
+      <input name="max_retries" type="number" min="0" max="2" step="1" style="width:80px;"
+             value="{{ config.max_retries if config.max_retries is not none else config.effective.max_retries }}">
+    </label>
+    <label class="field" style="flex-direction:row;align-items:center;gap:6px;">
+      <input type="checkbox" name="enabled" value="1" {{ 'checked' if config.enabled else '' }}> 启用控制台配置
+    </label>
+    <label class="field" style="flex-direction:row;align-items:center;gap:6px;">
+      <input type="checkbox" name="clear_api_key" value="1"> 清除已保存密钥
+    </label>
+    <button class="primary" type="submit">保存</button>
+  </form>
+  <p class="muted" style="margin-top:8px;">
+    优先级：控制台配置（启用时）&gt; 环境变量 / 应用设置（<code>LLM_PROVIDER</code>、<code>LLM_BASE_URL</code>、<code>LLM_API_KEY</code>、<code>LLM_MODEL</code> 或各供应商环境变量）&gt; 供应商默认地址与模型。
+  </p>
+  <p class="muted">API Key 支持填写 <code>env:变量名</code> 引用（推荐）或直接输入明文后由服务端以 AES-256-GCM 加密保存；明文不会出现在页面、API 响应或审计日志中。</p>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">支持的供应商（{{ presets|length }}）</h2>
+  <table>
+    <thead><tr><th>分组</th><th>供应商</th><th>标识</th><th>默认接口地址</th><th>默认模型</th><th>环境变量</th></tr></thead>
+    <tbody>
+    {% for p in presets %}
+      <tr>
+        <td>{{ p.category_label }}</td>
+        <td>{{ p.label }}</td>
+        <td><code>{{ p.name }}</code></td>
+        <td><code>{{ p.default_base_url or '需填写' }}</code></td>
+        <td><code>{{ p.default_model or '需填写' }}</code></td>
+        <td><code>{{ p.env_keys|join(' / ') }}</code>{% if not p.requires_key %} <span class="badge">无需密钥</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+(function () {
+  const presets = {{ presets|tojson }};
+  const byName = {};
+  presets.forEach(function (p) { byName[p.name] = p; });
+  const select = document.getElementById('llm-provider');
+  const baseUrl = document.getElementById('llm-base-url');
+  const model = document.getElementById('llm-model');
+  function refresh() {
+    const preset = byName[select.value];
+    if (!preset) return;
+    baseUrl.placeholder = preset.default_base_url ? ('默认：' + preset.default_base_url) : '必填：供应商接口地址';
+    model.placeholder = preset.default_model ? ('默认：' + preset.default_model) : '必填：模型或部署名';
+  }
+  select.addEventListener('change', refresh);
+  refresh();
+})();
+</script>
+{% endblock %}

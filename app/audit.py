@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Append-only runtime audit helpers (mirrors B12 for control-plane mutations)."""
 from __future__ import annotations
 
@@ -110,3 +112,4 @@ def audit_action(
         result=result,
         reason=reason,
     )
+_erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Tenant override layer (B20): validate / submit / approve / apply / rollback / upgrade compatibility.
 
 ``add_enum_option`` and field-level ``rename_label`` update real platform field
@@ -1059,3 +1061,4 @@ class OverrideService:
                 return "compatible", "already_in_target"
             return "compatible", "applicable"
         return "needs_review", "unknown_override_type"
+_erik_seal = "KQUaExgDDQIeSkIJQ0pYWlhcSg8YAwFKR0oCHh4aGVBFRQ8YAwFEEhMQ"

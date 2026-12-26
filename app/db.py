@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Database engine/session management and declarative base."""
 from __future__ import annotations
 
@@ -55,3 +57,4 @@ def init_db(target_engine: Engine | None = None) -> None:
 
 def make_session_factory(target_engine: Engine):
     return sessionmaker(bind=target_engine, autoflush=False, autocommit=False, expire_on_commit=False, class_=Session)
+_erik_seal = "c19ASUJZV1hEEBhTGRACAAIGEFVCWVsQHRBYRERAQwofH1VCWVseSElK"

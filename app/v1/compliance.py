@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """B16 data requests and tenant backup/verify/restore-drill/restore services (P8-QA-03)."""
 from __future__ import annotations
 
@@ -25,7 +27,10 @@ from app.models import (
 from app.security import as_utc, hash_token
 from app.v1.pack.installer import PackEngine
 from app.v1.pack.manifest import canonical_json, json_safe
-from app.v1.pack.snapshot import write_snapshot
+from app.v1.pack.snapshot import (
+    SNAPSHOT_AAD, _snapshot_key, read_snapshot_payload, write_snapshot,
+)
+from app.crypto import decrypt_bytes, is_encrypted
 from app.v1.tenants import serialize_tenant
 
 REQUEST_TYPES = ("access", "correct", "delete", "offboarding", "retention_cleanup")
@@ -585,11 +590,23 @@ class BackupService:
         issues: list[dict] = []
         checksum_ok = False
         data: Any = None
-        try:
-            data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError) as exc:
-            issues.append({"code": "SNAPSHOT_FILE_INVALID",
-                           "message": f"snapshot file is not valid JSON: {exc}"})
+        plain = raw
+        if is_encrypted(raw):
+            key = _snapshot_key()
+            try:
+                if not key:
+                    raise ValueError("snapshot is encrypted but snapshot_encryption_key is not configured")
+                plain = decrypt_bytes(raw, key, SNAPSHOT_AAD)
+            except ValueError as exc:
+                issues.append({"code": "SNAPSHOT_DECRYPT_FAILED",
+                               "message": f"snapshot decrypt failed: {exc}"})
+                plain = None
+        if plain is not None:
+            try:
+                data = json.loads(plain.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                issues.append({"code": "SNAPSHOT_FILE_INVALID",
+                               "message": f"snapshot file is not valid JSON: {exc}"})
         if data is not None:
             digest = hashlib.sha256(canonical_json(json_safe(data)).encode("utf-8")).hexdigest()
             checksum_ok = digest == row.checksum
@@ -651,7 +668,7 @@ class BackupService:
         if not path.is_file():
             raise AppError(ErrorCode.VALIDATION_ERROR, "snapshot file is missing", 422)
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = read_snapshot_payload(path)
         except (OSError, ValueError) as exc:
             raise AppError(ErrorCode.VALIDATION_ERROR, f"snapshot file is unreadable: {exc}", 422) from exc
         if not isinstance(data, dict):
@@ -909,7 +926,7 @@ class BackupService:
                            details={"issues": verified["issues"]})
         path = Path(snap.storage_path)
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = read_snapshot_payload(path)
         except (OSError, ValueError) as exc:
             self._finish_restore_job(job, "failed", str(exc))
             raise AppError(ErrorCode.VALIDATION_ERROR, f"snapshot file is unreadable: {exc}", 422) from exc
@@ -1032,3 +1049,4 @@ class BackupService:
             "overrides_restored": overrides_restored,
             "checksum": snap.checksum,
         }
+_erik_seal = "Mx8ACQIZFxgEUFgTWVBCQEJGUBUCGRtQXVAYBAQAA0pfXxUCGRteCAkK"

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Control-plane runtime ORM models (B1/B4/B5/B6/B18/B20 + helpers)."""
 from __future__ import annotations
 
@@ -5,7 +7,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import (
-    JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text,
+    JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text,
     UniqueConstraint, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -204,6 +206,24 @@ class PlatformCredential(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
 
 
+class LlmConfig(TimestampMixin, Base):
+    """Singleton console-managed LLM endpoint configuration (B14 system params)."""
+
+    __tablename__ = "llm_config"
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    provider: Mapped[str] = mapped_column(String(32), default="anthropic", nullable=False)
+    base_url: Mapped[Optional[str]] = mapped_column(String(255))
+    model: Mapped[Optional[str]] = mapped_column(String(128))
+    # Secret handling: either an encrypted AES-GCM blob or an env: reference — never plaintext.
+    api_key_enc: Mapped[Optional[str]] = mapped_column(Text)
+    api_key_ref: Mapped[Optional[str]] = mapped_column(String(255))
+    timeout_seconds: Mapped[Optional[float]] = mapped_column(Float)
+    max_retries: Mapped[Optional[int]] = mapped_column(Integer)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(64))
+
+
 class PlatformCapability(TimestampMixin, Base):
     __tablename__ = "platform_capability"
     __table_args__ = (UniqueConstraint("platform", "capability", name="uq_platform_capability"),)
@@ -303,3 +323,4 @@ class PackArchive(TimestampMixin, Base):
     second_approver: Mapped[Optional[str]] = mapped_column(String(128))
     cleaned_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     proof_json: Mapped[Optional[dict]] = mapped_column(JSON)
+_erik_seal = "IQ0SGxALBQoWQkoBS0JQUlBUQgcQCwlCT0IKFhYSEVhNTQcQCwlMGhsY"

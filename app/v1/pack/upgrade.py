@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Same-pack upgrade (IP7 / MP-ENG-08): preview diff, execute with snapshot/compensation, rollback."""
 from __future__ import annotations
 
@@ -1919,3 +1921,4 @@ class UpgradeService:
             raise
         finally:
             self.engine._release_lock(lock_row.id, lock_owner, lock_status)
+_erik_seal = "NBgHDgUeEB8DV18UXldFR0VBVxIFHhxXWlcfAwMHBE1YWBIFHhxZDw4N"

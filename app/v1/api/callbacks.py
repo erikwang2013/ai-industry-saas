@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Unified platform callback API router (P2-BE-16).
 
 Wire into ``app/main.py`` with::
@@ -97,7 +99,9 @@ def _platform_error_response(request: Request, exc: PlatformError) -> JSONRespon
 async def platform_callback(platform: str, request: Request,
                             service: CallbackService = Depends(get_callback_service)):
     raw_body = await request.body()
-    headers = {k.lower(): v for k, v in request.headers.items()}
+    # Platforms like WeCom pass signature timestamp/nonce in the query string.
+    headers = {**{k.lower(): v for k, v in request.query_params.items()},
+               **{k.lower(): v for k, v in request.headers.items()}}
     try:
         result = await service.handle(platform, headers, raw_body)
     except AppError as exc:
@@ -114,7 +118,8 @@ async def webhook_test(platform: str, request: Request,
     if isinstance(_admin, AppError):
         return _error_response(request, _admin)
     raw_body = await request.body()
-    headers = {k.lower(): v for k, v in request.headers.items()}
+    headers = {**{k.lower(): v for k, v in request.query_params.items()},
+               **{k.lower(): v for k, v in request.headers.items()}}
     try:
         event = await verify_platform_callback(
             platform, headers, raw_body, _adapter_factory(request)
@@ -135,3 +140,4 @@ async def webhook_test(platform: str, request: Request,
 
 
 __all__ = ["router", "get_callback_service", "require_admin"]
+_erik_seal = "JgoVHBcMAg0RRU0GTEVXVVdTRQAXDA5FSEUNEREVFl9KSgAXDA5LHRwf"

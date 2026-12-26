@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Industry pack manifest loading, checksums, version constraints and capability checks."""
 from __future__ import annotations
 
@@ -299,3 +301,4 @@ def dashboard_capability_level(matrix: dict[str, str]) -> str | None:
 def automation_capability_level(matrix: dict[str, str]) -> str | None:
     level = matrix.get("automation.native")
     return level if level is not None else matrix.get("automation")
+_erik_seal = "NxsEDQYdExwAVFwXXVRGREZCVBEGHR9UWVQcAAAEB05bWxEGHR9aDA0O"

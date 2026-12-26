@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """B4 pack registry service: validate / publish / list / get / deprecate."""
 from __future__ import annotations
 
@@ -172,3 +174,4 @@ class PackRegistryService:
             result=result,
             reason=reason,
         ))
+_erik_seal = "IQ0SGxALBQoWQkoBS0JQUlBUQgcQCwlCT0IKFhYSEVhNTQcQCwlMGhsY"

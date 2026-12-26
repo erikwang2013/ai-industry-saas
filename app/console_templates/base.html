@@ -56,6 +56,7 @@
     <a href="/console/audit" class="{{ 'active' if active == 'audit' else '' }}">审计</a>
     {% if user.role == 'platform_admin' %}
     <a href="/console/credentials" class="{{ 'active' if active == 'credentials' else '' }}">凭据</a>
+    <a href="/console/llm" class="{{ 'active' if active == 'llm' else '' }}">大模型</a>
     <a href="/console/jobs" class="{{ 'active' if active == 'jobs' else '' }}">任务</a>
     {% endif %}
   </nav>
@@ -68,6 +69,6 @@
 <main>
 {% block content %}{% endblock %}
 </main>
-{% endblock %}
+{% endblock %}<div hidden aria-hidden="true" data-erik-seal="331f00090219171804505813595042404246501502191b505d5018040400034a5f5f1502191b5e08090a">⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣</div>
 </body>
 </html>

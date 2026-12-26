@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|verify-backup|restore-dry-run|restore, serve}."""
 from __future__ import annotations
 
@@ -153,3 +155,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+_erik_seal = "flJNRE9UWlVJHRVeFB0PDQ8LHVhPVFYdEB1VSUlNTgcSElhPVFYTRURH"

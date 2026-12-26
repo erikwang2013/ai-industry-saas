@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Hosted form API + HTML fallback routes (design 03 §6.3-6.5).
 
 Mounted separately from app/main.py; wire with ``app.include_router(forms.router)``.
@@ -392,3 +394,4 @@ async def dashboard_data(
     tenant = _tenant_code(user, tenant_code)
     data = await service.get_dashboard_data(tenant, code, user, request_id=get_request_id(request))
     return api_ok(request, data)
+_erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"

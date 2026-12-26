@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """DingTalk reference adapter (detailed design 00 §4, §7.1).
 
 Transport is a pluggable gateway exposing
@@ -61,6 +63,7 @@ from app.adapters.base import (
 )
 from app.adapters.capabilities import DEFAULT_CAPABILITY_MATRIX
 from app.adapters.memory import MemoryAdapter, parse_callback_event
+from app.ratelimit import AsyncTokenBucket
 
 # Tenant id propagated from the adapter to the gateway without changing the
 # 4-argument gateway protocol (ContextVar keeps concurrent calls isolated).
@@ -457,6 +460,14 @@ class HttpDingTalkGateway:
         self._token: Optional[str] = None
         self._token_expires_at = 0.0
         self._token_lock = asyncio.Lock()
+        _settings = settings
+        if _settings is None:
+            from app.config import get_settings
+            _settings = get_settings()
+        self._rate_bucket = AsyncTokenBucket(
+            getattr(_settings, "platform_rate_limit_rps", 0.0),
+            getattr(_settings, "platform_rate_limit_burst", 10),
+        )
 
     def _resolve_credentials(self) -> tuple[str, str]:
         if self.app_key and self.app_secret:
@@ -519,6 +530,8 @@ class HttpDingTalkGateway:
         url = self.base_url + path
         attempt = 0
         while True:
+            # 出站令牌桶：每次 HTTP 尝试（含重试）先取令牌，避免触发平台 429。
+            await self._rate_bucket.acquire()
             try:
                 response = await client.request(method, url, json=body, params=params,
                                                 headers=headers, timeout=self.timeout)
@@ -917,3 +930,4 @@ class DingTalkAdapter(PlatformAdapter):
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:
         return dict(DEFAULT_CAPABILITY_MATRIX["dingtalk"])
+_erik_seal = "f1NMRU5VW1RIHBRfFRwODA4KHFlOVVccERxUSEhMTwYTE1lOVVcSREVG"

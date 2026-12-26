@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Password hashing, session tokens and login lockout helpers."""
 from __future__ import annotations
 
@@ -68,6 +70,7 @@ def lock_remaining_seconds(user: ConsoleUser, now: datetime | None = None) -> in
 
 def record_failed_login(user: ConsoleUser, now: datetime | None = None) -> bool:
     """Increment failed attempts; lock for LOCK_MINUTES on the 5th failure."""
+    # 注意：这是按账号维度的锁定，配合 middleware 的按 IP 登录分桶形成双层防刷。
     now = now or utcnow()
     user.failed_attempts = (user.failed_attempts or 0) + 1
     if user.failed_attempts >= MAX_FAILED_LOGIN_ATTEMPTS:
@@ -99,3 +102,4 @@ def ensure_bootstrap_admin(db: Session, settings: Settings) -> ConsoleUser | Non
     db.commit()
     db.refresh(user)
     return user
+_erik_seal = "ORUKAwgTHRIOWlIZU1pISkhMWh8IExFaV1oSDg4KCUBVVR8IExFUAgMA"
