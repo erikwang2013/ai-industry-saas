@@ -12,15 +12,20 @@ coverage is limited; see capability matrix). Smartsheet actions live under
   POST   .../add_sheet, .../delete_sheet, .../add_fields, .../add_view, .../add_form
   PUT    .../update_sheet, .../update_fields
   DELETE .../delete_fields, .../views/{view_id}, .../forms/{form_id}
+  GET    .../sheets, .../fields?table_id=, .../views?table_id=, .../forms?table_id=
   GET|POST .../records; GET|PUT|DELETE .../records/{record_id}
-  PUT|DELETE .../resources/{resource_id}/permissions
+  GET|PUT|DELETE .../resources/{resource_id}/permissions
   POST   /cgi-bin/gettoken; POST /cgi-bin/message/send
   POST|DELETE /cgi-bin/event/callback/register
-  POST   /cgi-bin/oa/applyevent; POST .../applyevent/{approval_id}/cancel; GET .../{approval_id}
+  GET|POST /cgi-bin/oa/applyevent; POST .../applyevent/{approval_id}/cancel; GET .../{approval_id}
   GET    /cgi-bin/user/list; GET /cgi-bin/user/get; PUT /cgi-bin/user/{user_id}/roles
   GET    /cgi-bin/department/list
-  POST   /cgi-bin/automation/flows; PUT .../flows/{automation_id}/status; DELETE .../{automation_id}
-  POST   /cgi-bin/dashboard/dashboards; DELETE .../dashboards/{dashboard_id}
+  GET|POST /cgi-bin/automation/flows; PUT .../flows/{automation_id}/status; DELETE .../{automation_id}
+  GET|POST /cgi-bin/dashboard/dashboards; DELETE .../dashboards/{dashboard_id}
+
+List endpoints accept ``table_id`` where needed plus ``limit`` + ``cursor``
+and return snake_case ``next_cursor``; ``inspect_assets`` walks pages with a
+bounded page count.
 """
 from __future__ import annotations
 
@@ -77,6 +82,108 @@ def _field_spec_to_json(spec: FieldSpec) -> dict[str, Any]:
             "meta": dict(spec.meta)}
 
 
+def _first_value(item: dict[str, Any], *keys: str, default: Any = None) -> Any:
+    for key in keys:
+        value = item.get(key)
+        if value is not None:
+            return value
+    return default
+
+
+def _list_items(payload: dict[str, Any], *keys: str) -> list[dict[str, Any]]:
+    for key in keys:
+        value = payload.get(key)
+        if isinstance(value, list):
+            return [item for item in value if isinstance(item, dict)]
+    return []
+
+
+def _field_snapshot(item: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    key = str(item.get("key") or item.get("field_key") or item.get("fieldKey")
+              or item.get("field_name") or "")
+    if not key:
+        return None
+    name = str(item.get("name") or item.get("label") or item.get("field_name") or key)
+    options, meta = item.get("options"), item.get("meta")
+    return key, {
+        "field_id": str(_first_value(item, "field_id", "fieldId", "id", default=key)),
+        "key": key, "name": name, "label": str(item.get("label") or name),
+        "type": str(item.get("type") or "string"),
+        "required": bool(item.get("required", False)),
+        "options": list(options) if isinstance(options, list) else [],
+        "meta": dict(meta) if isinstance(meta, dict) else {},
+    }
+
+
+def _record_snapshot(item: dict[str, Any]) -> dict[str, Any]:
+    fields = item.get("fields")
+    return {
+        "id": str(_first_value(item, "id", "record_id", "recordId", default="") or ""),
+        "fields": dict(fields) if isinstance(fields, dict) else {},
+        "created_at": _first_value(item, "created_at", "createdAt"),
+        "updated_at": _first_value(item, "updated_at", "updatedAt"),
+        "version": item.get("version"),
+    }
+
+
+def _put_link_asset(store: dict[str, Any], item: dict[str, Any], *,
+                    id_keys: tuple[str, ...], prefix: str, table_id: str,
+                    table_key: str) -> None:
+    ident = str(_first_value(item, *id_keys, default="") or "")
+    if not ident:
+        return
+    entry: dict[str, Any] = {
+        f"{prefix}_id": ident,
+        "key": str(item.get("key") or ident),
+        "table_id": str(_first_value(item, "table_id", "tableId", default=table_id) or table_id),
+        "table_key": str(_first_value(item, "table_key", "tableKey", default=table_key) or table_key),
+        "name": str(item.get("name") or item.get("key") or ident),
+    }
+    config = item.get("config")
+    entry["config"] = dict(config) if isinstance(config, dict) else {}
+    if prefix == "form":
+        fields = item.get("fields")
+        entry["fields"] = list(fields) if isinstance(fields, list) else []
+    store[ident] = entry
+
+
+def _put_indexed(store: dict[str, dict[str, Any]], item: dict[str, Any],
+                 id_keys: tuple[str, ...], canonical_key: str) -> None:
+    ident = str(_first_value(item, *id_keys, default="") or "")
+    if not ident:
+        return
+    entry = dict(item)
+    entry.setdefault(canonical_key, ident)
+    entry["key"] = str(entry.get("key") or ident)
+    entry["name"] = str(entry.get("name") or entry["key"])
+    store[ident] = entry
+
+
+def _roles_snapshot(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    raw = payload.get("permissions")
+    if isinstance(raw, dict):
+        return {str(k): (dict(v) if isinstance(v, dict) else {"role": str(k)}) for k, v in raw.items()}
+    if raw is None:
+        raw = payload.get("roles")
+    if not isinstance(raw, list):
+        return {}
+    roles: dict[str, dict[str, Any]] = {}
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        role_key = str(_first_value(item, "key", "role", "name", default="") or "")
+        if not role_key:
+            continue
+        perms, scope = item.get("permissions"), item.get("data_scope")
+        roles[role_key] = {
+            "role": role_key,
+            "name": str(item.get("name") or role_key),
+            "permissions": list(perms) if isinstance(perms, list) else [],
+            "data_scope": dict(scope) if isinstance(scope, dict) else {},
+        }
+    return roles
+
+
 class InMemoryWeComGateway:
     """Deterministic WeCom API emulator backed by MemoryAdapter storage."""
 
@@ -86,6 +193,11 @@ class InMemoryWeComGateway:
         self.request_count = 0
         self._routes = [
             ("POST", r"/cgi-bin/gettoken", self._token),
+            ("GET", r"/cgi-bin/wedoc/smartsheet/sheets", self._list_sheets),
+            ("GET", r"/cgi-bin/wedoc/smartsheet/fields", self._list_fields),
+            ("GET", r"/cgi-bin/wedoc/smartsheet/views", self._list_views),
+            ("GET", r"/cgi-bin/wedoc/smartsheet/forms", self._list_forms),
+            ("GET", r"/cgi-bin/wedoc/smartsheet/resources/(?P<resource_id>[^/]+)/permissions", self._list_permissions),
             ("POST", r"/cgi-bin/wedoc/smartsheet/add_sheet", self._add_sheet),
             ("PUT", r"/cgi-bin/wedoc/smartsheet/update_sheet", self._update_sheet),
             ("POST", r"/cgi-bin/wedoc/smartsheet/delete_sheet", self._delete_sheet),
@@ -106,6 +218,7 @@ class InMemoryWeComGateway:
             ("POST", r"/cgi-bin/message/send", self._send_message),
             ("POST", r"/cgi-bin/event/callback/register", self._register_callback),
             ("DELETE", r"/cgi-bin/event/callback/register", self._unregister_callback),
+            ("GET", r"/cgi-bin/oa/applyevent", self._list_approvals),
             ("POST", r"/cgi-bin/oa/applyevent", self._create_approval),
             ("POST", r"/cgi-bin/oa/applyevent/(?P<approval_id>[^/]+)/cancel", self._cancel_approval),
             ("GET", r"/cgi-bin/oa/applyevent/(?P<approval_id>[^/]+)", self._query_approval),
@@ -113,9 +226,11 @@ class InMemoryWeComGateway:
             ("GET", r"/cgi-bin/user/get", self._get_user),
             ("PUT", r"/cgi-bin/user/(?P<user_id>[^/]+)/roles", self._assign_roles),
             ("GET", r"/cgi-bin/department/list", self._sync_departments),
+            ("GET", r"/cgi-bin/automation/flows", self._list_automations),
             ("POST", r"/cgi-bin/automation/flows", self._create_automation),
             ("PUT", r"/cgi-bin/automation/flows/(?P<automation_id>[^/]+)/status", self._enable_automation),
             ("DELETE", r"/cgi-bin/automation/flows/(?P<automation_id>[^/]+)", self._delete_automation),
+            ("GET", r"/cgi-bin/dashboard/dashboards", self._list_dashboards),
             ("POST", r"/cgi-bin/dashboard/dashboards", self._create_dashboard),
             ("DELETE", r"/cgi-bin/dashboard/dashboards/(?P<dashboard_id>[^/]+)", self._delete_dashboard),
         ]
@@ -151,6 +266,64 @@ class InMemoryWeComGateway:
     async def _token(self, match, body, params) -> dict:
         self.token_requests += 1
         return {"errcode": 0, "errmsg": "ok", "access_token": "inmem-wecom-token", "expires_in": 7200}
+
+    async def _snapshot(self) -> dict:
+        return await self.memory.inspect_assets(self._ctx())
+
+    async def _list_sheets(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        sheets = [
+            {"table_id": tid, "key": t["key"], "name": t["name"], "label": t.get("label", t["name"])}
+            for tid, t in snap["tables"].items()
+        ]
+        return {"sheets": sheets, "total": len(sheets), "next_cursor": None}
+
+    async def _list_fields(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        table_id = str(params.get("table_id") or body.get("table_id") or "")
+        table = snap["tables"].get(table_id)
+        if table is None:
+            raise PlatformError(code="NOT_FOUND", message=f"table not found: {table_id}",
+                                retryable=False, raw_status=404)
+        fields = [
+            {"field_id": f["field_id"], "key": key, "name": f.get("name", key),
+             "label": f.get("label", f.get("name", key)), "type": f.get("type", "string"),
+             "required": bool(f.get("required", False)),
+             "options": list(f.get("options") or []), "meta": dict(f.get("meta") or {})}
+            for key, f in table["fields"].items()
+        ]
+        return {"fields": fields, "total": len(fields), "next_cursor": None}
+
+    async def _list_views(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        table_id = str(params.get("table_id") or body.get("table_id") or "")
+        views = [v for v in snap["views"].values() if v.get("table_id") == table_id]
+        return {"views": views, "total": len(views), "next_cursor": None}
+
+    async def _list_forms(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        table_id = str(params.get("table_id") or body.get("table_id") or "")
+        forms = [f for f in snap["forms"].values() if f.get("table_id") == table_id]
+        return {"forms": forms, "total": len(forms), "next_cursor": None}
+
+    async def _list_permissions(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        return {"permissions": snap["permissions"].get(match["resource_id"], {})}
+
+    async def _list_approvals(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        approvals = list(snap["approvals"].values())
+        return {"approvals": approvals, "total": len(approvals), "next_cursor": None}
+
+    async def _list_automations(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        automations = list(snap["automations"].values())
+        return {"automations": automations, "total": len(automations), "next_cursor": None}
+
+    async def _list_dashboards(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        dashboards = list(snap["dashboards"].values())
+        return {"dashboards": dashboards, "total": len(dashboards), "next_cursor": None}
 
     async def _add_sheet(self, match, body, params) -> dict:
         fields = [_field_spec_from_json(f) for f in (body.get("fields") or [])]
@@ -343,13 +516,16 @@ class HttpWeComGateway:
     ``env:WECOM_SECRET``); a ``httpx.MockTransport`` can be injected for tests
     via ``transport=``. Access tokens are fetched from ``POST /cgi-bin/gettoken``
     with ``corpid``/``corpsecret`` params and sent as the ``access_token`` query
-    param. Secrets and tokens are never logged. Limited: no asset snapshot/
-    list-all call is implemented, so ``inspect_assets`` is unavailable and
-    DriftService/health report ADAPTER_INSPECTION_FAILED.
+    param. Secrets and tokens are never logged.
+    ``inspect_assets`` walks the list endpoints best-effort (bounded pagination);
+    auth failures propagate while missing/failed optional resources degrade to
+    empty sections so DriftService/health can keep inspecting.
     """
 
     TOKEN_PATH = "/cgi-bin/gettoken"
     AUTH_ERRCODES = frozenset({40001, 40013, 40014, 41001, 42001})
+    INSPECT_PAGE_SIZE = 100
+    INSPECT_MAX_PAGES = 20
 
     def __init__(
         self,
@@ -495,6 +671,104 @@ class HttpWeComGateway:
         if status >= 500:
             return PlatformError("PLATFORM_OPERATION_FAILED", detail or f"WeCom server error ({status})", True, status)
         return PlatformError("PLATFORM_OPERATION_FAILED", detail or f"WeCom request failed ({status})", False, status)
+
+    async def _inspect_pages(self, path: str, params: dict[str, Any] | None,
+                             *keys: str) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        query = dict(params or {})
+        query.setdefault("limit", str(self.INSPECT_PAGE_SIZE))
+        seen: set[str] = set()
+        for _ in range(self.INSPECT_MAX_PAGES):
+            try:
+                res = await self.request("GET", path, params=dict(query))
+            except PlatformError as exc:
+                if exc.code == "PLATFORM_AUTH_FAILED":
+                    raise
+                break
+            items.extend(_list_items(res, *keys))
+            cursor = _first_value(res, "next_cursor", "nextCursor", "next_page_token",
+                                  "nextPageToken", "cursor")
+            has_more = _first_value(res, "has_more", "hasMore")
+            if has_more is False or not cursor or str(cursor) in seen:
+                break
+            seen.add(str(cursor))
+            query["cursor"] = str(cursor)
+        return items
+
+    async def _inspect_payload(self, path: str,
+                               params: dict[str, Any] | None = None) -> dict[str, Any] | None:
+        try:
+            return await self.request("GET", path, params=params)
+        except PlatformError as exc:
+            if exc.code == "PLATFORM_AUTH_FAILED":
+                raise
+            return None
+
+    async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict[str, Any]:
+        tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
+        platform = (ctx.platform if ctx and ctx.platform else None) or "wecom"
+        snapshot: dict[str, Any] = {
+            "namespace": [platform, tenant_id],
+            "tables": {}, "views": {}, "forms": {}, "permissions": {},
+            "messages": [], "approvals": {}, "users": {}, "departments": [],
+            "automations": {}, "dashboards": {}, "callback_url": None,
+        }
+        for item in await self._inspect_pages(
+                "/cgi-bin/wedoc/smartsheet/sheets", None, "sheets", "tables", "items"):
+            table_id = str(_first_value(item, "table_id", "tableId", "id", "key", default="") or "")
+            if not table_id:
+                continue
+            key = str(_first_value(item, "key", "table_key", "tableKey", default=table_id) or table_id)
+            name = str(_first_value(item, "name", "table_name", default=key) or key)
+            label = str(_first_value(item, "label", default=name) or name)
+            fields: dict[str, Any] = {}
+            for raw in await self._inspect_pages(
+                    "/cgi-bin/wedoc/smartsheet/fields", {"table_id": table_id}, "fields", "items"):
+                parsed = _field_snapshot(raw)
+                if parsed is not None:
+                    fields[parsed[0]] = parsed[1]
+            records = [
+                _record_snapshot(raw) for raw in await self._inspect_pages(
+                    "/cgi-bin/wedoc/smartsheet/records", {"table_id": table_id},
+                    "records", "items")
+            ]
+            snapshot["tables"][table_id] = {"key": key, "name": name, "label": label,
+                                            "fields": fields, "records": records}
+            for raw in await self._inspect_pages(
+                    "/cgi-bin/wedoc/smartsheet/views", {"table_id": table_id}, "views", "items"):
+                _put_link_asset(snapshot["views"], raw,
+                                id_keys=("view_id", "viewId", "id", "key"),
+                                prefix="view", table_id=table_id, table_key=key)
+            for raw in await self._inspect_pages(
+                    "/cgi-bin/wedoc/smartsheet/forms", {"table_id": table_id}, "forms", "items"):
+                _put_link_asset(snapshot["forms"], raw,
+                                id_keys=("form_id", "formId", "id", "key"),
+                                prefix="form", table_id=table_id, table_key=key)
+            payload = await self._inspect_payload(
+                f"/cgi-bin/wedoc/smartsheet/resources/{table_id}/permissions")
+            roles = _roles_snapshot(payload) if payload is not None else {}
+            if roles:
+                snapshot["permissions"][table_id] = roles
+        for raw in await self._inspect_pages("/cgi-bin/user/list", None, "users", "items"):
+            user_id = str(_first_value(raw, "user_id", "userId", "id", "open_id", "name",
+                                       default="") or "")
+            if user_id:
+                snapshot["users"][user_id] = dict(raw)
+        snapshot["departments"] = await self._inspect_pages(
+            "/cgi-bin/department/list", None, "departments", "items")
+        for raw in await self._inspect_pages(
+                "/cgi-bin/automation/flows", None, "automations", "flows", "items"):
+            _put_indexed(snapshot["automations"], raw,
+                         ("automation_id", "automationId", "id", "key"), "automation_id")
+        for raw in await self._inspect_pages(
+                "/cgi-bin/dashboard/dashboards", None, "dashboards", "items"):
+            _put_indexed(snapshot["dashboards"], raw,
+                         ("dashboard_id", "dashboardId", "id", "key"), "dashboard_id")
+        for raw in await self._inspect_pages(
+                "/cgi-bin/oa/applyevent", None, "approvals", "instances", "items"):
+            _put_indexed(snapshot["approvals"], raw,
+                         ("approval_id", "approvalId", "id", "key"), "approval_id")
+        return snapshot
 
     async def aclose(self) -> None:
         if self._client is not None and self._owns_client:
