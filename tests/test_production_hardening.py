@@ -87,6 +87,19 @@ def test_feature_switch_metrics_exposed(tmp_path, monkeypatch):
         assert 'aiis_feature_enabled{feature="dashboards"} 1' in metrics.text
 
 
+def test_scheduler_loop_is_wired_and_exposed(tmp_path):
+    settings = _settings(tmp_path, scheduler_enabled=True, scheduler_interval_seconds=3600)
+    with TestClient(create_app(settings)) as client:
+        health = client.get("/healthz")
+        assert health.status_code == 200
+        scheduler = health.json()["scheduler"]
+        assert scheduler["status"] == "running" and scheduler["mode"] == "apscheduler"
+        assert scheduler["interval_seconds"] == 3600
+        metrics = client.get("/metrics")
+        assert "aiis_scheduler_running 1" in metrics.text
+        assert "aiis_scheduler_loops_total" in metrics.text
+
+
 def test_secret_reference_resolver_fails_closed_for_unconfigured_providers(monkeypatch, caplog):
     monkeypatch.setenv("AIIS_TEST_SECRET", "s3cret")
     assert resolve_secret_ref("env:AIIS_TEST_SECRET") == "s3cret"

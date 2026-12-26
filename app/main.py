@@ -125,11 +125,19 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         if backup_active or bool(settings.retention_enabled):
             from app.v1.backup_runner import auto_backup_loop
             backup_task = asyncio.create_task(auto_backup_loop(_app))
+        scheduler_task = None
+        if settings.scheduler_enabled:
+            from app.v1.scheduler_runner import auto_scheduler_loop
+            scheduler_task = asyncio.create_task(auto_scheduler_loop(_app))
         if settings.app_env == "production" and not settings.snapshot_encryption_key:
             logger.warning("SNAPSHOT_ENCRYPTION_KEY is empty; backup snapshots are stored as plaintext JSON")
         try:
             yield
         finally:
+            if scheduler_task is not None:
+                scheduler_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await scheduler_task
             if backup_task is not None:
                 backup_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -143,6 +151,15 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.state.snapshot_dir = settings.snapshot_dir or None
     app.state.validated_pack_dirs = {}
     app.state.metrics = {"http_requests_total": 0, "http_errors_total": 0}
+    app.state.scheduler_status = {
+        "running": False,
+        "loops": 0,
+        "last_run_at": None,
+        "last_finished_at": None,
+        "last_error": None,
+        "last_result": None,
+        "interval_seconds": None,
+    }
     app.state.rate_limiter = RateLimiter(settings.redis_url)
     HostedFormService.configure_dashboard_cache(
         redis_url=settings.redis_url,
@@ -376,6 +393,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     # ------------------------------------------------------------ health / metrics
     @app.get("/healthz")
     def healthz(request: Request, db: Session = Depends(get_db)):
+        from app.v1.scheduler_runner import get_scheduler_status
+
         s = get_settings_from_app(request)
         db_ok = True
         try:
@@ -383,10 +402,15 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         except Exception:
             db_ok = False
         rid = get_request_id(request)
+        scheduler = get_scheduler_status(request.app)
         payload = {
             "status": "ok" if db_ok else "degraded",
             "db": "ok" if db_ok else "error",
-            "scheduler": {"mode": s.scheduler_mode, "status": "placeholder"},
+            "scheduler": {
+                "mode": s.scheduler_mode,
+                "status": "running" if scheduler.get("running") else "stopped",
+                **scheduler,
+            },
             "adapters": {
                 "mode": s.adapter_mode,
                 "factory": request.app.state.adapter_factory is not None,
@@ -434,6 +458,17 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         ]
         for name, enabled in feature_status(get_settings_from_app(request)).items():
             lines.append(f'aiis_feature_enabled{{feature="{name}"}} {1 if enabled else 0}')
+        from app.v1.scheduler_runner import get_scheduler_status
+
+        scheduler = get_scheduler_status(request.app)
+        lines += [
+            "# HELP aiis_scheduler_running Scheduler loop running indicator",
+            "# TYPE aiis_scheduler_running gauge",
+            f"aiis_scheduler_running {1 if scheduler.get('running') else 0}",
+            "# HELP aiis_scheduler_loops_total Scheduler cycles executed",
+            "# TYPE aiis_scheduler_loops_total counter",
+            f"aiis_scheduler_loops_total {int(scheduler.get('loops') or 0)}",
+        ]
         return PlainTextResponse(
             "\n".join(lines) + "\n",
             media_type="text/plain; version=0.0.4; charset=utf-8",
