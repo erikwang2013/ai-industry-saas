@@ -10,10 +10,10 @@
   body { margin:0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
   a { color:var(--brand); text-decoration:none; }
   a:hover { text-decoration:underline; }
-  .topbar { display:flex; align-items:center; gap:24px; padding:12px 24px; background:#0f1f3d; color:#fff; }
+  .topbar { display:flex; align-items:center; gap:24px; padding:12px 24px; background:#0f1f3d; color:#fff; flex-wrap:wrap; }
   .topbar a { color:#dbe6ff; }
   .brand { font-weight:600; font-size:15px; }
-  .topbar nav { display:flex; gap:16px; flex:1; }
+  .topbar nav { display:flex; gap:16px; flex:1; flex-wrap:wrap; }
   .topbar nav a.active { color:#fff; font-weight:600; }
   .who { display:flex; align-items:center; gap:12px; color:#cbd5e1; }
   .who form { margin:0; }
@@ -54,7 +54,9 @@
     <a href="/console/packs" class="{{ 'active' if active == 'packs' else '' }}">行业包</a>
     <a href="/console/operations" class="{{ 'active' if active == 'operations' else '' }}">操作记录</a>
     <a href="/console/audit" class="{{ 'active' if active == 'audit' else '' }}">审计</a>
+    <a href="/console/account" class="{{ 'active' if active == 'account' else '' }}">我的账号</a>
     {% if user.role == 'platform_admin' %}
+    <a href="/console/users" class="{{ 'active' if active == 'users' else '' }}">用户管理</a>
     <a href="/console/credentials" class="{{ 'active' if active == 'credentials' else '' }}">凭据</a>
     <a href="/console/llm" class="{{ 'active' if active == 'llm' else '' }}">大模型</a>
     <a href="/console/jobs" class="{{ 'active' if active == 'jobs' else '' }}">任务</a>

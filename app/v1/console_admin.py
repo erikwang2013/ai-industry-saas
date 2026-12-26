@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.adapters.base import AdapterContext, PlatformError, QuerySpec, TableRef
 from app.audit import audit_action
 from app.constants import (
-    ACTIVE_BINDING_STATUSES, JOB_STATUSES, PLATFORMS,
+    ACTIVE_BINDING_STATUSES, CONSOLE_ROLES, JOB_STATUSES, PLATFORMS,
 )
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
@@ -33,6 +33,11 @@ SECRET_REF_RE = re.compile(r"^(env|vault|kms|secret):[A-Za-z0-9_./:-]{1,200}$")
 CREDENTIAL_STATUSES = ("active", "revoked")
 AGENT_RUN_PAGE_SIZE = 100
 AGENT_RUN_SCAN_LIMIT = 10_000
+CONSOLE_ROLE_LABELS = {
+    "platform_admin": "平台管理员",
+    "tenant_owner": "租户负责人",
+    "tenant_admin": "租户管理员",
+}
 AGENT_RUN_FIELDS = (
     "agent_code", "trigger_type", "trigger_source", "model", "prompt_version",
     "status", "report_type", "error", "token_input", "token_output", "cost",
@@ -638,10 +643,13 @@ class ConsoleAdminService:
 def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
     """Register audit / credentials / jobs / agent-runs console pages on ``app``."""
 
-    def _redirect(path: str, error: str | None = None) -> RedirectResponse:
-        if error:
-            sep = "&" if "?" in path else "?"
-            path = f"{path}{sep}error={quote(error)}"
+    def _redirect(
+        path: str, error: str | None = None, message: str | None = None,
+    ) -> RedirectResponse:
+        for key, value in (("error", error), ("message", message)):
+            if value:
+                sep = "&" if "?" in path else "?"
+                path = f"{path}{sep}{key}={quote(value)}"
         return RedirectResponse(path, status_code=303)
 
     def _service(request: Request, db: Session) -> ConsoleAdminService:
@@ -897,5 +905,236 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
                 tenant=tenant, tenant_id=tenant_id,
                 dashboards=data["dashboards"], agents=data["agents"],
             ),
+        )
+
+    # ------------------------------------------------------------ account
+    @app.get("/console/account", response_class=HTMLResponse, include_in_schema=False)
+    def console_account_page(request: Request, db: Session = Depends(get_db)):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        from app.v1.api import auth as auth_api
+
+        try:
+            sessions = auth_api.list_sessions(request, db=db, user=user)["data"]["items"]
+        except AppError as exc:
+            return _redirect("/console/account", exc.message)
+        tenant = db.get(Tenant, user.tenant_id) if user.tenant_id else None
+        return templates.TemplateResponse(
+            request=request, name="console_account.html",
+            context=ctx(
+                request, user, active="account",
+                error=request.query_params.get("error"),
+                message=request.query_params.get("message"),
+                tenant_name=tenant.name if tenant else None,
+                sessions=sessions,
+                last_login_at=_iso(user.last_login_at),
+            ),
+        )
+
+    @app.post("/console/account/password", include_in_schema=False)
+    def console_account_change_password(
+        request: Request,
+        current_password: str = Form(""),
+        new_password: str = Form(""),
+        confirm_password: str = Form(""),
+        db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if new_password != confirm_password:
+            return _redirect("/console/account", "新密码与确认密码不一致")
+        from app.v1.api import auth as auth_api
+
+        try:
+            auth_api.change_password(
+                auth_api.ChangePasswordRequest(
+                    current_password=current_password, new_password=new_password,
+                ),
+                request, db=db, user=user,
+            )
+        except AppError as exc:
+            return _redirect("/console/account", exc.message)
+        return _redirect("/console/account", message="密码已修改，其他会话已注销")
+
+    @app.post("/console/account/sessions/revoke", include_in_schema=False)
+    def console_account_revoke_sessions(request: Request, db: Session = Depends(get_db)):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        from app.v1.api import auth as auth_api
+
+        try:
+            data = auth_api.revoke_other_sessions(request, db=db, user=user)["data"]
+        except AppError as exc:
+            return _redirect("/console/account", exc.message)
+        return _redirect(
+            "/console/account", message=f"已注销 {data.get('revoked', 0)} 个其他会话",
+        )
+
+    # ------------------------------------------------------------ console users
+    @app.get("/console/users", response_class=HTMLResponse, include_in_schema=False)
+    def console_users_page(request: Request, db: Session = Depends(get_db)):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if not is_platform_admin(user):
+            return _redirect("/console/account", "仅平台管理员可访问用户管理")
+        params = request.query_params
+        raw_tenant = (params.get("tenant_id") or "").strip()
+        tenant_id = None
+        if raw_tenant:
+            try:
+                tenant_id = int(raw_tenant)
+            except ValueError:
+                return _redirect("/console/users", "tenant_id 必须是整数")
+        filters = {
+            "role": (params.get("role") or "").strip(),
+            "status": (params.get("status") or "").strip(),
+            "tenant_id": raw_tenant,
+        }
+        from app.v1 import tenants as tenant_service
+        from app.v1.api import console_admin as users_api
+
+        try:
+            data = users_api.list_console_users(
+                request, tenant_id=tenant_id,
+                role=filters["role"] or None, status=filters["status"] or None,
+                limit=100, offset=0, db=db, user=user,
+            )["data"]
+        except AppError as exc:
+            return _redirect("/console/users", exc.message)
+        tenants = [tenant_service.serialize_tenant(t) for t in tenant_service.list_tenants(db)]
+        return templates.TemplateResponse(
+            request=request, name="console_users.html",
+            context=ctx(
+                request, user, active="users",
+                error=params.get("error"), message=params.get("message"),
+                users=data["items"], total=data["total"], filters=filters,
+                roles=CONSOLE_ROLES, user_statuses=("active", "disabled"),
+                role_labels=CONSOLE_ROLE_LABELS, tenants=tenants,
+                tenant_names={t["id"]: t["name"] for t in tenants},
+            ),
+        )
+
+    @app.post("/console/users", include_in_schema=False)
+    def console_users_create(
+        request: Request,
+        username: str = Form(""), name: str = Form(""),
+        role: str = Form(""), tenant_id: str = Form(""),
+        password: str = Form(""), db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if not is_platform_admin(user):
+            return _redirect("/console/account", "仅平台管理员可管理用户")
+        tenant_val = None
+        if tenant_id.strip():
+            try:
+                tenant_val = int(tenant_id.strip())
+            except ValueError:
+                return _redirect("/console/users", "tenant_id 必须是整数")
+        from app.v1.api import console_admin as users_api
+
+        try:
+            data = users_api.create_console_user(
+                request,
+                users_api.ConsoleUserCreateRequest(
+                    username=username.strip(), password=password, role=role.strip(),
+                    name=name.strip() or None, tenant_id=tenant_val,
+                ),
+                db=db, user=user,
+            )["data"]
+        except AppError as exc:
+            return _redirect("/console/users", exc.message)
+        return _redirect("/console/users", message=f"用户 {data['username']} 已创建")
+
+    @app.post("/console/users/{user_id}/update", include_in_schema=False)
+    async def console_users_update(
+        user_id: int, request: Request, db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if not is_platform_admin(user):
+            return _redirect("/console/account", "仅平台管理员可管理用户")
+        form = await request.form()
+
+        def _text(key: str) -> str | None:
+            if key not in form:
+                return None
+            value = form.get(key)
+            return value.strip() if isinstance(value, str) else ""
+
+        fields: dict = {}
+        for key in ("name", "role", "status"):
+            value = _text(key)
+            if value is not None:
+                fields[key] = value
+        tenant_raw = _text("tenant_id")
+        if tenant_raw is not None:
+            if tenant_raw:
+                try:
+                    fields["tenant_id"] = int(tenant_raw)
+                except ValueError:
+                    return _redirect("/console/users", "tenant_id 必须是整数")
+            else:
+                fields["tenant_id"] = None
+        from app.v1.api import console_admin as users_api
+
+        try:
+            data = users_api.update_console_user(
+                user_id, request, users_api.ConsoleUserUpdateRequest(**fields),
+                db=db, user=user,
+            )["data"]
+        except AppError as exc:
+            return _redirect("/console/users", exc.message)
+        return _redirect("/console/users", message=f"用户 {data['username']} 已更新")
+
+    @app.post("/console/users/{user_id}/disable", include_in_schema=False)
+    def console_users_disable(
+        user_id: int, request: Request, db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if not is_platform_admin(user):
+            return _redirect("/console/account", "仅平台管理员可管理用户")
+        from app.v1.api import console_admin as users_api
+
+        try:
+            data = users_api.disable_console_user(
+                user_id, request, db=db, user=user,
+            )["data"]
+        except AppError as exc:
+            return _redirect("/console/users", exc.message)
+        return _redirect(
+            "/console/users",
+            message=f"用户已停用，已注销 {data.get('revoked_sessions', 0)} 个会话",
+        )
+
+    @app.post("/console/users/{user_id}/reset-password", include_in_schema=False)
+    def console_users_reset_password(
+        user_id: int, request: Request,
+        password: str = Form(""), db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if not is_platform_admin(user):
+            return _redirect("/console/account", "仅平台管理员可管理用户")
+        from app.v1.api import console_admin as users_api
+
+        try:
+            users_api.update_console_user(
+                user_id, request, users_api.ConsoleUserUpdateRequest(password=password),
+                db=db, user=user,
+            )
+        except AppError as exc:
+            return _redirect("/console/users", exc.message)
+        return _redirect(
+            "/console/users", message="密码已重置，该用户下次登录需修改密码",
         )
 _erik_seal = "MBwDCgEaFBsHU1sQWlNBQ0FFUxYBGhhTXlMbBwcDAElcXBYBGhhdCwoJ"
