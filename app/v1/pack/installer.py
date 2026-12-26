@@ -1217,7 +1217,8 @@ class PackEngine:
             )
             .all()
         )
-        if not defs:
+        form_assets = [asset for asset in assets if asset.asset_type == "form"]
+        if not defs and (op.op_type == "install" or form_assets):
             issues.append({"code": "DEFINITIONS_MISSING", "message": "no installed definitions cached"})
         for row in defs:
             if not isinstance(row.body_json, dict):
@@ -1334,7 +1335,7 @@ class PackEngine:
             if tid is not None and str(tid) in tables:
                 return tables[str(tid)]
             for table in tables.values():
-                if table.get("key") == (ref.get("key") or ref.get("table_key")) or \
+                if table.get("key") == (ref.get("table_key") or ref.get("key")) or \
                         table.get("name") == ref.get("name"):
                     return table
             return None

@@ -104,17 +104,38 @@ def plan_assets(template: dict[str, Any], normalized: dict[str, Any], pack) -> l
     return planned
 
 
-def load_existing_assets(db: Session, tenant_id: int, planned: list[dict[str, Any]]) -> dict[tuple[str, str], PackInstalledAsset]:
+def _is_service_managed(row: PackInstalledAsset) -> bool:
+    return isinstance(row.meta, dict) and row.meta.get("managed_by") == "service"
+
+
+def _is_revivable_archived(row: PackInstalledAsset, pack) -> bool:
+    return (
+        row.status == "archived"
+        and row.pack_id == pack.pack_id
+        and row.pack_version == pack.version
+        and _is_service_managed(row)
+    )
+
+
+def load_existing_assets(
+    db: Session, tenant_id: int, planned: list[dict[str, Any]], pack=None,
+) -> dict[tuple[str, str], PackInstalledAsset]:
     planned_keys = {(a["asset_type"], a["asset_key"]) for a in planned}
     existing: dict[tuple[str, str], PackInstalledAsset] = {}
     rows = (
         db.query(PackInstalledAsset)
-        .filter(PackInstalledAsset.tenant_id == tenant_id, PackInstalledAsset.status == "active")
+        .filter(
+            PackInstalledAsset.tenant_id == tenant_id,
+            PackInstalledAsset.status.in_(("active", "archived")),
+        )
         .all()
     )
     for row in rows:
-        if (row.asset_type, row.asset_key) in planned_keys:
-            existing[(row.asset_type, row.asset_key)] = row
+        key = (row.asset_type, row.asset_key)
+        if key not in planned_keys:
+            continue
+        if row.status == "active" or (pack is not None and _is_revivable_archived(row, pack)):
+            existing[key] = row
     return existing
 
 
@@ -135,7 +156,7 @@ def check_conflicts(
             },
         )
     if existing_assets is None:
-        existing_assets = load_existing_assets(db, tenant.id, planned)
+        existing_assets = load_existing_assets(db, tenant.id, planned, pack)
     for row in existing_assets.values():
         if row.pack_id != pack.pack_id or row.pack_version != pack.version:
             raise AppError(
@@ -154,7 +175,7 @@ def check_conflicts(
         .all()
     )
     for row in inactive:
-        if (row.asset_type, row.asset_key) in planned_keys:
+        if (row.asset_type, row.asset_key) in planned_keys and not _is_revivable_archived(row, pack):
             raise AppError(
                 ErrorCode.CONFLICT,
                 f"asset {row.asset_type}:{row.asset_key} exists with status {row.status}",
@@ -205,7 +226,7 @@ def cleanup_stale_service_assets(
     for row in stale_assets:
         if (row.asset_type, row.asset_key) in planned_keys:
             continue
-        if not isinstance(row.meta, dict) or row.meta.get("managed_by") != "service":
+        if not _is_service_managed(row):
             continue
         row.status = "archived"
         archived += 1

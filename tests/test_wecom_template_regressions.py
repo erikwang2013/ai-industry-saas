@@ -351,26 +351,48 @@ def test_repeated_takeover_archives_stale_service_assets_and_definitions(app, cl
             PackInstalledDefinition.tenant_id == tid,
         ).count() == 0
 
-    # archived rows are not silently revived: re-expanding conflicts and leaves them archived.
-    status, body = _validate(client, tid, full)
-    assert status == 200 and body["data"]["compatible"] is True
-    conflict = _takeover(
-        client, tid, {"mapping": full, "confirm_token": body["data"]["confirm_token"]}, key="shrink-expand",
-    )
-    assert conflict.status_code == 409 and conflict.json()["code"] == "CONFLICT"
+    # Same-pack archived service rows are revived on a later expansion; the form definition is recreated.
+    expanded = _run_takeover(client, tid, full, "shrink-expand")
+    assert expanded["assets"] == {
+        "created": 0, "updated": 11, "total": 11, "tables": 2, "fields": 7,
+        "views": 1, "forms": 1, "base_tables": 0, "pack_tables": 2,
+    }
+    assert expanded["cleanup"] == {"archived_assets": 0, "deleted_definitions": 0}
     with app.state.session_factory() as db:
-        active = db.query(PackInstalledAsset).filter(
-            PackInstalledAsset.tenant_id == tid, PackInstalledAsset.status == "active",
-        ).all()
-        assert len(active) == 9
-        assert db.query(PackInstalledAsset).filter(
-            PackInstalledAsset.tenant_id == tid, PackInstalledAsset.status == "archived",
-        ).count() == 2
+        assets = db.query(PackInstalledAsset).filter(PackInstalledAsset.tenant_id == tid).all()
+        assert len(assets) == 11 and all(a.status == "active" for a in assets)
         assert db.query(PackInstalledDefinition).filter(
             PackInstalledDefinition.tenant_id == tid,
-        ).count() == 0
+        ).count() == 1
         lock = db.query(JobRunState).filter(JobRunState.job_key == f"pack:tenant:{tid}").one()
         assert lock.lock_owner is None
+
+
+def test_inactive_non_service_or_other_pack_assets_still_conflict(app, client, tmp_path):
+    _login(client)
+    _publish(client, write_pack(tmp_path / "pack"))
+    for suffix, version_suffix, meta in (
+        ("non-service", "", {}),
+        ("other-pack", ".old", {"managed_by": "service"}),
+    ):
+        tid = _create_tenant(client, f"wc-arch-{suffix}")["id"]
+        tpl = _template(client, tid)
+        pack_id = tpl["pack"]["pack_id"]
+        version = tpl["pack"]["version"] + version_suffix
+        with app.state.session_factory() as db:
+            db.add(PackInstalledAsset(
+                tenant_id=tid, pack_id=pack_id, pack_version=version, asset_type="table",
+                asset_key="test_project", platform_ref={}, checksum=None, meta=meta, status="archived",
+            ))
+            db.commit()
+        mapping = _minimal_mapping(tpl)
+        status, body = _validate(client, tid, mapping)
+        assert status == 200 and body["data"]["compatible"] is True
+        resp = _takeover(
+            client, tid, {"mapping": mapping, "confirm_token": body["data"]["confirm_token"]},
+            key=f"arch-{suffix}",
+        )
+        assert resp.status_code == 409 and resp.json()["code"] == "CONFLICT"
 
 
 # ---------------------------------------------------------------- 5/6. health + field inspection
@@ -404,6 +426,20 @@ def test_health_for_takeover_only_tenant_detects_inspection_failures(app, client
         h_fail = asyncio.run(failing.health(tid))
         assert h_fail["ok"] is False
         assert any(i["code"] == "ADAPTER_INSPECTION_FAILED" for i in h_fail["issues"])
+
+
+def test_health_for_takeover_tenant_without_forms_is_healthy(app, client, tmp_path):
+    _login(client)
+    _publish(client, write_pack(tmp_path / "pack"))
+    tid = _create_tenant(client, "wc-health-min")["id"]
+    mapping = _minimal_mapping(_template(client, tid), table_prefix="mini")
+    data = _run_takeover(client, tid, mapping, "health-min-key")
+    assert data["definitions"] == {"forms": 0}
+    with app.state.session_factory() as db:
+        engine = PackEngine(db, adapter_factory=lambda _p: _InspectAdapter(_matching_inspect()))
+        health = asyncio.run(engine.health(tid))
+        assert health["ok"] is True and health["issues"] == [], health["issues"]
+        assert health["checked_assets"] == 9
 
 
 def test_health_field_inspection_matches_by_field_id_or_name_not_template_key(app, client, tmp_path):

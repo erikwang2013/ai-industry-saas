@@ -295,7 +295,7 @@ class WeComTemplateService:
             if preview_op.status != "previewed" or (preview_op.preview_report or {}).get("_consumed_at"):
                 raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token has already been used", 409)
             active_binding = self._active_binding(tenant.id)
-            existing_assets = load_existing_assets(self.db, tenant.id, planned)
+            existing_assets = load_existing_assets(self.db, tenant.id, planned, pack)
             check_conflicts(self.db, tenant, pack, active_binding, planned, existing_assets)
             now = utcnow()
             namespace = (
