@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Feishu (Lark Bitable) adapter (detailed design 00 §4, §7.2).
 
 Translates the S9 contract to Feishu Open Platform endpoints via a pluggable
@@ -251,13 +253,17 @@ class FeishuAdapter(PlatformAdapter):
 
     async def verify_callback(self, ctx: AdapterContext | None, headers: dict[str, str],
                               body: bytes) -> CallbackEvent:
-        """Placeholder callback verification (shared hmac ``x-signature``).
+        """Verify Feishu callbacks.
 
-        TODO(P0 sandbox): replace with Feishu event-subscription verification:
-        ``X-Lark-Request-Timestamp`` + ``X-Lark-Request-Nonce`` + raw body HMAC
-        checked against ``X-Lark-Signature``, plus AES decrypt + ``url_verification``
-        challenge handling for encrypted events.
+        Uses native event-subscription verification when ``X-Lark-Signature``
+        headers are present (timestamp+nonce HMAC, AES-256-CBC encrypted body
+        decryption); otherwise falls back to the shared placeholder HMAC used
+        by memory/sandbox adapter tests.
         """
+        lookup = {str(k).lower() for k in (headers or {})}
+        if "x-lark-signature" in lookup:
+            from app.v1.flow.callback_security import verify_feishu_callback
+            return verify_feishu_callback(self.callback_secret or "", headers, body, ctx)
         return parse_callback_event(self.callback_secret, headers, body, ctx)
 
     # --- ApprovalAdapter ------------------------------------------------
@@ -387,3 +393,4 @@ class FeishuAdapter(PlatformAdapter):
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:
         return dict(DEFAULT_CAPABILITY_MATRIX["feishu"])
+_erik_seal = "c19ASUJZV1hEEBhTGRACAAIGEFVCWVsQHRBYRERAQwofH1VCWVseSElK"

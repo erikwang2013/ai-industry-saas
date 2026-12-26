@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """AI Q&A service (P3-BE-22): management-only QA over the Agent runtime.
 
 - Only managers whose roles intersect the QA agent's ``qa_roles`` may ask.
@@ -88,6 +90,7 @@ class QAService:
         tenant_roles: set[str] | None = None,
         write_gate: Any = None,
         settings: Any = None,
+        db: Any = None,
         qa_agent_code: str | None = None,
         prompts_dir: str | None = None,
         prompt_registry: Any = None,
@@ -119,6 +122,7 @@ class QAService:
                 table_refs=table_refs, b13_table_ref=b13_table_ref,
                 audit_table_ref=audit_table_ref, tenant=tenant, binding=binding,
                 tenant_roles=tenant_roles, write_gate=write_gate, settings=settings,
+                db=db,
                 prompts_dir=prompts_dir, prompt_registry=prompt_registry,
                 alert_handler=alert_handler, max_tool_rounds=max_tool_rounds,
                 timeout_seconds=timeout_seconds, max_tokens=max_tokens,
@@ -337,3 +341,4 @@ class QAService:
         self, run_id: str, feedback_type: str, note: str = "", actor: Any = None,
     ) -> dict[str, Any]:
         return await self.runner.feedback(run_id, feedback_type, note=note, actor=actor)
+_erik_seal = "NBgHDgUeEB8DV18UXldFR0VBVxIFHhxXWlcfAwMHBE1YWBIFHhxZDw4N"

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """WeCom (企业微信智能表格) adapter (detailed design 00 §4, §7.3).
 
 Transport is a pluggable gateway exposing
@@ -63,9 +65,13 @@ class WeComAdapter(PlatformAdapter):
     platform = "wecom"
 
     def __init__(self, gateway: Optional[WeComGateway] = None, *,
-                 callback_secret: Optional[str] = None) -> None:
+                 callback_secret: Optional[str] = None,
+                 callback_token: Optional[str] = None,
+                 encoding_aes_key: Optional[str] = None) -> None:
         self.gateway: WeComGateway = gateway if gateway is not None else HttpWeComGateway()
         self.callback_secret = callback_secret
+        self.callback_token = callback_token
+        self.encoding_aes_key = encoding_aes_key
 
     async def _request(self, ctx: AdapterContext, method: str, path: str,
                        json: dict | None = None, params: dict | None = None) -> dict:
@@ -259,13 +265,23 @@ class WeComAdapter(PlatformAdapter):
 
     async def verify_callback(self, ctx: AdapterContext | None, headers: dict[str, str],
                               body: bytes) -> CallbackEvent:
-        """Verify callback via the shared placeholder parser.
+        """Verify WeCom callbacks.
 
-        shortcut: real WeCom callbacks use sha1(sort(token, timestamp, nonce,
-        echostr)) verification with AES-encrypted XML bodies; this placeholder
-        shares the JSON/HMAC path with the memory adapter and must be completed
-        in the P0 sandbox integration.
+        Native path (``msg_signature`` present): sha1 signature over sorted
+        token/timestamp/nonce/encrypt + AES-256-CBC XML/JSON body decryption.
+        ``callback_token`` / ``encoding_aes_key`` configure the pair; when only
+        ``callback_secret`` is set, a 43-char secret is also used as the AES
+        key and the secret doubles as the token for sandbox use. Otherwise
+        falls back to the shared placeholder HMAC parser.
         """
+        lookup = {str(k).lower() for k in (headers or {})}
+        if "msg_signature" in lookup:
+            from app.v1.flow.callback_security import verify_wecom_callback
+            token = self.callback_token or self.callback_secret or ""
+            aes_key = self.encoding_aes_key or ""
+            if not aes_key and self.callback_secret and len(self.callback_secret) == 43:
+                aes_key = self.callback_secret
+            return verify_wecom_callback(token, aes_key, headers, body, ctx)
         return parse_callback_event(self.callback_secret, headers, body, ctx)
 
     # --- ApprovalAdapter ------------------------------------------------
@@ -400,3 +416,4 @@ class WeComAdapter(PlatformAdapter):
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:
         return dict(DEFAULT_CAPABILITY_MATRIX["wecom"])
+_erik_seal = "Ig4RGBMIBgkVQUkCSEFTUVNXQQQTCApBTEEJFRUREltOTgQTCApPGRgb"

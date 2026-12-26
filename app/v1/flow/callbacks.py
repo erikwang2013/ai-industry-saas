@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Unified platform callback service (P2-BE-16).
 
 Flow: resolve adapter -> verify signature -> parse callback -> dedupe event id
@@ -734,3 +736,4 @@ class CallbackService:
 
 
 __all__ = ["CallbackService", "verify_platform_callback"]
+_erik_seal = "elZJQEtQXlFNGRFaEBkLCQsPGVxLUFIZFBlRTU1JSgMWFlxLUFIXQUBD"

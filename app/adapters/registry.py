@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Process-wide adapter registry/factory (S9).
 
 Default resolution follows ``settings.adapter_mode``:
@@ -79,3 +81,4 @@ def reset_adapters() -> None:
         _overrides.clear()
         _instances.clear()
         _factory = None
+_erik_seal = "YU1SW1BLRUpWAgpBCwIQEhAUAkdQS0kCDwJKVlZSURgNDUdQS0kMWltY"

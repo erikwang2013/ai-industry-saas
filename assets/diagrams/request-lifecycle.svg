@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 870" width="1200" height="870" role="img" aria-labelledby="req-title req-desc">
+  <title id="req-title">请求周期 Request Lifecycle</title>
+  <desc id="req-desc">HTTP 请求从客户端到响应返回的完整链路：载荷加解密、限流、鉴权、校验、服务层、外部依赖、响应封包与加密，以及错误分支。</desc>
+  <metadata id="copyright" data-erik-seal="bkJdVF9ESkVZDQVOBA0fHR8bDUhfREYNAA1FWVldXhcCAkhfREYDVVRX">Copyright (c) 2026 erik - https://erik.xyz ⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/>
+    </marker>
+    <style>
+      .bg{fill:#f8fafc}
+      .title{font:700 26px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#0f172a}
+      .sub{font:400 13px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#475569}
+      .step{fill:#ffffff;stroke:#818cf8;stroke-width:1.5}
+      .step-amber{fill:#fffbeb;stroke:#f59e0b;stroke-width:1.5}
+      .step-teal{fill:#ecfeff;stroke:#22d3ee;stroke-width:1.5}
+      .num{fill:#4f46e5}
+      .num-text{font:700 13px 'PingFang SC','Microsoft YaHei',Arial,sans-serif;fill:#ffffff}
+      .h{font:600 14px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#0f172a}
+      .t{font:400 12px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#334155}
+      .t-s{font:400 11px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#475569}
+      .err{fill:#fef2f2;stroke:#fca5a5;stroke-width:1.2}
+      .err-h{font:600 12px 'PingFang SC','Microsoft YaHei',Arial,sans-serif;fill:#991b1b}
+      .err-t{font:400 11px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#7f1d1d}
+      .panel{fill:#ffffff;stroke:#cbd5e1;stroke-width:1.5}
+      .link{stroke:#64748b;stroke-width:1.8;fill:none;marker-end:url(#arrow)}
+      .link-dash{stroke:#dc2626;stroke-width:1.4;fill:none;stroke-dasharray:5 4;marker-end:url(#arrow-red)}
+      .footer{font:400 12px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#64748b}
+      .copyright{font:600 12px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#4f46e5}
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1200" height="870" rx="14"/>
+  <text class="title" x="40" y="46">请求周期 · Request Lifecycle</text>
+  <text class="sub" x="40" y="70">中间件 → 鉴权 → 校验 → 服务层 → 外部依赖 → 统一封包；错误均返回稳定错误码与 X-Request-ID</text>
+
+  <!-- Pipeline steps -->
+  <g>
+    <rect class="step" x="40" y="94" width="750" height="60" rx="10"/>
+    <circle class="num" cx="72" cy="124" r="15"/>
+    <text class="num-text" x="72" y="129" text-anchor="middle">1</text>
+    <text class="h" x="102" y="118">客户端请求（HTTPS）</text>
+    <text class="t" x="102" y="138">可选头：X-Payload-Encryption: aes-256-gcm；平台回调携带签名/时间戳/nonce</text>
+  </g>
+  <line class="link" x1="415" y1="154" x2="415" y2="172"/>
+
+  <g>
+    <rect class="step-teal" x="40" y="174" width="750" height="60" rx="10"/>
+    <circle class="num" cx="72" cy="204" r="15"/>
+    <text class="num-text" x="72" y="209" text-anchor="middle">2</text>
+    <text class="h" x="102" y="198">PayloadCryptoMiddleware（AES-256-GCM）</text>
+    <text class="t" x="102" y="218">解密 {"data": "..."} 请求体 → 响应 JSON 加密回写；平台回调路径豁免强制加密</text>
+  </g>
+  <line class="link" x1="415" y1="234" x2="415" y2="252"/>
+
+  <g>
+    <rect class="step-amber" x="40" y="254" width="750" height="60" rx="10"/>
+    <circle class="num" cx="72" cy="284" r="15"/>
+    <text class="num-text" x="72" y="289" text-anchor="middle">3</text>
+    <text class="h" x="102" y="278">request_context（链路标识 + 入站限流）</text>
+    <text class="t" x="102" y="298">生成/透传 X-Request-ID；全局 600/min、登录 60/min 分桶；超限返回 429 + Retry-After</text>
+  </g>
+  <line class="link" x1="415" y1="314" x2="415" y2="332"/>
+
+  <g>
+    <rect class="step" x="40" y="334" width="750" height="60" rx="10"/>
+    <circle class="num" cx="72" cy="364" r="15"/>
+    <text class="num-text" x="72" y="369" text-anchor="middle">4</text>
+    <text class="h" x="102" y="358">路由与鉴权</text>
+    <text class="t" x="102" y="378">Console Session Cookie / 表单 HMAC 令牌 / 平台适配器验签 + 时间戳 + nonce 防重放</text>
+  </g>
+  <line class="link" x1="415" y1="394" x2="415" y2="412"/>
+
+  <g>
+    <rect class="step" x="40" y="414" width="750" height="60" rx="10"/>
+    <circle class="num" cx="72" cy="444" r="15"/>
+    <text class="num-text" x="72" y="449" text-anchor="middle">5</text>
+    <text class="h" x="102" y="438">请求校验</text>
+    <text class="t" x="102" y="458">Pydantic / 手工边界校验；敏感字段脱敏；非法输入 → 422 VALIDATION_ERROR</text>
+  </g>
+  <line class="link" x1="415" y1="474" x2="415" y2="492"/>
+
+  <g>
+    <rect class="step" x="40" y="494" width="750" height="60" rx="10"/>
+    <circle class="num" cx="72" cy="524" r="15"/>
+    <text class="num-text" x="72" y="529" text-anchor="middle">6</text>
+    <text class="h" x="102" y="518">业务服务层</text>
+    <text class="t" x="102" y="538">租户/行业包绑定校验 → RBAC/数据范围 → 状态机 → 幂等键 → 人工确认闸门 → 审计</text>
+  </g>
+  <line class="link" x1="415" y1="554" x2="415" y2="572"/>
+
+  <g>
+    <rect class="step-teal" x="40" y="574" width="750" height="72" rx="10"/>
+    <circle class="num" cx="72" cy="610" r="15"/>
+    <text class="num-text" x="72" y="615" text-anchor="middle">7</text>
+    <text class="h" x="102" y="598">外部依赖访问</text>
+    <text class="t" x="102" y="618">平台适配器：出站令牌桶 + 指数退避 + 429 映射；回调 AES 解密（飞书/企微）</text>
+    <text class="t-s" x="102" y="636">缓存：单飞锁防击穿 · 负缓存防穿透 · TTL 抖动防雪崩；Redis 可选，故障回退内存</text>
+  </g>
+  <line class="link" x1="415" y1="646" x2="415" y2="664"/>
+
+  <g>
+    <rect class="step" x="40" y="666" width="750" height="56" rx="10"/>
+    <circle class="num" cx="72" cy="694" r="15"/>
+    <text class="num-text" x="72" y="699" text-anchor="middle">8</text>
+    <text class="h" x="102" y="688">统一响应封包</text>
+    <text class="t" x="102" y="708">api_ok / error_envelope：{code, message, data, request_id}；错误不泄漏内部堆栈</text>
+  </g>
+  <line class="link" x1="415" y1="722" x2="415" y2="740"/>
+
+  <g>
+    <rect class="step-teal" x="40" y="742" width="750" height="56" rx="10"/>
+    <circle class="num" cx="72" cy="770" r="15"/>
+    <text class="num-text" x="72" y="775" text-anchor="middle">9</text>
+    <text class="h" x="102" y="764">响应加密并返回客户端</text>
+    <text class="t" x="102" y="784">若请求声明加密：JSON → {"data": base64(AES-256-GCM)}，响应头 X-Payload-Encryption</text>
+  </g>
+
+  <!-- Error panel -->
+  <rect class="panel" x="820" y="94" width="340" height="564" rx="12"/>
+  <text class="h" x="840" y="124">异常与错误封包</text>
+  <text class="t-s" x="840" y="144">所有错误响应带 X-Request-ID 与稳定错误码</text>
+
+  <rect class="err" x="836" y="160" width="308" height="44" rx="8"/>
+  <text class="err-h" x="850" y="179">400 · VALIDATION_ERROR</text>
+  <text class="err-t" x="850" y="195">载荷解密失败 / 请求体格式错误</text>
+
+  <rect class="err" x="836" y="212" width="308" height="44" rx="8"/>
+  <text class="err-h" x="850" y="231">401 · UNAUTHORIZED / PLATFORM_AUTH_FAILED</text>
+  <text class="err-t" x="850" y="247">未登录 / 验签失败 / 时间戳过期 / 重放</text>
+
+  <rect class="err" x="836" y="264" width="308" height="44" rx="8"/>
+  <text class="err-h" x="850" y="283">403 · FORBIDDEN</text>
+  <text class="err-t" x="850" y="299">角色权限不足 / 跨租户访问被拒</text>
+
+  <rect class="err" x="836" y="316" width="308" height="44" rx="8"/>
+  <text class="err-h" x="850" y="335">409 / 423 · CONFLICT / TENANT_FROZEN</text>
+  <text class="err-t" x="850" y="351">状态冲突、幂等冲突、租户/绑定冻结</text>
+
+  <rect class="err" x="836" y="368" width="308" height="44" rx="8"/>
+  <text class="err-h" x="850" y="387">422 · VALIDATION_ERROR</text>
+  <text class="err-t" x="850" y="403">参数校验失败 / 业务规则校验失败</text>
+
+  <rect class="err" x="836" y="420" width="308" height="52" rx="8"/>
+  <text class="err-h" x="850" y="439">429 · RATE_LIMITED</text>
+  <text class="err-t" x="850" y="455">入站限流：携带 Retry-After；平台限流</text>
+  <text class="err-t" x="850" y="467">映射为 PLATFORM_RATE_LIMITED</text>
+
+  <rect class="err" x="836" y="480" width="308" height="44" rx="8"/>
+  <text class="err-h" x="850" y="499">502 · PLATFORM_OPERATION_FAILED</text>
+  <text class="err-t" x="850" y="515">上游平台错误统一映射</text>
+
+  <rect class="err" x="836" y="532" width="308" height="44" rx="8"/>
+  <text class="err-h" x="850" y="551">500 · INTERNAL_ERROR</text>
+  <text class="err-t" x="850" y="567">兜底处理：记录 request_id，不泄漏堆栈</text>
+
+  <text class="err-h" x="852" y="608">限流命中同时计入 /metrics 错误计数</text>
+  <text class="t-s" x="852" y="628">/healthz 与 /metrics 不参与入站限流</text>
+
+  <!-- Side notes -->
+  <rect class="panel" x="820" y="678" width="340" height="120" rx="12"/>
+  <text class="h" x="840" y="706">缓存三连防护（看板等）</text>
+  <text class="t" x="840" y="728">击穿：同 key 单飞锁，仅一次回源</text>
+  <text class="t" x="840" y="746">穿透：None 结果负缓存（短 TTL）</text>
+  <text class="t" x="840" y="764">雪崩：TTL ±20% 随机抖动</text>
+  <text class="t-s" x="840" y="784">Redis 不可用时自动降级进程内缓存</text>
+
+  <text class="footer" x="40" y="852">README 请求周期 · 中间件顺序：加密 → 限流 → 路由 → 服务 → 封包 → 加密</text>
+  <text class="copyright" x="1160" y="852" text-anchor="end">© https://erik.xyz</text>
+
+  <text x="0" y="0" fill="none" opacity="0" aria-hidden="true" data-erik-seal="bkJdVF9ESkVZDQVOBA0fHR8bDUhfREYNAA1FWVldXhcCAkhfREYDVVRX">Copyright (c) 2026 erik - https://erik.xyz ⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣</text>
+</svg>

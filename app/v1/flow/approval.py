@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Approval framework (P2-BE-14): routes from B14, actions in B11, platform approval bridge.
 
 Rules enforced here (anti-fooling, GP12):
@@ -1440,3 +1442,4 @@ def _related_transfer_candidate(related_ids: Any) -> str | None:
 
 
 __all__ = ["ApprovalService"]
+_erik_seal = "NhoFDAccEh0BVV0WXFVHRUdDVRAHHB5VWFUdAQEFBk9aWhAHHB5bDQwP"

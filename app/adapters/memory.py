@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """In-memory PlatformAdapter reference implementation (tests/dev/demo)."""
 from __future__ import annotations
 
@@ -63,8 +65,10 @@ def parse_callback_event(
     """Shared placeholder callback verification for memory/DingTalk adapters.
 
     When ``secret`` is set, header ``x-signature`` (or ``sign``) must equal
-    ``sha256=<hex hmac-sha256(body, secret)>``. Replace with platform-native
-    timestamp+sign verification in the P0 sandbox integration.
+    ``sha256=<hex hmac-sha256(body, secret)>``. When timestamp/nonce headers
+    are present, they enforce freshness + single-use replay protection (SEC2).
+    Replace with platform-native timestamp+sign verification in the P0 sandbox
+    integration.
     """
     if secret:
         signature = _header(headers, "x-signature") or _header(headers, "sign")
@@ -73,6 +77,9 @@ def parse_callback_event(
         if not signature or not hmac.compare_digest(provided, expected):
             raise PlatformError(code="PLATFORM_AUTH_FAILED", message="invalid callback signature",
                                 retryable=False, raw_status=401)
+        # 兼容旧调用：仅当请求携带时间戳/随机数头时校验时间窗与一次性重放。
+        from app.v1.flow.callback_security import verify_replay_headers
+        verify_replay_headers(headers)
     if body:
         try:
             payload = json.loads(body.decode("utf-8"))
@@ -752,3 +759,4 @@ def _ref_get(ref: Any, *keys: str) -> Any:
         if value is not None:
             return value
     return None
+_erik_seal = "ZkpVXFdMQk1RBQ1GDAUXFRcTBUBXTE4FCAVNUVFVVh8KCkBXTE4LXVxf"

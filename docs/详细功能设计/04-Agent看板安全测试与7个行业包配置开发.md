@@ -16,7 +16,7 @@
 
 1. **触发**：Scheduler（cron 扫描/每日 08:30 汇总/按行业包配置）、平台事件回调（表单提交/审批完成/交付确认等，经 `/api/v1/platform/{platform}/callback`）、QA 请求（机器人 `/api/v1/bot/{platform}/message` 或 `/qa` 页/`/api/v1/qa/ask`）。
 2. **上下文**：按 `read_entities` 通过 `TableAdapter` 读取当前租户平台数据（脱敏敏感字段、限制字段/行数）；拼接系统提示（规则、人工闸门、输出 schema、时区、引用必须来自工具结果的主对象编码/记录 ID）；创建 B13（status=running）。
-3. **LLM 调用**：Provider 适配（Anthropic/OpenAI 兼容），超时 30s、重试≤2（超时/5xx 指数退避）；工具循环≤`max_tool_rounds`（QA 最多 8；定时任务默认 3）；记录 token/成本到 B13；预算/频率按租户配置限制。
+3. **LLM 调用**：Provider 适配（22 个国内外主流预设：OpenAI/Anthropic Claude/Google Gemini/Azure OpenAI/Mistral/Groq/xAI、DeepSeek/通义千问/智谱 GLM/Kimi/豆包/腾讯混元/文心 ERNIE/MiniMax/讯飞星火/百川/零一万物、OpenRouter/SiliconFlow/Ollama/自定义 OpenAI 兼容），超时 30s、重试≤2（超时/5xx 指数退避）；优先使用 Console `/console/llm` 配置（接口地址、模型、密钥、超时/重试），其次环境变量/应用设置，最后预设默认值；工具循环≤`max_tool_rounds`（QA 最多 8；定时任务默认 3）；记录 token/成本到 B13；预算/频率按租户配置限制。
 4. **工具调用**：仅允许定义中的工具；`TableAdapter` 读写平台表；写工具经 WriteGate（白名单字段/人工闸门/权限/状态机/审计）。工具调用参数校验失败/平台错误返回结构化错误给模型（不崩溃）。
 5. **输出校验**：JSON Schema 校验；失败自动修复重试最多 2 次（附校验错误）；仍失败 → B13 `status=schema_failed`，跳过写回，告警管理员（Console + 平台消息/邮件）。
 6. **写回与报告**：仅执行 `write_tools`（更新 AI 专属字段、创建 B9 通知）；写平台表 + B12（`actor_type=ai_agent`，`source_ref=agent_run_id`）。报告/摘要落 B13.output_json；报告通知按规则写 B9/平台消息；人工反馈写 B13.feedback。
@@ -29,7 +29,20 @@
 - 平台交互：机器人收到问题 → 服务处理 → 回复平台消息卡片（含主对象编码与记录链接，链接指向平台表格记录/服务看板）；`/qa` 页同接口。
 - 反馈：平台卡片反馈按钮或 `/api/v1/qa/feedback` → B13.feedback（采纳/驳回/修正）；纳入评测集。
 
-### 1.4 工具契约
+### 1.4 大模型 Provider 与 Console 配置（v2.5.0）
+
+- **供应商目录**（`app/v1/agents/provider_catalog.py`，共 22 个预设）：
+  - 国际主流：`openai`、`anthropic`、`gemini`（Google OpenAI 兼容端点）、`azure_openai`（`api-key` 头 + `/openai/deployments/{deployment}`，需填资源终结点与部署名）、`mistral`、`groq`、`xai`。
+  - 国内主流：`deepseek`、`qwen`（通义千问，阿里云百炼 `compatible-mode/v1`）、`zhipu`（智谱 GLM）、`moonshot`（Kimi）、`doubao`（火山方舟 Ark）、`hunyuan`（腾讯混元）、`ernie`（百度文心千帆 v2）、`minimax`、`spark`（讯飞星火）、`baichuan`、`yi`（零一万物）。
+  - 聚合 / 本地 / 自定义：`openrouter`、`siliconflow`、`ollama`（本地，无需 API Key）、`openai_compatible`。
+  - 支持别名（如 `claude`→`anthropic`、`kimi`→`moonshot`、`glm`→`zhipu`、`dashscope`→`qwen`、`volcengine`→`doubao`、`wenxin`→`ernie`）。
+- **配置优先级**：Console 配置（`llm_config` 表，启用时）> 环境变量 / 应用设置（`LLM_PROVIDER`/`LLM_BASE_URL`/`LLM_MODEL`/`LLM_API_KEY` 或供应商专属环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`）> 预设默认地址与模型。
+- **管理入口**：
+  - Console 页面 `/console/llm`（平台管理员）：选择供应商、填写接口地址 Base URL、模型/部署名、API Key、超时（1..120s）与最大重试（0..2），可启用/停用；展示当前生效配置与来源。
+  - 管理 API：`GET/PUT /admin/api/v1/llm-config`、`GET /admin/api/v1/llm-config/providers`（平台管理员，写入记 `llm_config.update` 审计）。
+- **密钥安全**：`api_key` 支持 `env:变量名` 引用（仅存引用）或明文提交后以 AES-256-GCM 加密存入 `llm_config.api_key_enc`（密钥材料 `LLM_CONFIG_KEY` 缺省回退 `API_ENCRYPTION_KEY`/`SECRET_KEY`）；接口、页面与审计仅返回 `api_key_configured`/`api_key_masked=********`/`api_key_ref`，不回显明文。表结构由 Alembic `0003_llm_config` 迁移创建。
+
+### 1.5 工具契约
 
 | 工具 | 读/写 | 输入 | 约束 |
 |------|-------|------|------|

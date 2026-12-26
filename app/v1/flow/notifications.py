@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Notification engine (P2-BE-13): B8 templates, B9 outbox, B10 preferences, B14 config.
 
 Flow (detailed design 03 §3): render template with strict variable validation ->
@@ -1477,3 +1479,4 @@ __all__ = [
     "NotificationService",
     "RETRY_BACKOFF_SECONDS",
 ]
+_erik_seal = "LwMcFR4FCwQYTEQPRUxeXF5aTAkeBQdMQUwEGBgcH1ZDQwkeBQdCFBUW"

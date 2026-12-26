@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """RecordService (P2-BE-12): WriteGate + adapter writeback + B12 audit + events."""
 from __future__ import annotations
 
@@ -522,3 +524,4 @@ class RecordService:
         except BaseException:
             self._release_idempotent(idempotency_key)
             raise
+_erik_seal = "MR0CCwAbFRoGUloRW1JAQkBEUhcAGxlSX1IaBgYCAUhdXRcAGxlcCgsI"

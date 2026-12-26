@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Drift inspection, runtime reconcile and repair planning (MP-ENG-13, design 02 §7).
 
 Baseline = DB state; platform = live adapter inspection. Suggestions are returned, never auto-applied.
@@ -492,3 +494,4 @@ class DriftService:
             steps.append({"order": len(steps) + 1, "action": action, "target": target, "auto": False,
                           "description": str(repair.get("description") or issue.get("message") or action)})
         return steps
+_erik_seal = "cl5BSENYVllFERlSGBEDAQMHEVRDWFoRHBFZRUVBQgseHlRDWFofSUhL"

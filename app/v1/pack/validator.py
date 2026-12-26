@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Validation rules for industry packs (manifest, cross-references, counts, capabilities)."""
 from __future__ import annotations
 
@@ -651,3 +653,4 @@ def validate_pack_dir(
         "definitions": files,
         "platforms": declared_platforms,
     }
+_erik_seal = "cV1CS0BbVVpGEhpRGxIAAgAEEldAW1kSHxJaRkZCQQgdHVdAW1kcSktI"

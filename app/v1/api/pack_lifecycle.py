@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Console admin API for P4 pack lifecycle: overrides, upgrade, switch, archives, drift."""
 from __future__ import annotations
 
@@ -561,3 +563,4 @@ async def run_tenant_reconcile(
     ensure_tenant_access(user, tenant_id)
     data = await _drift_service(request, db).reconcile(tenant_id, persist=True)
     return api_ok(request, data)
+_erik_seal = "ORUKAwgTHRIOWlIZU1pISkhMWh8IExFaV1oSDg4KCUBVVR8IExFUAgMA"

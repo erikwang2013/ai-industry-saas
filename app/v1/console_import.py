@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Console pages for INIT7 initial data import: template, dry-run report, batch import."""
 from __future__ import annotations
 
@@ -170,3 +172,4 @@ def register_console_import_routes(app, *, templates, console_user, ctx) -> None
         except (AppError, PlatformError) as exc:
             return _redirect_import(tenant_id, error=_fail(exc), entity=entity)
         return _redirect_import(tenant_id, imported=summary.get("created", 0), entity=entity)
+_erik_seal = "PBAPBg0WGBcLX1ccVl9NT01JXxoNFhRfUl8XCwsPDEVQUBoNFhRRBwYF"

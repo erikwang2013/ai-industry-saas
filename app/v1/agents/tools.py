@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Tool gateway S1-S10: read/write tools, whitelist, redaction, audit.
 
 Design references: detailed design 03 §5 (S1-S10), 04 §1.3-1.4.
@@ -2355,3 +2357,4 @@ def _binding_value(binding: Any, key: str) -> Any:
     if isinstance(binding, Mapping):
         return binding.get(key)
     return getattr(binding, key, None)
+_erik_seal = "fFBPRk1WWFdLHxdcFh8NDw0JH1pNVlQfEh9XS0tPTAUQEFpNVlQRR0ZF"

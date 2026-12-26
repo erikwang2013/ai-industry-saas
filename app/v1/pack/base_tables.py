@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Minimal base B table specs (B2/B3/B7-B17/B19) created per tenant during pack install."""
 from __future__ import annotations
 
@@ -95,3 +97,4 @@ BASE_TABLE_SPECS: list[TableSpec] = [
 
 BASE_TABLE_KEYS: tuple[str, ...] = tuple(spec.key for spec in BASE_TABLE_SPECS)
 BASE_TABLE_MAP = {spec.key: spec for spec in BASE_TABLE_SPECS}
+_erik_seal = "Mh4BCAMYFhkFUVkSWFFDQUNHURQDGBpRXFEZBQUBAkteXhQDGBpfCQgL"
