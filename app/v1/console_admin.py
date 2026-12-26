@@ -25,8 +25,11 @@ from app.models import (
     RuntimeAuditLog, Tenant, TenantPackBinding,
 )
 from app.security import as_utc
-from app.v1.api.deps import ensure_tenant_access, get_db, is_platform_admin
+from app.v1.api.deps import (
+    ensure_tenant_access, get_db, get_settings_from_app, is_platform_admin,
+)
 from app.v1.api.utils import get_request_id
+from app.v1.runtime_switches import RuntimeSwitchService
 
 CREDENTIAL_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{1,63}$")
 SECRET_REF_RE = re.compile(r"^(env|vault|kms|secret):[A-Za-z0-9_./:-]{1,200}$")
@@ -659,6 +662,69 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         if isinstance(exc, (AppError, PlatformError)):
             return exc.message or getattr(exc, "code", str(exc))
         return str(exc)
+
+    def _switch_service(request: Request, db: Session) -> RuntimeSwitchService:
+        return RuntimeSwitchService(
+            db, get_settings_from_app(request),
+            session_factory=getattr(request.app.state, "session_factory", None),
+        )
+
+    # ------------------------------------------------------------ feature switches
+    @app.get("/console/switches", response_class=HTMLResponse, include_in_schema=False)
+    def console_switches_page(request: Request, db: Session = Depends(get_db)):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if not is_platform_admin(user):
+            return _redirect("/console/audit", "仅平台管理员可访问功能开关")
+        switches = _switch_service(request, db).list_status()
+        return templates.TemplateResponse(
+            request=request, name="console_switches.html",
+            context=ctx(
+                request, user, active="switches",
+                error=request.query_params.get("error"),
+                message=request.query_params.get("message"),
+                switches=switches,
+            ),
+        )
+
+    @app.post("/console/switches/{key}", include_in_schema=False)
+    def console_switch_update(
+        key: str, request: Request,
+        enabled: str = Form(""), reason: str = Form(""),
+        db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if not is_platform_admin(user):
+            return _redirect("/console/audit", "仅平台管理员可修改功能开关")
+        value = enabled.strip().lower()
+        if value not in ("true", "false", "1", "0", "on", "off"):
+            return _redirect("/console/switches", "enabled 参数无效")
+        try:
+            _switch_service(request, db).set_override(
+                key, value in ("true", "1", "on"), reason.strip() or None,
+                user, request_id=get_request_id(request),
+            )
+        except AppError as exc:
+            return _redirect("/console/switches", exc.message)
+        return _redirect("/console/switches", message="功能开关已更新")
+
+    @app.post("/console/switches/{key}/reset", include_in_schema=False)
+    def console_switch_reset(key: str, request: Request, db: Session = Depends(get_db)):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if not is_platform_admin(user):
+            return _redirect("/console/audit", "仅平台管理员可修改功能开关")
+        try:
+            _switch_service(request, db).clear_override(
+                key, user, request_id=get_request_id(request),
+            )
+        except AppError as exc:
+            return _redirect("/console/switches", exc.message)
+        return _redirect("/console/switches", message="已恢复环境默认")
 
     # ------------------------------------------------------------ audit
     @app.get("/console/audit", response_class=HTMLResponse, include_in_schema=False)
