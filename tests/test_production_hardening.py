@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.errors import ErrorCode
 from app.main import create_app
+from app import secrets as secrets_module
 from app.secrets import resolve_secret_ref
 from app.v1.agents import providers as providers_module
 
@@ -100,7 +101,12 @@ def test_scheduler_loop_is_wired_and_exposed(tmp_path):
         assert "aiis_scheduler_loops_total" in metrics.text
 
 
-def test_secret_reference_resolver_fails_closed_for_unconfigured_providers(monkeypatch, caplog):
+def test_secret_reference_resolver_fails_closed_for_unconfigured_providers(monkeypatch):
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        secrets_module.logger, "warning",
+        lambda message, *args, **kwargs: warnings.append(str(message) % args if args else str(message)),
+    )
     monkeypatch.setenv("AIIS_TEST_SECRET", "s3cret")
     assert resolve_secret_ref("env:AIIS_TEST_SECRET") == "s3cret"
     assert resolve_secret_ref("env:AIIS_TEST_MISSING") is None
@@ -108,4 +114,4 @@ def test_secret_reference_resolver_fails_closed_for_unconfigured_providers(monke
     for ref in ("vault:secret/data/x", "kms:alias/foo", "secret:bar"):
         assert resolve_secret_ref(ref) is None
         assert providers_module.resolve_secret_ref(ref) is None
-    assert "not configured" in caplog.text
+    assert any("not configured" in message for message in warnings)

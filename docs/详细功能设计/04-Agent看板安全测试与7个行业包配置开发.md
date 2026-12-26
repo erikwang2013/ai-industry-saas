@@ -64,6 +64,13 @@
 - **保留期清理**：`app/v1/retention.py` 清理过期会话、超期审计日志和无告警终态任务；任务以 `coalesce(last_run_at, updated_at, created_at)` 判断活跃时间，分批删除并重复筛选谓词，单类异常隔离；维护循环在备份或保留期任一启用时启动，备份失败不阻断清理。
 - **真实巡检**：钉钉/飞书/企业微信 HTTP 网关 `inspect_assets` 分页巡检并把平台错误向上抛出，健康/漂移报 `ADAPTER_INSPECTION_FAILED` 而非 `ASSET_MISSING_ON_PLATFORM`；字段匹配优先 `field_id`；仅模板接管的租户同样进入巡检。
 
+### 1.7 生产调度、巡检韧性与安全加固（v2.6.1）
+
+- **调度 Worker**：`scheduler_runner` 暴露 `run_scheduler_cycle`/`auto_scheduler_loop`/`get_scheduler_status`，按 active binding 租户执行通知发送、自动化扫描、审批超时与漂移巡检；单租户失败隔离；`JobRunState` 全局锁 `scheduler:global` 与维护锁 `maintenance:global` 保证多实例去重；`/healthz` 输出真实调度状态与循环计数，`/metrics` 增加 `aiis_scheduler_running`/`aiis_scheduler_loops_total`/`aiis_feature_enabled`；新增 `scheduler_enabled`/`scheduler_interval_seconds`/`scheduler_lock_ttl_seconds` 配置。
+- **巡检容错与 records 按需**：HTTP 网关核心分节严格失败（`ADAPTER_INSPECTION_FAILED`），可选分节失败写入 `snapshot.errors`；Drift/health 跳过受影响分节的缺失推断并报 `ADAPTER_INSPECTION_PARTIAL`；`inspect_assets(ctx, include_records=False, *, record_table_keys=None)` 默认不拉 records，对账只拉 outbox。
+- **安全加固**：Console/Admin API CSRF Origin/Referer 校验（403 `CSRF_FAILED`）、统一安全响应头（生产 HSTS）、`env:` 之外密钥引用 fail-closed、`/metrics` 功能开关指标；对应测试 `tests/test_scheduler_runner.py` 与 `tests/test_production_hardening.py`。
+- **P9 规划**：生产化/商业化/生态任务详见 dev 分支 `docs/开发任务规划.md` 第 11 节。
+
 ## 2. 看板与查询服务
 
 - 行业包 `dashboards.yaml` 定义（同自建版 DSL：widgets/type/query group_by/aggregates/filters/order/limit/drilldown）。
