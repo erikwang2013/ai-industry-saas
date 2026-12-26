@@ -52,9 +52,10 @@ against current DingTalk open-platform docs/scopes before production use:
   DELETE /v1.0/dashboard/dashboards/{dashboardId}
 
 List endpoints accept ``limit`` + ``cursor`` and return ``nextCursor``;
-``inspect_assets`` walks pages with a bounded page count and propagates
-``PlatformError`` so drift/health report ``ADAPTER_INSPECTION_FAILED`` instead
-of inspecting a partial snapshot.
+``inspect_assets`` walks pages with a bounded page count. Core sections (tables,
+per-table fields, opt-in records) propagate ``PlatformError`` so drift/health
+report ``ADAPTER_INSPECTION_FAILED``; optional sections record failures in
+``snapshot["errors"]`` and keep the rest of the snapshot intact.
 """
 from __future__ import annotations
 
@@ -64,7 +65,7 @@ import os
 import re
 import time
 from contextvars import ContextVar
-from typing import Any, Optional, Protocol, runtime_checkable
+from typing import Any, Iterable, Optional, Protocol, runtime_checkable
 
 import httpx
 
@@ -314,10 +315,19 @@ class InMemoryDingTalkGateway:
     def _ctx(self) -> AdapterContext:
         return AdapterContext(tenant_id=_CURRENT_TENANT.get(), platform="dingtalk")
 
-    async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict:
+    async def inspect_assets(
+        self,
+        ctx: Optional[AdapterContext] = None,
+        include_records: bool = False,
+        *,
+        record_table_keys: Optional[Iterable[str]] = None,
+    ) -> dict:
         tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
         return await self.memory.inspect_assets(
-            AdapterContext(tenant_id=tenant_id, platform="dingtalk"))
+            AdapterContext(tenant_id=tenant_id, platform="dingtalk"),
+            include_records=include_records,
+            record_table_keys=record_table_keys,
+        )
 
     async def request(self, method: str, path: str, json: dict | None = None,
                       params: dict | None = None) -> dict:
@@ -602,15 +612,25 @@ class InMemoryDingTalkGateway:
         return {}
 
 
+async def _inspect_optional(errors: list[dict[str, Any]], section: str,
+                            table_id: Optional[str], loader: Any) -> Any:
+    try:
+        return await loader()
+    except PlatformError as exc:
+        errors.append({"section": section, "table_id": table_id,
+                       "code": exc.code, "message": exc.message})
+        return None
+
+
 class HttpDingTalkGateway:
     """HTTP transport for DingTalk open platform (token cache + retry/backoff).
 
     Credentials default to env refs from app.config (``env:DINGTALK_APP_KEY`` /
     ``env:DINGTALK_APP_SECRET``); a ``httpx.MockTransport`` can be injected for
     tests via ``transport=``. Endpoint paths are P0-PoC to verify.
-    ``inspect_assets`` walks the list endpoints with bounded pagination; any
-    ``PlatformError`` propagates so DriftService/health report
-    ``ADAPTER_INSPECTION_FAILED`` instead of checking a partial snapshot.
+    ``inspect_assets`` walks list endpoints with bounded pagination; failing
+    core sections raise ``PlatformError`` while optional section failures are
+    recorded in ``snapshot["errors"]`` (see ``inspect_assets`` docstring).
     """
 
     TOKEN_PATH = "/v1.0/oauth2/accessToken"
@@ -794,7 +814,28 @@ class HttpDingTalkGateway:
     async def _inspect_payload(self, path: str) -> dict[str, Any]:
         return await self.request("GET", path)
 
-    async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict[str, Any]:
+    async def inspect_assets(
+        self,
+        ctx: Optional[AdapterContext] = None,
+        include_records: bool = False,
+        *,
+        record_table_keys: Optional[Iterable[str]] = None,
+    ) -> dict[str, Any]:
+        """Snapshot platform assets for drift/health and rollback checks.
+
+        Core sections raise ``PlatformError`` on auth/platform/bad-JSON errors:
+        the tables list, each table's fields, and each table's records when
+        records are requested. Optional sections are best-effort and failures
+        are appended to ``snapshot["errors"]`` as
+        ``{"section", "table_id", "code", "message"}`` (``table_id`` is None
+        for global sections): per-table views/forms/permissions and global
+        users/departments/automations/dashboards/approvals.
+
+        Records are opt-in to avoid paginating every table on each inspection:
+        ``include_records=True`` fetches all tables; ``record_table_keys``
+        limits fetching to tables with matching keys (e.g. reconcile outbox).
+        Skipped tables keep an empty ``records`` list.
+        """
         tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
         platform = (ctx.platform if ctx and ctx.platform else None) or "dingtalk"
         snapshot: dict[str, Any] = {
@@ -810,7 +851,9 @@ class HttpDingTalkGateway:
             "automations": {},
             "dashboards": {},
             "callback_url": None,
+            "errors": [],
         }
+        record_keys = None if record_table_keys is None else {str(k) for k in record_table_keys}
         for item in await self._inspect_pages("/v1.0/aiTable/tables", None, "tables", "items"):
             table_id = str(_first_value(item, "tableId", "table_id", "id", "key", default="") or "")
             if not table_id:
@@ -824,38 +867,65 @@ class HttpDingTalkGateway:
                 parsed = _field_snapshot(raw)
                 if parsed is not None:
                     fields[parsed[0]] = parsed[1]
-            records = [
-                _record_snapshot(raw) for raw in await self._inspect_pages(
-                    f"/v1.0/aiTable/tables/{table_id}/records", None, "records", "items")
-            ]
+            fetch_records = (key in record_keys) if record_keys is not None else include_records
+            records: list[dict[str, Any]] = []
+            if fetch_records:
+                records = [
+                    _record_snapshot(raw) for raw in await self._inspect_pages(
+                        f"/v1.0/aiTable/tables/{table_id}/records", None, "records", "items")
+                ]
             snapshot["tables"][table_id] = {"key": key, "name": name, "label": label,
                                             "fields": fields, "records": records}
-            for raw in await self._inspect_pages(
-                    f"/v1.0/aiTable/tables/{table_id}/views", None, "views", "items"):
+            views = await _inspect_optional(
+                snapshot["errors"], "views", table_id,
+                lambda tid=table_id: self._inspect_pages(
+                    f"/v1.0/aiTable/tables/{tid}/views", None, "views", "items"))
+            for raw in views or []:
                 _put_link_asset(snapshot["views"], raw, id_keys=("viewId", "view_id", "id", "key"),
                                 prefix="view", table_id=table_id, table_key=key)
-            for raw in await self._inspect_pages(
-                    f"/v1.0/aiTable/tables/{table_id}/forms", None, "forms", "items"):
+            forms = await _inspect_optional(
+                snapshot["errors"], "forms", table_id,
+                lambda tid=table_id: self._inspect_pages(
+                    f"/v1.0/aiTable/tables/{tid}/forms", None, "forms", "items"))
+            for raw in forms or []:
                 _put_link_asset(snapshot["forms"], raw, id_keys=("formId", "form_id", "id", "key"),
                                 prefix="form", table_id=table_id, table_key=key)
-            payload = await self._inspect_payload(f"/v1.0/aiTable/resources/{table_id}/permissions")
-            roles = _roles_snapshot(payload)
+            payload = await _inspect_optional(
+                snapshot["errors"], "permissions", table_id,
+                lambda tid=table_id: self._inspect_payload(
+                    f"/v1.0/aiTable/resources/{tid}/permissions"))
+            roles = _roles_snapshot(payload or {})
             if roles:
                 snapshot["permissions"][table_id] = roles
-        for raw in await self._inspect_pages("/v1.0/contact/users", None, "users", "items"):
+        users = await _inspect_optional(
+            snapshot["errors"], "users", None,
+            lambda: self._inspect_pages("/v1.0/contact/users", None, "users", "items"))
+        for raw in users or []:
             user_id = str(_first_value(raw, "user_id", "userId", "id", "open_id", "name", default="") or "")
             if user_id:
                 snapshot["users"][user_id] = dict(raw)
-        snapshot["departments"] = await self._inspect_pages(
-            "/v1.0/contact/departments", None, "departments", "items")
-        for raw in await self._inspect_pages("/v1.0/automation/flows", None, "automations", "flows", "items"):
+        departments = await _inspect_optional(
+            snapshot["errors"], "departments", None,
+            lambda: self._inspect_pages("/v1.0/contact/departments", None, "departments", "items"))
+        snapshot["departments"] = departments or []
+        automations = await _inspect_optional(
+            snapshot["errors"], "automations", None,
+            lambda: self._inspect_pages(
+                "/v1.0/automation/flows", None, "automations", "flows", "items"))
+        for raw in automations or []:
             _put_indexed(snapshot["automations"], raw,
                          ("automationId", "automation_id", "id", "key"), "automation_id")
-        for raw in await self._inspect_pages("/v1.0/dashboard/dashboards", None, "dashboards", "items"):
+        dashboards = await _inspect_optional(
+            snapshot["errors"], "dashboards", None,
+            lambda: self._inspect_pages("/v1.0/dashboard/dashboards", None, "dashboards", "items"))
+        for raw in dashboards or []:
             _put_indexed(snapshot["dashboards"], raw,
                          ("dashboardId", "dashboard_id", "id", "key"), "dashboard_id")
-        for raw in await self._inspect_pages(
-                "/v1.0/workflow/processInstances", None, "approvals", "instances", "items"):
+        approvals = await _inspect_optional(
+            snapshot["errors"], "approvals", None,
+            lambda: self._inspect_pages(
+                "/v1.0/workflow/processInstances", None, "approvals", "instances", "items"))
+        for raw in approvals or []:
             _put_indexed(snapshot["approvals"], raw,
                          ("approvalId", "approval_id", "id", "key"), "approval_id")
         return snapshot
@@ -1184,20 +1254,29 @@ class DingTalkAdapter(PlatformAdapter):
             raise PlatformError(code="VALIDATION_ERROR", message=f"unknown asset_type: {asset_type}",
                                 retryable=False, raw_status=400)
 
-    async def inspect_assets(self, ctx: AdapterContext) -> dict[str, Any]:
+    async def inspect_assets(
+        self,
+        ctx: AdapterContext,
+        include_records: bool = False,
+        *,
+        record_table_keys: Optional[Iterable[str]] = None,
+    ) -> dict[str, Any]:
         """Snapshot platform assets via the gateway.
 
         In-memory gateway delegates to MemoryAdapter; HTTP gateway lists
-        tables/fields/records and other resources, raising PlatformError when
-        a listing fails. Gateways that do not implement ``inspect_assets``
-        raise PLATFORM_OPERATION_FAILED.
+        tables/fields/records and other resources best-effort. Core failures
+        (tables, fields, requested records) raise PlatformError; optional
+        section failures are returned in ``snapshot["errors"]``. Records are
+        opt-in via ``include_records``/``record_table_keys``. Gateways that do
+        not implement ``inspect_assets`` raise PLATFORM_OPERATION_FAILED.
         """
         inspector = getattr(self.gateway, "inspect_assets", None)
         if not callable(inspector):
             raise PlatformError(code="PLATFORM_OPERATION_FAILED",
                                 message="inspect_assets not supported by this gateway",
                                 retryable=False)
-        return await inspector(ctx)
+        return await inspector(ctx, include_records=include_records,
+                               record_table_keys=record_table_keys)
 
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:
