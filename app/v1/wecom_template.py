@@ -22,19 +22,16 @@ from app.constants import ACTIVE_BINDING_STATUSES
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import (
-    PackInstalledAsset, PackInstalledDefinition, PackOperationRecord, RuntimeAuditLog,
-    Tenant, TenantPackBinding,
+    PackInstalledAsset, PackInstalledDefinition, PackOperationRecord, RuntimeAuditLog, Tenant, TenantPackBinding,
 )
 from app.v1.pack.installer import PackEngine, _as_utc, _sha
 from app.v1.pack.manifest import json_safe
 from app.v1.pack.registry import PackRegistryService
 from app.v1.wecom_template_assets import (
-    check_conflicts, load_existing_assets, plan_assets, serialize_takeover,
+    check_conflicts, cleanup_stale_service_assets, load_existing_assets, plan_assets, serialize_takeover,
 )
 from app.v1.wecom_template_check import evaluate_mapping
-from app.v1.wecom_template_spec import (
-    actor_id, as_text, build_template_document, render_template_text,
-)
+from app.v1.wecom_template_spec import actor_id, as_text, build_template_document, render_template_text
 
 __all__ = ["WeComTemplateService", "render_template_text"]
 
@@ -82,10 +79,8 @@ class WeComTemplateService:
         if not packs:
             raise AppError(ErrorCode.PACK_NOT_FOUND, "未找到支持企业微信的已发布行业包", 404)
         if len({p.pack_id for p in packs}) > 1:
-            raise AppError(
-                ErrorCode.VALIDATION_ERROR, "请指定行业包 pack_id 和 version", 422,
-                details={"available": [f"{p.pack_id}@{p.version}" for p in packs]},
-            )
+            raise AppError(ErrorCode.VALIDATION_ERROR, "请指定行业包 pack_id 和 version", 422,
+                           details={"available": [f"{p.pack_id}@{p.version}" for p in packs]})
         return packs[0]
 
     def template(self, tenant_id: int, pack_id: str | None = None, version: str | None = None) -> dict[str, Any]:
@@ -111,9 +106,8 @@ class WeComTemplateService:
             self.db.rollback()
             write_runtime_audit(
                 self.db, action="tenant.wecom_template.validate", object_type="wecom_template",
-                tenant_id=tenant_id if self.db.get(Tenant, tenant_id) else None,
-                actor_id=actor_name, result="failed", reason=exc.code, request_id=request_id,
-                after={"message": exc.message},
+                tenant_id=tenant_id if self.db.get(Tenant, tenant_id) else None, actor_id=actor_name,
+                result="failed", reason=exc.code, request_id=request_id, after={"message": exc.message},
             )
             raise
         now = utcnow()
@@ -145,15 +139,12 @@ class WeComTemplateService:
         self.db.refresh(op)
         write_runtime_audit(
             self.db, action="tenant.wecom_template.validate", object_type="pack_operation_record",
-            tenant_id=tenant.id, actor_id=actor_name, object_id=str(op.id),
-            pack_id=pack.pack_id, pack_version=pack.version, request_id=request_id,
-            result="ok" if compatible else "failed",
+            tenant_id=tenant.id, actor_id=actor_name, object_id=str(op.id), pack_id=pack.pack_id,
+            pack_version=pack.version, request_id=request_id, result="ok" if compatible else "failed",
             reason=None if compatible else "mapping_incompatible",
-            after={
-                "compatible": compatible, "mapping_hash": report["mapping_hash"],
-                "blockers": len(report["blockers"]), "warnings": len(report["warnings"]),
-                "coverage": report["coverage"],
-            },
+            after={"compatible": compatible, "mapping_hash": report["mapping_hash"],
+                   "blockers": len(report["blockers"]), "warnings": len(report["warnings"]),
+                   "coverage": report["coverage"]},
         )
         result = dict(report)
         result.update({
@@ -177,20 +168,14 @@ class WeComTemplateService:
         stored_hash = (existing.preview_report or {}).get("mapping_hash")
         if mapping is not None and not (isinstance(mapping, str) and not mapping.strip()):
             try:
-                tenant = self._load_tenant(tenant_id)
-                pack = self._resolve_pack(tenant, existing.to_pack_id, existing.to_version)
-                template = self.template(tenant_id, pack.pack_id, pack.version)
+                template = self.template(tenant_id, existing.to_pack_id, existing.to_version)
                 fresh, _ = evaluate_mapping(template, mapping)
-                incoming_hash = fresh["mapping_hash"]
             except AppError as exc:
                 raise AppError(
-                    ErrorCode.IDEMPOTENCY_CONFLICT,
-                    "idempotency_key already used with a different/invalid mapping", 409,
+                    ErrorCode.IDEMPOTENCY_CONFLICT, "idempotency_key already used with a different/invalid mapping", 409,
                 ) from exc
-            if incoming_hash != stored_hash:
-                raise AppError(
-                    ErrorCode.IDEMPOTENCY_CONFLICT, "idempotency_key already used with a different mapping", 409,
-                )
+            if fresh["mapping_hash"] != stored_hash:
+                raise AppError(ErrorCode.IDEMPOTENCY_CONFLICT, "idempotency_key already used with a different mapping", 409)
         return serialize_takeover(self.db, existing, replayed=True)
 
     def takeover(
@@ -211,9 +196,18 @@ class WeComTemplateService:
                 self.db, action="tenant.wecom_template.takeover", object_type="wecom_template",
                 tenant_id=tenant_id if tenant_exists else None, actor_id=actor_name,
                 result="failed", reason=exc.code, request_id=request_id,
-                after={"message": exc.message, "pack_id": pack_id, "version": version},
-            )
+                after={"message": exc.message, "pack_id": pack_id, "version": version})
             raise
+        except Exception as exc:
+            self.db.rollback()
+            tenant_exists = self.db.get(Tenant, tenant_id) is not None
+            write_runtime_audit(
+                self.db, action="tenant.wecom_template.takeover", object_type="wecom_template",
+                tenant_id=tenant_id if tenant_exists else None, actor_id=actor_name,
+                result="failed", reason=ErrorCode.INTERNAL_ERROR, request_id=request_id,
+                after={"message": "接管资源写入失败", "pack_id": pack_id, "version": version,
+                       "cause": type(exc).__name__})
+            raise AppError(ErrorCode.INTERNAL_ERROR, "接管资源写入失败，请重试", 500) from exc
 
     def _takeover(
         self, tenant_id: int, mapping: Any, confirm_token: str, idempotency_key: str,
@@ -248,6 +242,8 @@ class WeComTemplateService:
         if preview_op.tenant_id != tenant_id:
             raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token does not match tenant", 409)
         preview_report = dict(preview_op.preview_report or {})
+        if preview_op.status == "superseded" or preview_report.get("_superseded_at"):
+            raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token has been superseded by a newer takeover", 409)
         if preview_op.status != "previewed" or preview_report.get("_consumed_at"):
             raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token has already been used", 409)
         expires_raw = preview_report.get("_confirm_expires_at")
@@ -267,16 +263,11 @@ class WeComTemplateService:
         if pack.status != "published" or preview_report.get("_pack_checksum") != pack.manifest_checksum:
             raise AppError(
                 ErrorCode.PACK_PREVIEW_STALE, "pack changed since preview; run a new validation", 409,
-                details={
-                    "preview_checksum": preview_report.get("_pack_checksum"),
-                    "current_checksum": pack.manifest_checksum,
-                },
-            )
+                details={"preview_checksum": preview_report.get("_pack_checksum"),
+                         "current_checksum": pack.manifest_checksum})
         if preview_report.get("compatible") is False:
-            raise AppError(
-                ErrorCode.PACK_PREVIEW_STALE, "preview was not compatible; run a new validation", 409,
-                details={"blockers": preview_report.get("blockers") or []},
-            )
+            raise AppError(ErrorCode.PACK_PREVIEW_STALE, "preview was not compatible; run a new validation", 409,
+                           details={"blockers": preview_report.get("blockers") or []})
         template = self.template(tenant_id, pack.pack_id, pack.version)
         uses_stored = mapping is None or (isinstance(mapping, str) and not mapping.strip())
         source_mapping = preview_report.get("_normalized_mapping") if uses_stored else mapping
@@ -284,29 +275,24 @@ class WeComTemplateService:
             raise AppError(ErrorCode.PACK_PREVIEW_STALE, "preview mapping is missing", 409)
         fresh_report, normalized = evaluate_mapping(template, source_mapping)
         if fresh_report["blockers"]:
-            raise AppError(
-                ErrorCode.VALIDATION_ERROR, "资源映射校验未通过", 422,
-                details={"blockers": fresh_report["blockers"], "warnings": fresh_report["warnings"]},
-            )
+            raise AppError(ErrorCode.VALIDATION_ERROR, "资源映射校验未通过", 422,
+                           details={"blockers": fresh_report["blockers"], "warnings": fresh_report["warnings"]})
         stored_hash = preview_report.get("_mapping_hash") or preview_report.get("mapping_hash")
         if fresh_report["mapping_hash"] != stored_hash:
             raise AppError(
                 ErrorCode.PACK_PREVIEW_STALE, "mapping changed since preview; run a new validation", 409,
-                details={
-                    "preview_mapping_hash": stored_hash,
-                    "current_mapping_hash": fresh_report["mapping_hash"],
-                },
-            )
+                details={"preview_mapping_hash": stored_hash,
+                         "current_mapping_hash": fresh_report["mapping_hash"]})
         planned = plan_assets(template, normalized, pack)
         active_binding = self._active_binding(tenant.id)
         check_conflicts(self.db, tenant, pack, active_binding, planned)
 
         engine = PackEngine(self.db)
         lock_row, lock_owner = engine._acquire_lock(tenant_id)
-        lock_done = False
+        committed = False
         try:
             self.db.refresh(preview_op)
-            if preview_op.status != "previewed":
+            if preview_op.status != "previewed" or (preview_op.preview_report or {}).get("_consumed_at"):
                 raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token has already been used", 409)
             active_binding = self._active_binding(tenant.id)
             existing_assets = load_existing_assets(self.db, tenant.id, planned)
@@ -381,6 +367,7 @@ class WeComTemplateService:
                         def_row.pack_id, def_row.pack_version = pack.pack_id, pack.version
                         def_row.body_json, def_row.checksum = body, checksum
                     definition_rows += 1
+            cleanup = cleanup_stale_service_assets(self.db, tenant.id, pack, planned)
             assets_summary = {
                 "created": created_count, "updated": updated_count,
                 "total": created_count + updated_count,
@@ -399,6 +386,7 @@ class WeComTemplateService:
                 "operation_id": accepted.id, "preview_operation_id": preview_op.id,
                 "actor": actor, "at": now.isoformat(), "assets": assets_summary,
                 "pack_checksum": pack.manifest_checksum, "binding_id": binding.id,
+                "cleanup": cleanup,
             }
             snapshot = dict(binding.config_snapshot or {})
             snapshot.update({
@@ -420,7 +408,7 @@ class WeComTemplateService:
                 {"step": "validate_mapping", "status": "done",
                  "mapping_hash": fresh_report["mapping_hash"], "blockers": 0},
                 {"step": "write_assets", "status": "done", "assets": assets_summary,
-                 "definitions": definition_rows},
+                 "definitions": definition_rows, "cleanup": cleanup},
                 {"step": "mark_service_managed", "status": "done",
                  "binding_id": binding.id, "managed_by": "service"},
                 {"step": "consume_preview", "status": "done", "preview_operation_id": preview_op.id},
@@ -435,6 +423,7 @@ class WeComTemplateService:
                 },
                 "assets": assets_summary,
                 "definitions": {"forms": definition_rows},
+                "cleanup": cleanup,
                 "warnings": fresh_report["warnings"],
                 "takeover": takeover_meta,
             })
@@ -444,6 +433,28 @@ class WeComTemplateService:
             consumed["_takeover_operation_id"] = accepted.id
             preview_op.preview_report = json_safe(consumed)
             preview_op.status = "approved"
+            stale_previews = (
+                self.db.query(PackOperationRecord)
+                .filter(
+                    PackOperationRecord.tenant_id == tenant.id,
+                    PackOperationRecord.op_type == "wecom_template",
+                    PackOperationRecord.to_pack_id == pack.pack_id,
+                    PackOperationRecord.to_version == pack.version,
+                    PackOperationRecord.status == "previewed",
+                    PackOperationRecord.id != preview_op.id,
+                )
+                .all()
+            )
+            for stale in stale_previews:
+                stale_report = dict(stale.preview_report or {})
+                stale_report.update({
+                    "_consumed_at": now.isoformat(), "_consumed_by": actor,
+                    "_takeover_operation_id": accepted.id,
+                    "_superseded_at": now.isoformat(),
+                    "_superseded_by_preview_operation_id": preview_op.id,
+                })
+                stale.preview_report = json_safe(stale_report)
+                stale.status = "superseded"
             self.db.add(RuntimeAuditLog(
                 tenant_id=tenant.id, actor_type="human", actor_id=actor,
                 action="tenant.wecom_template.takeover", object_type="pack_operation_record",
@@ -452,33 +463,34 @@ class WeComTemplateService:
                     "managed_by": "service", "source": "wecom_template",
                     "mode": "wecom_template", "mapping_hash": fresh_report["mapping_hash"],
                     "assets": assets_summary, "definitions": definition_rows,
+                    "cleanup": cleanup,
                     "binding_id": binding.id, "preview_operation_id": preview_op.id,
                     "pack_checksum": pack.manifest_checksum,
                 }),
                 request_id=request_id, pack_id=pack.pack_id, pack_version=pack.version,
                 result="ok", reason=None,
             ))
-            try:
-                self.db.commit()
-            except IntegrityError:
-                self.db.rollback()
-                raced = (
-                    self.db.query(PackOperationRecord)
-                    .filter(PackOperationRecord.idempotency_key == idempotency_key)
-                    .first()
-                )
-                if raced is not None:
-                    return self._replay_existing(raced, tenant_id, mapping, pack_id, version)
-                raise AppError(ErrorCode.CONFLICT, "接管资源写入冲突，请重试", 409)
+            self.db.commit()
+            committed = True
             accepted_id = accepted.id
             self.db.expire_all()
             accepted_op = self.db.get(PackOperationRecord, accepted_id)
-            engine._release_lock(lock_row.id, lock_owner, "succeeded")
-            lock_done = True
-            return serialize_takeover(self.db, accepted_op)
+            result = serialize_takeover(self.db, accepted_op)
+        except IntegrityError as exc:
+            self.db.rollback()
+            raced = (
+                self.db.query(PackOperationRecord)
+                .filter(PackOperationRecord.idempotency_key == idempotency_key)
+                .first()
+            )
+            if raced is not None:
+                return self._replay_existing(raced, tenant_id, mapping, pack_id, version)
+            raise AppError(ErrorCode.CONFLICT, "接管资源写入冲突，请重试", 409) from exc
         finally:
-            if not lock_done:
-                engine._release_lock(lock_row.id, lock_owner, "failed")
+            if not committed:
+                self.db.rollback()
+            engine._release_lock(lock_row.id, lock_owner, "succeeded" if committed else "failed")
+        return result
 
     generate_template = template
     validate_mapping = validate

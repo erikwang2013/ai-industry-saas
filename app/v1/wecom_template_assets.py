@@ -107,7 +107,12 @@ def plan_assets(template: dict[str, Any], normalized: dict[str, Any], pack) -> l
 def load_existing_assets(db: Session, tenant_id: int, planned: list[dict[str, Any]]) -> dict[tuple[str, str], PackInstalledAsset]:
     planned_keys = {(a["asset_type"], a["asset_key"]) for a in planned}
     existing: dict[tuple[str, str], PackInstalledAsset] = {}
-    for row in db.query(PackInstalledAsset).filter(PackInstalledAsset.tenant_id == tenant_id).all():
+    rows = (
+        db.query(PackInstalledAsset)
+        .filter(PackInstalledAsset.tenant_id == tenant_id, PackInstalledAsset.status == "active")
+        .all()
+    )
+    for row in rows:
         if (row.asset_type, row.asset_key) in planned_keys:
             existing[(row.asset_type, row.asset_key)] = row
     return existing
@@ -142,6 +147,24 @@ def check_conflicts(
                     "existing_pack_id": row.pack_id, "existing_pack_version": row.pack_version,
                 },
             )
+    planned_keys = {(a["asset_type"], a["asset_key"]) for a in planned}
+    inactive = (
+        db.query(PackInstalledAsset)
+        .filter(PackInstalledAsset.tenant_id == tenant.id, PackInstalledAsset.status != "active")
+        .all()
+    )
+    for row in inactive:
+        if (row.asset_type, row.asset_key) in planned_keys:
+            raise AppError(
+                ErrorCode.CONFLICT,
+                f"asset {row.asset_type}:{row.asset_key} exists with status {row.status}",
+                409,
+                details={
+                    "asset_type": row.asset_type, "asset_key": row.asset_key,
+                    "status": row.status, "existing_pack_id": row.pack_id,
+                    "existing_pack_version": row.pack_version,
+                },
+            )
     form_codes = [a["asset_key"] for a in planned if a.get("definition") is not None]
     if form_codes:
         defs = (
@@ -161,6 +184,50 @@ def check_conflicts(
                     409, details={"code": row.code, "existing_pack_id": row.pack_id},
                 )
     return existing_assets
+
+
+def cleanup_stale_service_assets(
+    db: Session, tenant_id: int, pack, planned: list[dict[str, Any]],
+) -> dict[str, int]:
+    planned_keys = {(a["asset_type"], a["asset_key"]) for a in planned}
+    planned_forms = {a["asset_key"] for a in planned if a.get("definition") is not None}
+    archived = 0
+    stale_assets = (
+        db.query(PackInstalledAsset)
+        .filter(
+            PackInstalledAsset.tenant_id == tenant_id,
+            PackInstalledAsset.pack_id == pack.pack_id,
+            PackInstalledAsset.pack_version == pack.version,
+            PackInstalledAsset.status == "active",
+        )
+        .all()
+    )
+    for row in stale_assets:
+        if (row.asset_type, row.asset_key) in planned_keys:
+            continue
+        if not isinstance(row.meta, dict) or row.meta.get("managed_by") != "service":
+            continue
+        row.status = "archived"
+        archived += 1
+    deleted = 0
+    stale_defs = (
+        db.query(PackInstalledDefinition)
+        .filter(
+            PackInstalledDefinition.tenant_id == tenant_id,
+            PackInstalledDefinition.pack_id == pack.pack_id,
+            PackInstalledDefinition.pack_version == pack.version,
+            PackInstalledDefinition.def_type == "form",
+        )
+        .all()
+    )
+    for row in stale_defs:
+        if row.code in planned_forms:
+            continue
+        if not isinstance(row.body_json, dict) or row.body_json.get("managed_by") != "service":
+            continue
+        db.delete(row)
+        deleted += 1
+    return {"archived_assets": archived, "deleted_definitions": deleted}
 
 
 def serialize_takeover(db: Session, op: PackOperationRecord, replayed: bool = False) -> dict[str, Any]:
@@ -192,6 +259,7 @@ def serialize_takeover(db: Session, op: PackOperationRecord, replayed: bool = Fa
         "managed_by": "service",
         "assets": preview.get("assets") or {},
         "definitions": preview.get("definitions") or {},
+        "cleanup": preview.get("cleanup") or {},
         "warnings": preview.get("warnings") or [],
         "validation": preview.get("validation") or {},
         "binding": None if binding is None else {
