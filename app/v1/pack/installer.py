@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect as _inspect
 import json
 import secrets
 import uuid
@@ -55,6 +56,60 @@ def _iso(dt: datetime | None) -> str | None:
 
 def _sha(value: Any) -> str:
     return hashlib.sha256(canonical_json(json_safe(value)).encode("utf-8")).hexdigest()
+
+
+_INSPECTION_SECTION_BY_ASSET = {
+    "table": ("tables",),
+    "field": ("tables", "fields"),
+    "view": ("views",),
+    "form": ("forms",),
+    "permission": ("permissions",),
+    "automation": ("automations",),
+    "dashboard": ("dashboards",),
+}
+
+
+def inspection_snapshot_errors(snapshot: Any) -> list[dict[str, Any]]:
+    """Partial-inspection error entries recorded by inspect_assets."""
+    raw = snapshot.get("errors") if isinstance(snapshot, dict) else None
+    if not isinstance(raw, list):
+        return []
+    return [dict(item) for item in raw if isinstance(item, dict)]
+
+
+def inspection_partial_issue(errors: list[dict[str, Any]]) -> dict[str, Any]:
+    sections = sorted({str(item.get("section") or "unknown") for item in errors})
+    return {
+        "code": "ADAPTER_INSPECTION_PARTIAL",
+        "severity": "warning",
+        "message": f"asset inspection partial; failed sections: {', '.join(sections)}",
+        "sections": sections,
+        "errors": errors,
+    }
+
+
+async def inspect_adapter_assets(adapter: Any, ctx: AdapterContext, *,
+                                 include_records: bool = False,
+                                 record_table_keys: Any = None) -> Any:
+    """Call adapter.inspect_assets with record options it supports.
+
+    Legacy adapters defining ``inspect_assets(ctx)`` only receive ctx; built-in
+    and updated adapters receive the optional record-selection arguments.
+    """
+    inspector = getattr(adapter, "inspect_assets", None)
+    if not callable(inspector):
+        return None
+    try:
+        params = _inspect.signature(inspector).parameters
+    except (TypeError, ValueError):
+        params = {}
+    var_kw = any(p.kind is _inspect.Parameter.VAR_KEYWORD for p in params.values())
+    kwargs: dict[str, Any] = {}
+    if var_kw or "include_records" in params:
+        kwargs["include_records"] = include_records
+        if var_kw or "record_table_keys" in params:
+            kwargs["record_table_keys"] = record_table_keys
+    return await inspector(ctx, **kwargs)
 
 
 def _list(doc: Any, key: str) -> list:
@@ -1170,6 +1225,7 @@ class PackEngine:
     async def operation_health(self, operation_id: int) -> dict[str, Any]:
         op = self._load_operation(operation_id)
         issues: list[dict[str, Any]] = []
+        partial_errors: list[dict[str, Any]] = []
         tenant = self.db.get(Tenant, op.tenant_id) if op.tenant_id is not None else None
         binding = None
         if op.tenant_id is not None:
@@ -1275,9 +1331,13 @@ class PackEngine:
                 inspector = getattr(adapter, "inspect_assets", None)
                 if callable(inspector):
                     try:
-                        inspect = await inspector(ctx)
+                        inspect = await inspect_adapter_assets(adapter, ctx)
                     except Exception as exc:  # noqa: BLE001
                         issues.append({"code": "ADAPTER_INSPECTION_FAILED", "message": str(exc)})
+                    else:
+                        partial_errors = inspection_snapshot_errors(inspect)
+                        if partial_errors:
+                            issues.append(inspection_partial_issue(partial_errors))
                 if isinstance(inspect, dict):
                     self._check_assets_against_inspection(assets, inspect, issues)
                 else:
@@ -1296,8 +1356,10 @@ class PackEngine:
                                            "message": str(exc)})
 
         result = {
-            "ok": len(issues) == 0,
+            "ok": not any(issue.get("severity") != "warning" for issue in issues),
             "issues": issues,
+            "partial": bool(partial_errors),
+            "inspection_errors": partial_errors,
             "checked_assets": checked_assets,
             "operation_id": op.id,
             "tenant_id": op.tenant_id,
@@ -1340,9 +1402,14 @@ class PackEngine:
                     return table
             return None
 
+        partial_sections = {str(item.get("section") or "")
+                            for item in inspection_snapshot_errors(inspect)}
         for asset in assets:
             ref = asset.platform_ref or {}
             atype, akey = asset.asset_type, asset.asset_key
+            if any(section in partial_sections
+                   for section in _INSPECTION_SECTION_BY_ASSET.get(atype, ())):
+                continue
             missing = False
             if atype == "table":
                 missing = _table_row(ref) is None
@@ -1497,7 +1564,7 @@ class PackEngine:
         if binding is None:
             return {
                 "tenant_id": tenant.id, "tenant_status": tenant.status,
-                "binding": None, "ok": False,
+                "binding": None, "ok": False, "partial": False, "inspection_errors": [],
                 "issues": [{"code": "BINDING_MISSING", "message": "tenant has no pack binding"}],
                 "assets": 0, "checked_assets": 0, "health": None,
             }
@@ -1532,7 +1599,9 @@ class PackEngine:
             if assets_count == 0:
                 issues.append({"code": "ASSETS_MISSING", "message": "no installed assets recorded"})
             ok = not issues
-            health_report = {"ok": ok, "issues": issues, "checked_assets": checked}
+            health_report = {"ok": ok, "issues": issues, "checked_assets": checked,
+                             "partial": False, "inspection_errors": []}
+        partial_errors = health_report.get("inspection_errors") or []
         return {
             "tenant_id": tenant.id,
             "tenant_status": tenant.status,
@@ -1540,6 +1609,8 @@ class PackEngine:
             "version": binding.pack_version,
             "binding": self._serialize_binding(binding),
             "ok": ok,
+            "partial": bool(health_report.get("partial")),
+            "inspection_errors": partial_errors,
             "issues": issues,
             "assets": assets_count,
             "checked_assets": checked,

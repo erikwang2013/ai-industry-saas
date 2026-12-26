@@ -716,21 +716,33 @@ class MemoryAdapter(PlatformAdapter):
         return dict(DEFAULT_CAPABILITY_MATRIX[platform])
 
     # --- test/rollback inspection helper (not part of the ABC) ----------
-    async def inspect_assets(self, ctx: AdapterContext) -> dict[str, Any]:
+    async def inspect_assets(
+        self,
+        ctx: AdapterContext,
+        include_records: bool = False,
+        *,
+        record_table_keys: Any = None,
+    ) -> dict[str, Any]:
+        """Snapshot tenant state; records are opt-in via include_records or
+        record_table_keys (only tables with those keys). ``errors`` mirrors the
+        HTTP gateway snapshot shape and is always empty in memory.
+        """
         with self._lock:
             ns = self._ns(ctx)
+            wanted = None if record_table_keys is None else {str(k) for k in record_table_keys}
+            tables: dict[str, Any] = {}
+            for tid, t in ns.tables.items():
+                fetch = (t.key in wanted) if wanted is not None else include_records
+                tables[tid] = {
+                    "key": t.key,
+                    "name": t.name,
+                    "label": t.label,
+                    "fields": t.fields,
+                    "records": list(t.records.values()) if fetch else [],
+                }
             return copy.deepcopy({
                 "namespace": [ctx.platform, ctx.tenant_id],
-                "tables": {
-                    tid: {
-                        "key": t.key,
-                        "name": t.name,
-                        "label": t.label,
-                        "fields": t.fields,
-                        "records": list(t.records.values()),
-                    }
-                    for tid, t in ns.tables.items()
-                },
+                "tables": tables,
                 "views": ns.views,
                 "forms": ns.forms,
                 "permissions": ns.permissions,
@@ -741,6 +753,7 @@ class MemoryAdapter(PlatformAdapter):
                 "automations": ns.automations,
                 "dashboards": ns.dashboards,
                 "callback_url": ns.callback_url,
+                "errors": [],
             })
 
 

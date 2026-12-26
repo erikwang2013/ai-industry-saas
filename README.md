@@ -8,7 +8,7 @@
 
 ## 简介
 
-本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.6.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
+本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.6.1）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
 
 - **通用底座**：租户与组织、角色权限、审计、通知、审批、Agent 工具网关与运行时、行业包引擎、通用数据表 B1-B20、管理后台 Console，以及**后台选行业初始化**与**受控行业切换/升级**机制。
 - **行业包**：声明式定义该行业的主对象、数据表、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换行业或升级行业包走受控流程（冻结→快照/归档→安装→校验→激活→审计）。
@@ -81,12 +81,12 @@
 | 通用表与元模型 | B1-B20：租户、用户组织、角色权限、行业包注册/绑定/操作记录、附件、通知模板/发件箱/偏好、审批记录、操作日志、Agent 运行、系统参数与编码规则、工作日历、数据请求与销毁、往来主数据、任务运行与幂等、枚举字典、租户覆盖层 |
 | 通知与审批 | 模板化通知、发件箱重试/回执、升级/催办、静默与汇总、降级通道、个人偏好；SMTP 邮件（STARTTLS/SSL）与 HTTP 短信真实通道；审批路由、转交/撤回/超时提醒、平台审批适配 |
 | 审计与安全 | 操作日志仅追加（含租户/行业包版本/平台标识/变更前后值/请求 ID/敏感操作）；Agent 安全、LLM 数据最小化与脱敏、租户隔离、附件与图纸保护、间接提示词注入防护、留存与销毁、供应链与行业包签名 |
-| 接口安全与限流 | 入站按 IP 固定窗口限流与登录独立分桶（429 + Retry-After）；AES-256-GCM 请求/响应载荷加密中间件（可选强制）；回调验签 + 时间戳/nonce 防重放与飞书/企业微信原生 AES 回调解密；平台出站令牌桶；快照落盘可选 AES-GCM 加密 |
+| 接口安全与限流 | 入站按 IP 固定窗口限流与登录独立分桶（429 + Retry-After）；AES-256-GCM 请求/响应载荷加密中间件（可选强制）；回调验签 + 时间戳/nonce 防重放与飞书/企业微信原生 AES 回调解密；平台出站令牌桶；快照落盘可选 AES-GCM 加密；Console/Admin API CSRF Origin/Referer 同源校验与统一安全响应头（生产 HSTS）；未配置的 `vault:/kms:/secret:` 密钥引用 fail-closed |
 | 大模型多供应商与配置 | 内置 22 个国内外主流 LLM 供应商预设；Console `/console/llm` 与 `/admin/api/v1/llm-config` 配置接口地址、模型与密钥（`env:` 引用或 AES-256-GCM 加密存储）；运行时优先使用控制台配置，其次环境变量/应用设置，最后供应商默认值 |
 | Agent 运行时 | 统一工具网关 S1-S10、结构化输出 schema 校验、写回白名单、人工确认闸门、运行记录与人工反馈、LLM 评测门禁 |
 | 看板与 AI 问答 | 看板框架与只读兜底页（缓存单飞防击穿、负缓存防穿透、TTL 抖动防雪崩，可选 Redis）、管理层 AI 问答（回答附主对象与记录依据） |
 | 业务关停开关 | 9 项运行期开关（`FEATURE_*_ENABLED`）：表单与附件、看板、AI 问答/Agent、平台回调、初始导入、合规备份恢复、行业包生命周期写操作、企业微信模板向导、通知外发；关闭后 HTTP 返回 503 `FEATURE_DISABLED`，`/healthz` 暴露状态；通知外发暂停但发件箱保留待补发 |
-| 保留期清理与真实巡检 | 自动清理过期会话/审计日志/无告警终态任务（按最近活动时间、分批删除且条件重检、异常隔离），与自动备份独立调度；钉钉/飞书/企业微信 HTTP 网关实现 `inspect_assets` 真实巡检，平台错误上报 `ADAPTER_INSPECTION_FAILED` 而非误报资产缺失 |
+| 生产调度、保留期清理与真实巡检 | 后台调度 Worker 按租户执行通知外发、自动化扫描、审批超时与漂移巡检（租户级异常隔离，`JobRunState` 全局原子锁防多实例重复，状态见 `/healthz` 与 `/metrics`）；自动清理过期会话/审计日志/无告警终态任务（活动时间判断、分批删除且条件重检、异常隔离），备份/预留期维护循环多实例锁；钉钉/飞书/企业微信 HTTP 网关实现 `inspect_assets` 巡检——核心分节失败报 `ADAPTER_INSPECTION_FAILED`，可选分节失败写入 `errors` 并报 `ADAPTER_INSPECTION_PARTIAL` 且不误报缺失，records 按需拉取（对账仅拉 outbox） |
 | 管理后台 Console | 概览、租户与选行业向导、初始导入、行业包管理、升级/切换控制台、租户覆盖层、审计查询、平台凭据、任务/告警重试、租户 Agent 运行记录、看板与问答洞察、健康检查/漂移、归档清理、企业微信模板导入向导 |
 | 服务托管兜底 | 平台缺失或受限能力由服务托管 H5/Web 表单、只读看板、问答页、消息中心、审批动作与定时扫描兜底，不改变行业包触发语义与验收结果；企业微信智能表格创建受限时提供模板生成/导入校验/确认接管向导 |
 
@@ -147,7 +147,7 @@ ai-industry-saas/
 │   ├── main.py                   # 应用工厂、路由挂载、/healthz、/metrics、Console 页面
 │   ├── config.py / db.py / models.py / errors.py / constants.py
 │   │                             # 配置、SQLAlchemy 会话、B1-B20 控制面模型、错误码、常量（含 API 版本常量）
-│   ├── security.py / audit.py    # Console 密码/会话/RBAC、运行态审计（跨版本共享）
+│   ├── security.py / audit.py / secrets.py  # Console 密码/会话/RBAC、运行态审计、密钥引用 fail-closed 解析
 │   ├── cache.py / crypto.py / ratelimit.py
 │   │                             # JSON 缓存（单飞/负缓存/TTL 抖动，可选 Redis）、AES-256-GCM 载荷与快照加密、入站限流与出站令牌桶
 │   ├── adapters/                 # 平台适配层 S9 契约与实现（跨版本共享）
@@ -186,7 +186,8 @@ ai-industry-saas/
 │   │   ├── tenants.py            # 租户服务
 │   │   ├── hosted_forms.py       # 服务托管表单/看板/问答页（含看板 60s 缓存、单飞防击穿、TTL 抖动、可选 Redis 与数据范围过滤）
 │   │   ├── llm_config.py         # 大模型配置服务：加密存储/掩码/优先级解析/Console `/console/llm` 路由
-│   │   ├── backup_runner.py      # 自动租户备份/保留期清理维护循环（备份失败隔离 + 过期快照清理）
+│   │   ├── backup_runner.py      # 自动租户备份/保留期清理维护循环（多实例全局锁 + 备份失败隔离 + 过期快照清理）
+│   │   ├── scheduler_runner.py   # 生产调度 Worker（通知/自动化/审批超时/漂移巡检 + 全局锁 + 状态/指标）
 │   │   ├── console_lifecycle.py  # Console 租户向导/详情/升级/切换/覆盖层/归档/漂移页面路由
 │   │   ├── console_admin.py      # Console 审计/凭据/任务/Agent 运行/看板问答洞察页面路由与查询服务
 │   │   ├── console_import.py     # Console 初始导入页面路由
@@ -205,7 +206,7 @@ ai-industry-saas/
 │   ├── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
 │   └── mold/                     # 模具 MOLD（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
 ├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀）
-├── tests/                        # 644 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移/保留期清理/网关巡检/企微模板向导/业务关停开关）
+├── tests/                        # 687 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移/保留期清理/网关巡检/企微模板向导/业务关停开关/调度器/生产加固）
 ├── docs/                         # 方案 / 行业包 / 详细功能设计 / 运维手册
 ├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
 ├── assets/diagrams/              # README SVG 图：架构设计 / 功能设计 / 请求周期 / 生命周期
@@ -262,7 +263,7 @@ mkdir -p data
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（应为 644 passed）
+# 运行全量测试（应为 687 passed）
 .venv/bin/pytest -q
 
 # 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀；SQLite 默认）
@@ -388,14 +389,16 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 - 环境变量见 [`.env.example`](.env.example)：`DATABASE_URL`、`SECRET_KEY`、`CONFIRM_TOKEN_TTL_SECONDS`、平台凭据引用、`ADAPTER_MODE`、`LLM_PROVIDER` 等。
 - `ADAPTER_MODE=memory`（默认）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
-- `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试，支持 `update_field`/`update_table`；三平台 HTTP 网关均已实现 `inspect_assets` 真实巡检——分页拉取表/字段/记录/视图/表单等，平台错误向上传播为 `ADAPTER_INSPECTION_FAILED` 而非误报资产缺失；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
+- `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试，支持 `update_field`/`update_table`；三平台 HTTP 网关均已实现 `inspect_assets` 分页巡检：核心分节 tables/fields/按需 records 失败向上传播为 `ADAPTER_INSPECTION_FAILED`，可选分节 views/forms/permissions/users/departments/automations/dashboards/approvals 失败写入 `snapshot.errors` 并由 Drift/health 报 `ADAPTER_INSPECTION_PARTIAL`（不误报缺失）；records 默认按需拉取，对账仅拉 outbox；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
+- 生产调度与维护锁：`SCHEDULER_ENABLED`（默认 `true`）、`SCHEDULER_INTERVAL_SECONDS`（默认 `0`，回退 `SCHEDULER_SCAN_INTERVAL_MINUTES × 60`，默认 600s）、`SCHEDULER_LOCK_TTL_SECONDS`（默认 `1800`）；调度 Worker 按租户执行通知外发、自动化扫描、审批超时与漂移巡检，`/healthz` 暴露 `scheduler` 状态与循环计数，`/metrics` 提供 `aiis_scheduler_running`/`aiis_scheduler_loops_total`/`aiis_feature_enabled`；备份/预留期维护循环使用 `maintenance:global` 全局锁避免多实例重复。
+- 安全响应头与密钥引用：Console/Admin API 写请求校验 Origin/Referer 同源（跨站 403 `CSRF_FAILED`，配合 SameSite=Lax），统一返回 nosniff/X-Frame-Options/Referrer-Policy/Permissions-Policy/COOP/CSP（生产追加 HSTS）；`env:` 以外的 `vault:/kms:/secret:` 引用在当前未配置解析器时 fail-closed 并告警（KMS/Vault 接入见 P9-SEC-01）。
 - 业务关停开关（默认均为 `true`）：`FEATURE_FORMS_ENABLED`（托管表单与附件）、`FEATURE_DASHBOARDS_ENABLED`（看板）、`FEATURE_AI_ENABLED`（AI 问答/Agent）、`FEATURE_CALLBACKS_ENABLED`（平台回调）、`FEATURE_IMPORTS_ENABLED`（初始导入）、`FEATURE_COMPLIANCE_ENABLED`（数据请求/备份恢复 API）、`FEATURE_PACK_LIFECYCLE_ENABLED`（行业包生命周期写操作）、`FEATURE_WECOM_TEMPLATE_ENABLED`（企业微信模板导入向导）、`FEATURE_NOTIFICATIONS_ENABLED`（通知外发）；关闭后对应 HTTP 入口返回 503 `FEATURE_DISABLED`，`/healthz` 的 `features` 字段展示当前状态；通知开关仅暂停发件箱外发，重新开启后可补发。
 - 保留期清理：`RETENTION_ENABLED`（默认 `true`）、`AUDIT_LOG_RETENTION_DAYS`（默认 `180`，0=不删）、`JOB_RUN_RETENTION_DAYS`（默认 `90`，0=不删；清理无告警终态任务）、`SESSION_RETENTION_DAYS`（默认 `0`，仅清理已过期会话）、`RETENTION_BATCH_SIZE`（默认 `5000`）；维护循环在备份或保留期任一启用时启动，备份失败不影响清理，也可手动执行 `retention run`（有错误时返回非零退出码）。
 - 通知真实通道（可选，默认关闭走模拟）：`SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME`、`SMTP_PASSWORD_REF`、`SMTP_FROM`、`SMTP_STARTTLS`、`SMTP_USE_SSL`、`SMTP_TIMEOUT_SECONDS`、`SMS_API_URL`、`SMS_API_KEY_REF`、`SMS_SENDER`。
 - 安全与缓存相关开关（可选）：`REDIS_URL`（留空使用进程内缓存/限流）、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_REQUESTS`、`RATE_LIMIT_WINDOW_SECONDS`、`RATE_LIMIT_AUTH_REQUESTS`、`RATE_LIMIT_AUTH_WINDOW_SECONDS`、`API_ENCRYPTION_ENABLED`、`API_ENCRYPTION_KEY`（AES-256-GCM 载荷加密）、`SNAPSHOT_ENCRYPTION_KEY`（备份快照落盘加密）、`CALLBACK_MAX_SKEW_SECONDS`、`PLATFORM_RATE_LIMIT_RPS`、`PLATFORM_RATE_LIMIT_BURST`。
 - 自动备份与恢复：`BACKUP_ENABLED`（默认 `true`）、`BACKUP_INTERVAL_SECONDS`（默认 `86400`，≤0 关闭）、`BACKUP_RETENTION_DAYS`（默认 `30`，自动租户备份过期清理，0 永久保留）、`SNAPSHOT_DIR`（默认 `data/snapshots`，Docker Compose 挂载 `api_data:/app/data` 持久化）。恢复执行 `restore` 前会自动生成当前状态的 pre-restore 快照（返回 `pre_restore_snapshot_id`）；也可用 `tenant backup-all` / `tenant prune-snapshots` 手动批量备份与清理；生产环境未配置 `SNAPSHOT_ENCRYPTION_KEY` 时启动会记录告警日志。
 - 大模型相关开关：`LLM_PROVIDER`、`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`（或各供应商环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`）、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_RETRIES`、`LLM_API_VERSION`（Azure 默认 `2024-10-21`）、`LLM_CONFIG_KEY`（控制台密钥加密材料，缺省回退 `API_ENCRYPTION_KEY`/`SECRET_KEY`）；管理后台 `/console/llm` 保存的配置优先于以上环境变量。
-- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器与 HTTP 网关真实巡检、P7-ADP-06 企业微信模板导入向导、控制面保留期清理、业务关停开关、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护）与 22 个国内外主流大模型适配及 Console 配置（644 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。
+- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器与 HTTP 网关真实巡检（核心/可选分节容错与按需 records）、P7-ADP-06 企业微信模板导入向导、控制面保留期清理、业务关停开关、生产调度 Worker 与全局锁、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护/CSRF Origin/安全响应头/密钥 fail-closed）与 22 个国内外主流大模型适配及 Console 配置（687 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。生产化与商业化后续任务（P9-A/B/C）见 dev 分支 `docs/开发任务规划.md` 第 11 节。
 
 ## 项目宠物 · 垒垒（Leilei）
 
@@ -421,6 +424,7 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   - [`03-流程表单通知审批与工具网关.md`](docs/详细功能设计/03-流程表单通知审批与工具网关.md)：表单与写回闸门、状态机、自动化、通知、审批、工具网关 S1-S10、服务托管页面与 Console API
   - [`04-Agent看板安全测试与7个行业包配置开发.md`](docs/详细功能设计/04-Agent看板安全测试与7个行业包配置开发.md)：Agent 运行时、看板与查询、安全合规、测试验收、7 包配置开发
 - [`docs/运维手册.md`](docs/运维手册.md)：部署、监控巡检、备份恢复、升级/切换/回滚演练与故障处置 runbook
+- P9 生产化与商业化任务规划（真实平台/调度高可用/可观测性/安全合规/计费配额/LLM 治理/业务闭环/行业包生态）：见 dev 分支 `docs/开发任务规划.md` 第 11 节
 - 关联仓库：[`../ai-industry`](../ai-industry)（自建版：Laravel + Filament + Vue3 H5 + PostgreSQL）
 
 ## 开源许可

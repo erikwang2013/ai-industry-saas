@@ -13,7 +13,7 @@ import app.models  # noqa: F401
 from app.adapters import dingtalk as dingtalk_mod
 from app.adapters import feishu_gateway as feishu_mod
 from app.adapters import wecom_gateway as wecom_mod
-from app.adapters.base import AdapterContext, PlatformError
+from app.adapters.base import AdapterContext, PlatformError, TableRef
 from app.adapters.dingtalk import DingTalkAdapter, HttpDingTalkGateway, InMemoryDingTalkGateway
 from app.adapters.feishu import FeishuAdapter
 from app.adapters.feishu_gateway import HttpFeishuGateway, InMemoryFeishuGateway
@@ -29,6 +29,7 @@ from test_manifest import write_pack
 SNAPSHOT_KEYS = {
     "namespace", "tables", "views", "forms", "permissions", "messages",
     "approvals", "users", "departments", "automations", "dashboards", "callback_url",
+    "errors",
 }
 PLATFORMS = ("dingtalk", "feishu", "wecom")
 TOKEN_PATHS = {
@@ -60,11 +61,56 @@ FAILURE_CASES = (
     ("tables", "timeout", "PLATFORM_OPERATION_FAILED"),
     ("fields", 500, "PLATFORM_OPERATION_FAILED"),
     ("records", "bad-json", "PLATFORM_OPERATION_FAILED"),
-    ("views", 429, "PLATFORM_RATE_LIMITED"),
-    ("forms", 404, "NOT_FOUND"),
-    ("permissions", 500, "PLATFORM_OPERATION_FAILED"),
 )
-ADAPTER_CLASSES = {"dingtalk": DingTalkAdapter, "feishu": FeishuAdapter, "wecom": WeComAdapter}
+OPTIONAL_FAILURE_CASES = (
+    ("views", 500, "PLATFORM_OPERATION_FAILED"),
+    ("forms", 429, "PLATFORM_RATE_LIMITED"),
+    ("permissions", "bad-json", "PLATFORM_OPERATION_FAILED"),
+    ("users", 429, "PLATFORM_RATE_LIMITED"),
+    ("departments", 500, "PLATFORM_OPERATION_FAILED"),
+    ("automations", "bad-json", "PLATFORM_OPERATION_FAILED"),
+    ("dashboards", "timeout", "PLATFORM_OPERATION_FAILED"),
+    ("approvals", 429, "PLATFORM_RATE_LIMITED"),
+)
+
+
+def _optional_paths(kind: str) -> dict[str, tuple[str, ...]]:
+    if kind == "dingtalk":
+        return {
+            "views": ("/v1.0/aiTable/tables/t1/views",),
+            "forms": ("/v1.0/aiTable/tables/t1/forms",),
+            "permissions": ("/v1.0/aiTable/resources/t1/permissions",),
+            "users": ("/v1.0/contact/users",),
+            "departments": ("/v1.0/contact/departments",),
+            "automations": ("/v1.0/automation/flows",),
+            "dashboards": ("/v1.0/dashboard/dashboards",),
+            "approvals": ("/v1.0/workflow/processInstances",),
+        }
+    if kind == "feishu":
+        base = "/open-apis/bitable/v1/apps/feishu_app"
+        return {
+            "views": (f"{base}/tables/t1/views",),
+            "forms": (f"{base}/tables/t1/forms",),
+            "permissions": (f"{base}/resources/t1/permissions",),
+            "users": ("/open-apis/contact/v3/users",),
+            "departments": ("/open-apis/contact/v3/departments",),
+            "automations": ("/open-apis/automation/v1/flows",),
+            "dashboards": ("/open-apis/dashboard/v1/dashboards",),
+            "approvals": ("/open-apis/approval/v4/instances",),
+        }
+    return {
+        "views": ("/cgi-bin/wedoc/smartsheet/views",),
+        "forms": ("/cgi-bin/wedoc/smartsheet/forms",),
+        "permissions": ("/cgi-bin/wedoc/smartsheet/resources/t1/permissions",),
+        "users": ("/cgi-bin/user/list",),
+        "departments": ("/cgi-bin/department/list",),
+        "automations": ("/cgi-bin/automation/flows",),
+        "dashboards": ("/cgi-bin/dashboard/dashboards",),
+        "approvals": ("/cgi-bin/oa/applyevent",),
+    }
+
+
+ADAPTER_CLASSES ={"dingtalk": DingTalkAdapter, "feishu": FeishuAdapter, "wecom": WeComAdapter}
 
 
 def _json(payload: dict, status: int = 200) -> httpx.Response:
@@ -87,10 +133,14 @@ async def _run_structure(kind: str, handler, seen: list, expected: dict, adapter
     gateway = _gateway(kind, handler)
     ctx = AdapterContext(tenant_id=7, platform=kind)
     try:
-        snap = await gateway.inspect_assets(ctx)
+        default = await gateway.inspect_assets(ctx)
+        assert set(default) == SNAPSHOT_KEYS and default["errors"] == []
+        assert all(t["records"] == [] for t in default["tables"].values())
+        assert "records" not in seen
+        snap = await gateway.inspect_assets(ctx, include_records=True)
         _assert_snapshot(snap, kind)
         assert all((name, token) in seen for name, token in expected.items())
-        via_adapter = await adapter_cls(gateway=gateway).inspect_assets(ctx)
+        via_adapter = await adapter_cls(gateway=gateway).inspect_assets(ctx, include_records=True)
         assert via_adapter["namespace"] == [kind, 7]
         assert set(via_adapter["tables"]) == {"tbl_1", "tbl_2"}
     finally:
@@ -101,6 +151,7 @@ def _assert_snapshot(snap: dict, platform: str, tenant_id: int = 7) -> None:
     assert set(snap) == SNAPSHOT_KEYS
     assert snap["namespace"] == [platform, tenant_id]
     assert snap["messages"] == [] and snap["callback_url"] is None
+    assert snap["errors"] == []
     assert set(snap["tables"]) == {"tbl_1", "tbl_2"}
     t1 = snap["tables"]["tbl_1"]
     assert (t1["key"], t1["name"], t1["label"]) == ("orders", "订单", "订单表")
@@ -337,10 +388,113 @@ async def test_http_inspect_assets_failure_raises_platform_error(kind, section, 
     try:
         adapter = ADAPTER_CLASSES[kind](gateway=gateway)
         with pytest.raises(PlatformError) as exc:
-            await adapter.inspect_assets(AdapterContext(tenant_id=5, platform=kind))
+            await adapter.inspect_assets(AdapterContext(tenant_id=5, platform=kind),
+                                         include_records=True)
     finally:
         await gateway.aclose()
     assert exc.value.code == code
+
+
+@pytest.mark.parametrize("kind", PLATFORMS)
+@pytest.mark.parametrize("section,failure,code", OPTIONAL_FAILURE_CASES)
+async def test_http_inspect_assets_optional_failure_records_error(kind, section, failure, code):
+    failing_paths = _optional_paths(kind)[section]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == TOKEN_PATHS[kind]:
+            return _json(TOKEN_BODIES[kind])
+        if path == TABLES_PATHS[kind]:
+            return _json(TABLES_BODIES[kind])
+        if path in failing_paths:
+            if failure == "timeout":
+                raise httpx.ReadTimeout("timed out", request=request)
+            if failure == "bad-json":
+                return httpx.Response(200, text="not-json")
+            return httpx.Response(int(failure), json={"message": "failed"})
+        return _json({})
+
+    gateway = _gateway(kind, handler)
+    try:
+        adapter = ADAPTER_CLASSES[kind](gateway=gateway)
+        snap = await adapter.inspect_assets(AdapterContext(tenant_id=5, platform=kind))
+    finally:
+        await gateway.aclose()
+    assert set(snap) == SNAPSHOT_KEYS
+    assert snap["namespace"] == [kind, 5]
+    assert set(snap["tables"]) == {"t1"}
+    assert snap["tables"]["t1"]["records"] == []
+    assert snap["messages"] == [] and snap["callback_url"] is None
+    assert len(snap["errors"]) == 1
+    error = snap["errors"][0]
+    expected_table = "t1" if section in ("views", "forms", "permissions") else None
+    assert (error["section"], error["table_id"], error["code"]) == (section, expected_table, code)
+    assert error["message"]
+    if section == "views":
+        assert snap["views"] == {}
+    elif section == "forms":
+        assert snap["forms"] == {}
+    elif section == "permissions":
+        assert snap["permissions"] == {}
+
+
+@pytest.mark.parametrize("kind", PLATFORMS)
+async def test_http_inspect_assets_records_are_opt_in(kind):
+    record_calls: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path, params = request.url.path, request.url.params
+        if path == TOKEN_PATHS[kind]:
+            return _json(TOKEN_BODIES[kind])
+        if path == TABLES_PATHS[kind]:
+            if kind == "dingtalk":
+                return _json({"tables": [
+                    {"tableId": "tbl_1", "key": "orders", "name": "订单"},
+                    {"tableId": "tbl_2", "key": "base_notification_outbox", "name": "发件箱"},
+                ]})
+            if kind == "feishu":
+                return _json({"code": 0, "data": {"items": [
+                    {"table_id": "tbl_1", "key": "orders", "name": "订单"},
+                    {"table_id": "tbl_2", "key": "base_notification_outbox", "name": "发件箱"},
+                ]}})
+            return _json({"sheets": [
+                {"table_id": "tbl_1", "key": "orders", "name": "订单"},
+                {"table_id": "tbl_2", "key": "base_notification_outbox", "name": "发件箱"},
+            ]})
+        if path.endswith("/records"):
+            table_id = params.get("table_id") if kind == "wecom" else path.split("/")[-2]
+            record_calls.append((table_id, path))
+            status = "pending" if table_id == "tbl_2" else "sent"
+            if kind == "feishu":
+                return _json({"code": 0, "data": {"items": [
+                    {"record_id": f"rec_{table_id}", "fields": {"status": status}}]}})
+            return _json({"records": [
+                {"id": f"rec_{table_id}", "fields": {"status": status}}]})
+        return _json({})
+
+    gateway = _gateway(kind, handler)
+    ctx = AdapterContext(tenant_id=9, platform=kind)
+    try:
+        adapter = ADAPTER_CLASSES[kind](gateway=gateway)
+        default = await adapter.inspect_assets(ctx)
+        assert record_calls == []
+        assert {t["key"] for t in default["tables"].values()} == {
+            "orders", "base_notification_outbox"}
+        assert all(t["records"] == [] for t in default["tables"].values())
+
+        full = await adapter.inspect_assets(ctx, include_records=True)
+        assert [table_id for table_id, _ in record_calls] == ["tbl_1", "tbl_2"]
+        assert full["tables"]["tbl_1"]["records"][0]["id"] == "rec_tbl_1"
+        assert full["tables"]["tbl_2"]["records"][0]["fields"] == {"status": "pending"}
+
+        record_calls.clear()
+        scoped = await adapter.inspect_assets(
+            ctx, include_records=True, record_table_keys=("base_notification_outbox",))
+        assert [table_id for table_id, _ in record_calls] == ["tbl_2"]
+        assert scoped["tables"]["tbl_1"]["records"] == []
+        assert scoped["tables"]["tbl_2"]["records"][0]["id"] == "rec_tbl_2"
+    finally:
+        await gateway.aclose()
 
 
 @pytest.mark.parametrize("kind", PLATFORMS)
@@ -377,18 +531,27 @@ async def test_http_inspect_assets_pagination_is_bounded(kind):
 
 
 @pytest.mark.parametrize("kind", PLATFORMS)
-async def test_http_inspect_assets_auth_failure_propagates(kind):
+@pytest.mark.parametrize("section", ["tables", "fields", "records"])
+async def test_http_inspect_assets_auth_failure_propagates(kind, section):
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == TOKEN_PATHS[kind]:
+        path = request.url.path
+        if path == TOKEN_PATHS[kind]:
             return httpx.Response(200, json=TOKEN_BODIES[kind])
-        if request.url.path == TABLES_PATHS[kind]:
+        if section == "tables" and path == TABLES_PATHS[kind]:
             return AUTH_RESPONSES[kind]
-        return httpx.Response(500, json={"message": "unexpected"})
+        if section == "fields" and path.endswith("/fields"):
+            return AUTH_RESPONSES[kind]
+        if section == "records" and path.endswith("/records"):
+            return AUTH_RESPONSES[kind]
+        if path == TABLES_PATHS[kind]:
+            return _json(TABLES_BODIES[kind])
+        return _json({})
 
     gateway = _gateway(kind, handler)
     try:
         with pytest.raises(PlatformError) as exc:
-            await gateway.inspect_assets(AdapterContext(tenant_id=1, platform=kind))
+            await gateway.inspect_assets(AdapterContext(tenant_id=1, platform=kind),
+                                         include_records=True)
         assert exc.value.code == "PLATFORM_AUTH_FAILED"
     finally:
         await gateway.aclose()
@@ -445,10 +608,18 @@ async def test_http_gateway_inspect_assets_drift_and_health_integration(tmp_path
         assert activated["status"] == "succeeded"
         db.expire_all()
 
-        fail = {"on": False}
+        fault = {"mode": None}
+        record_requests: list[str] = []
 
         async def proxy(request: httpx.Request) -> httpx.Response:
-            if fail["on"]:
+            path = request.url.path
+            if path.endswith("/records"):
+                record_requests.append(
+                    request.url.params.get("table_id") if kind == "wecom" else path.split("/")[-2])
+            mode = fault["mode"]
+            if mode == "all":
+                return httpx.Response(500, json={"message": "platform down"})
+            if mode in ("views", "fields") and path.endswith(f"/{mode}"):
                 return httpx.Response(500, json={"message": "platform down"})
             body = json.loads(request.content) if request.content else None
             params = dict(request.url.params)
@@ -471,10 +642,58 @@ async def test_http_gateway_inspect_assets_drift_and_health_integration(tmp_path
         health_engine = PackEngine(db, adapter_factory=lambda _p: http_adapter)
         op_health = await health_engine.operation_health(op["operation_id"])
         assert op_health["ok"] is True, op_health["issues"]
+        assert op_health["partial"] is False and op_health["inspection_errors"] == []
         health = await health_engine.health(tenant_id)
         assert health["ok"] is True, health["issues"]
+        assert record_requests == []  # drift/health never fetch records
 
-        fail["on"] = True
+        ctx = AdapterContext(tenant_id=tenant_id, platform=kind)
+        memory_snap = await memory_adapter.inspect_assets(ctx)
+        outbox_tid, outbox_info = next(
+            (tid, t) for tid, t in memory_snap["tables"].items()
+            if t["key"] == "base_notification_outbox")
+        outbox_ref = TableRef(table_id=outbox_tid, name=outbox_info["name"],
+                              key=outbox_info["key"])
+        await memory_adapter.create_record(ctx, outbox_ref, {"status": "pending"})
+        await memory_adapter.create_record(ctx, outbox_ref, {"status": "failed"})
+        reconcile = await DriftService(db, adapter_factory=lambda _p: http_adapter).reconcile(
+            tenant_id, persist=False)
+        assert reconcile["ok"] is True, reconcile["issues"]
+        assert reconcile["counts"]["pending_notifications"] == 1
+        assert reconcile["counts"]["failed_notifications"] == 1
+        assert record_requests == [outbox_tid]
+
+        record_requests.clear()
+        fault["mode"] = "views"
+        drift_partial = await DriftService(
+            db, adapter_factory=lambda _p: http_adapter).inspect_drift(tenant_id, persist=False)
+        op_partial = await health_engine.operation_health(op["operation_id"])
+        health_partial = await health_engine.health(tenant_id)
+        assert drift_partial["ok"] is False and drift_partial["drift"] is True
+        codes = {issue["code"] for issue in drift_partial["issues"]}
+        assert codes == {"ADAPTER_INSPECTION_PARTIAL"}, codes
+        warning = drift_partial["issues"][0]
+        assert warning["severity"] == "warning" and "views" in warning["repair"]["sections"]
+        for report in (op_partial, health_partial):
+            report_codes = {issue["code"] for issue in report["issues"]}
+            assert report_codes == {"ADAPTER_INSPECTION_PARTIAL"}, report_codes
+            assert report["partial"] is True
+            assert any(err["section"] == "views" for err in report["inspection_errors"])
+            assert report["ok"] is True, report["issues"]
+        assert health_partial["health"]["partial"] is True
+
+        fault["mode"] = "fields"
+        drift_fields = await DriftService(
+            db, adapter_factory=lambda _p: http_adapter).inspect_drift(tenant_id, persist=False)
+        op_fields = await health_engine.operation_health(op["operation_id"])
+        health_fields = await health_engine.health(tenant_id)
+        for report in (drift_fields, op_fields, health_fields):
+            report_codes = {issue["code"] for issue in report["issues"]}
+            assert report["ok"] is False
+            assert "ADAPTER_INSPECTION_FAILED" in report_codes, report_codes
+            assert "ASSET_MISSING_ON_PLATFORM" not in report_codes
+
+        fault["mode"] = "all"
         drift_fail = await DriftService(db, adapter_factory=lambda _p: http_adapter).inspect_drift(
             tenant_id, persist=False)
         op_fail = await health_engine.operation_health(op["operation_id"])

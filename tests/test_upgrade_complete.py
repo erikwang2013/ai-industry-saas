@@ -167,7 +167,7 @@ async def test_upgrade_updates_field_metadata_and_rollback_resurrects_resources(
     assert (await engine.operation_health(preview["operation_id"]))["ok"] is True
     assert (await engine.health(tenant.id))["ok"] is True
 
-    info1 = await adapter.inspect_assets(ctx)
+    info1 = await adapter.inspect_assets(ctx, include_records=True)
     title1 = field_in(info1, "test_project", "title")
     assert title1["field_id"] == old_title["field_id"]
     assert title1["name"] == "标题v2" and title1["label"] == "标题v2"
@@ -211,7 +211,7 @@ async def test_upgrade_updates_field_metadata_and_rollback_resurrects_resources(
     assert op.migration_log[-1]["step"] == "rollback"
     assert {"restore_fields", "resurrect"} <= {e.get("step") for e in op.migration_log}
 
-    info2 = await adapter.inspect_assets(ctx)
+    info2 = await adapter.inspect_assets(ctx, include_records=True)
     title2 = field_in(info2, "test_project", "title")
     assert title2["field_id"] == old_title["field_id"]
     assert (title2["name"], title2["label"], title2["required"], title2["options"], title2["meta"]) == \

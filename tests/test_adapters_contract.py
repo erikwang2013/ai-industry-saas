@@ -395,8 +395,15 @@ async def test_memory_inspect_assets_reflects_state(ctx):
     await memory.send_card(ctx, "u001", "tpl", {"a": 1})
 
     snap = await memory.inspect_assets(ctx)
-    assert snap["callback_url"] == "https://example.com/cb"
+    assert snap["errors"] == []
+    assert snap["tables"][ref.table_id]["records"] == []
+    snap = await memory.inspect_assets(ctx, include_records=True)
     assert snap["tables"][ref.table_id]["records"][0].id == rec.id
+    scoped = await memory.inspect_assets(ctx, record_table_keys=("other",))
+    assert scoped["tables"][ref.table_id]["records"] == []
+    scoped = await memory.inspect_assets(ctx, record_table_keys=(ref.key,))
+    assert scoped["tables"][ref.table_id]["records"][0].id == rec.id
+    assert snap["callback_url"] == "https://example.com/cb"
     assert snap["permissions"][ref.table_id]["R1"]["permissions"] == ["read"]
     assert snap["automations"][auto["automation_id"]]["enabled"] is True
     assert len(snap["messages"]) == 1
