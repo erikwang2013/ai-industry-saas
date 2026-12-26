@@ -41,7 +41,8 @@ from app.v1.console_wecom import register_console_wecom_routes
 from app.v1.llm_config import register_console_llm_routes
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
-from app.observability import configure_logging
+from app.metrics import render_metrics
+from app.observability import configure_logging, parse_traceparent
 from app.feature_switches import disabled_feature_for_request, feature_status
 from app.models import ConsoleSession, ConsoleUser, PackOperationRecord, PackRegistry, Tenant
 from app.security import ensure_bootstrap_admin, hash_token
@@ -180,7 +181,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         started = time.perf_counter()
         # 链路标识贯穿日志/审计/错误封包；沿用上游 X-Request-ID，缺失时生成新值。
         rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        trace_id = parse_traceparent(request.headers.get("traceparent")) or uuid.uuid4().hex
         request.state.request_id = rid
+        request.state.trace_id = trace_id
         production = settings.app_env == "production"
         path = request.url.path
         # Console / Admin API 使用 Cookie 会话：拒绝跨站 Origin/Referer 的写请求（配合 SameSite=Lax）。
@@ -189,7 +192,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         ) and not _same_origin_request(request):
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
-            headers = _with_security_headers({"X-Request-ID": rid}, production=production)
+            headers = _with_security_headers(
+                {"X-Request-ID": rid, "X-Trace-ID": trace_id}, production=production,
+            )
             if path.startswith("/admin/api"):
                 return JSONResponse(
                     status_code=403,
@@ -228,7 +233,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                     status_code=429,
                     content=error_envelope(ErrorCode.RATE_LIMITED, "请求过于频繁，请稍后再试", rid),
                     headers=_with_security_headers(
-                        {"Retry-After": str(result.retry_after), "X-Request-ID": rid},
+                        {"Retry-After": str(result.retry_after), "X-Request-ID": rid,
+                         "X-Trace-ID": trace_id},
                         production=production,
                     ),
                 )
@@ -237,7 +243,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
             headers = _with_security_headers(
-                {"X-Request-ID": rid, "Retry-After": "60"}, production=production,
+                {"X-Request-ID": rid, "X-Trace-ID": trace_id, "Retry-After": "60"},
+                production=production,
             )
             if path.startswith(("/api/", "/admin/api/")):
                 return JSONResponse(
@@ -272,13 +279,14 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             app.state.metrics["http_errors_total"] += 1
         if settings.log_requests:
             logger.info(
-                "http_request method=%s path=%s status=%s duration_ms=%.2f",
-                request.method, path, response.status_code, duration * 1000.0,
-                extra={"event": "http_request", "request_id": rid, "method": request.method,
-                       "path": path, "status": response.status_code,
+                "http_request method=%s path=%s status=%s duration_ms=%.2f trace_id=%s",
+                request.method, path, response.status_code, duration * 1000.0, trace_id,
+                extra={"event": "http_request", "request_id": rid, "trace_id": trace_id,
+                       "method": request.method, "path": path, "status": response.status_code,
                        "duration_ms": round(duration * 1000.0, 2)},
             )
         response.headers["X-Request-ID"] = rid
+        response.headers["X-Trace-ID"] = trace_id
         for key, value in _security_headers(production).items():
             if key not in response.headers:
                 response.headers[key] = value
@@ -351,11 +359,17 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
         rid = get_request_id(request)
-        logger.exception("unhandled error request_id=%s path=%s", rid, request.url.path)
+        trace_id = getattr(request.state, "trace_id", None)
+        logger.exception(
+            "unhandled error request_id=%s trace_id=%s path=%s", rid, trace_id, request.url.path,
+        )
+        headers = {"X-Request-ID": rid or ""}
+        if trace_id:
+            headers["X-Trace-ID"] = trace_id
         return JSONResponse(
             status_code=500,
             content=error_envelope(ErrorCode.INTERNAL_ERROR, "服务器内部错误", rid),
-            headers={"X-Request-ID": rid or ""},
+            headers=headers,
         )
 
     from app.v1.api.approvals import router as approvals_router
@@ -454,57 +468,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
 
     @app.get("/metrics")
     def metrics(request: Request, db: Session = Depends(get_db)):
-        m = request.app.state.metrics
-        lines = [
-            "# HELP aiis_up Service up indicator",
-            "# TYPE aiis_up gauge",
-            "aiis_up 1",
-            "# HELP aiis_http_requests_total Total HTTP requests handled",
-            "# TYPE aiis_http_requests_total counter",
-            f"aiis_http_requests_total {m.get('http_requests_total', 0)}",
-            "# HELP aiis_http_errors_total Total HTTP responses with status >= 400",
-            "# TYPE aiis_http_errors_total counter",
-            f"aiis_http_errors_total {m.get('http_errors_total', 0)}",
-            "# HELP aiis_http_request_duration_seconds_sum Total HTTP request duration in seconds",
-            "# TYPE aiis_http_request_duration_seconds_sum counter",
-            f"aiis_http_request_duration_seconds_sum {m.get('http_request_duration_seconds_sum', 0.0):.6f}",
-            "# HELP aiis_http_request_duration_seconds_count Total timed HTTP requests",
-            "# TYPE aiis_http_request_duration_seconds_count counter",
-            f"aiis_http_request_duration_seconds_count {m.get('http_request_duration_seconds_count', 0)}",
-        ]
-        try:
-            lines += [
-                "# HELP aiis_tenants_total Tenants in runtime DB",
-                "# TYPE aiis_tenants_total gauge",
-                f"aiis_tenants_total {db.query(Tenant).count()}",
-                "# HELP aiis_packs_published_total Published packs",
-                "# TYPE aiis_packs_published_total gauge",
-                f"aiis_packs_published_total {db.query(PackRegistry).filter(PackRegistry.status == 'published').count()}",
-                "# HELP aiis_pack_operations_total Pack operations recorded",
-                "# TYPE aiis_pack_operations_total gauge",
-                f"aiis_pack_operations_total {db.query(PackOperationRecord).count()}",
-            ]
-        except Exception:
-            logger.warning("metrics db query failed", exc_info=True)
-        lines += [
-            "# HELP aiis_feature_enabled Business feature switch state (1 enabled, 0 disabled)",
-            "# TYPE aiis_feature_enabled gauge",
-        ]
-        for name, enabled in feature_status(get_settings_from_app(request)).items():
-            lines.append(f'aiis_feature_enabled{{feature="{name}"}} {1 if enabled else 0}')
-        from app.v1.scheduler_runner import get_scheduler_status
-
-        scheduler = get_scheduler_status(request.app)
-        lines += [
-            "# HELP aiis_scheduler_running Scheduler loop running indicator",
-            "# TYPE aiis_scheduler_running gauge",
-            f"aiis_scheduler_running {1 if scheduler.get('running') else 0}",
-            "# HELP aiis_scheduler_loops_total Scheduler cycles executed",
-            "# TYPE aiis_scheduler_loops_total counter",
-            f"aiis_scheduler_loops_total {int(scheduler.get('loops') or 0)}",
-        ]
         return PlainTextResponse(
-            "\n".join(lines) + "\n",
+            render_metrics(request, db),
             media_type="text/plain; version=0.0.4; charset=utf-8",
         )
 
