@@ -86,6 +86,13 @@
 - **备份与校验**：`backup_control_plane` 在维护锁内自动备份控制面库并按保留期清理；`db verify --input` 支持 SQLite `integrity_check` 与 PostgreSQL `pg_restore --list`；租户备份/控制面备份/保留期清理失败互相隔离。
 - **CI 与缺陷修复**：quality（compileall/ruff/pip check）、test（PostgreSQL 16 + Redis 7 + 覆盖率门禁 80%）、docker 构建冒烟；修复 `console_admin` 未导入 `IntegrityError`（并发用户名冲突会抛 NameError 而非 409）及 `test_write_gate` 恒真断言；新增 `test_p9_baseline.py`、`test_integration_services.py`，全量 **721 passed**；P9 任务规划新增 P9-ARCH-01/P9-OPS-05/P9-QA-02 并更新 Gate M9-PROD。
 
+### 1.10 P9 生产化第一批交付与测试基线（v2.7.0）
+
+- **调度队列**：`erik_scheduler_task` + Alembic 0005、去重入队、租户并发、租约/心跳、超时隔离、指数退避重试、死信 alert、历史/重跑 CLI/API、终态清理；测试 `tests/test_scheduler_queue.py`、`tests/test_scheduler_task_retention.py`。
+- **Console 与合规**：`/console/account`、`/console/users` 页面；审计导出 JSON/CSV + PII 脱敏 + SHA-256 + 导出审计、合规报告、字段分级；测试 `tests/test_console_account_pages.py`、`tests/test_compliance_audit.py`、`tests/test_tenant_isolation_hosted.py`。
+- **可观测性与部署**：`app/metrics.py`、traceparent/X-Trace-ID、`deploy/monitoring/` 告警/Grafana；`deploy/k8s/` 安全清单、`scripts/migration_guard.py`；CI Bandit/pip-audit/Trivy/CycloneDX SBOM 与 `release.yml`；`cryptography==51.0.1`；测试 `tests/test_observability_baseline.py`、`tests/test_deploy_manifests.py`、`tests/test_migration_guard.py`。
+- **验收结果**：全量测试 **780 passed, 2 skipped**（本地；PostgreSQL/Redis 集成测试在 CI 运行），覆盖率 **84.72%**（80% 门禁通过）；隐藏水印与 ruff 通过；迁移链 0001→0005 单链单 head。
+
 ## 2. 看板与查询服务
 
 - 行业包 `dashboards.yaml` 定义（同自建版 DSL：widgets/type/query group_by/aggregates/filters/order/limit/drilldown）。
