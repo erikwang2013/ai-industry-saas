@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Usage · ai-industry-saas — Using this site and the system</title>
-<meta name="description" content="ai-industry-saas usage (v2.7.0): site navigation, search, language switch, image lightbox, project pet; plus system roles, onboarding INIT1-9, writes/notifications/approvals, same-pack upgrade IP7, controlled switch SW1-10, overrides B20, Console pages, business kill switches and retention cleanup, WeCom template import wizard, production scheduler and security hardening, APIs/CLI and versioned directories (app/v1).">
+<meta name="description" content="ai-industry-saas usage (v2.8.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches and one-click installation.">
 <meta name="keywords" content="ai-industry-saas usage, site search, language switch, image zoom, project pet, industry onboarding, same-pack upgrade, controlled switch, overrides, Console, API, CLI, app/v1">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:title" content="Usage · ai-industry-saas — Using this site and the system">
-<meta property="og:description" content="ai-industry-saas usage (v2.7.0): site navigation, search, language switch, image lightbox, project pet; plus system roles, onboarding INIT1-9, writes/notifications/approvals, same-pack upgrade IP7, controlled switch SW1-10, overrides B20, Console pages, business kill switches and retention cleanup, WeCom template import wizard, production scheduler and security hardening, APIs/CLI and versioned directories (app/v1).">
+<meta property="og:description" content="ai-industry-saas usage (v2.8.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches and one-click installation.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/usage.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Usage · ai-industry-saas — Using this site and the system">
-<meta name="twitter:description" content="ai-industry-saas usage (v2.7.0): site navigation, search, language switch, image lightbox, project pet; plus system roles, onboarding INIT1-9, writes/notifications/approvals, same-pack upgrade IP7, controlled switch SW1-10, overrides B20, Console pages, business kill switches and retention cleanup, WeCom template import wizard, production scheduler and security hardening, APIs/CLI and versioned directories (app/v1).">
+<meta name="twitter:description" content="ai-industry-saas usage (v2.8.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches and one-click installation.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Usage · ai-industry-saas — Using this site and the system",
-  "description": "ai-industry-saas usage (v2.7.0): site navigation, search, language switch, image lightbox, project pet; plus system roles, onboarding INIT1-9, writes/notifications/approvals, same-pack upgrade IP7, controlled switch SW1-10, overrides B20, Console pages, business kill switches and retention cleanup, WeCom template import wizard, production scheduler and security hardening, APIs/CLI and versioned directories (app/v1).",
+  "description": "ai-industry-saas usage (v2.8.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches and one-click installation.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/usage.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -78,7 +78,7 @@
   <div class="container">
     <p class="eyebrow">USAGE</p>
     <h1>How to use this site,<br>and how the system works</h1>
-    <p class="lead">On this site: navigation, search (/ or Ctrl+K), language switch, image lightbox zoom, project pet interaction, back-to-top and donations. The system usage section follows the current implementation (v2.7.0: P0-P4 core, 7 industry packs, three-platform adapters, security hardening and 22 international/Chinese LLM providers with Console configuration; API prefixes <code>/api/v1</code> and <code>/admin/api/v1</code>, business directory <code>app/v1/</code>); real platform sandboxes and production LLM integration remain pending, while LLM endpoints and keys can be configured in Console <code>/console/llm</code>.</p>
+    <p class="lead">On this site: navigation, search (/ or Ctrl+K), language switch, image lightbox zoom, project pet interaction, back-to-top and donations. The system usage section follows the current release (v2.8.0: universal base + 7 industry packs, three-platform adapters, 22 international/Chinese LLM providers, runtime switches, scheduler queue and observability; API prefixes <code>/api/v1</code> and <code>/admin/api/v1</code>); LLM endpoints and keys can be configured in Console <code>/console/llm</code>.</p>
     <div class="doc-actions">
       <a class="btn" href="install.html">Installation</a>
       <a class="btn btn--ghost" href="features.html">Features</a>
@@ -87,7 +87,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>Current implementation v2.7.0: the default <code>ADAPTER_MODE=memory</code> runs onboarding, initial import, upgrade, switch, overrides, backup restore and drift inspection end to end; real platform entries await sandbox integration; 22 international/Chinese LLM presets are built in and configurable in the Console. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>Current implementation v2.8.0: the default <code>ADAPTER_MODE=memory</code> runs onboarding, initial import, upgrade, switch, overrides, backup restore and drift inspection end to end; 22 international/Chinese LLM presets are built in and configurable in the Console. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
 <article class="doc">
 
 <h2 id="site">1. Using this site</h2>
@@ -95,7 +95,7 @@
 <thead><tr><th>Feature</th><th>How to use</th></tr></thead>
 <tbody>
 <tr><td><strong>Navigation</strong></td><td>Home / Introduction / Features / Releases / Installation / Usage; on mobile tap the top-right button to open the menu.</td></tr>
-<tr><td><strong>Site search</strong></td><td>Click Search or press / or Ctrl/⌘+K; type Chinese or English keywords or codes (B1-B20, INIT1, SW1, CONS, v2.7.0); ↑↓ to select, Enter to open, Esc to close. zh and en indexes are separate.</td></tr>
+<tr><td><strong>Site search</strong></td><td>Click Search or press / or Ctrl/⌘+K; type Chinese or English keywords or codes (B1-B20, INIT1, SW1, CONS, v2.8.0); ↑↓ to select, Enter to open, Esc to close. zh and en indexes are separate.</td></tr>
 <tr><td><strong>Language switch</strong></td><td>Use EN / 中文 in the header to switch to the same page in the other language; diagrams, Open Graph images and pet files each have separate zh and en copies (assets/img/zh and assets/img/en).</td></tr>
 <tr><td><strong>Image lightbox</strong></td><td>Click any image (diagrams, pack chart, pet states, expression thumbnails, donate QR) to open the lightbox; click the image or use +/− buttons / wheel to zoom (100%-400%); drag to pan when zoomed; 1:1 resets; Esc or × closes.</td></tr>
 <tr><td><strong>Project pet</strong></td><td>Click "Another expression" in the hero to cycle; the pet section has five state cards and twelve expressions; click a thumbnail to enlarge, click its name to switch the stage; the bottom-right back-to-top button is Leilei (image only, no text).</td></tr>
@@ -114,7 +114,7 @@
 <tr><td><strong>AI Agent</strong></td><td>Scheduler / platform callbacks / bot / Q&amp;A page</td><td>Tool allowlist, schema validation, write allowlist and human gates; B13 runs and human feedback.</td></tr>
 </tbody>
 </table>
-<p>Console (including audit, platform credentials, job alerts, initial import, Agent runs and dashboard/Q&amp;A insights), hosted pages and REST APIs are implemented today (v2.7.0); real platform entries (native cards / forms / approvals / bots) will be enabled after live sandbox integration.</p>
+<p>Console (including audit, platform credentials, job alerts, initial import, Agent runs and dashboard/Q&amp;A insights), hosted pages and REST APIs are implemented today (v2.8.0); real platform entries (native cards / forms / approvals / bots) will be enabled after live sandbox integration.</p>
 
 <h2 id="onboarding">3. Tenant onboarding and industry selection (INIT1-INIT9)</h2>
 <ol>
@@ -196,7 +196,6 @@
   <li><strong>Scheduled worker</strong>: <code>SCHEDULER_ENABLED</code> (default on), <code>SCHEDULER_INTERVAL_SECONDS</code> (default 0 falls back to <code>SCHEDULER_SCAN_INTERVAL_MINUTES</code>, default 10 minutes), <code>SCHEDULER_LOCK_TTL_SECONDS</code> (default 1800); each cycle runs per-tenant notification dispatch, automation scans, approval timeout checks and drift inspection; see <code>/healthz</code> <code>scheduler</code> and <code>/metrics</code> <code>aiis_scheduler_running</code>/<code>aiis_scheduler_loops_total</code>/<code>aiis_feature_enabled</code>. Global JobRunState locks prevent duplicate multi-instance execution; backup/retention maintenance has its own global lock.</li>
   <li><strong>Inspection resilience</strong>: core section failures report <code>ADAPTER_INSPECTION_FAILED</code>; optional section failures are recorded in snapshot <code>errors</code> and Drift/health reports <code>ADAPTER_INSPECTION_PARTIAL</code>; regular inspection no longer fetches all records, only outbox records for reconcile.</li>
   <li><strong>Security hardening</strong>: Console/Admin API writes enforce Origin/Referer same-origin checks (cross-site 403 <code>CSRF_FAILED</code> with SameSite=Lax); unified security headers (HSTS in production); <code>vault:/kms:/secret:</code> secret references fail closed when no resolver is configured instead of being used as raw keys.</li>
-  <li><strong>Next plan</strong>: P9 production/commercial tasks are in section 11 of the dev task plan (real platforms/scheduler HA/observability/security/billing/LLM governance/business APIs/ecosystem).</li>
 </ul>
 <h2 id="gapfill">7.4 Credentials runtime, account security and hosted loop </h2>
 <ul>
@@ -205,25 +204,28 @@
   <li><strong>Account security APIs</strong>: <code>POST /admin/api/v1/auth/change-password</code>, <code>GET /admin/api/v1/auth/sessions</code>, <code>POST /admin/api/v1/auth/revoke-sessions</code>; platform-admin <code>/admin/api/v1/console-users</code> create/list/update/disable users.</li>
   <li><strong>Hosted messages/approvals</strong>: <code>GET /messages/{tenant_code}</code>, <code>GET /api/v1/notifications</code>, <code>POST /api/v1/notifications/{id}/read</code>, <code>GET/PUT /api/v1/me/notification-preferences</code>, <code>GET /api/v1/approvals/{business_type}/{business_id}</code>, <code>POST /api/v1/approvals/{business_type}/{business_id}/{action}</code>.</li>
 </ul>
-<h2 id="baseline">7.5 Production baseline, release gates and backup verification (v2.6.3)</h2>
+<h2 id="baseline">7.5 Production baseline, backup and permissions</h2>
 <ul>
   <li><strong>Production config</strong>: with <code>APP_ENV=production</code> startup requires a strong <code>SECRET_KEY</code> (&gt;=16 chars, not default), non-default/non-numeric <code>BOOTSTRAP_ADMIN_PASSWORD</code>, <code>SNAPSHOT_ENCRYPTION_KEY</code> when automatic backups are enabled, and <code>API_ENCRYPTION_KEY</code> when <code>API_ENCRYPTION_ENABLED</code> is on; missing values fail startup.</li>
   <li><strong>Container &amp; Compose</strong>: the image runs as non-root <code>app</code>; <code>docker compose</code> requires explicit <code>POSTGRES_PASSWORD</code>/<code>SECRET_KEY</code>/<code>BOOTSTRAP_ADMIN_PASSWORD</code>/<code>SNAPSHOT_ENCRYPTION_KEY</code>/<code>REDIS_PASSWORD</code>; Redis enables <code>requirepass</code> + AOF with a persistent volume; production defaults to <code>LOG_FORMAT=json</code> and scheduled control-plane backup.</li>
-  <li><strong>Logs &amp; metrics</strong>: <code>LOG_LEVEL</code>/<code>LOG_FORMAT=text|json</code>/<code>LOG_REQUESTS</code>; JSON lines include <code>request_id/method/path/status/duration_ms</code>; <code>/healthz</code> returns <code>version</code>/<code>core_version</code>; <code>/metrics</code> exposes <code>aiis_http_request_duration_seconds_sum/count</code>.</li>
+  <li><strong>Backup and restore</strong>: <code>db backup --output</code>/<code>db verify --input</code>/<code>db backups --dir</code>; <code>db restore --input --target-url --confirm-restore [--allow-overwrite]</code> (SQLite atomic restore, PostgreSQL <code>pg_restore</code> + <code>PGPASSWORD</code>, non-empty target overwrite protection).</li>
   <li><strong>Platform gateway circuit breakers</strong>: <code>PLATFORM_CIRCUIT_BREAKER_THRESHOLD</code> (default 5), <code>PLATFORM_CIRCUIT_BREAKER_RECOVERY_SECONDS</code> (default 30); open calls return <code>PLATFORM_CIRCUIT_OPEN</code> (HTTP 503 + <code>Retry-After</code>).</li>
-  <li><strong>Control-plane backup</strong>: <code>db backup --output &lt;path&gt;</code>, <code>db verify --input &lt;path&gt;</code>; <code>CONTROL_PLANE_BACKUP_ENABLED</code>/<code>DIR</code>/<code>RETENTION_DAYS</code> run scheduled backup and retention pruning inside the maintenance lock.</li>
-  <li><strong>Quality gates</strong>: CI runs compileall, ruff syntax/undefined-name checks, pip check, pytest --cov 80% gate, PostgreSQL/Redis integration tests and Docker build smoke; 721 tests passing at that release.</li>
 </ul>
-<h2 id="p9sprint">7.6 P9 production sprint 1 operating notes (v2.7.0)</h2>
+<h2 id="v270">7.6 Scheduler queue, audit export and observability</h2>
 <ul>
   <li><strong>Scheduler task queue</strong>: <code>python -m app.cli scheduler tasks [--status dead] [--task-type drift] [--tenant-id N] [--limit 50] [--offset 0]</code> lists history; <code>scheduler retry &lt;task_id&gt;</code> reruns failed/dead tasks; admin APIs <code>GET /admin/api/v1/scheduler-tasks</code>, <code>POST /admin/api/v1/scheduler-tasks/{id}/retry</code> (platform admin only, audited). Environment: <code>SCHEDULER_TENANT_CONCURRENCY</code>, <code>SCHEDULER_MAX_ATTEMPTS</code>, <code>SCHEDULER_RETRY_BASE_SECONDS</code>, <code>SCHEDULER_TASK_TIMEOUT_SECONDS</code>, <code>SCHEDULER_TASK_LEASE_TTL_SECONDS</code>, <code>SCHEDULER_DEDUPE_BUCKET_SECONDS</code>.</li>
   <li><strong>Console account pages</strong>: <code>/console/account</code> password change/sessions/revoke other sessions; <code>/console/users</code> platform-admin member management (create/edit/disable/reset password with last-admin and self-disable protection).</li>
   <li><strong>Audit export and compliance report</strong>: <code>GET /admin/api/v1/audit-logs/export?format=json|csv&amp;tenant_id=&amp;date_from=&amp;date_to=&amp;action=&amp;result=&amp;limit=</code> (limit default 1000, max 5000; PII masked; JSON returns <code>export_sha256</code>, CSV includes UTF-8 BOM and <code>X-Export-SHA256</code>); <code>GET /admin/api/v1/compliance/report</code> summarizes audit/data requests/snapshots/retention.</li>
-  <li><strong>Tracing and monitoring</strong>: <code>traceparent</code> request header for W3C trace correlation, <code>X-Trace-ID</code> response header; <code>/metrics</code> adds build/process/job/snapshot/audit/scheduler timestamp metrics; Prometheus alert rules and Grafana dashboard in <code>deploy/monitoring/</code>.</li>
-  <li><strong>Deployment and release</strong>: K8s manifests in <code>deploy/k8s/</code> (replace Secret examples then <code>kubectl apply -k deploy/k8s</code>); run <code>python scripts/migration_guard.py check</code> and <code>alembic upgrade head</code> before migrations (expected head <code>0005</code>); CI security gates and <code>release.yml</code> release pipeline (GHCR/GitHub Release/SBOM).</li>
-  <li><strong>Test baseline</strong>: 782 tests (780 passed + 2 skipped locally without <code>AIIS_TEST_*</code>; 782 passed in CI with PostgreSQL 16/Redis 7), 84.72% coverage.</li>
+  <li><strong>Tracing and monitoring</strong>: <code>traceparent</code> request header for W3C trace correlation, <code>X-Trace-ID</code> response header; <code>/metrics</code> adds build/process/job/snapshot/audit/scheduler timestamp metrics; Prometheus alert rules and Grafana dashboard in <code>deploy/monitoring/</code>; K8s hardening manifests in <code>deploy/k8s/</code>.</li>
 </ul>
-<h2 id="api">8. APIs, CLI and directory versioning</h2>
+<h2 id="v280">7.7 Runtime switches, channel/automation ops and LLM cost governance (v2.8.0)</h2>
+<ul>
+  <li><strong>Runtime feature switches</strong>: Console <code>/console/switches</code> or APIs <code>GET/PUT/DELETE /admin/api/v1/feature-switches</code> (platform admin) override/restore the nine business switches with audit, effective without restart (2s cache TTL).</li>
+  <li><strong>Notification channels and automation rules</strong>: Console <code>/console/channels</code> shows channel health and failed outbox with single/batch replay; <code>/console/automations</code> lists and toggles automation rules (disabled rules are skipped by scheduler scans); corresponding Admin APIs enforce tenant isolation, roles and audit.</li>
+  <li><strong>LLM cost governance</strong>: <code>LLM_MONTHLY_TOKEN_BUDGET</code> (default 0 unlimited), <code>LLM_MONTHLY_COST_BUDGET_USD</code> (default 0.0 unlimited); <code>/metrics</code> exposes LLM request/token/cost/monthly/budget metrics; over-budget calls return <code>LLM_BUDGET_EXCEEDED</code>; counters are process-local and reset on restart.</li>
+  <li><strong>One-click installation</strong>: on Linux / macOS / WSL run <code>curl -fsSL https://raw.githubusercontent.com/erikwang2013/ai-industry-saas/main/install.sh | bash</code> or <code>./install.sh</code> in the repo; <code>./install.sh --docker</code> uses PostgreSQL 16 + Redis + API production mode; see the installation page and README tutorial.</li>
+</ul>
+<h2 id="api">8. APIs and CLI</h2>
 <ul>
   <li><strong>API versioning</strong>: service APIs under <code>/api/v1/*</code>, Console admin APIs under <code>/admin/api/v1/*</code> (constants in <code>app/constants.py</code>); <code>/healthz</code>, <code>/metrics</code>, Console pages and hosted HTML pages stay unversioned.</li>
   <li><strong>Console admin APIs (operations/compliance)</strong>: audit/credentials/jobs/Agent runs and insights, initial import, B16 data requests, tenant backup and restore, scheduler status via <code>/healthz</code> (<code>/admin/api/v1/audit-logs</code>, <code>/platform-credentials</code>, <code>/jobs</code>, <code>/tenants/{id}/agent-runs</code>, <code>/tenants/{id}/insights</code>, <code>/tenants/{id}/import/*</code>, <code>/tenants/{id}/data-requests</code>, <code>/tenants/{id}/backup</code>, <code>/snapshots/{id}/verify</code>, <code>/backup/{id}/restore-dry-run|restore</code>); LLM config <code>GET/PUT /admin/api/v1/llm-config</code>, <code>GET /admin/api/v1/llm-config/providers</code> (keys only return masked flags / <code>env:</code> references); WeCom template wizard <code>GET /admin/api/v1/tenants/{id}/wecom-template</code>, <code>GET .../export</code>, <code>POST .../validate</code>, <code>POST .../takeover</code>; account security <code>POST /admin/api/v1/auth/change-password</code>, <code>GET /admin/api/v1/auth/sessions</code>, <code>POST /admin/api/v1/auth/revoke-sessions</code>, <code>/admin/api/v1/console-users</code>; hosted messages/notifications/approvals APIs in 7.4.</li>
@@ -250,12 +252,12 @@
 </ul>
 
 <h2 id="faq">9. FAQ</h2>
-<h3>Can I install the server now?</h3><p>Yes. Follow the installation guide to create the venv and install dependencies, then run <code>.venv/bin/python -m app.cli serve</code> (SQLite + memory adapter by default; first start creates tables and admin <code>admin</code> / <code>admin123456</code>). 22 international/Chinese LLM presets are built in and configurable in Console <code>/console/llm</code> or via env vars; real platforms require credentials and P0 endpoint/signature verification.</p>
-<h3>How far along is the implementation?</h3><p>v2.7.0: P0-P4 core (base, flow framework, tool gateway / Agent / Q&amp;A, overrides / same-pack upgrade / controlled switch / archive cleanup / drift reconcile), 7 industry pack definitions and offline real-pack E2E, three-platform adapters with real HTTP gateway <code>inspect_assets</code> inspection, P7-ADP-06 WeCom template import wizard, nine business kill switches, control-plane retention cleanup, Console admin completion, INIT7 initial import, real notification channels, B16 data requests, restore execution, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections, CSRF/security headers/fail-closed secrets), production scheduler worker/lease heartbeat/CLI, runtime platform credential resolution, control-plane DB backup CLI, Console account security/user management APIs, hosted message center/notification preferences/approval APIs, partial-tolerant inspection with on-demand records, 22 international/Chinese LLM providers with Console <code>/console/llm</code> configuration, dashboard cache and performance/concurrency tests, production config fail-fast, non-root image and secure compose, JSON logs/request latency metrics, platform gateway circuit breakers, scheduled control-plane backup and <code>db verify</code>, CI quality gates with PostgreSQL/Redis integration tests, persistent scheduler task queue (0005), Console account/user pages, audit export/PII masking/compliance report, traceparent and Prometheus/Grafana monitoring assets, K8s security manifests/migration guard/CI security scans/SBOM/release pipeline, with 782 tests passing. Real platform sandboxes, production LLM integration, P6/P7 per-pack acceptance, penetration / live load testing and production launch remain pending.</p>
+<h3>Can I install the server now?</h3><p>Yes. Follow the installation guide to create the venv and install dependencies, then run <code>.venv/bin/python -m app.cli serve</code> (SQLite + memory adapter by default; first start creates tables and admin <code>admin</code> / <code>admin123456</code>). 22 international/Chinese LLM presets are built in and configurable in Console <code>/console/llm</code> or via env vars; real platforms require credentials and platform endpoint/signature verification.</p>
+<h3>How far along is the implementation?</h3><p>v2.8.0: universal base + 7 industry packs, three-platform adapters with <code>inspect_assets</code> inspection, onboarding/upgrade/switch/overrides, forms/notifications/approvals, Agents and dashboard Q&amp;A, 22 international/Chinese LLM providers with Console <code>/console/llm</code> configuration, nine business kill switches with runtime overrides, scheduler task queue, credentials runtime, backup/restore automation, audit export with PII masking, observability and one-click installer install.sh; 822 tests passing.</p>
 <h3>Where is business data stored?</h3><p>Business data lives in platform AI tables (DingTalk / WeCom / Feishu); the service keeps only a control-plane runtime DB and no core business database.</p>
 <h3>Can one tenant use multiple packs at once?</h3><p>No. One tenant binds exactly one active pack at a time; it is chosen once at onboarding, and cross-pack switch archives the old pack read-only through a controlled flow.</p>
 <h3>Will AI approve, close projects or assign responsibility?</h3><p>No. AI only identifies, advises, reminds and summarises; each pack declares key decisions as human confirmation points, and Agents never bypass permissions or approvals.</p>
-<h3>What if the three platforms have different capabilities?</h3><p>The capability matrix classifies each capability as native / workaround / service fallback and each trigger rule has a single owner; DingTalk / Feishu / WeCom adapters implement the same S9 contract and pass contract tests, with real platform capabilities to be verified in P0 sandboxes.</p>
+<h3>What if the three platforms have different capabilities?</h3><p>The capability matrix classifies each capability as native / workaround / service fallback and each trigger rule has a single owner; DingTalk / Feishu / WeCom adapters implement the same S9 contract and pass contract tests, with real platform capabilities to be verified in platform sandboxes.</p>
 <h3>Where is the self-hosted edition?</h3><p>The companion self-hosted blueprint lives in the ai-industry repository, sharing the same universal base and 7-pack business definitions.</p>
 </article>
 </div>
@@ -269,7 +271,7 @@
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.7.0 (P0-P4 core + 7 industry packs + three-platform adapters + P8 hardening).</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.8.0 (universal base + 7 industry packs + three-platform adapters + scheduler queue + runtime switches + one-click installer).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -287,7 +289,6 @@
           <li><a href="install.html">Installation</a></li>
           <li><a href="usage.html">Usage</a></li>
           <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">Project docs ↗</a></li>
-          <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">Dev task plan ↗</a></li>
         </ul>
       </div>
       <div>
@@ -301,7 +302,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.7.0 · implementation stage</span>
+      <span>© <span data-year>2026</span> erik · v2.8.0 · implementation stage</span>
       <span>Commercial licensing: <a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>

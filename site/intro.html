@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>项目介绍 · ai-industry-saas — 通用底座 + 行业包（多平台版）</title>
-<meta name="description" content="ai-industry-saas 项目介绍：以平台 AI 表格为业务系统，通用底座承接租户/权限/审计/通知/审批/Agent 运行时/行业包引擎；首批 7 个行业包；钉钉 / 企业微信 / 飞书三平台同构；含 B1-B20、IP1-IP12、INIT1-INIT9、SW1-SW10、S1-S10 与详细设计文档地图；v2.7.0 已实现 P0-P4 核心、7 个行业包、三平台适配器与 P8 离线加固。">
+<meta name="description" content="ai-industry-saas 项目介绍：以平台 AI 表格为业务系统，通用底座承接租户、权限、审计、通知、审批、Agent 运行时与行业包引擎；首批 7 个行业包；钉钉/企业微信/飞书三平台同构；支持 22 个国内外主流大模型、运行时开关与一键安装。">
 <meta name="keywords" content="ai-industry-saas 项目介绍, 通用底座, 行业包, 多平台, 钉钉, 企业微信, 飞书, 平台 AI 表格, AI Agent 工作流">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="项目介绍 · ai-industry-saas — 通用底座 + 行业包（多平台版）">
-<meta property="og:description" content="ai-industry-saas 项目介绍：以平台 AI 表格为业务系统，通用底座承接租户/权限/审计/通知/审批/Agent 运行时/行业包引擎；首批 7 个行业包；钉钉 / 企业微信 / 飞书三平台同构；含 B1-B20、IP1-IP12、INIT1-INIT9、SW1-SW10、S1-S10 与详细设计文档地图；v2.7.0 已实现 P0-P4 核心、7 个行业包、三平台适配器与 P8 离线加固。">
+<meta property="og:description" content="ai-industry-saas 项目介绍：以平台 AI 表格为业务系统，通用底座承接租户、权限、审计、通知、审批、Agent 运行时与行业包引擎；首批 7 个行业包；钉钉/企业微信/飞书三平台同构；支持 22 个国内外主流大模型、运行时开关与一键安装。">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/intro.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="项目介绍 · ai-industry-saas — 通用底座 + 行业包（多平台版）">
-<meta name="twitter:description" content="ai-industry-saas 项目介绍：以平台 AI 表格为业务系统，通用底座承接租户/权限/审计/通知/审批/Agent 运行时/行业包引擎；首批 7 个行业包；钉钉 / 企业微信 / 飞书三平台同构；含 B1-B20、IP1-IP12、INIT1-INIT9、SW1-SW10、S1-S10 与详细设计文档地图；v2.7.0 已实现 P0-P4 核心、7 个行业包、三平台适配器与 P8 离线加固。">
+<meta name="twitter:description" content="ai-industry-saas 项目介绍：以平台 AI 表格为业务系统，通用底座承接租户、权限、审计、通知、审批、Agent 运行时与行业包引擎；首批 7 个行业包；钉钉/企业微信/飞书三平台同构；支持 22 个国内外主流大模型、运行时开关与一键安装。">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "项目介绍 · ai-industry-saas — 通用底座 + 行业包（多平台版）",
-  "description": "ai-industry-saas 项目介绍：以平台 AI 表格为业务系统，通用底座承接租户/权限/审计/通知/审批/Agent 运行时/行业包引擎；首批 7 个行业包；钉钉 / 企业微信 / 飞书三平台同构；含 B1-B20、IP1-IP12、INIT1-INIT9、SW1-SW10、S1-S10 与详细设计文档地图；v2.7.0 已实现 P0-P4 核心、7 个行业包、三平台适配器与 P8 离线加固。",
+  "description": "ai-industry-saas 项目介绍：以平台 AI 表格为业务系统，通用底座承接租户、权限、审计、通知、审批、Agent 运行时与行业包引擎；首批 7 个行业包；钉钉/企业微信/飞书三平台同构；支持 22 个国内外主流大模型、运行时开关与一键安装。",
   "url": "https://package.erik.xyz/ai-industry-saas/intro.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -94,9 +94,8 @@
 <p>ai-industry-saas 是一个<strong>面向多行业的通用协同管理方案与可运行服务实现</strong>：它把跨行业共性沉淀为通用底座，把行业差异写成可插拔的声明式行业包。租户在后台初始化时选择一次行业，系统自动预览校验并套用该行业的表结构、流程、角色、表单、自动化、Agent 与看板；后续切换行业或升级行业包必须走受控流程。</p>
 <ul>
   <li><strong>通用底座</strong>：租户与组织、角色权限、B1-B20 通用表、9 类元模型、通知与审批、审计、Agent 运行时、工具网关 S1-S10、行业包引擎 IP1-IP12（含 INIT1-INIT9 / SW1-SW10）与管理后台 Console。</li>
-  <li><strong>行业包</strong>：声明式定义主对象、数据表字典、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则；首批 7 个包（纺织、3C、充电器、照明灯具、家具、设计、模具）。</li>
-  <li><strong>平台适配</strong>：一套通用服务 + 钉钉 / 企业微信 / 飞书三个平台适配器；同一接口契约 S9、同一验收清单；平台原生优先，缺失或受限能力按能力矩阵登记兜底。</li>
-  <li><strong>当前状态</strong>：v2.7.0（2026-12-27）——P0-P4 核心、7 个行业包定义（<code>packs/</code>）、三平台适配器（含 <code>update_field</code>/<code>update_table</code>，内存/HTTP 网关均实现 <code>inspect_assets</code> 巡检）、业务目录版本化（<code>app/v1/</code>）、22 个国内外主流大模型预设与 Console <code>/console/llm</code> 配置（接口地址/模型/密钥）、安全加固（限流/载荷加密/回调防重放/快照加密/缓存三连）、P8 离线加固（Console 管理、INIT7 导入、真实通知通道、数据请求、备份恢复、安全基线、性能缓存）、9 项业务关停开关、控制面保留期清理、P7-ADP-06 企业微信模板导入向导、HTTP 网关真实巡检、生产调度 Worker（通知/自动化/审批超时/漂移巡检+全局锁/租约心跳）、调度 CLI、平台凭据运行时解析、控制面 DB 备份 CLI、Console 账号安全与用户管理 API/页面、托管消息中心/审批 API、巡检分节容错与按需 records、Console CSRF/安全响应头与密钥引用 fail-closed、持久调度任务队列（Alembic 0005）、审计导出/PII 脱敏/合规报告、traceparent 与 Prometheus/Grafana 监控资产、K8s 安全部署清单/迁移守卫/CI 安全扫描/SBOM/发布流水线，782 项测试通过；真实平台沙箱、真实大模型生产联调、P6/P7 逐包验收、渗透/实机压测与生产上线待后续，详见 <a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">实现进度</a> 与 <a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">运维手册</a>。配套自建版方案见 <a href="https://github.com/erikwang2013/ai-industry" target="_blank" rel="noopener">ai-industry</a>。</li>
+  <li><strong>行业包</strong>：声明式定义主对象、数据表字典、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则；首批 7 个包，覆盖 3C、纺织、充电器、照明灯具、家具、设计等制造与服务行业。</li>
+  <li><strong>平台适配</strong>：一套通用服务 + 钉钉 / 企业微信 / 飞书三个平台适配器；同一接口契约 S9、同一能力规范；平台原生优先，缺失或受限能力按能力矩阵登记兜底。</li>
 </ul>
 
 <h2 id="users">2. 谁在用，怎么用</h2>
@@ -109,17 +108,17 @@
 <tr><td><strong>AI Agent</strong></td><td>Scheduler / 平台事件回调 / 机器人 / QA 页</td><td>后台巡检、提醒、摘要、建议与问答；只调用白名单工具、只写 AI 专属字段与通知，不绕过权限、审批与人工闸门。</td></tr>
 </tbody>
 </table>
-<p>当前已实现 Console、服务托管页面与 REST API（v2.7.0），内置 22 个国内外主流大模型并支持 Console 配置接口地址与密钥，并完成生产调度、巡检容错、安全加固、调度任务队列、Console 账号页面、审计导出与可观测性/发布门禁；平台侧真实入口、真实大模型生产联调、P6/P7 逐包验收、渗透/实机压测与生产上线待后续，详见实现进度与运维手册。</p>
+<p>当前版本 v2.8.0 已实现 Console、服务托管页面与 REST API，内置 22 个国内外主流大模型并支持 Console 配置接口地址与密钥，并完成生产调度、任务队列、运行时功能开关、通知渠道/自动化管理、备份恢复自动化、审计导出、可观测性与一键安装；详见安装文档、使用说明与运维手册。</p>
 
 <h2 id="principles">3. 设计原则与边界</h2>
 <ul>
   <li><strong>平台 AI 表格即业务系统</strong>：不建设传统业务软件后台，不单独建设核心业务数据库；多平台版业务数据沉淀在钉钉 / 企业微信 / 飞书 AI 表格。</li>
   <li><strong>控制面 / 数据面分离</strong>：控制面运行态库（PostgreSQL 16 / 开发用 SQLite）只存租户、包注册与绑定、任务幂等、覆盖层、资源映射与凭据引用，不承载核心业务数据。</li>
   <li><strong>声明式行业包</strong>：行业包只提供 manifest、受审迁移脚本与种子数据，不能绕过权限、审计、人工确认闸门或底座表结构。</li>
-  <li><strong>平台原生优先、缺失兜底</strong>：平台能做的优先用原生；缺失或受限能力由服务 Scheduler + 开放 API + 服务托管只读/表单页补齐，不改变触发语义与验收结果。</li>
+  <li><strong>平台原生优先、缺失兜底</strong>：平台能做的优先用原生；缺失或受限能力由服务 Scheduler + 开放 API + 服务托管只读/表单页补齐，不改变触发语义与业务结果。</li>
   <li><strong>人工兜底与全程留痕</strong>：AI 只做识别/建议/提醒/摘要；各包声明的关键决策必须人工确认；所有写回与敏感查询进入 B12，Agent 标记来源并追加记录。</li>
   <li><strong>单一行业绑定</strong>：一个租户同一时刻只绑定一个生效行业包；行业在初始化时选择一次，跨包切换不允许就地覆盖。</li>
-  <li><strong>范围边界</strong>：不建设传统业务后台与核心业务数据库；不替代行业专属系统（如深度 ERP/财务核算、WMS、设备数采、安规认证、在线设计工具等，均见各包边界）；二期扩展（平台级 X1-X20 与各包专属 X）独立排期，不纳入本期验收基线。</li>
+  <li><strong>范围边界</strong>：不建设传统业务后台与核心业务数据库；不替代行业专属系统（如深度 ERP/财务核算、WMS、设备数采、安规认证、在线设计工具等，均见各包边界）</li>
 </ul>
 
 <h2 id="architecture">4. 架构总览</h2>
@@ -163,28 +162,28 @@
   poka_yoke.yaml         # 防呆规则
   seed/                  # 样例数据与初始化数据
   migrations/            # 受审迁移脚本（升级/切换时执行）
-  tests/                 # 包校验用例与验收脚本</code></pre>
+  tests/                 # 包校验用例与测试脚本</code></pre>
 <table>
 <thead><tr><th>行业包</th><th>行业</th><th>主对象</th><th>配置重点与平台兜底</th><th>规模</th></tr></thead>
 <tbody><tr><td><strong>01 · TEXT</strong></td><td>纺织</td><td>布号（fabric_no）/ 订单号（order_no）</td><td>织造/印染/后整理；缸号/卷号追溯字段与关联；多轮打样卡片；验布四分制数值校验；染整配方敏感字段权限；免印染分支状态。</td><td><code>D1-D31 · R1-R16 · F1-F32 · A1-A24 · G1-G8 · DB1-DB9 · PY1-PY24</code></td></tr><tr><td><strong>02 · CONS</strong></td><td>3C</td><td>工单号（work_order_no）</td><td>消费电子/配件/智能硬件；BOM 版本/ECN 关联；SN 过站与追溯；IQC 抽检计算；平台关联字段能力差异兜底（编码 + 服务校验）；出货核对。</td><td><code>D1-D35 · R1-R17 · F1-F30 · A1-A26 · G1-G9 · DB1-DB10 · PY1-PY28</code></td></tr><tr><td><strong>03 · CHGR</strong></td><td>充电器</td><td>批次号（batch_no）/ 订单号</td><td>电源适配器/充电器/快充/无线充；安规测试记录与设备校准校验（服务兜底）；老化房容量并发；批次正反向追溯；认证有效期与出货放行；召回流程。</td><td><code>D1-D32 · R1-R18 · F1-F32 · A1-A27 · G1-G9 · DB1-DB11 · PY1-PY26</code></td></tr><tr><td><strong>04 · LIGHT</strong></td><td>照明灯具</td><td>订单号（order_no）/ 产品型号</td><td>LED 灯具/商业/户外/家居照明；LED BIN 分档校验；积分球/光电测试表单；老化时长计算；工程安装验收；外协返工。</td><td><code>D1-D29 · R1-R17 · F1-F30 · A1-A26 · G1-G9 · DB1-DB10 · PY1-PY28</code></td></tr><tr><td><strong>05 · FURN</strong></td><td>家具</td><td>订单号（order_no）</td><td>定制/板式/实木/软体家具；拆单板件尺寸链校验（服务）、板材利用率/余料计算、多工序报工、安装验收、外协。</td><td><code>D1-D31 · R1-R18 · F1-F32 · A1-A27 · G1-G9 · DB1-DB11 · PY1-PY28</code></td></tr><tr><td><strong>06 · DSGN</strong></td><td>设计</td><td>项目号（project_no）</td><td>品牌/平面/工业/空间/UI 设计服务；合同/回款节点、评审与修改轮次超限、范围变更审批、源文件版本/云盘交付、外包验收、客户外部确认页。</td><td><code>D1-D26 · R1-R14 · F1-F29 · A1-A25 · G1-G9 · DB1-DB10 · PY1-PY26</code></td></tr><tr><td><strong>07 · MOLD</strong></td><td>模具</td><td>模号（mold_no）</td><td>注塑/压铸/冲压/吹塑等模具制造；钉钉参考完整实现，三平台复刻字段/视图/权限；定料单附件强校验走托管表单兜底，外发/排程走卡片回调，3D/2D 用云盘链接。</td><td><code>D1-D25 · R1-R14 · F1-F26 · A1-A22 · G1-G8 · DB1-DB9 · PY1-PY24</code></td></tr></tbody>
 </table>
 
 <h2 id="platforms">7. 多平台适配与兜底策略</h2>
-<p>平台适配层 S9 定义 8 类统一接口契约：TableAdapter、ViewFormAdapter、MessageAdapter、ApprovalAdapter、IdentityAdapter、AutomationAdapter、DashboardAdapter、PackInstallerAdapter。三个平台实现同一套契约；P0 三平台 PoC 逐项核实能力并写入 <code>platform_capability</code> 能力矩阵。当前钉钉 / 飞书 / 企业微信适配器均已实现 S9 契约（含 <code>update_field</code>/<code>update_table</code>，可注入 InMemory/HTTP 网关；内存与 HTTP 网关均实现 <code>inspect_assets</code> 分页巡检，平台错误上报 <code>ADAPTER_INSPECTION_FAILED</code>）并通过同一契约测试套件与离线真实包 E2E；飞书/企微原生回调解密已实现，真实开放平台端点待 P0 沙箱核实。</p>
+<p>平台适配层 S9 定义 8 类统一接口契约：TableAdapter、ViewFormAdapter、MessageAdapter、ApprovalAdapter、IdentityAdapter、AutomationAdapter、DashboardAdapter、PackInstallerAdapter。三个平台实现同一套契约；平台 三平台 PoC 逐项核实能力并写入 <code>platform_capability</code> 能力矩阵。当前钉钉 / 飞书 / 企业微信适配器均已实现 S9 契约（含 <code>update_field</code>/<code>update_table</code>，可注入 InMemory/HTTP 网关；内存与 HTTP 网关均实现 <code>inspect_assets</code> 分页巡检，平台错误上报 <code>ADAPTER_INSPECTION_FAILED</code>）并通过同一契约测试套件与离线真实包 E2E；飞书/企微原生回调解密已实现，真实开放平台端点待 平台 沙箱核实。</p>
 <table>
 <thead><tr><th>能力</th><th>钉钉</th><th>企业微信</th><th>飞书</th><th>缺失时兜底</th></tr></thead>
 <tbody>
-<tr><td>表格/字段程序化创建</td><td>开放 API 支持（接口/限额 P0 核实）</td><td>支持有限（P0 核实，可能需模板/手工）</td><td>开放 API 支持</td><td>Console 引导模板导入；导入后服务继续管理记录</td></tr>
-<tr><td>表单入口 / 卡片交互 / 回调</td><td>表单视图、互动卡片、回调</td><td>智能表格表单、应用消息/模板卡片（P0 核实）</td><td>表单视图、消息卡片/回调</td><td>卡片受限时消息带服务表单链接；校验密集走服务托管 H5 表单页</td></tr>
+<tr><td>表格/字段程序化创建</td><td>开放 API 支持（接口/限额 平台核实）</td><td>支持有限（平台核实，可能需模板/手工）</td><td>开放 API 支持</td><td>Console 引导模板导入；导入后服务继续管理记录</td></tr>
+<tr><td>表单入口 / 卡片交互 / 回调</td><td>表单视图、互动卡片、回调</td><td>智能表格表单、应用消息/模板卡片（平台核实）</td><td>表单视图、消息卡片/回调</td><td>卡片受限时消息带服务表单链接；校验密集走服务托管 H5 表单页</td></tr>
 <tr><td>视图 / 权限 / 行级范围</td><td>视图权限、表格权限；行级受限</td><td>文档/表格权限</td><td>视图 + 高级权限</td><td>平台权限第一层；数据范围由服务查询过滤/写回前校验兜底</td></tr>
-<tr><td>自动化</td><td>原生自动化/连接器</td><td>智能表格自动化（能力与限制 P0 核实）</td><td>自动化流程</td><td>服务 Scheduler 定时扫描 + API 写回；同一规则 owner 唯一，防双触发</td></tr>
+<tr><td>自动化</td><td>原生自动化/连接器</td><td>智能表格自动化（能力与限制 平台核实）</td><td>自动化流程</td><td>服务 Scheduler 定时扫描 + API 写回；同一规则 owner 唯一，防双触发</td></tr>
 <tr><td>唯一 / 关联 / 附件 / 计算</td><td>部分支持</td><td>部分支持</td><td>部分支持</td><td>统一字段类型映射；服务写回前校验或每日对账兜底；跨表计算由服务写回</td></tr>
 <tr><td>消息 / 审批 / 通讯录 / 看板</td><td>机器人、互动卡片、钉钉审批、通讯录、看板</td><td>应用消息、群机器人、模板卡片、企业微信审批、通讯录</td><td>机器人、互动卡片、飞书审批、通讯录、仪表盘</td><td>统一 Message / Approval / Identity / Dashboard 适配器；主通道失败降级邮件/短信并告警；审批/看板缺失用服务页面兜底</td></tr>
 </tbody>
 </table>
 <ul>
-  <li><strong>原生</strong>：平台 API 完整支持且满足验收语义，适配器直接调用，规则/配置/结果记录在平台。</li>
-  <li><strong>变通</strong>：平台能力有限但可组合（模板导入、平台表单 + 服务链接）；在能力矩阵登记步骤与限制，验收标准不变。</li>
+  <li><strong>原生</strong>：平台 API 完整支持且满足能力语义，适配器直接调用，规则/配置/结果记录在平台。</li>
+  <li><strong>变通</strong>：平台能力有限但可组合（模板导入、平台表单 + 服务链接）；在能力矩阵登记步骤与限制，能力标准不变。</li>
   <li><strong>服务层兜底</strong>：Scheduler + API + 服务托管表单/只读看板/问答页补齐；业务数据仍写回平台表，服务只存运行态与幂等/重试队列。</li>
 </ul>
 
@@ -202,13 +201,9 @@
 <thead><tr><th>位置</th><th>内容</th></tr></thead>
 <tbody>
 <tr><td><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a></td><td>项目说明、架构、首批 7 个行业包、安装/启动/首次开通流程、接口与配置、文档索引</td></tr>
-<tr><td><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">docs/实现进度.md</a></td><td>v2.7.0 实现进度：P0-P4 核心、7 个行业包定义、三平台适配器、P8 离线加固、任务编号对照、已知缺口</td></tr>
 <tr><td><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">docs/运维手册.md</a></td><td>部署、监控巡检、备份恢复、升级/切换/回滚演练与故障处置 runbook</td></tr>
 <tr><td><code>app/v1/</code> · <code>packs/</code></td><td>可运行服务实现（v1 API 路由与业务服务）与 7 个行业包完整定义（manifest / YAML / prompts / tests）</td></tr>
-<tr><td><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">docs/通用底座-项目规划与功能拆分.md</a></td><td>通用底座 v2.0：元模型、B1-B20、IP1-IP12、INIT1-INIT9、SW1-SW10、多平台适配、工具网关 S1-S10、T1-T18、SEC1-SEC19、验收清单、二期扩展、GP1-GP15</td></tr>
-<tr><td><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">docs/行业包/01~07</a></td><td>7 个行业包完整配置：主对象、流程与状态机、表字段字典、角色、表单、自动化、Agent、看板、字典编码、防呆、默认参数、二期扩展与落地差异</td></tr>
-<tr><td><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%AF%A6%E7%BB%86%E5%8A%9F%E8%83%BD%E8%AE%BE%E8%AE%A1" target="_blank" rel="noopener">docs/详细功能设计/00~04</a></td><td>可开发级详细设计：总体架构与平台适配、数据模型与运行态存储、行业包引擎与选行业切换、流程表单通知审批与工具网关、Agent 看板安全测试与 7 包配置开发</td></tr>
-<tr><td><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">docs/开发任务规划.md</a></td><td>开发任务规划 v1.0：P0-P8 任务清单、依赖、22 周 / 11 Sprint 排期、角色投入、工作量汇总、DoD、质量门禁与风险</td></tr>
+<tr><td><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">docs/行业包/01~07</a></td><td>7 个行业包完整配置：主对象、流程与状态机、表字段字典、角色、表单、自动化、Agent、看板、字典编码、防呆、默认参数与落地差异</td></tr>
 <tr><td><a href="https://github.com/erikwang2013/ai-industry" target="_blank" rel="noopener">ai-industry</a></td><td>配套自建版方案仓库（PHP 8.5 + Laravel + Filament + Vue3 H5 + PostgreSQL），与本仓库共享同一套通用底座与 7 个行业包业务定义</td></tr>
 </tbody>
 </table>
@@ -224,7 +219,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.7.0（P0-P4 核心 + 7 个行业包 + 三平台适配器 + P8 加固）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.8.0（通用底座 + 7 个行业包 + 三平台适配 + 调度队列 + 运行时开关 + 一键安装）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -242,7 +237,6 @@
           <li><a href="install.html">安装文档</a></li>
           <li><a href="usage.html">使用说明</a></li>
           <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">项目文档 ↗</a></li>
-          <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">开发任务规划 ↗</a></li>
         </ul>
       </div>
       <div>
@@ -256,7 +250,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.7.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.8.0 · 实现阶段</span>
       <span>商业授权联系：<a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>

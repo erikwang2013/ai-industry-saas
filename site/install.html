@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>安装文档 · ai-industry-saas — 本地启动、测试与三平台接入</title>
-<meta name="description" content="ai-industry-saas 安装文档（v2.7.0）：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（782 项）、7 个行业包校验发布、业务关停开关/保留期清理/企业微信模板导入向导/生产调度与安全加固、Docker 部署、首次选行业开通与三平台接入准备。">
+<meta name="description" content="ai-industry-saas v2.8.0 安装文档：一键安装脚本（本地/Docker）、手动安装与启动、数据库迁移、关键配置、三平台接入、验证与运维命令。">
 <meta name="keywords" content="ai-industry-saas 安装文档, 本地启动, Python 3.12, FastAPI, Alembic, Docker, 钉钉, 飞书, 企业微信, 行业包安装">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="安装文档 · ai-industry-saas — 本地启动、测试与三平台接入">
-<meta property="og:description" content="ai-industry-saas 安装文档（v2.7.0）：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（782 项）、7 个行业包校验发布、业务关停开关/保留期清理/企业微信模板导入向导/生产调度与安全加固、Docker 部署、首次选行业开通与三平台接入准备。">
+<meta property="og:description" content="ai-industry-saas v2.8.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/install.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="安装文档 · ai-industry-saas — 本地启动、测试与三平台接入">
-<meta name="twitter:description" content="ai-industry-saas 安装文档（v2.7.0）：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（782 项）、7 个行业包校验发布、业务关停开关/保留期清理/企业微信模板导入向导/生产调度与安全加固、Docker 部署、首次选行业开通与三平台接入准备。">
+<meta name="twitter:description" content="ai-industry-saas v2.8.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "安装文档 · ai-industry-saas — 本地启动、测试与三平台接入",
-  "description": "ai-industry-saas 安装文档（v2.7.0）：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（782 项）、7 个行业包校验发布、业务关停开关/保留期清理/企业微信模板导入向导/生产调度与安全加固、Docker 部署、首次选行业开通与三平台接入准备。",
+  "description": "ai-industry-saas v2.8.0 installation guide: one-click installer, manual install/startup, migrations, configuration and three-platform setup.",
   "url": "https://package.erik.xyz/ai-industry-saas/install.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -77,8 +77,8 @@
 <section class="doc-hero">
   <div class="container">
     <p class="eyebrow">安装文档</p>
-    <h1>本地启动服务，<br>跑通行业包与测试</h1>
-    <p class="lead">仓库已包含可运行的 FastAPI 服务（v2.7.0）：P0-P4 核心、7 个行业包定义、三平台适配器与 P8 离线加固（Console 管理、INIT7 导入、通知通道、数据请求、备份恢复、安全基线、性能缓存）。本页覆盖本地安装、数据库迁移、启动与测试、Docker 部署、首次选行业开通与三平台接入准备。</p>
+    <h1>一键安装服务，<br>跑通行业包与使用</h1>
+    <p class="lead">仓库已包含可运行的 FastAPI 服务（v2.8.0）：通用底座 + 7 个行业包、三平台适配器、22 个国内外主流大模型、运行时功能开关、调度任务队列、可观测性与一键安装。本页覆盖本地安装、数据库迁移、启动与测试、Docker 部署、首次选行业开通与三平台接入准备。</p>
     <div class="doc-actions">
       <a class="btn" href="index.html#quickstart">回到快速开始</a>
       <a class="btn btn--ghost" href="usage.html">使用说明</a>
@@ -87,119 +87,128 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>默认 <code>ADAPTER_MODE=memory</code>，无需任何平台账号即可跑通 7 个行业包的预览、安装、自检与激活；782 项测试覆盖适配器契约、引擎、流程、P4 生命周期、INIT7 导入、Console 管理、真实通知通道、合规备份恢复、性能、安全基线、7 包真实 E2E 与 OpenAPI/迁移契约。真实平台沙箱待凭据后联调；22 个国内外主流大模型已内置并可在 Console <code>/console/llm</code> 配置。</p></div></aside>
+<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>默认 <code>ADAPTER_MODE=memory</code>，无需任何平台账号即可跑通 7 个行业包的预览、安装、自检与激活；822 项测试覆盖适配器契约、引擎、流程、P4 生命周期、INIT7 导入、Console 管理、真实通知通道、合规备份恢复、性能、安全基线、7 包真实 E2E 与 OpenAPI/迁移契约。真实平台沙箱待凭据后联调；22 个国内外主流大模型已内置并可在 Console <code>/console/llm</code> 配置。</p></div></aside>
 <article class="doc">
 
-<h2 id="stage">1. 当前阶段与交付范围</h2>
+<h2 id="oneclick">1. 一键安装（推荐）</h2>
+<p>Linux / macOS / WSL 可执行一条命令完成安装、生成安全配置、迁移数据库并启动服务：</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/erikwang2013/ai-industry-saas/main/install.sh | bash
+
+# 或在克隆仓库后执行
+git clone https://github.com/erikwang2013/ai-industry-saas.git
+cd ai-industry-saas
+./install.sh
+
+# Docker Compose 模式（PostgreSQL 16 + Redis + API，生产配置）
+./install.sh --docker</code></pre>
+<p>常用选项：</p>
+<table>
+<thead><tr><th>选项</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><code>--dir &lt;path&gt;</code></td><td>安装目录（默认 <code>$HOME/ai-industry-saas</code>；在仓库内执行时使用当前仓库）</td></tr>
+<tr><td><code>--port &lt;port&gt;</code></td><td>服务端口（默认 8000；Docker 模式通过 <code>API_PORT</code> 映射）</td></tr>
+<tr><td><code>--host &lt;host&gt;</code></td><td>本地模式监听地址（默认 <code>127.0.0.1</code>）</td></tr>
+<tr><td><code>--docker</code> / <code>--local</code></td><td>Docker Compose（PostgreSQL 16 + Redis + API）或本地 SQLite 模式（默认）</td></tr>
+<tr><td><code>--no-start</code> / <code>--foreground</code></td><td>本地只安装并迁移、Docker 只构建镜像，不启动；本地前台运行（默认后台启动并等待 <code>/healthz</code>）</td></tr>
+<tr><td><code>--dry-run</code> / <code>--help</code></td><td>只打印安装计划 / 查看完整帮助</td></tr>
+</tbody>
+</table>
+<ul>
+  <li><strong>安全配置</strong>：脚本生成 <code>.env</code>（权限 600；强随机 <code>SECRET_KEY</code>、<code>BOOTSTRAP_ADMIN_PASSWORD</code>、<code>SNAPSHOT_ENCRYPTION_KEY</code>；已有 <code>.env</code> 不覆盖）。</li>
+  <li><strong>本地模式</strong>：创建 <code>.venv</code> 并安装 <code>requirements.txt</code>（优先 <code>uv</code>，其次 Python 3.12 <code>venv</code>）；执行 <code>scripts/migration_guard.py check</code> 与 <code>alembic upgrade head</code>；后台启动服务并等待 <code>/healthz</code>。</li>
+  <li><strong>Docker 模式</strong>：生成生产 <code>.env</code>（<code>POSTGRES_PASSWORD</code>、<code>REDIS_PASSWORD</code>、<code>SECRET_KEY</code>、管理员密码、<code>SNAPSHOT_ENCRYPTION_KEY</code>）并执行 <code>docker compose up -d --build</code>。</li>
+  <li><strong>完成后</strong>：终端打印 Console 地址、管理员账号与初始密码（请登录后立即修改）；本地后台停止：<code>kill $(cat data/server.pid)</code>，日志：<code>data/server.log</code>。</li>
+  <li><strong>Windows</strong>：建议使用 WSL2 / Git Bash 执行本地脚本，或安装 Docker Desktop 后在仓库目录执行 <code>./install.sh --docker</code>。</li>
+</ul>
+
+<h2 id="stage">2. 当前版本与交付范围</h2>
 <table>
 <thead><tr><th>状态</th><th>内容</th></tr></thead>
 <tbody>
-<tr><td><strong>已实现 v2.7.0</strong></td><td>FastAPI 服务（<code>app/main.py</code> 与 <code>app/v1/</code> 业务目录）、控制面模型与 Alembic 迁移 0001 / 0002 / 0003 / 0004（erik_ 表前缀）/ 0005 scheduler_task_queue、Console（概览 / 租户 / 租户详情 / 行业包 / 操作记录 / 审计 / 平台凭据 / 大模型配置 / 任务 / 租户 Agent 运行记录 / 看板与问答洞察 / 初始导入）、行业包注册校验发布、预览 / 事务安装 / 补偿 / 自检 / 激活 / 回滚、覆盖层 B20（含平台字段/表标签真实更新）、同包升级 IP7（含字段元数据更新与资源回滚复活）、受控切换 SW1-SW10、归档管理与留存清理、健康漂移巡检与每日对账、INIT7 初始导入、B16 数据请求、租户备份导出/校验/恢复执行、真实通知通道（SMTP/SMS）、自动租户备份（后台定时导出 + 过期清理 + 恢复前安全快照）、看板 60s 缓存；7 个行业包 <code>packs/{text,cons,chgr,light,furn,dsgn,mold}</code>；钉钉 / 飞书 / 企业微信适配器（<code>update_field</code>/<code>update_table</code>；内存/HTTP 网关均实现 <code>inspect_assets</code> 巡检）；22 个国内外主流大模型预设与 Console <code>/console/llm</code> 配置（接口地址/模型/密钥，env: 引用或 AES-256-GCM 加密）；P7-ADP-06 企业微信模板导入向导（Console/API 模板生成、映射校验、确认令牌+幂等键+租户锁接管）；9 项业务关停开关（<code>FEATURE_*_ENABLED</code>）、控制面保留期清理（<code>retention run</code>）、三平台 HTTP 网关真实 <code>inspect_assets</code> 分页巡检（核心/可选分节容错 + records 按需）；生产调度 Worker（通知/自动化/审批超时/漂移巡检 + 全局锁）、备份维护多实例锁；Console CSRF/安全响应头、密钥引用 fail-closed；平台凭据运行时解析与按租户构造 HTTP adapter；调度锁租约 heartbeat、CLI `scheduler run/status`、控制面 DB 备份 CLI `db backup`；Console 改密/会话/用户管理 API；托管消息中心/通知偏好/托管审批 API；生产配置 fail-fast、非 root Docker 镜像与安全 compose（必填密钥、Redis 鉴权+AOF）、JSON 日志/请求耗时指标、三平台网关熔断、控制面自动备份与 <code>db verify</code>、CI 质量门禁（compileall/ruff/pip check/80% 覆盖率/PostgreSQL+Redis 集成/Docker 构建）；持久调度任务队列（0005）、Console <code>/console/account</code> 与 <code>/console/users</code>、审计导出/PII 脱敏/合规报告、traceparent 与 Prometheus/Grafana 监控资产、K8s 安全部署清单/迁移守卫/CI 安全扫描（Bandit/pip-audit/Trivy/SBOM）/发布流水线；安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护）；782 项测试；Docker / Compose / CI / K8s（deploy/k8s）/ Prometheus+Grafana（deploy/monitoring）/ Release 流水线。</td></tr></td></tr>
-<tr><td><strong>待外部条件 / 后续</strong></td><td>真实平台沙箱与凭据（开放平台端点核对、应用授权 / 上架材料；飞书 <code>X-Lark-Signature</code>+AES 与企微 <code>msg_signature</code>+AES-CBC 回调验签/解密已实现离线测试）、真实大模型生产联调、P6/P7 逐包安装自检与 E2E（含 P7-ADP-06 模板向导真实资源 ID 对齐）、P8 渗透 / 实机压测 / 生产部署与培训（离线安全基线、备份恢复执行、保留期清理、业务关停开关、网关巡检与性能缓存测试已完成）。</td></tr>
+<tr><td><strong>v2.8.0 已实现</strong></td><td>FastAPI 服务与控制面运行态库（Alembic 迁移 0001-0006）、Console 管理后台（概览/租户/行业包/升级切换/覆盖层/审计/平台凭据/大模型配置/任务/Agent 运行/看板问答洞察/初始导入/账号/用户/运行时开关/通知渠道/自动化规则）、7 个行业包（<code>packs/{text,cons,chgr,light,furn,dsgn,mold}</code>）、钉钉/飞书/企业微信适配器、22 个国内外主流大模型与 Console <code>/console/llm</code> 配置、调度任务队列、审计导出/PII 脱敏、备份恢复自动化、可观测性指标/告警/Grafana 面板、K8s 部署清单与一键安装。</td></tr>
+<tr><td><strong>三个平台接入</strong></td><td>适配器、回调验签/解密、<code>inspect_assets</code> 巡检与能力矩阵按三平台统一契约实现；真实开放平台端点、scope 与应用授权需按实际沙箱配置平台凭据后核实。</td></tr>
 </tbody>
 </table>
 
-<h2 id="service">2. 本地安装与启动</h2>
+<h2 id="service">3. 手动安装与启动（可选）</h2>
 <pre><code>git clone https://github.com/erikwang2013/ai-industry-saas.git
 cd ai-industry-saas
 
-# 推荐：uv 创建虚拟环境并安装依赖（或 python3.12 -m venv .venv + pip install -r requirements-dev.txt）
+# 创建虚拟环境并安装依赖（或使用 python3.12 -m venv .venv）
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 
 cp .env.example .env
 mkdir -p data
 
-# 全量测试（应为 782 passed）
-.venv/bin/pytest -q
-
-# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue）
+# 校验迁移链并升级数据库
 .venv/bin/python scripts/migration_guard.py check
 .venv/bin/alembic upgrade head
 
-# 校验 / 发布行业包（示例：CONS（3C）；其余 6 包同理）
-.venv/bin/python -m app.cli pack validate packs/cons
-.venv/bin/python -m app.cli pack publish packs/cons
-
-# 备份 / 校验 / 恢复演练 / 确认恢复
-.venv/bin/python -m app.cli tenant backup &lt;tenant_id&gt;
-.venv/bin/python -m app.cli tenant verify-backup &lt;snapshot_id&gt;
-.venv/bin/python -m app.cli tenant restore-dry-run &lt;tenant_id&gt; &lt;snapshot_id&gt;
-.venv/bin/python -m app.cli tenant restore &lt;tenant_id&gt; &lt;snapshot_id&gt; --confirm-token &lt;TOKEN&gt;
-
-# 控制面保留期清理（会话/审计/终态任务）
-.venv/bin/python -m app.cli retention run
-
-# 手动执行调度 / 查看状态 / 任务历史与重跑 / 控制面 DB 备份与校验
-.venv/bin/python -m app.cli scheduler run
-.venv/bin/python -m app.cli scheduler status
-.venv/bin/python -m app.cli scheduler tasks --status dead --limit 50
-.venv/bin/python -m app.cli scheduler retry <task_id>
-.venv/bin/python -m app.cli db backup --output /backup/runtime.dump
-.venv/bin/python -m app.cli db verify --input /backup/runtime.dump
-
 # 启动服务（默认 http://127.0.0.1:8000，SQLite + memory 适配器）
 .venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000</code></pre>
+<pre><code># 常用管理命令
+.venv/bin/python -m app.cli pack validate packs/cons
+.venv/bin/python -m app.cli pack publish packs/cons
+.venv/bin/python -m app.cli pack health &lt;tenant_id&gt;
+.venv/bin/python -m app.cli scheduler run
+.venv/bin/python -m app.cli scheduler tasks --status dead --limit 50
+.venv/bin/python -m app.cli scheduler retry &lt;task_id&gt;
+.venv/bin/python -m app.cli retention run
+.venv/bin/python -m app.cli db backup --output /backup/runtime.dump
+.venv/bin/python -m app.cli db verify --input /backup/runtime.dump
+.venv/bin/python -m app.cli db backups --dir /backup
+.venv/bin/python -m app.cli db restore --input /backup/runtime.dump --target-url sqlite:///./data/restored.db --confirm-restore</code></pre>
+<p><strong>Docker 手动部署</strong>：<code>docker compose up --build -d</code> 启动 API（端口由 <code>API_PORT</code> 配置，默认 8000）、PostgreSQL 16 与启用 <code>requirepass</code>/AOF 的 Redis；要求显式设置 <code>POSTGRES_PASSWORD</code>/<code>SECRET_KEY</code>/<code>BOOTSTRAP_ADMIN_PASSWORD</code>/<code>SNAPSHOT_ENCRYPTION_KEY</code>/<code>REDIS_PASSWORD</code>；镜像以非 root 用户运行，数据持久化在 <code>pgdata</code>/<code>redis_data</code>/<code>api_data</code> 卷。</p>
+
+<h2 id="config">4. 关键配置</h2>
 <table>
 <thead><tr><th>变量</th><th>默认值</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td><code>DATABASE_URL</code></td><td><code>sqlite:///./data/runtime.db</code></td><td>运行态库；生产示例 <code>postgresql+psycopg://aiis:aiis@localhost:5432/aiis</code></td></tr>
-<tr><td><code>SECRET_KEY</code></td><td><code>change-me-in-production</code></td><td>会话与签名密钥，生产环境必须替换且至少 16 位；<code>APP_ENV=production</code> 时弱密钥/默认管理员密码/缺少按需快照或载荷密钥会启动失败（fail-fast）</td></tr>
-<tr><td><code>SCHEDULER_TENANT_CONCURRENCY</code> / <code>SCHEDULER_MAX_ATTEMPTS</code> / <code>SCHEDULER_RETRY_BASE_SECONDS</code></td><td><code>1</code> / <code>3</code> / <code>30</code></td><td>持久调度任务队列：每租户并发、最大尝试次数与重试退避基数（另含 <code>SCHEDULER_TASK_TIMEOUT_SECONDS</code>=60、<code>SCHEDULER_TASK_LEASE_TTL_SECONDS</code>=300、<code>SCHEDULER_DEDUPE_BUCKET_SECONDS</code>=60）</td></tr>
-<tr><td><code>BOOTSTRAP_ADMIN_USERNAME</code> / <code>BOOTSTRAP_ADMIN_PASSWORD</code></td><td><code>admin</code> / <code>admin123456</code></td><td>首次启动创建的平台管理员，请立即修改</td></tr>
-<tr><td><code>ADAPTER_MODE</code></td><td><code>memory</code></td><td><code>memory</code> 内存适配器 / <code>dingtalk</code> 钉钉 / <code>feishu</code> 飞书 / <code>wecom</code> 企业微信</td></tr>
-<tr><td><code>LLM_PROVIDER</code></td><td><code>anthropic</code></td><td>大模型供应商预设（openai/anthropic/gemini/azure_openai/deepseek/qwen/zhipu/moonshot/doubao/hunyuan/ernie/minimax/spark/baichuan/yi/openrouter/siliconflow/ollama/openai_compatible 等；Console <code>/console/llm</code> 配置优先）</td></tr>
-<tr><td><code>LLM_BASE_URL</code> / <code>LLM_MODEL</code> / <code>LLM_API_KEY</code></td><td>空</td><td>大模型接口地址、模型与密钥（<code>env:变量名</code> 引用或供应商环境变量如 <code>DEEPSEEK_API_KEY</code> / <code>DASHSCOPE_API_KEY</code> / <code>OPENAI_API_KEY</code>；<code>/console/llm</code> 保存后优先）</td></tr>
-<tr><td><code>BACKUP_ENABLED</code> / <code>BACKUP_INTERVAL_SECONDS</code> / <code>BACKUP_RETENTION_DAYS</code></td><td><code>true</code> / <code>86400</code> / <code>30</code></td><td>自动租户备份循环（秒数 ≤0 关闭）与自动备份保留天数（0 永久）；CLI 可用 <code>tenant backup-all</code> / <code>tenant prune-snapshots</code>；恢复执行前自动生成 pre-restore 快照</td></tr>
-<tr><td><code>SNAPSHOT_DIR</code></td><td>空（<code>data/snapshots</code>）</td><td>备份快照目录；Docker Compose 通过 <code>api_data:/app/data</code> 卷持久化</td></tr>
-<tr><td>通知通道（可选）</td><td>空（未启用）</td><td><code>SMTP_HOST/PORT/USERNAME/PASSWORD_REF/FROM/STARTTLS/USE_SSL/TIMEOUT_SECONDS</code>；<code>SMS_API_URL/API_KEY_REF/SENDER</code>；未配置时保留模拟路径</td></tr>
-<tr><td><code>CONFIRM_TOKEN_TTL_SECONDS</code></td><td><code>1800</code></td><td>预览 confirm_token 有效期（30 分钟一次性）</td></tr>
-<tr><td>平台凭据引用</td><td><code>env:DINGTALK_APP_KEY</code> 等</td><td>钉钉 / 飞书 / 企业微信凭据以引用方式配置，不落明文</td></tr>
-<tr><td><code>SCHEDULER_ENABLED</code> / <code>SCHEDULER_INTERVAL_SECONDS</code> / <code>SCHEDULER_LOCK_TTL_SECONDS</code></td><td><code>true</code> / <code>0</code>（回退 600s） / <code>1800</code></td><td>生产调度 Worker：通知外发、自动化扫描、审批超时、漂移巡检；全局锁防多实例重复执行，健康状态见 <code>/healthz</code> 的 <code>scheduler</code>，指标见 <code>/metrics</code></td></tr>
-<tr><td>平台凭据运行时（<code>erik_platform_credential</code>）</td><td>无 active 行时回退环境配置</td><td><code>env:</code> 引用解析；tenant 行覆盖 global 行；非 memory 模式按租户构造 HTTP adapter；未解析引用 fail-closed；<code>vault:/kms:/secret:</code> 尚未接入解析器</td></tr>
-<tr><td><code>LOG_LEVEL</code> / <code>LOG_FORMAT</code> / <code>LOG_REQUESTS</code></td><td><code>INFO</code> / <code>text</code> / <code>true</code></td><td>日志级别、格式（<code>json</code> 输出含 request_id/method/path/status/duration_ms 的结构化日志）与请求日志开关；<code>/metrics</code> 提供请求耗时计数</td></tr>
-<tr><td><code>CONTROL_PLANE_BACKUP_ENABLED</code> / <code>CONTROL_PLANE_BACKUP_DIR</code> / <code>CONTROL_PLANE_BACKUP_RETENTION_DAYS</code></td><td><code>false</code> / 空（回退 <code>SNAPSHOT_DIR</code> 或 <code>data/control-plane-backups</code>） / <code>30</code></td><td>维护锁内自动控制面 DB 备份与过期清理；<code>db verify --input</code> 校验备份文件</td></tr>
+<tr><td><code>DATABASE_URL</code></td><td><code>sqlite:///./data/runtime.db</code></td><td>运行态库；生产示例 <code>postgresql+psycopg://aiis:***@host:5432/aiis</code></td></tr>
+<tr><td><code>SECRET_KEY</code></td><td>开发默认值</td><td>生产环境必须替换为 ≥16 位强随机值；<code>APP_ENV=production</code> 启用 fail-fast 校验</td></tr>
+<tr><td><code>BOOTSTRAP_ADMIN_USERNAME</code> / <code>BOOTSTRAP_ADMIN_PASSWORD</code></td><td><code>admin</code> / 开发默认值</td><td>首次启动创建的平台管理员；一键安装会生成强随机密码，请登录后立即修改</td></tr>
+<tr><td><code>ADAPTER_MODE</code></td><td><code>memory</code></td><td><code>memory</code> / <code>dingtalk</code> / <code>feishu</code> / <code>wecom</code></td></tr>
+<tr><td><code>LLM_PROVIDER</code> / <code>LLM_BASE_URL</code> / <code>LLM_MODEL</code> / <code>LLM_API_KEY</code></td><td>预设/空</td><td>大模型供应商、接口地址、模型与密钥（支持 <code>env:</code> 引用；Console <code>/console/llm</code> 配置优先）</td></tr>
+<tr><td><code>LLM_MONTHLY_TOKEN_BUDGET</code> / <code>LLM_MONTHLY_COST_BUDGET_USD</code></td><td><code>0</code> / <code>0.0</code></td><td>月度 token/成本预算保护，超限返回 <code>LLM_BUDGET_EXCEEDED</code>（0 表示不限制；当前为进程级内存统计）</td></tr>
+<tr><td><code>SCHEDULER_*</code></td><td><code>ENABLED=true</code> 等</td><td>调度开关、循环间隔、锁 TTL、租户并发、最大尝试次数、重试退避、任务超时与租约 TTL</td></tr>
+<tr><td><code>FEATURE_*_ENABLED</code></td><td><code>true</code></td><td>9 项业务关停开关（默认开启；支持 Console <code>/console/switches</code> 运行时覆盖与审计，无需重启）</td></tr>
+<tr><td><code>LOG_LEVEL</code> / <code>LOG_FORMAT</code> / <code>LOG_REQUESTS</code></td><td><code>INFO</code> / <code>text</code> / <code>true</code></td><td>日志级别、<code>json</code> 结构化日志与请求日志；支持 W3C <code>traceparent</code> 与 <code>X-Trace-ID</code></td></tr>
 <tr><td><code>PLATFORM_CIRCUIT_BREAKER_THRESHOLD</code> / <code>PLATFORM_CIRCUIT_BREAKER_RECOVERY_SECONDS</code></td><td><code>5</code> / <code>30</code></td><td>三平台 HTTP 网关熔断阈值与恢复窗口；打开时返回 <code>PLATFORM_CIRCUIT_OPEN</code>（HTTP 503 + Retry-After）</td></tr>
-<tr><td><code>FEATURE_*_ENABLED</code></td><td><code>true</code></td><td>9 项业务关停开关（表单与附件/看板/AI 问答与 Agent/平台回调/初始导入/合规备份恢复/行业包生命周期写操作/企微模板向导/通知外发）；关闭返回 503 <code>FEATURE_DISABLED</code>，<code>/healthz</code> 显示 <code>features</code></td></tr>
-<tr><td><code>RETENTION_ENABLED</code> / <code>AUDIT_LOG_RETENTION_DAYS</code> / <code>JOB_RUN_RETENTION_DAYS</code> / <code>SESSION_RETENTION_DAYS</code></td><td><code>true</code> / <code>180</code> / <code>90</code> / <code>0</code></td><td>控制面保留期清理（0 表示对应类别不删）；维护循环在备份或保留期任一启用时启动，备份失败不阻断清理；CLI <code>retention run</code> 出错返回非零退出码</td></tr>
+<tr><td><code>RETENTION_*</code> / <code>BACKUP_*</code></td><td>见 README/运维手册</td><td>控制面保留期清理、自动租户备份、控制面自动备份与过期清理</td></tr>
 </tbody>
 </table>
-<p><strong>Docker 部署</strong>：镜像以非 root <code>app</code> 用户运行；<code>docker compose up --build -d</code> 启动 API（8000 端口）、PostgreSQL 16 与启用 <code>requirepass</code>/AOF 的 Redis，数据持久化在 <code>pgdata</code>/<code>redis_data</code> 卷；compose 要求显式设置 <code>POSTGRES_PASSWORD</code>/<code>SECRET_KEY</code>/<code>BOOTSTRAP_ADMIN_PASSWORD</code>/<code>SNAPSHOT_ENCRYPTION_KEY</code>/<code>REDIS_PASSWORD</code>，缺失即拒绝启动；也可单容器运行（默认 SQLite，挂载 <code>/app/data</code>）。<strong>首次使用</strong>：访问 <code>http://127.0.0.1:8000/console/login</code>（<code>admin</code> / <code>admin123456</code>）→ 租户 → 新建租户 → 租户详情：选行业预览 → 确认安装 → 自检 → 激活；也可按 README「首次使用流程」用 curl 调用 <code>/admin/api/v1/*</code>。</p>
 
-<h2 id="platforms-setup">3. 三平台接入准备</h2>
+<h2 id="platforms-setup">5. 三平台接入准备</h2>
 <table>
-<thead><tr><th>平台</th><th>当前适配器实现</th><th>真实沙箱待核实</th></tr></thead>
+<thead><tr><th>平台</th><th>适配能力</th><th>接入准备</th></tr></thead>
 <tbody>
-<tr><td><strong>钉钉</strong></td><td><code>DingTalkAdapter</code> + InMemory / Http 网关（参考实现），HTTP 网关实现 <code>inspect_assets</code> 分页巡检，通过同一契约测试套件</td><td>开放平台端点路径、签名校验、批量建表 / 字段类型 / 限流与应用 scope 按 P0 核实</td></tr>
-<tr><td><strong>飞书</strong></td><td><code>FeishuAdapter</code> + <code>feishu_gateway.py</code>，完整 S9 契约，内存/HTTP 网关实现 <code>inspect_assets</code> 巡检，<code>X-Lark-Signature</code>+AES 事件解密已实现，通过契约测试</td><td>响应 <code>data</code> 包裹、<code>app_token</code> 与字段/分页映射按沙箱核实</td></tr>
-<tr><td><strong>企业微信</strong></td><td><code>WeComAdapter</code> + <code>wecom_gateway.py</code>，智能表格变通，内存/HTTP 网关实现 <code>inspect_assets</code> 巡检，<code>msg_signature</code>+AES-CBC 回调解密已实现，P7-ADP-06 模板导入向导已交付；默认能力矩阵下自动化 / 看板 / 表单回调由服务兜底</td><td>真实智能表格 API/字段映射与模板导入资源 ID 对齐按沙箱核实</td></tr>
+<tr><td><strong>钉钉</strong></td><td>AI 表格/多维表格、机器人卡片、审批、通讯录、回调；<code>DingTalkAdapter</code> + 内存/HTTP 网关与 <code>inspect_assets</code> 巡检</td><td>创建应用、配置权限 scope、回调域名 HTTPS 与凭据引用</td></tr>
+<tr><td><strong>飞书</strong></td><td>多维表格、消息卡片、审批、通讯录、仪表盘；<code>FeishuAdapter</code>，<code>X-Lark-Signature</code>+AES 回调解密</td><td>应用授权、<code>app_id</code>/<code>app_secret</code>/<code>app_token</code> 与回调配置</td></tr>
+<tr><td><strong>企业微信</strong></td><td>智能表格、应用消息、模板卡片、审批、通讯录；<code>WeComAdapter</code>，<code>msg_signature</code>+AES-CBC 解密；模板导入向导兜底</td><td>企业 ID/Secret、可信域名、回调配置与智能表格模板映射</td></tr>
 </tbody>
 </table>
 <ul>
-  <li><strong>应用与授权</strong>：创建钉钉 / 企业微信 / 飞书应用，确认权限 scope、回调域名与 HTTPS 证书、沙箱租户与测试账号；记录到能力矩阵与授权材料。</li>
-  <li><strong>能力 PoC（逐项核实）</strong>：表格/字段程序化创建、字段类型映射、表单视图、互动卡片与回调、审批、通讯录、看板、扫码/拍照、唯一/关联/附件限制、批量建表/视图、限流；每项定「原生 / 变通 / 服务层兜底」。</li>
-  <li><strong>回调与安全</strong>：仅 HTTPS；回调验签、时间戳 + nonce 防重放、事件 ID 幂等；密钥不入日志与提示词；平台应用审核/上架材料准备。</li>
-  <li><strong>数据与测试</strong>：测试数据不得包含原始生产业务数据；准备合成/脱敏数据与沙箱租户；三平台契约测试使用同一套用例（memory / dingtalk / feishu / wecom）。</li>
+  <li><strong>凭据管理</strong>：在 Console <code>/console/credentials</code> 或环境变量配置平台凭据引用（推荐 <code>env:变量名</code>），不落明文。</li>
+  <li><strong>回调与安全</strong>：仅使用 HTTPS；启用回调验签、时间戳/nonce 防重放与事件幂等；密钥不进入日志与提示词。</li>
+  <li><strong>能力核对</strong>：按能力矩阵逐项确认平台的表格/字段/表单/卡片/审批/看板/限流能力，缺失能力使用服务层兜底。</li>
 </ul>
 
-<h2 id="deliverables">4. 验证与冒烟检查</h2>
+<h2 id="deliverables">6. 验证与运行检查</h2>
 <ul>
-  <li><strong>自动化验证</strong>：<code>.venv/bin/pytest -q</code> → 本地 780 passed + 2 skipped（CI 带 PostgreSQL/Redis 集成测试后 782 passed 与 80% 覆盖率门禁，实测 84.72%；本地未设 <code>AIIS_TEST_*</code> 时跳过 2 项集成用例）；CI 另跑 compileall/ruff 语法与未定义名检查/pip check、Bandit/pip-audit/Trivy/CycloneDX SBOM 与 Docker 构建冒烟；<code>scripts/migration_guard.py check</code> 校验迁移单链单 head；7 个行业包 <code>pack validate</code> 均 <code>valid=true</code>（errors / blockers 为空）；<code>alembic upgrade head</code> 生成带 <code>erik_</code> 前缀的控制面表（如 <code>erik_pack_archive</code> / <code>erik_llm_config</code>）；PostgreSQL 离线 DDL 生成与 OpenAPI 契约测试通过。</li>
-  <li><strong>启动与自检</strong>：<code>GET /healthz</code>（含 <code>version</code>/<code>core_version</code>、<code>features</code> 业务开关与 <code>scheduler</code> 调度状态）、<code>GET /metrics</code>（含调度/开关、请求耗时、任务/快照/审计与调度时间指标）；CLI <code>db backup/verify</code> 备份并校验控制面库，<code>scheduler tasks/retry</code> 查询/重跑任务；Console 登录；租户详情向导 preview → install → health → activate；CLI <code>pack health / drift / reconcile</code> 与 <code>retention run</code>；根因失败写入运行态审计并返回稳定错误码。</li>
-  <li><strong>P8 上线目标（尚未做真实平台与性能验收）</strong>：平台回调处理 P95 &lt; 1s（快速 ack）；写回 P95 &lt; 1.5s（不含平台限流退避）；通知送达 ≤5 分钟；扫描周期 10 分钟；LLM 单次超时 30s、重试 ≤2；可用性 ≥99.5%；RPO ≤24h、RTO ≤4h；备份恢复与切换演练。</li>
-  <li><strong>发布门禁</strong>：三平台 7.1-7.15 验收清单通过、安全 / 渗透、备份恢复、切换演练、性能与配额、平台应用授权；上线后 1 周护航。</li>
+  <li><strong>健康检查</strong>：<code>GET /healthz</code>（DB、调度器、业务开关、应用版本）；<code>GET /metrics</code>（请求/错误/耗时、任务、快照、审计、调度时间、LLM 使用与预算）；Console 登录 <code>/console/login</code>。</li>
+  <li><strong>功能检查</strong>：租户详情向导 preview → install → health → activate；<code>pack validate</code> 对 7 个行业包均通过；可运行 <code>.venv/bin/pytest -q</code> 做本地自测。</li>
+  <li><strong>运维检查</strong>：<code>db backup</code>/<code>db verify</code>/<code>db backups</code>、<code>scheduler tasks</code>、<code>retention run</code>、<code>/console/jobs</code> 与审计查询；详细步骤见运维手册。</li>
 </ul>
 
-<h2 id="reading">5. 文档阅读顺序</h2>
+<h2 id="reading">7. 文档与帮助</h2>
 <ol>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a> — 项目总览、安装/启动/首次开通流程、接口与配置、目录树</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">docs/实现进度.md</a> — v2.7.0 实现进度、任务编号对照与已知缺口</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">docs/运维手册.md</a> — 部署、监控、备份恢复、升级/切换演练与故障处置</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">通用底座-项目规划与功能拆分.md</a> — 元模型、B1-B20、IP/INIT/SW/S/T/SEC/GP</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">docs/行业包/01~07</a> — 7 个行业包完整配置</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%AF%A6%E7%BB%86%E5%8A%9F%E8%83%BD%E8%AE%BE%E8%AE%A1" target="_blank" rel="noopener">docs/详细功能设计/00~04</a> — 可开发级详细功能设计</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">docs/开发任务规划.md</a> — P0-P8 任务、排期、质量门禁与验收</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a> — 项目总览、一键安装教程、接口与配置</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">docs/运维手册.md</a> — 部署、监控、备份恢复与故障处置 runbook</li>
+  <li><a href="usage.html">使用说明</a> — Console 操作、行业包、消息/审批与 LLM 配置</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas" target="_blank" rel="noopener">GitHub 仓库</a> — 源码、Issue 与版本发布</li>
 </ol>
+
 </article>
 </div>
 </main>
@@ -212,7 +221,7 @@ mkdir -p data
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.7.0（P0-P4 核心 + 7 个行业包 + 三平台适配器 + P8 加固）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.8.0（通用底座 + 7 个行业包 + 三平台适配 + 调度队列 + 运行时开关 + 一键安装）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -230,7 +239,6 @@ mkdir -p data
           <li><a href="install.html">安装文档</a></li>
           <li><a href="usage.html">使用说明</a></li>
           <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">项目文档 ↗</a></li>
-          <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">开发任务规划 ↗</a></li>
         </ul>
       </div>
       <div>
@@ -244,7 +252,7 @@ mkdir -p data
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.7.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.8.0 · 实现阶段</span>
       <span>商业授权联系：<a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>

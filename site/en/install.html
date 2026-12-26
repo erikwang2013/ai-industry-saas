@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup</title>
-<meta name="description" content="ai-industry-saas installation guide (v2.7.0): local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (782 tests), validating/publishing 7 packs, business kill switches/retention cleanup/WeCom template import wizard/production scheduler and security hardening, Docker deployment, first onboarding flow and three-platform setup.">
+<meta name="description" content="ai-industry-saas v2.8.0 安装文档：一键安装脚本（本地/Docker）、手动安装与启动、数据库迁移、关键配置、三平台接入、验证与运维命令。">
 <meta name="keywords" content="ai-industry-saas installation, local startup, Python 3.12, FastAPI, Alembic, Docker, DingTalk, Feishu, WeCom, pack install">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:title" content="Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup">
-<meta property="og:description" content="ai-industry-saas installation guide (v2.7.0): local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (782 tests), validating/publishing 7 packs, business kill switches/retention cleanup/WeCom template import wizard/production scheduler and security hardening, Docker deployment, first onboarding flow and three-platform setup.">
+<meta property="og:description" content="ai-industry-saas v2.8.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/install.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup">
-<meta name="twitter:description" content="ai-industry-saas installation guide (v2.7.0): local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (782 tests), validating/publishing 7 packs, business kill switches/retention cleanup/WeCom template import wizard/production scheduler and security hardening, Docker deployment, first onboarding flow and three-platform setup.">
+<meta name="twitter:description" content="ai-industry-saas v2.8.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Installation · ai-industry-saas — Local startup, tests & three-platform setup",
-  "description": "ai-industry-saas installation guide (v2.7.0): local install and startup (Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic), full test suite (782 tests), validating/publishing 7 packs, business kill switches/retention cleanup/WeCom template import wizard/production scheduler and security hardening, Docker deployment, first onboarding flow and three-platform setup.",
+  "description": "ai-industry-saas v2.8.0 installation guide: one-click installer, manual install/startup, migrations, configuration and three-platform setup.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/install.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -77,8 +77,8 @@
 <section class="doc-hero">
   <div class="container">
     <p class="eyebrow">INSTALLATION</p>
-    <h1>Run the service locally,<br>exercise packs and tests</h1>
-    <p class="lead">The repository now contains a runnable FastAPI service (v2.7.0): P0-P4 core, 7 industry pack definitions, three-platform adapters and P8 offline hardening (Console admin, INIT7 import, notification channels, data requests, backup restore, security baseline, performance cache). This page covers local installation, migrations, startup and tests, Docker deployment, the first onboarding flow and three-platform setup.</p>
+    <h1>Install in one click,<br>run packs and workflows</h1>
+    <p class="lead">The repository now contains a runnable FastAPI service (v2.8.0): universal base + 7 industry packs, three-platform adapters, 22 LLM presets, runtime feature switches, scheduler task queue, observability and one-click installation. This page covers local installation, migrations, startup and tests, Docker deployment, the first onboarding flow and three-platform setup.</p>
     <div class="doc-actions">
       <a class="btn" href="index.html#quickstart">Back to quick start</a>
       <a class="btn btn--ghost" href="usage.html">Usage</a>
@@ -87,119 +87,128 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>With the default <code>ADAPTER_MODE=memory</code>, no platform account is needed to run preview, install, self-check and activation for all 7 packs; 782 tests cover adapter contracts, engine, flows, P4 lifecycle, INIT7 import, Console admin, real notification channels, compliance backup restore, performance, security baseline, 7-pack real E2E and OpenAPI/migration contracts. Real platform sandboxes await credentials; 22 international/Chinese LLM providers are built in and configurable in Console <code>/console/llm</code>.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>With the default <code>ADAPTER_MODE=memory</code>, no platform account is needed to run preview, install, self-check and activation for all 7 packs; 822 tests cover adapter contracts, engine, flows, P4 lifecycle, INIT7 import, Console admin, real notification channels, compliance backup restore, performance, security baseline, 7-pack real E2E and OpenAPI/migration contracts. Real platform sandboxes await credentials; 22 international/Chinese LLM providers are built in and configurable in Console <code>/console/llm</code>.</p></div></aside>
 <article class="doc">
 
-<h2 id="stage">1. Current stage and deliverables</h2>
+<h2 id="oneclick">1. One-click installation (recommended)</h2>
+<p>On Linux / macOS / WSL one command installs dependencies, generates secure config, migrates the database and starts the service:</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/erikwang2013/ai-industry-saas/main/install.sh | bash
+
+# or after cloning
+git clone https://github.com/erikwang2013/ai-industry-saas.git
+cd ai-industry-saas
+./install.sh
+
+# Docker Compose mode (PostgreSQL 16 + Redis + API, production config)
+./install.sh --docker</code></pre>
+<p>Common options:</p>
+<table>
+<thead><tr><th>Option</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>--dir &lt;path&gt;</code></td><td>Install directory (default <code>$HOME/ai-industry-saas</code>; uses current repo when run inside it)</td></tr>
+<tr><td><code>--port &lt;port&gt;</code></td><td>Service port (default 8000; Docker mode maps via <code>API_PORT</code>)</td></tr>
+<tr><td><code>--host &lt;host&gt;</code></td><td>Local listen address (default <code>127.0.0.1</code>)</td></tr>
+<tr><td><code>--docker</code> / <code>--local</code></td><td>Docker Compose (PostgreSQL 16 + Redis + API) or local SQLite mode (default)</td></tr>
+<tr><td><code>--no-start</code> / <code>--foreground</code></td><td>Local install+migrate or Docker build only, without starting; run in foreground locally (default: background + wait for <code>/healthz</code>)</td></tr>
+<tr><td><code>--dry-run</code> / <code>--help</code></td><td>Print the plan only / show full help</td></tr>
+</tbody>
+</table>
+<ul>
+  <li><strong>Secure config</strong>: generates <code>.env</code> (mode 600; strong random <code>SECRET_KEY</code>, <code>BOOTSTRAP_ADMIN_PASSWORD</code>, <code>SNAPSHOT_ENCRYPTION_KEY</code>; existing <code>.env</code> is preserved).</li>
+  <li><strong>Local mode</strong>: creates <code>.venv</code> and installs <code>requirements.txt</code> (prefer <code>uv</code>, fallback Python 3.12 <code>venv</code>); runs <code>scripts/migration_guard.py check</code> and <code>alembic upgrade head</code>; starts the service in background and waits for <code>/healthz</code>.</li>
+  <li><strong>Docker mode</strong>: generates production <code>.env</code> (<code>POSTGRES_PASSWORD</code>, <code>REDIS_PASSWORD</code>, <code>SECRET_KEY</code>, admin password, <code>SNAPSHOT_ENCRYPTION_KEY</code>) and runs <code>docker compose up -d --build</code>.</li>
+  <li><strong>After install</strong>: prints Console URL, admin username and initial password (change immediately); stop local background: <code>kill $(cat data/server.pid)</code>, logs: <code>data/server.log</code>.</li>
+  <li><strong>Windows</strong>: use WSL2 / Git Bash for local mode, or Docker Desktop with <code>./install.sh --docker</code> inside the repo.</li>
+</ul>
+
+<h2 id="stage">2. Current release and scope</h2>
 <table>
 <thead><tr><th>Status</th><th>Contents</th></tr></thead>
 <tbody>
-<tr><td><strong>Implemented v2.7.0</strong></td><td>FastAPI service (<code>app/main.py</code> + <code>app/v1/</code> business directory), control-plane models and Alembic migrations 0001 / 0002 / 0003 / 0004 (erik_ table prefix) / 0005 scheduler_task_queue, Console (login / overview / tenants / tenant detail / packs / operations / audit / platform credentials / LLM configuration / jobs / tenant Agent runs / dashboard &amp; Q&amp;A insights / initial import), pack registry validation &amp; publish, preview / transactional install / compensation / self-check / activation / rollback, override layer B20 (including real platform field/table label updates), same-pack upgrade IP7 (field metadata update and resource rollback resurrection), controlled switch SW1-SW10, archive management &amp; retention cleanup, health drift inspection and daily reconcile, INIT7 initial import, B16 data requests, tenant backup export/verify/restore apply, real notification channels (SMTP/SMS), automatic tenant backups (scheduled export + expiry pruning + pre-restore safety snapshot), 60s dashboard cache; 7 industry packs under <code>packs/{text,cons,chgr,light,furn,dsgn,mold}</code>; DingTalk / Feishu / WeCom adapters (<code>update_field</code>/<code>update_table</code>; both in-memory and HTTP gateways implement <code>inspect_assets</code> inspection); 22 international/Chinese LLM presets with Console <code>/console/llm</code> configuration (base URL/model/key, env: reference or AES-256-GCM encrypted); P7-ADP-06 WeCom template import wizard (Console/API template generation, mapping validation, confirm-token + idempotency-key + tenant-lock takeover); nine business kill switches (<code>FEATURE_*_ENABLED</code>), control-plane retention cleanup (<code>retention run</code>), real paginated <code>inspect_assets</code> on all three HTTP gateways (core/optional section tolerance + on-demand records); production scheduler worker (notifications/automations/approval timeouts/drift with global lock), multi-instance backup maintenance lock; Console CSRF/security headers and fail-closed secret references; runtime platform credential resolution and per-tenant HTTP adapters; scheduler lock lease heartbeat and CLI <code>scheduler run/status</code>; control-plane DB backup CLI <code>db backup</code>; Console password/session/user management APIs; hosted message center/notification preferences/hosted approval APIs; production config fail-fast, non-root Docker image and secure compose (required secrets, Redis auth+AOF), JSON logs/request latency metrics, three-platform gateway circuit breakers, scheduled control-plane backup and <code>db verify</code>, CI quality gates (compileall/ruff/pip check/80% coverage/PostgreSQL+Redis integration/Docker build); persistent scheduler task queue (0005), Console <code>/console/account</code> and <code>/console/users</code>, audit export/PII masking/compliance report, traceparent and Prometheus/Grafana monitoring assets, hardened K8s manifests/migration guard/CI security scans (Bandit/pip-audit/Trivy/SBOM)/release pipeline; security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections); 782 tests; Docker / Compose / CI / K8s (deploy/k8s) / Prometheus+Grafana (deploy/monitoring) / Release pipeline.</td></tr></td></tr>
-<tr><td><strong>Pending external inputs / next</strong></td><td>Real platform sandboxes and credentials (open-platform endpoint checks, app authorisation/listing; Feishu <code>X-Lark-Signature</code>+AES and WeCom <code>msg_signature</code>+AES-CBC callback verification/decryption are implemented and offline-tested), production LLM integration, P6/P7 per-pack install self-checks and E2E (including P7-ADP-06 template wizard resource ID alignment), P8 penetration / live load / production deployment and training (offline security baseline, backup restore execution, retention cleanup, business kill switches, gateway inspection and performance/cache tests are complete).</td></tr>
+<tr><td><strong>v2.8.0 delivered</strong></td><td>FastAPI service and control-plane runtime DB (Alembic migrations 0001-0006), Console (overview/tenants/packs/upgrade-switch/overrides/audit/credentials/LLM config/jobs/Agent runs/dashboard &amp; Q&amp;A insights/initial import/account/users/runtime switches/channels/automations), 7 industry packs (<code>packs/{text,cons,chgr,light,furn,dsgn,mold}</code>), DingTalk/Feishu/WeCom adapters, 22 international/Chinese LLM presets with Console <code>/console/llm</code>, scheduler task queue, audit export/PII masking, backup/restore automation, observability metrics/alerts/Grafana, K8s manifests and one-click installer.</td></tr>
+<tr><td><strong>Three-platform setup</strong></td><td>Unified adapter contracts, callback signature/decryption, <code>inspect_assets</code> inspection and capability matrix across three platforms; real open-platform endpoints, scopes and app authorisation depend on configured credentials in your sandbox.</td></tr>
 </tbody>
 </table>
 
-<h2 id="service">2. Local installation and startup</h2>
+<h2 id="service">3. Manual installation and startup (optional)</h2>
 <pre><code>git clone https://github.com/erikwang2013/ai-industry-saas.git
 cd ai-industry-saas
 
-# Recommended: uv venv + install deps (or python3.12 -m venv .venv + pip install -r requirements-dev.txt)
+# Create venv and install dependencies (or python3.12 -m venv .venv)
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 
 cp .env.example .env
 mkdir -p data
 
-# Back up / verify / restore drill / confirmed restore
-.venv/bin/python -m app.cli tenant backup &lt;tenant_id&gt;
-.venv/bin/python -m app.cli tenant verify-backup &lt;snapshot_id&gt;
-.venv/bin/python -m app.cli tenant restore-dry-run &lt;tenant_id&gt; &lt;snapshot_id&gt;
-.venv/bin/python -m app.cli tenant restore &lt;tenant_id&gt; &lt;snapshot_id&gt; --confirm-token &lt;TOKEN&gt;
-
-# Full test suite (expect 782 passed)
-.venv/bin/pytest -q
-
-# Control-plane migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix + 0005 scheduler_task_queue)
+# Check migration chain and upgrade database
 .venv/bin/python scripts/migration_guard.py check
 .venv/bin/alembic upgrade head
 
-# Control-plane retention cleanup (sessions/audit/terminal jobs)
-.venv/bin/python -m app.cli retention run
-
-# Manual scheduler cycle / status / task history and rerun / control-plane DB backup and verification
-.venv/bin/python -m app.cli scheduler run
-.venv/bin/python -m app.cli scheduler status
-.venv/bin/python -m app.cli scheduler tasks --status dead --limit 50
-.venv/bin/python -m app.cli scheduler retry <task_id>
-.venv/bin/python -m app.cli db backup --output /backup/runtime.dump
-.venv/bin/python -m app.cli db verify --input /backup/runtime.dump
-
-# Validate / publish packs (example: CONS (3C); same for the other 6)
+# Start service (default http://127.0.0.1:8000, SQLite + memory adapter)
+.venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000</code></pre>
+<pre><code># Common management commands
 .venv/bin/python -m app.cli pack validate packs/cons
 .venv/bin/python -m app.cli pack publish packs/cons
+.venv/bin/python -m app.cli pack health &lt;tenant_id&gt;
+.venv/bin/python -m app.cli scheduler run
+.venv/bin/python -m app.cli scheduler tasks --status dead --limit 50
+.venv/bin/python -m app.cli scheduler retry &lt;task_id&gt;
+.venv/bin/python -m app.cli retention run
+.venv/bin/python -m app.cli db backup --output /backup/runtime.dump
+.venv/bin/python -m app.cli db verify --input /backup/runtime.dump
+.venv/bin/python -m app.cli db backups --dir /backup
+.venv/bin/python -m app.cli db restore --input /backup/runtime.dump --target-url sqlite:///./data/restored.db --confirm-restore</code></pre>
+<p><strong>Manual Docker deployment</strong>: <code>docker compose up --build -d</code> starts the API (port from <code>API_PORT</code>, default 8000), PostgreSQL 16 and Redis with <code>requirepass</code>/AOF; requires explicit <code>POSTGRES_PASSWORD</code>/<code>SECRET_KEY</code>/<code>BOOTSTRAP_ADMIN_PASSWORD</code>/<code>SNAPSHOT_ENCRYPTION_KEY</code>/<code>REDIS_PASSWORD</code>; image runs as non-root; data persists in <code>pgdata</code>/<code>redis_data</code>/<code>api_data</code> volumes.</p>
 
-# Start the service (default http://127.0.0.1:8000, SQLite + memory adapter)
-.venv/bin/python -m app.cli serve --host 127.0.0.1 --port 8000</code></pre>
+<h2 id="config">4. Key configuration</h2>
 <table>
 <thead><tr><th>Variable</th><th>Default</th><th>Notes</th></tr></thead>
 <tbody>
-<tr><td><code>DATABASE_URL</code></td><td><code>sqlite:///./data/runtime.db</code></td><td>Runtime DB; prod example <code>postgresql+psycopg://aiis:aiis@localhost:5432/aiis</code></td></tr>
-<tr><td><code>SECRET_KEY</code></td><td><code>change-me-in-production</code></td><td>Session/signing secret; replace in production with &gt;=16 chars; with <code>APP_ENV=production</code>, weak secrets/default admin password/missing required snapshot or payload keys fail startup (fail-fast)</td></tr>
-<tr><td><code>SCHEDULER_TENANT_CONCURRENCY</code> / <code>SCHEDULER_MAX_ATTEMPTS</code> / <code>SCHEDULER_RETRY_BASE_SECONDS</code></td><td><code>1</code> / <code>3</code> / <code>30</code></td><td>Persistent scheduler task queue: per-tenant concurrency, max attempts and retry backoff base (plus <code>SCHEDULER_TASK_TIMEOUT_SECONDS</code>=60, <code>SCHEDULER_TASK_LEASE_TTL_SECONDS</code>=300, <code>SCHEDULER_DEDUPE_BUCKET_SECONDS</code>=60)</td></tr>
-<tr><td><code>BOOTSTRAP_ADMIN_USERNAME</code> / <code>BOOTSTRAP_ADMIN_PASSWORD</code></td><td><code>admin</code> / <code>admin123456</code></td><td>Platform admin created on first start; change immediately</td></tr>
-<tr><td><code>ADAPTER_MODE</code></td><td><code>memory</code></td><td><code>memory</code> in-memory / <code>dingtalk</code> / <code>feishu</code> / <code>wecom</code></td></tr>
-<tr><td><code>LLM_PROVIDER</code></td><td><code>anthropic</code></td><td>LLM provider preset (openai/anthropic/gemini/azure_openai/deepseek/qwen/zhipu/moonshot/doubao/hunyuan/ernie/minimax/spark/baichuan/yi/openrouter/siliconflow/ollama/openai_compatible etc.; Console <code>/console/llm</code> config wins)</td></tr>
-<tr><td><code>LLM_BASE_URL</code> / <code>LLM_MODEL</code> / <code>LLM_API_KEY</code></td><td>empty</td><td>LLM base URL, model and API key (<code>env:NAME</code> reference or provider env vars such as <code>DEEPSEEK_API_KEY</code> / <code>DASHSCOPE_API_KEY</code> / <code>OPENAI_API_KEY</code>; <code>/console/llm</code> saved config wins)</td></tr>
-<tr><td><code>BACKUP_ENABLED</code> / <code>BACKUP_INTERVAL_SECONDS</code> / <code>BACKUP_RETENTION_DAYS</code></td><td><code>true</code> / <code>86400</code> / <code>30</code></td><td>Automatic tenant backup loop (interval &lt;=0 disables) and retention days for automatic backups (0 keeps forever); CLI: <code>tenant backup-all</code> / <code>tenant prune-snapshots</code>; restore creates a pre-restore safety snapshot</td></tr>
-<tr><td><code>SNAPSHOT_DIR</code></td><td>empty (<code>data/snapshots</code>)</td><td>Snapshot directory; Docker Compose persists it with the <code>api_data:/app/data</code> volume</td></tr>
-<tr><td>Notification channels (optional)</td><td>empty (disabled)</td><td><code>SMTP_HOST/PORT/USERNAME/PASSWORD_REF/FROM/STARTTLS/USE_SSL/TIMEOUT_SECONDS</code>; <code>SMS_API_URL/API_KEY_REF/SENDER</code>; simulated path kept when unset</td></tr>
-<tr><td><code>CONFIRM_TOKEN_TTL_SECONDS</code></td><td><code>1800</code></td><td>Preview confirm_token TTL (one-time, 30 minutes)</td></tr>
-<tr><td>Platform credential refs</td><td><code>env:DINGTALK_APP_KEY</code> etc.</td><td>DingTalk / Feishu / WeCom credentials configured as references, never plaintext</td></tr>
-<tr><td><code>SCHEDULER_ENABLED</code> / <code>SCHEDULER_INTERVAL_SECONDS</code> / <code>SCHEDULER_LOCK_TTL_SECONDS</code></td><td><code>true</code> / <code>0</code> (falls back to 600s) / <code>1800</code></td><td>Production scheduler worker: notification dispatch, automation scans, approval timeouts, drift inspection; global lock prevents duplicate multi-instance execution; status in <code>/healthz</code> (<code>scheduler</code>) and metrics in <code>/metrics</code></td></tr>
-<tr><td>Runtime platform credentials (<code>erik_platform_credential</code>)</td><td>falls back to env config when no active rows</td><td><code>env:</code> references resolved; tenant rows override global; non-memory mode builds per-tenant HTTP adapters; unresolved refs fail closed; <code>vault:/kms:/secret:</code> resolvers not yet integrated</td></tr>
-<tr><td><code>LOG_LEVEL</code> / <code>LOG_FORMAT</code> / <code>LOG_REQUESTS</code></td><td><code>INFO</code> / <code>text</code> / <code>true</code></td><td>Log level, format (<code>json</code> emits structured lines with request_id/method/path/status/duration_ms) and request logging toggle; <code>/metrics</code> exposes request latency counters</td></tr>
-<tr><td><code>CONTROL_PLANE_BACKUP_ENABLED</code> / <code>CONTROL_PLANE_BACKUP_DIR</code> / <code>CONTROL_PLANE_BACKUP_RETENTION_DAYS</code></td><td><code>false</code> / empty (falls back to <code>SNAPSHOT_DIR</code> or <code>data/control-plane-backups</code>) / <code>30</code></td><td>Scheduled control-plane DB backup and pruning inside the maintenance lock; <code>db verify --input</code> validates backup files</td></tr>
-<tr><td><code>PLATFORM_CIRCUIT_BREAKER_THRESHOLD</code> / <code>PLATFORM_CIRCUIT_BREAKER_RECOVERY_SECONDS</code></td><td><code>5</code> / <code>30</code></td><td>Three-platform HTTP gateway circuit breaker threshold and recovery window; open returns <code>PLATFORM_CIRCUIT_OPEN</code> (HTTP 503 + Retry-After)</td></tr>
-<tr><td><code>FEATURE_*_ENABLED</code></td><td><code>true</code></td><td>Nine business kill switches (forms &amp; attachments / dashboards / AI Q&amp;A &amp; Agent / platform callbacks / initial import / compliance backup-restore / pack lifecycle writes / WeCom template wizard / notification delivery); off returns 503 <code>FEATURE_DISABLED</code>; <code>/healthz</code> exposes <code>features</code></td></tr>
-<tr><td><code>RETENTION_ENABLED</code> / <code>AUDIT_LOG_RETENTION_DAYS</code> / <code>JOB_RUN_RETENTION_DAYS</code> / <code>SESSION_RETENTION_DAYS</code></td><td><code>true</code> / <code>180</code> / <code>90</code> / <code>0</code></td><td>Control-plane retention cleanup (0 keeps a category); maintenance loop starts when backup or retention is enabled; backup failure does not block cleanup; CLI <code>retention run</code> exits non-zero on errors</td></tr>
+<tr><td><code>DATABASE_URL</code></td><td><code>sqlite:///./data/runtime.db</code></td><td>Runtime DB; production example <code>postgresql+psycopg://aiis:***@host:5432/aiis</code></td></tr>
+<tr><td><code>SECRET_KEY</code></td><td>dev default</td><td>Must be replaced with a strong &gt;=16-char value in production; <code>APP_ENV=production</code> fails fast on weak defaults</td></tr>
+<tr><td><code>BOOTSTRAP_ADMIN_USERNAME</code> / <code>BOOTSTRAP_ADMIN_PASSWORD</code></td><td><code>admin</code> / dev default</td><td>Initial platform admin created on first start; one-click installer generates a strong password; change immediately</td></tr>
+<tr><td><code>ADAPTER_MODE</code></td><td><code>memory</code></td><td><code>memory</code> / <code>dingtalk</code> / <code>feishu</code> / <code>wecom</code></td></tr>
+<tr><td><code>LLM_PROVIDER</code> / <code>LLM_BASE_URL</code> / <code>LLM_MODEL</code> / <code>LLM_API_KEY</code></td><td>preset/empty</td><td>LLM provider, base URL, model and key (supports <code>env:</code> refs; Console <code>/console/llm</code> config wins)</td></tr>
+<tr><td><code>LLM_MONTHLY_TOKEN_BUDGET</code> / <code>LLM_MONTHLY_COST_BUDGET_USD</code></td><td><code>0</code> / <code>0.0</code></td><td>Monthly token/cost budget guard, returns <code>LLM_BUDGET_EXCEEDED</code> when exceeded (0 = unlimited; process-local counters)</td></tr>
+<tr><td><code>SCHEDULER_*</code></td><td><code>ENABLED=true</code> etc.</td><td>Scheduler enable/interval/lock TTL, tenant concurrency, max attempts, retry backoff, task timeout and lease TTL</td></tr>
+<tr><td><code>FEATURE_*_ENABLED</code></td><td><code>true</code></td><td>Nine business kill switches (default on; runtime overrides via Console <code>/console/switches</code> with audit, no restart)</td></tr>
+<tr><td><code>LOG_LEVEL</code> / <code>LOG_FORMAT</code> / <code>LOG_REQUESTS</code></td><td><code>INFO</code> / <code>text</code> / <code>true</code></td><td>Log level, <code>json</code> structured logs and request logs; supports W3C <code>traceparent</code> and <code>X-Trace-ID</code></td></tr>
+<tr><td><code>PLATFORM_CIRCUIT_BREAKER_THRESHOLD</code> / <code>PLATFORM_CIRCUIT_BREAKER_RECOVERY_SECONDS</code></td><td><code>5</code> / <code>30</code></td><td>Three-platform HTTP gateway circuit breaker threshold/recovery; open returns <code>PLATFORM_CIRCUIT_OPEN</code> (HTTP 503 + Retry-After)</td></tr>
+<tr><td><code>RETENTION_*</code> / <code>BACKUP_*</code></td><td>see README/runbook</td><td>Control-plane retention cleanup, automatic tenant backup, scheduled control-plane backup and pruning</td></tr>
 </tbody>
 </table>
-<p><strong>Docker</strong>: the image runs as non-root user <code>app</code>; <code>docker compose up --build -d</code> starts the API (port 8000), PostgreSQL 16 and Redis with <code>requirepass</code>/AOF, persisting data in <code>pgdata</code>/<code>redis_data</code> volumes; compose requires explicit <code>POSTGRES_PASSWORD</code>/<code>SECRET_KEY</code>/<code>BOOTSTRAP_ADMIN_PASSWORD</code>/<code>SNAPSHOT_ENCRYPTION_KEY</code>/<code>REDIS_PASSWORD</code> and refuses to start without them; a single container also works (SQLite by default, mount <code>/app/data</code>). <strong>First use</strong>: open <code>http://127.0.0.1:8000/console/login</code> (<code>admin</code> / <code>admin123456</code>) → tenants → create tenant → tenant detail: preview → confirm install → self-check → activate; or follow the README "first use flow" with curl against <code>/admin/api/v1/*</code>.</p>
 
-<h2 id="platforms-setup">3. Three-platform setup</h2>
+<h2 id="platforms-setup">5. Three-platform setup</h2>
 <table>
-<thead><tr><th>Platform</th><th>Current adapter implementation</th><th>To verify in real sandboxes</th></tr></thead>
+<thead><tr><th>Platform</th><th>Adapter capabilities</th><th>Setup</th></tr></thead>
 <tbody>
-<tr><td><strong>DingTalk</strong></td><td><code>DingTalkAdapter</code> + InMemory / Http gateways (reference), HTTP gateway implements paginated <code>inspect_assets</code>, passing the same contract suite</td><td>Open-platform endpoints, signature verification, batch table creation / field types / rate limits and app scopes per P0</td></tr>
-<tr><td><strong>Feishu</strong></td><td><code>FeishuAdapter</code> + <code>feishu_gateway.py</code>, full S9 contract, in-memory/HTTP gateways implement <code>inspect_assets</code>, <code>X-Lark-Signature</code>+AES event decryption implemented, contract tests passing</td><td>Response <code>data</code> envelope, <code>app_token</code> and field/pagination mapping per sandbox</td></tr>
-<tr><td><strong>WeCom</strong></td><td><code>WeComAdapter</code> + <code>wecom_gateway.py</code>, smart-sheet workaround, in-memory/HTTP gateways implement <code>inspect_assets</code>, <code>msg_signature</code>+AES-CBC callback decryption implemented, P7-ADP-06 template import wizard delivered; under the default capability matrix automations / dashboards / form callbacks use service fallbacks</td><td>Real smart-sheet API/field mapping and template import resource-ID alignment per sandbox</td></tr>
+<tr><td><strong>DingTalk</strong></td><td>AI tables/multi-dimensional tables, robot cards, approvals, contacts, callbacks; <code>DingTalkAdapter</code> + memory/HTTP gateway with <code>inspect_assets</code></td><td>Create app, scopes, HTTPS callback domain and credential refs</td></tr>
+<tr><td><strong>Feishu</strong></td><td>Bitable, message cards, approvals, contacts, dashboards; <code>FeishuAdapter</code>, <code>X-Lark-Signature</code>+AES callback decryption</td><td>App permissions, <code>app_id</code>/<code>app_secret</code>/<code>app_token</code>, callback settings</td></tr>
+<tr><td><strong>WeCom</strong></td><td>Smart sheets, app messages, template cards, approvals, contacts; <code>WeComAdapter</code>, <code>msg_signature</code>+AES-CBC decryption; template import wizard fallback</td><td>Corp ID/Secret, trusted domain, callback settings and smart-sheet mapping</td></tr>
 </tbody>
 </table>
 <ul>
-  <li><strong>Apps &amp; authorisation</strong>: create DingTalk / WeCom / Feishu apps, confirm scopes, callback domain and HTTPS certificate, sandbox tenant and test accounts; record in the capability matrix and authorisation materials.</li>
-  <li><strong>Capability PoC (item by item)</strong>: programmatic table/field creation, field type mapping, form views, interactive cards and callbacks, approvals, contacts, dashboards, scan/photo, unique/relation/attachment limits, batch table/view creation, rate limits; classify each as native / workaround / service fallback.</li>
-  <li><strong>Callbacks &amp; security</strong>: HTTPS only; callback signature verification, timestamp + nonce anti-replay, event ID idempotency; secrets never in logs or prompts; prepare platform app review/listing materials.</li>
-  <li><strong>Data &amp; testing</strong>: no raw production data in test/sandbox; prepare synthetic or redacted data and sandbox tenants; all three platforms run the same contract suite (memory / dingtalk / feishu / wecom).</li>
+  <li><strong>Credential management</strong>: configure platform credential refs in Console <code>/console/credentials</code> or env vars (prefer <code>env:NAME</code>), never plaintext.</li>
+  <li><strong>Callbacks and security</strong>: HTTPS only; signature verification, timestamp/nonce replay protection and event idempotency; secrets never enter logs or prompts.</li>
+  <li><strong>Capability check</strong>: verify table/field/form/card/approval/dashboard/rate-limit capabilities against the capability matrix; missing capabilities use service fallbacks.</li>
 </ul>
 
-<h2 id="deliverables">4. Verification and smoke checks</h2>
+<h2 id="deliverables">6. Verification and health checks</h2>
 <ul>
-  <li><strong>Automated checks</strong>: <code>.venv/bin/pytest -q</code> → 780 passed + 2 skipped locally (782 passed in CI with PostgreSQL/Redis integration tests and an 80% coverage gate, measured 84.72%; 2 integration cases skip locally without <code>AIIS_TEST_*</code>); CI also runs compileall/ruff syntax and undefined-name checks/pip check, Bandit/pip-audit/Trivy/CycloneDX SBOM and Docker build smoke; <code>scripts/migration_guard.py check</code> validates single-chain/single-head migrations; all 7 packs <code>pack validate</code> → <code>valid=true</code> (errors / blockers empty); <code>alembic upgrade head</code> creates <code>erik_</code>-prefixed control-plane tables (e.g. <code>erik_pack_archive</code> / <code>erik_llm_config</code>); PostgreSQL offline DDL generation and OpenAPI contract tests pass.</li>
-  <li><strong>Startup &amp; self-check</strong>: <code>GET /healthz</code> (including <code>version</code>/<code>core_version</code>, <code>features</code> switch status and <code>scheduler</code> status), <code>GET /metrics</code> (scheduler/switch, request latency, job/snapshot/audit and scheduler timestamp metrics included); CLI <code>db backup/verify</code> backs up and validates the control-plane DB, <code>scheduler tasks/retry</code> lists/reruns tasks; Console login; tenant detail wizard preview → install → health → activate; CLI <code>pack health / drift / reconcile</code> and <code>retention run</code>; failures write runtime audit and return stable error codes.</li>
-  <li><strong>P8 launch targets (real platform and performance acceptance not yet run)</strong>: platform callback ack P95 &lt; 1s; write-back P95 &lt; 1.5s (excluding platform rate-limit backoff); notification delivery ≤5 minutes; 10-minute scan window; LLM timeout 30s with ≤2 retries; availability ≥99.5%; RPO ≤24h / RTO ≤4h; backup recovery and switch drills.</li>
-  <li><strong>Release gates</strong>: three platforms pass the 7.1-7.15 acceptance checklist, security/penetration, backup recovery, switch drills, performance and quotas, and platform app authorisation; one-week post-launch support.</li>
+  <li><strong>Health</strong>: <code>GET /healthz</code> (DB, scheduler, business switches, app version); <code>GET /metrics</code> (requests/errors/latency, jobs, snapshots, audit, scheduler timestamps, LLM usage and budget); Console login <code>/console/login</code>.</li>
+  <li><strong>Functionality</strong>: tenant detail wizard preview → install → health → activate; <code>pack validate</code> passes for all 7 packs; run <code>.venv/bin/pytest -q</code> for local self-check.</li>
+  <li><strong>Operations</strong>: <code>db backup</code>/<code>db verify</code>/<code>db backups</code>, <code>scheduler tasks</code>, <code>retention run</code>, <code>/console/jobs</code> and audit queries; see the operations runbook for details.</li>
 </ul>
 
-<h2 id="reading">5. Reading order</h2>
+<h2 id="reading">7. Docs and help</h2>
 <ol>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a> — overview, install/start/first onboarding flow, APIs, configuration and directory tree</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">docs/实现进度.md</a> — v2.7.0 implementation progress, task ID mapping and known gaps</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">docs/运维手册.md</a> — deployment, monitoring, backup restore, upgrade/switch drills and incident handling</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">通用底座-项目规划与功能拆分.md</a> — meta-model, B1-B20, IP/INIT/SW/S/T/SEC/GP</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">docs/行业包/01~07</a> — full configuration for 7 industry packs</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%AF%A6%E7%BB%86%E5%8A%9F%E8%83%BD%E8%AE%BE%E8%AE%A1" target="_blank" rel="noopener">docs/详细功能设计/00~04</a> — development-grade detailed design</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">docs/开发任务规划.md</a> — P0-P8 tasks, schedule, quality gates and acceptance</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a> — overview, one-click installation tutorial, APIs and configuration</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">docs/运维手册.md</a> — deployment, monitoring, backup/restore and incident runbook</li>
+  <li><a href="usage.html">Usage</a> — Console operations, industry packs, messages/approvals and LLM configuration</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas" target="_blank" rel="noopener">GitHub repository</a> — source, issues and releases</li>
 </ol>
+
 </article>
 </div>
 </main>
@@ -212,7 +221,7 @@ mkdir -p data
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.7.0 (P0-P4 core + 7 industry packs + three-platform adapters + P8 hardening).</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.8.0 (universal base + 7 industry packs + three-platform adapters + scheduler queue + runtime switches + one-click installer).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -230,7 +239,6 @@ mkdir -p data
           <li><a href="install.html">Installation</a></li>
           <li><a href="usage.html">Usage</a></li>
           <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">Project docs ↗</a></li>
-          <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%BC%80%E5%8F%91%E4%BB%BB%E5%8A%A1%E8%A7%84%E5%88%92.md" target="_blank" rel="noopener">Dev task plan ↗</a></li>
         </ul>
       </div>
       <div>
@@ -244,7 +252,7 @@ mkdir -p data
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.7.0 · implementation stage</span>
+      <span>© <span data-year>2026</span> erik · v2.8.0 · implementation stage</span>
       <span>Commercial licensing: <a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>
