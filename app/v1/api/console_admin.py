@@ -154,6 +154,46 @@ def retry_job(
     return api_ok(request, data)
 
 
+@router.get("/scheduler-tasks")
+def list_scheduler_tasks(
+    request: Request,
+    status: str | None = None,
+    task_type: str | None = None,
+    tenant_id: int | None = None,
+    alert_flag: bool | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    from app.v1.scheduler_queue import list_tasks
+
+    data = list_tasks(
+        db, status=status, task_type=task_type, tenant_id=tenant_id,
+        alert_flag=alert_flag, limit=limit, offset=offset,
+    )
+    return api_ok(request, data)
+
+
+@router.post("/scheduler-tasks/{task_id}/retry")
+def retry_scheduler_task(
+    task_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    from app.v1.scheduler_queue import retry_task, serialize_scheduler_task
+
+    before, row = retry_task(db, task_id)
+    after = serialize_scheduler_task(row)
+    audit_action(
+        db, actor=user, action="scheduler_task.retry", object_type="scheduler_task",
+        object_id=str(row.id), tenant_id=row.tenant_id, before=before, after=after,
+        reason=row.task_type, request_id=get_request_id(request),
+    )
+    return api_ok(request, after)
+
+
 @router.get("/tenants/{tenant_id}/agent-runs")
 async def list_agent_runs(
     tenant_id: int,

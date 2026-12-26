@@ -304,6 +304,31 @@ class RuntimeAuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
 
 
+class SchedulerTask(TimestampMixin, Base):
+    __tablename__ = "erik_scheduler_task"
+    __table_args__ = (
+        UniqueConstraint("dedupe_key", name="uq_scheduler_task_dedupe"),
+        Index("idx_scheduler_task_due", "status", "available_at"),
+        Index("idx_scheduler_task_tenant_type", "tenant_id", "task_type", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
+    task_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    lock_owner: Mapped[Optional[str]] = mapped_column(String(64))
+    lock_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[Optional[str]] = mapped_column(Text)
+    payload_summary: Mapped[Optional[dict]] = mapped_column(JSON)
+    alert_flag: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
 class PackArchive(TimestampMixin, Base):
     __tablename__ = "erik_pack_archive"
     __table_args__ = (Index("idx_archive_tenant_status", "tenant_id", "status"),)

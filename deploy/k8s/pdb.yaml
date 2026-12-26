@@ -1,0 +1,15 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ai-industry-saas
+  namespace: ai-industry-saas
+  labels:
+    app.kubernetes.io/name: ai-industry-saas
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: ai-industry-saas
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai-industry-saas
+      app.kubernetes.io/component: api

@@ -11,7 +11,7 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.db import utcnow
-from app.models import ConsoleSession, JobRunState, RuntimeAuditLog
+from app.models import ConsoleSession, JobRunState, RuntimeAuditLog, SchedulerTask
 from app.security import as_utc
 
 logger = logging.getLogger("ai-industry-saas")
@@ -19,10 +19,14 @@ logger = logging.getLogger("ai-industry-saas")
 DEFAULT_BATCH_SIZE = 5000
 TERMINAL_JOB_STATUSES = ("succeeded", "skipped")
 ALERTED_JOB_STATUSES = ("failed", "dead")
+TERMINAL_TASK_STATUSES = ("succeeded", "failed", "dead")
 
 
 def _empty_stats() -> dict[str, Any]:
-    return {"sessions": 0, "audit_logs": 0, "job_runs": 0, "batches": 0, "errors": []}
+    return {
+        "sessions": 0, "audit_logs": 0, "job_runs": 0, "scheduler_tasks": 0,
+        "batches": 0, "errors": [],
+    }
 
 
 def _cutoff(now: datetime, days: int) -> datetime | None:
@@ -98,6 +102,24 @@ class RetentionService:
             JobRunState, last_activity < cutoff, terminal,
         )
 
+    def cleanup_scheduler_tasks(self, retention_days: int) -> tuple[int, int]:
+        cutoff = _cutoff(self.now, retention_days)
+        if cutoff is None:
+            return 0, 0
+        terminal = or_(
+            SchedulerTask.status == "succeeded",
+            and_(
+                SchedulerTask.status.in_(("failed", "dead")),
+                SchedulerTask.alert_flag.is_(False),
+            ),
+        )
+        last_activity = func.coalesce(
+            SchedulerTask.finished_at, SchedulerTask.updated_at, SchedulerTask.created_at,
+        )
+        return self._delete_batches(
+            SchedulerTask, last_activity < cutoff, terminal,
+        )
+
     def run(self, *, audit_log_retention_days: int = 0,
             job_run_retention_days: int = 0,
             session_retention_days: int = 0) -> dict[str, Any]:
@@ -107,6 +129,7 @@ class RetentionService:
             ("sessions", self.cleanup_sessions, session_retention_days),
             ("audit_logs", self.cleanup_audit_logs, audit_log_retention_days),
             ("job_runs", self.cleanup_job_runs, job_run_retention_days),
+            ("scheduler_tasks", self.cleanup_scheduler_tasks, job_run_retention_days),
         )
         for key, cleanup, days in targets:
             try:

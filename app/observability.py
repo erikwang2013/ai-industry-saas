@@ -5,12 +5,32 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from datetime import datetime, timezone
 
 _EXTRA_FIELDS = (
-    "event", "request_id", "method", "path", "status", "duration_ms",
+    "event", "request_id", "trace_id", "method", "path", "status", "duration_ms",
 )
+
+_TRACEPARENT_RE = re.compile(
+    r"^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(?:-(.*))?$"
+)
+
+
+def parse_traceparent(header: str | None) -> str | None:
+    """Return the 32-hex trace_id from a valid W3C traceparent header, else None."""
+    if not header:
+        return None
+    match = _TRACEPARENT_RE.match(header.strip())
+    if not match:
+        return None
+    version, trace_id, span_id, _flags, extra = match.groups()
+    if version == "ff" or (version == "00" and extra is not None):
+        return None
+    if trace_id == "0" * 32 or span_id == "0" * 16:
+        return None
+    return trace_id
 
 
 class JsonFormatter(logging.Formatter):

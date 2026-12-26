@@ -16,12 +16,16 @@ _SENSITIVE_EXACT = {
 _SENSITIVE_SUFFIXES = ("_password", "_secret", "_token", "_password_hash")
 
 
+def is_sensitive_key(key: Any) -> bool:
+    lower = str(key).lower()
+    return lower in _SENSITIVE_EXACT or lower.endswith(_SENSITIVE_SUFFIXES)
+
+
 def _scrub(value: Any) -> Any:
     if isinstance(value, dict):
         out = {}
         for key, item in value.items():
-            lower = str(key).lower()
-            if lower in _SENSITIVE_EXACT or lower.endswith(_SENSITIVE_SUFFIXES):
+            if is_sensitive_key(key):
                 out[key] = "***"
             else:
                 out[key] = _scrub(item)
