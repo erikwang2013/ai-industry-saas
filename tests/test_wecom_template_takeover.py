@@ -167,11 +167,6 @@ def test_takeover_writes_assets_binding_audit_and_idempotency(app, client, tmp_p
         lock = db.query(JobRunState).filter(JobRunState.job_key == f"pack:tenant:{tid}").first()
         assert lock.lock_owner is None and lock.status == "succeeded"
 
-        engine = PackEngine(db)
-        health = asyncio.run(engine.health(tid))
-        assert health["ok"] is True and health["issues"] == []
-        assert health["assets"] == 11 and health["checked_assets"] == 11
-
         caps = {
             row.capability: row.level
             for row in db.query(PlatformCapability).filter(PlatformCapability.platform == "wecom").all()
@@ -187,6 +182,11 @@ def test_takeover_writes_assets_binding_audit_and_idempotency(app, client, tmp_p
             "forms": {"fm_tbl": {"key": "F1", "name": "新建项目"}},
         }
         fake = _FakeWeComAdapter(caps, inspect)
+        engine = PackEngine(db, adapter_factory=lambda platform: fake)
+        health = asyncio.run(engine.health(tid))
+        assert health["ok"] is True and health["issues"] == []
+        assert health["assets"] == 11 and health["checked_assets"] == 11
+        assert health["health"]["operation_id"] == op_id
         drift = asyncio.run(DriftService(db, adapter_factory=lambda platform: fake).inspect_drift(tid, persist=False))
         assert drift["ok"] is True and drift["issues"] == [], drift["issues"]
         assert drift["checked_assets"] == 11
