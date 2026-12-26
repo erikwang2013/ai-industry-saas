@@ -44,6 +44,11 @@ def test_feature_switch_defaults_and_path_matching():
         ("GET", "/api/v1/lookup/test_project"): "forms",
         ("GET", "/api/v1/meta/manifest"): "forms",
         ("GET", "/api/v1/work-calendar"): "forms",
+        ("GET", "/messages/demo"): "forms",
+        ("GET", "/api/v1/notifications"): "forms",
+        ("POST", "/api/v1/notifications/rec_1/read"): "forms",
+        ("GET", "/api/v1/me/notification-preferences"): "forms",
+        ("PUT", "/api/v1/me/notification-preferences"): "forms",
         ("GET", "/dashboard/demo/DB1"): "dashboards",
         ("GET", "/api/v1/dashboards/DB1/data"): "dashboards",
         ("POST", "/api/v1/qa/ask"): "ai",
@@ -94,6 +99,10 @@ def test_http_guards_return_503_and_healthz_exposes_switches(tmp_path):
     with TestClient(create_app(settings)) as client:
         cases = [
             ("GET", "/api/v1/forms/F1/schema", None, "forms"),
+            ("GET", "/api/v1/notifications", None, "forms"),
+            ("POST", "/api/v1/notifications/rec_1/read", {}, "forms"),
+            ("GET", "/api/v1/me/notification-preferences", None, "forms"),
+            ("PUT", "/api/v1/me/notification-preferences", {"subscribed": True}, "forms"),
             ("GET", "/api/v1/dashboards/DB1/data", None, "dashboards"),
             ("POST", "/api/v1/qa/ask", {"question": "hi"}, "ai"),
             ("POST", "/api/v1/platform/memory/callback", {}, "callbacks"),
@@ -113,6 +122,8 @@ def test_http_guards_return_503_and_healthz_exposes_switches(tmp_path):
 
         html = client.get("/f/demo/F1")
         assert html.status_code == 503 and "托管表单与附件已关停" in html.text
+        messages_html = client.get("/messages/demo")
+        assert messages_html.status_code == 503 and "托管表单与附件已关停" in messages_html.text
         admin = client.get("/admin/api/v1/packs")
         assert admin.status_code == 401  # read-only stays reachable; auth applies
         health = client.get("/healthz")
