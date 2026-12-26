@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -1005,39 +1006,83 @@ class PackEngine:
     # --- locking -----------------------------------------------------------
     def _acquire_lock(self, tenant_id: int) -> tuple[JobRunState, str]:
         job_key = f"pack:tenant:{tenant_id}"
+        lock_key = f"lock:{job_key}"
         now = utcnow()
         owner = f"pack-engine:{uuid.uuid4().hex[:12]}"
         expires = now + timedelta(seconds=get_settings().lock_timeout_seconds)
-        row = (
-            self.db.query(JobRunState)
-            .filter(JobRunState.job_key == job_key)
-            .order_by(JobRunState.id.desc())
-            .first()
+        free = or_(
+            JobRunState.lock_owner.is_(None),
+            JobRunState.lock_expires_at.is_(None),
+            JobRunState.lock_expires_at <= now,
         )
-        if row is not None and row.lock_owner and row.lock_expires_at and _as_utc(row.lock_expires_at) > now:
-            raise AppError(
-                ErrorCode.PACK_LOCK_TIMEOUT,
-                f"tenant {tenant_id} pack operation locked by {row.lock_owner}", 409,
-                details={"lock_owner": row.lock_owner, "lock_expires_at": _iso(row.lock_expires_at)},
+        for _ in range(3):
+            row = (
+                self.db.query(JobRunState)
+                .filter(JobRunState.job_key == job_key)
+                .order_by(JobRunState.id.desc())
+                .first()
             )
-        if row is None:
+            if row is not None:
+                row_id = row.id
+                with self.db.no_autoflush:
+                    claimed = (
+                        self.db.query(JobRunState)
+                        .filter(JobRunState.id == row_id, free)
+                        .update({
+                            JobRunState.tenant_id: tenant_id,
+                            JobRunState.run_id: uuid.uuid4().hex,
+                            JobRunState.lock_owner: owner,
+                            JobRunState.lock_expires_at: expires,
+                            JobRunState.status: "running",
+                            JobRunState.last_run_at: now,
+                            JobRunState.error: None,
+                        }, synchronize_session=False)
+                    )
+                if claimed:
+                    self.db.commit()
+                    locked = (
+                        self.db.query(JobRunState)
+                        .filter(JobRunState.id == row_id)
+                        .populate_existing()
+                        .one()
+                    )
+                    return locked, owner
+                self.db.rollback()
+                current = (
+                    self.db.query(JobRunState)
+                    .filter(JobRunState.id == row_id)
+                    .populate_existing()
+                    .first()
+                )
+                if current is not None and current.lock_owner and current.lock_expires_at \
+                        and _as_utc(current.lock_expires_at) > now:
+                    raise AppError(
+                        ErrorCode.PACK_LOCK_TIMEOUT,
+                        f"tenant {tenant_id} pack operation locked by {current.lock_owner}", 409,
+                        details={
+                            "lock_owner": current.lock_owner,
+                            "lock_expires_at": _iso(current.lock_expires_at),
+                        },
+                    )
+                continue
             row = JobRunState(
                 tenant_id=tenant_id, job_key=job_key, run_id=uuid.uuid4().hex,
+                idempotency_key=lock_key,
                 lock_owner=owner, lock_expires_at=expires, status="running",
                 last_run_at=now, payload_summary={"operation": "pack_install"},
             )
             self.db.add(row)
-        else:
-            row.tenant_id = tenant_id
-            row.run_id = uuid.uuid4().hex
-            row.lock_owner = owner
-            row.lock_expires_at = expires
-            row.status = "running"
-            row.last_run_at = now
-            row.error = None
-        self.db.commit()
-        self.db.refresh(row)
-        return row, owner
+            try:
+                self.db.commit()
+            except IntegrityError:
+                self.db.rollback()
+                continue
+            self.db.refresh(row)
+            return row, owner
+        raise AppError(
+            ErrorCode.PACK_LOCK_TIMEOUT,
+            f"tenant {tenant_id} pack operation lock contention", 409,
+        )
 
     def _release_lock(self, row_id: int | None, owner: str, status: str | None = None) -> None:
         if row_id is None:
@@ -1172,7 +1217,8 @@ class PackEngine:
             )
             .all()
         )
-        if not defs:
+        form_assets = [asset for asset in assets if asset.asset_type == "form"]
+        if not defs and (op.op_type == "install" or form_assets):
             issues.append({"code": "DEFINITIONS_MISSING", "message": "no installed definitions cached"})
         for row in defs:
             if not isinstance(row.body_json, dict):
@@ -1289,7 +1335,7 @@ class PackEngine:
             if tid is not None and str(tid) in tables:
                 return tables[str(tid)]
             for table in tables.values():
-                if table.get("key") == (ref.get("key") or ref.get("table_key")) or \
+                if table.get("key") == (ref.get("table_key") or ref.get("key")) or \
                         table.get("name") == ref.get("name"):
                     return table
             return None
@@ -1302,8 +1348,31 @@ class PackEngine:
                 missing = _table_row(ref) is None
             elif atype == "field":
                 table = _table_row(ref)
-                fkey = ref.get("key") or akey.split(".")[-1]
-                missing = table is None or fkey not in (table.get("fields") or {})
+                missing = True
+                if table is not None:
+                    fields = table.get("fields") or {}
+                    values = list(fields.values()) if isinstance(fields, dict) else list(fields)
+                    fid = ref.get("field_id") or ref.get("id")
+                    fname = ref.get("name") or ref.get("label")
+                    fkey = ref.get("key") or akey.split(".")[-1]
+                    if fid is not None:
+                        fid = str(fid)
+                        if isinstance(fields, dict) and fid in fields:
+                            missing = False
+                        elif any(isinstance(f, dict) and str(f.get("field_id") or f.get("id") or "") == fid
+                                 for f in values):
+                            missing = False
+                    if missing and fname:
+                        if any(isinstance(f, dict) and fname in (f.get("name"), f.get("label"))
+                               for f in values):
+                            missing = False
+                    if missing:
+                        if isinstance(fields, dict) and fkey in fields:
+                            missing = False
+                        else:
+                            missing = not any(
+                                isinstance(f, dict) and f.get("key") == fkey for f in values
+                            )
             elif atype == "view":
                 vid = str(ref.get("view_id") or ref.get("id") or "")
                 missing = vid not in views and not any(v.get("key") == (ref.get("key") or akey) for v in views.values())
@@ -1444,7 +1513,7 @@ class PackEngine:
             self.db.query(PackOperationRecord)
             .filter(
                 PackOperationRecord.tenant_id == tenant_id,
-                PackOperationRecord.op_type == "install",
+                PackOperationRecord.op_type.in_(("install", "wecom_takeover")),
                 PackOperationRecord.to_pack_id == binding.pack_id,
                 PackOperationRecord.to_version == binding.pack_version,
                 PackOperationRecord.status.in_(("running", "succeeded")),

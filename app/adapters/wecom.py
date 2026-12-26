@@ -401,10 +401,11 @@ class WeComAdapter(PlatformAdapter):
                                 retryable=False, raw_status=400)
 
     async def inspect_assets(self, ctx: AdapterContext) -> dict[str, Any]:
-        """Snapshot platform assets when the gateway supports inspection.
+        """Snapshot platform assets via the gateway.
 
-        The P0-PoC HTTP gateway has no list-all endpoints, so drift/health
-        report ADAPTER_INSPECTION_FAILED for it; in-memory gateway supports it.
+        In-memory gateway delegates to MemoryAdapter; HTTP gateway lists
+        sheets/fields/records and other resources best-effort. Gateways that
+        do not implement ``inspect_assets`` raise PLATFORM_OPERATION_FAILED.
         """
         inspector = getattr(self.gateway, "inspect_assets", None)
         if not callable(inspector):

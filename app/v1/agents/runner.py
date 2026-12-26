@@ -25,7 +25,9 @@ from app.v1.agents.tools import (
     READ_TOOLS, WRITE_TOOLS, ToolGateway, sanitize_output, write_b12_audit,
 )
 from app.adapters.base import AdapterContext, PlatformAdapter, QuerySpec, TableRef
+from app.config import get_settings
 from app.errors import AppError, ErrorCode
+from app.feature_switches import ensure_feature_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -487,6 +489,7 @@ class AgentRunner:
         max_tokens: int | None = None,
         max_total_tokens: int | None = None,
     ) -> AgentRunResult:
+        ensure_feature_enabled(self.settings or get_settings(), "ai")
         started_at = _now_iso()
         started_mono = time.monotonic()
         agent_def = self._resolve_agent_def(agent_code)
@@ -947,6 +950,7 @@ class AgentRunner:
     async def feedback(
         self, run_id: str, feedback_type: str, note: str = "", actor: Any = None,
     ) -> dict[str, Any]:
+        ensure_feature_enabled(self.settings or get_settings(), "ai")
         if not isinstance(run_id, str) or not run_id.strip():
             raise AppError(ErrorCode.VALIDATION_ERROR, "run_id is required", 422)
         normalized = str(feedback_type or "").strip().lower()
