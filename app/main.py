@@ -39,6 +39,7 @@ from app.v1.console_import import register_console_import_routes
 from app.v1.console_admin import register_console_admin_routes
 from app.v1.console_wecom import register_console_wecom_routes
 from app.v1.llm_config import register_console_llm_routes
+from app.v1.runtime_switches import bind_runtime_switches
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
 from app.metrics import render_metrics
@@ -126,6 +127,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         with session_factory() as db:
             seed_default_capabilities(db)
             ensure_bootstrap_admin(db, settings)
+        bind_runtime_switches(settings, session_factory)
         backup_task = None
         backup_active = bool(settings.backup_enabled and settings.backup_interval_seconds > 0)
         if backup_active or bool(settings.retention_enabled) or bool(settings.control_plane_backup_enabled):

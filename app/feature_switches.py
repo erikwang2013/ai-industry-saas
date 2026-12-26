@@ -71,13 +71,29 @@ _LIFECYCLE_CONSOLE_RES = (
 )
 
 
+def _runtime_overrides(settings):
+    if settings is None:
+        return {}
+    from app.v1.runtime_switches import get_runtime_overrides
+
+    return get_runtime_overrides(settings)
+
+
 def is_feature_enabled(settings, key: str) -> bool:
     feature = FEATURE_SWITCHES[key]
+    override = _runtime_overrides(settings).get(key)
+    if override is not None:
+        return bool(override.enabled)
     return bool(getattr(settings, feature.setting, True))
 
 
 def feature_status(settings) -> dict[str, bool]:
-    return {key: is_feature_enabled(settings, key) for key in FEATURE_SWITCHES}
+    overrides = _runtime_overrides(settings)
+    return {
+        key: bool(overrides[key].enabled) if key in overrides
+        else bool(getattr(settings, feature.setting, True))
+        for key, feature in FEATURE_SWITCHES.items()
+    }
 
 
 def ensure_feature_enabled(settings, key: str) -> None:
