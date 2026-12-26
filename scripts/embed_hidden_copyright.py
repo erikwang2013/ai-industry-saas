@@ -110,8 +110,8 @@ def stamp_python(path: Path) -> bool:
 
 def stamp_script(path: Path) -> bool:
     text = path.read_text(encoding="utf-8")
-    first_line = text.splitlines()[0] if text else ""
-    if "https://erik.xyz" in first_line:
+    head = "\n".join(text.splitlines()[:4])
+    if "https://erik.xyz" in head:
         return False
     header = "# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz\n# SPDX-License-Identifier: Apache-2.0\n"
     if text.startswith("#!"):

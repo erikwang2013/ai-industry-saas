@@ -97,6 +97,12 @@ class Settings(BaseSettings):
     platform_rate_limit_rps: float = 0.0
     platform_rate_limit_burst: int = 10
 
+    # Automatic tenant backups (background loop; interval <= 0 disables).
+    backup_enabled: bool = True
+    backup_interval_seconds: float = 86400.0
+    backup_retention_days: int = 30
+    snapshot_dir: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

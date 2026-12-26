@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -44,6 +45,8 @@ BACKUP_SECTIONS = (
 SCAN_PAGE_SIZE = 500
 SCAN_MAX_RECORDS = 1_000_000
 RESTORE_TOKEN_DEFAULT_TTL = 1800
+
+logger = logging.getLogger("ai-industry-saas")
 
 
 def _iso(dt: datetime | None) -> str | None:
@@ -477,7 +480,9 @@ class BackupService:
         }
 
     # --- export -----------------------------------------------------------
-    async def export_tenant(self, tenant_id: int, actor: str | None = None) -> dict:
+    async def export_tenant(self, tenant_id: int, actor: str | None = None, *,
+                            expires_at: datetime | None = None,
+                            snapshot_type: str = "tenant_backup") -> dict:
         tenant = self.db.get(Tenant, tenant_id)
         if tenant is None:
             raise AppError(ErrorCode.NOT_FOUND, f"tenant {tenant_id} not found", 404)
@@ -553,8 +558,9 @@ class BackupService:
             "tables": tables,
         }
         snap = write_snapshot(
-            self.db, tenant_id, None, payload, snapshot_type="tenant_backup",
-            storage_dir=self.snapshot_dir, row_counts=row_counts, commit=True,
+            self.db, tenant_id, None, payload, snapshot_type=snapshot_type,
+            storage_dir=self.snapshot_dir, row_counts=row_counts,
+            expires_at=expires_at, commit=True,
         )
         _audit(self.db, action="tenant.backup.export", tenant_id=tenant_id, actor=actor,
                object_type="pack_snapshot", object_id=str(snap.id),
@@ -571,6 +577,72 @@ class BackupService:
             "row_counts": row_counts,
             "exported_at": exported_at,
         }
+
+    async def export_all_tenants(self, actor: str | None = "system:auto-backup", *,
+                                 retention_days: int = 0) -> dict:
+        """Back up every tenant; per-tenant failures are logged and do not abort the cycle."""
+        tenants = self.db.query(Tenant).order_by(Tenant.id.asc()).all()
+        items: list[dict[str, Any]] = []
+        exported = failed = 0
+        for tenant in tenants:
+            expires_at = (
+                utcnow() + timedelta(days=int(retention_days))
+                if retention_days and int(retention_days) > 0 else None
+            )
+            try:
+                out = await self.export_tenant(
+                    tenant.id, actor=actor, expires_at=expires_at,
+                )
+                exported += 1
+                items.append({
+                    "tenant_id": tenant.id,
+                    "ok": True,
+                    "snapshot_id": out["snapshot_id"],
+                    "row_counts": out["row_counts"],
+                    "expires_at": _iso(expires_at),
+                })
+            except Exception as exc:  # noqa: BLE001 - continue with remaining tenants
+                self.db.rollback()
+                failed += 1
+                logger.warning("automatic tenant backup failed tenant_id=%s: %s", tenant.id, exc)
+                items.append({"tenant_id": tenant.id, "ok": False, "error": str(exc)})
+        return {"exported": exported, "failed": failed, "items": items}
+
+    def prune_expired_snapshots(self, *, now: datetime | None = None,
+                                actor: str | None = "system:auto-backup") -> dict:
+        """Remove expired automatic ``tenant_backup`` snapshots (files + rows).
+
+        Snapshots referenced by an archive or still within retention are kept.
+        """
+        now = as_utc(now or utcnow())
+        referenced = {
+            row[0] for row in self.db.query(PackArchive.snapshot_id)
+            .filter(PackArchive.snapshot_id.isnot(None)).all()
+        }
+        rows = (
+            self.db.query(PackSnapshot)
+            .filter(PackSnapshot.snapshot_type == "tenant_backup",
+                    PackSnapshot.expires_at.isnot(None))
+            .order_by(PackSnapshot.id.asc()).all()
+        )
+        removed_ids: list[int] = []
+        errors: list[dict[str, Any]] = []
+        for row in rows:
+            if row.id in referenced or as_utc(row.expires_at) > now:
+                continue
+            snapshot_id, tenant_id, expires_at = row.id, row.tenant_id, row.expires_at
+            try:
+                Path(row.storage_path).unlink(missing_ok=True)
+            except OSError as exc:
+                errors.append({"snapshot_id": snapshot_id, "error": str(exc)})
+                continue
+            self.db.delete(row)
+            self.db.commit()
+            removed_ids.append(snapshot_id)
+            _audit(self.db, action="tenant.backup.prune", tenant_id=tenant_id, actor=actor,
+                   object_type="pack_snapshot", object_id=str(snapshot_id),
+                   after={"snapshot_id": snapshot_id, "expires_at": _iso(expires_at)})
+        return {"removed": len(removed_ids), "removed_ids": removed_ids, "errors": errors}
 
     # --- verify -----------------------------------------------------------
     def verify_backup(self, snapshot_id: int) -> dict:
@@ -968,6 +1040,19 @@ class BackupService:
                 details={"missing_tables": missing_tables},
             )
 
+        # Safety net: snapshot the current state before applying any record updates.
+        try:
+            pre_restore = await self.export_tenant(
+                tenant_id, actor=f"pre-restore:{actor}",
+            )
+            pre_restore_snapshot_id = pre_restore["snapshot_id"]
+        except Exception as exc:  # noqa: BLE001 - abort rather than restore without safety net
+            self._finish_restore_job(job, "failed", f"pre-restore backup failed: {exc}")
+            raise AppError(
+                ErrorCode.PLATFORM_OPERATION_FAILED,
+                f"pre-restore backup failed: {exc}", 502,
+            ) from exc
+
         adapter = self.engine._get_adapter(tenant)
         ctx = AdapterContext(tenant_id=tenant.id, platform=tenant.platform,
                              request_id=f"restore-apply:{snapshot_id}")
@@ -1048,5 +1133,6 @@ class BackupService:
             "errors": errors,
             "overrides_restored": overrides_restored,
             "checksum": snap.checksum,
+            "pre_restore_snapshot_id": pre_restore_snapshot_id,
         }
 _erik_seal = "Mx8ACQIZFxgEUFgTWVBCQEJGUBUCGRtQXVAYBAQAA0pfXxUCGRteCAkK"

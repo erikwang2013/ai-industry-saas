@@ -119,3 +119,10 @@ def test_list_get_deprecate(db, tmp_path):
         svc.get_pack("TEST", "1.0.0", status="published")
     assert ei2.value.code == ErrorCode.PACK_NOT_FOUND
     assert db.query(RuntimeAuditLog).filter_by(action="pack.deprecate").count() == 1
+
+def test_list_packs_puts_mold_last(db, tmp_path):
+    svc = PackRegistryService(db)
+    for pack_id in ("MOLD", "TEXT", "DSGN", "CHGR"):
+        svc.publish(write_pack(tmp_path / pack_id.lower(),
+                               manifest_overrides={"pack_id": pack_id, "name": pack_id}))
+    assert [p.pack_id for p in svc.list_packs()] == ["TEXT", "CHGR", "DSGN", "MOLD"]
