@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     # Explicit loop interval in seconds; <= 0 derives from scheduler_scan_interval_minutes.
     scheduler_interval_seconds: float = 0.0
     scheduler_lock_ttl_seconds: int = 1800
+    # Persistent scheduler task queue: tenant concurrency, retry/backoff, timeout and leases.
+    scheduler_tenant_concurrency: int = 1
+    scheduler_max_attempts: int = 3
+    scheduler_retry_base_seconds: float = 30.0
+    scheduler_task_timeout_seconds: float = 60.0
+    scheduler_task_lease_ttl_seconds: float = 300.0
+    scheduler_dedupe_bucket_seconds: int = 60
     llm_provider: str = "anthropic"
     llm_base_url: str = ""
     llm_api_key: str = ""

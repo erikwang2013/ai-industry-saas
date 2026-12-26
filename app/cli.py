@@ -75,6 +75,15 @@ def build_parser() -> argparse.ArgumentParser:
     scheduler_sub = scheduler.add_subparsers(dest="scheduler_command", required=True)
     scheduler_sub.add_parser("run", help="立即执行一轮租户调度（通知/自动化/审批超时/漂移巡检）")
     scheduler_sub.add_parser("status", help="查看最近一次调度全局锁与运行状态")
+    p = scheduler_sub.add_parser("tasks", help="查询调度任务历史")
+    p.add_argument("--status", default=None)
+    p.add_argument("--task-type", dest="task_type", default=None)
+    p.add_argument("--tenant-id", dest="tenant_id", type=int, default=None)
+    p.add_argument("--alert-flag", dest="alert_flag", default=None)
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--offset", type=int, default=0)
+    p = scheduler_sub.add_parser("retry", help="手工重跑 failed/dead 调度任务")
+    p.add_argument("task_id", type=int)
 
     db = sub.add_parser("db", help="控制面数据库运维")
     db_sub = db.add_subparsers(dest="db_command", required=True)
@@ -194,6 +203,28 @@ def main(argv: list[str] | None = None) -> int:
                     stats = asyncio.run(run_scheduler_cycle(factory, settings))
                     _print(stats)
                     return 1 if stats.get("errors") else 0
+                if args.scheduler_command == "tasks":
+                    from app.v1.scheduler_queue import list_tasks
+
+                    _print(list_tasks(
+                        db, status=args.status, task_type=args.task_type,
+                        tenant_id=args.tenant_id, alert_flag=args.alert_flag,
+                        limit=args.limit, offset=args.offset,
+                    ))
+                    return 0
+                if args.scheduler_command == "retry":
+                    from app.v1.scheduler_queue import retry_task, serialize_scheduler_task
+
+                    before, row = retry_task(db, args.task_id)
+                    after = serialize_scheduler_task(row)
+                    audit_action(
+                        db, actor="cli", action="scheduler_task.retry",
+                        object_type="scheduler_task", object_id=str(row.id),
+                        tenant_id=row.tenant_id, before=before, after=after,
+                        reason=row.task_type,
+                    )
+                    _print(after)
+                    return 0
                 from app.models import JobRunState
 
                 row = (

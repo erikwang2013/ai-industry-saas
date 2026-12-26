@@ -36,6 +36,10 @@ from app.v1.hosted_forms import HostedFormService
 from app.v1.pack.drift import DriftService
 from app.v1.pack.installer import PackEngine
 from app.v1.pack.registry import PackRegistryService
+from app.v1.scheduler_queue import (
+    SCHEDULER_TASK_TYPES, SchedulerTaskError, TASK_ERROR_LABELS,
+    drain_due_tasks, enqueue_task,
+)
 
 logger = logging.getLogger("ai-industry-saas")
 
@@ -56,6 +60,8 @@ def _empty_stats() -> dict[str, Any]:
         "drift": {"checked": 0, "drift": 0, "issues": 0},
         "errors": [],
         "skipped": None,
+        "queue": {"enqueued": 0, "deduped": 0, "claimed": 0, "succeeded": 0,
+                  "failed": 0, "retried": 0, "dead": 0},
     }
 
 
@@ -292,121 +298,65 @@ def _load_cycle_tenants(session_factory) -> list[int]:
         return [row[0] for row in rows]
 
 
-async def _process_tenant(session_factory, tenant_id: int, adapter_factory, now_value: Any,
-                          stats: dict[str, Any]) -> None:
-    with session_factory() as db:
-        tenant = db.get(Tenant, tenant_id)
-        if tenant is None:
-            stats["tenants_skipped"] += 1
-            return
-        binding = (
-            db.query(TenantPackBinding)
-            .filter(TenantPackBinding.tenant_id == tenant_id,
-                    TenantPackBinding.binding_status == "active")
-            .order_by(TenantPackBinding.id.desc())
-            .first()
+def _load_tenant_task_context(db, tenant_id: int | None, adapter_factory, stats: dict[str, Any]):
+    if tenant_id is None:
+        stats["tenants_skipped"] += 1
+        return None
+    tenant = db.get(Tenant, tenant_id)
+    if tenant is None:
+        stats["tenants_skipped"] += 1
+        return None
+    binding = (
+        db.query(TenantPackBinding)
+        .filter(TenantPackBinding.tenant_id == tenant_id,
+                TenantPackBinding.binding_status == "active")
+        .order_by(TenantPackBinding.id.desc())
+        .first()
+    )
+    if binding is None:
+        stats["tenants_skipped"] += 1
+        return None
+    pack = (
+        db.query(PackRegistry)
+        .filter(PackRegistry.pack_id == binding.pack_id,
+                PackRegistry.version == binding.pack_version)
+        .first()
+    )
+    if pack is None:
+        raise SchedulerTaskError(
+            f"pack {binding.pack_id}@{binding.pack_version} not found",
+            task_label="resolve", retryable=False,
         )
-        if binding is None:
-            stats["tenants_skipped"] += 1
-            return
-        pack = (
-            db.query(PackRegistry)
-            .filter(PackRegistry.pack_id == binding.pack_id,
-                    PackRegistry.version == binding.pack_version)
-            .first()
-        )
-        if pack is None:
-            stats["errors"].append({
-                "tenant_id": tenant_id, "task": "resolve",
-                "error": f"pack {binding.pack_id}@{binding.pack_version} not found",
-            })
-            return
-        definitions = PackRegistryService.get_definitions(pack)
-        table_refs = HostedFormService(db, adapter_factory=adapter_factory)._table_refs(tenant, binding)
-        # End the read transaction before awaiting external adapter calls.
+    definitions = PackRegistryService.get_definitions(pack)
+    table_refs = HostedFormService(db, adapter_factory=adapter_factory)._table_refs(tenant, binding)
+    # End the read transaction before awaiting external adapter calls.
+    db.commit()
+    return tenant, binding, definitions, table_refs
+
+
+def _commit_quietly(db) -> None:
+    try:
         db.commit()
+    except Exception:  # noqa: BLE001 - session cleanup; task state uses a fresh session
+        db.rollback()
 
-        adapter = None
-        adapter_error = None
-        try:
-            adapter = PackEngine(db, adapter_factory)._get_adapter(tenant)
-        except Exception as exc:  # noqa: BLE001 - isolate adapter resolution failures
-            adapter_error = _error_text(exc)
-        if adapter is None and adapter_error is None:
-            adapter_error = f"adapter unavailable for platform {tenant.platform}"
-        if adapter_error:
-            stats["errors"].append({"tenant_id": tenant_id, "task": "adapter", "error": adapter_error})
 
-        notification_service = approval_service = automation_engine = None
-        actx = AdapterContext(tenant_id=tenant.id, platform=tenant.platform,
-                              request_id=f"scheduler:{tenant.id}")
-        if adapter is not None:
+async def _run_tenant_task(session_factory, tenant_id: int | None, task_type: str,
+                           adapter_factory, now_value: Any, stats: dict[str, Any]) -> None:
+    if task_type not in SCHEDULER_TASK_TYPES:
+        raise SchedulerTaskError(f"invalid scheduler task type: {task_type}",
+                                 task_label=task_type, retryable=False)
+    with session_factory() as db:
+        context = _load_tenant_task_context(db, tenant_id, adapter_factory, stats)
+        if context is None:
+            return
+        tenant, binding, definitions, table_refs = context
+        if task_type == "drift":
             try:
-                notification_service = NotificationService(
-                    adapter, actx, table_refs, tenant=tenant, binding=binding)
-                approval_service = ApprovalService(
-                    adapter, actx, table_refs, notification=notification_service)
-                automation_engine = AutomationEngine(
-                    adapter=adapter, ctx=actx, definitions=definitions, table_refs=table_refs,
-                    notification=notification_service, approval_service=approval_service, db=db,
-                )
-            except Exception as exc:  # noqa: BLE001
+                drift_result = await DriftService(db, adapter_factory).inspect_drift(tenant_id, persist=True)
+            except Exception:  # noqa: BLE001 - adapter failure isolated to tenant task
                 db.rollback()
-                notification_service = approval_service = automation_engine = None
-                stats["errors"].append({"tenant_id": tenant_id, "task": "setup",
-                                        "error": _error_text(exc)})
-
-        if notification_service is not None:
-            try:
-                summary = await notification_service.dispatch_due(now=now_value)
-                if isinstance(summary, Mapping):
-                    _merge_notification_stats(stats["notifications"], summary)
-            except Exception as exc:  # noqa: BLE001 - isolate per-task failures
-                db.rollback()
-                stats["errors"].append({"tenant_id": tenant_id, "task": "notifications",
-                                        "error": _error_text(exc)})
-
-        if automation_engine is not None:
-            try:
-                summary = await automation_engine.scan_due(
-                    tenant, binding, definitions, adapter, actx, now=now_value)
-                if isinstance(summary, Mapping):
-                    for key in _AUTOMATION_COUNTERS:
-                        stats["automation"][key] += _as_int(summary.get(key))
-                    if _as_int(summary.get("errors")):
-                        messages = [
-                            str(r.get("error") or r.get("rule_key") or "rule")
-                            for r in summary.get("results") or []
-                            if isinstance(r, Mapping) and r.get("status") == "error"
-                        ]
-                        stats["errors"].append({
-                            "tenant_id": tenant_id, "task": "automation",
-                            "error": ("; ".join(messages) or "automation rule errors")[:500],
-                        })
-            except Exception as exc:  # noqa: BLE001
-                db.rollback()
-                stats["errors"].append({"tenant_id": tenant_id, "task": "automation",
-                                        "error": _error_text(exc)})
-
-        if approval_service is not None:
-            try:
-                summary = await approval_service.check_timeout(now=now_value)
-                if isinstance(summary, Mapping):
-                    stats["approvals"]["checked"] += _as_int(summary.get("checked"))
-                    stats["approvals"]["reminded"] += _count(summary, "reminded_count", "reminded")
-                    stats["approvals"]["escalated"] += _count(summary, "escalated_count", "escalated")
-            except Exception as exc:  # noqa: BLE001
-                db.rollback()
-                stats["errors"].append({"tenant_id": tenant_id, "task": "approvals",
-                                        "error": _error_text(exc)})
-
-        try:
-            drift_result = await DriftService(db, adapter_factory).inspect_drift(tenant_id, persist=True)
-        except Exception as exc:  # noqa: BLE001 - adapter failure isolated to tenant task
-            db.rollback()
-            stats["errors"].append({"tenant_id": tenant_id, "task": "drift",
-                                    "error": _error_text(exc)})
-        else:
+                raise
             if isinstance(drift_result, Mapping):
                 stats["drift"]["checked"] += 1
                 issues = drift_result.get("issues")
@@ -420,48 +370,160 @@ async def _process_tenant(session_factory, tenant_id: int, adapter_factory, now_
                     if isinstance(item, Mapping) and item.get("code") in _DRIFT_ADAPTER_ERROR_CODES
                 })
                 if codes:
-                    stats["errors"].append({"tenant_id": tenant_id, "task": "drift",
-                                            "error": ", ".join(codes)})
+                    _commit_quietly(db)
+                    raise SchedulerTaskError(", ".join(codes), task_label="drift", retryable=True)
+            _commit_quietly(db)
+            return
+
+        adapter = None
+        adapter_error = None
         try:
-            db.commit()
-        except Exception:  # noqa: BLE001 - session cleanup; lock release uses a fresh session
+            adapter = PackEngine(db, adapter_factory)._get_adapter(tenant)
+        except Exception as exc:  # noqa: BLE001 - isolate adapter resolution failures
+            adapter_error = _error_text(exc)
+        if adapter is None and adapter_error is None:
+            adapter_error = f"adapter unavailable for platform {tenant.platform}"
+        if adapter_error:
+            raise SchedulerTaskError(adapter_error, task_label="adapter", retryable=True)
+
+        actx = AdapterContext(tenant_id=tenant.id, platform=tenant.platform,
+                              request_id=f"scheduler:{tenant.id}")
+        notification_service = approval_service = automation_engine = None
+        try:
+            notification_service = NotificationService(
+                adapter, actx, table_refs, tenant=tenant, binding=binding)
+            if task_type != "notification":
+                approval_service = ApprovalService(
+                    adapter, actx, table_refs, notification=notification_service)
+            if task_type == "automation":
+                automation_engine = AutomationEngine(
+                    adapter=adapter, ctx=actx, definitions=definitions, table_refs=table_refs,
+                    notification=notification_service, approval_service=approval_service, db=db,
+                )
+        except Exception as exc:  # noqa: BLE001
             db.rollback()
+            raise SchedulerTaskError(_error_text(exc), task_label="setup", retryable=True) from exc
+
+        if task_type == "notification":
+            try:
+                summary = await notification_service.dispatch_due(now=now_value)
+            except Exception:  # noqa: BLE001 - isolate per-task failures
+                db.rollback()
+                raise
+            if isinstance(summary, Mapping):
+                _merge_notification_stats(stats["notifications"], summary)
+        elif task_type == "approval_timeout":
+            try:
+                summary = await approval_service.check_timeout(now=now_value)
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                raise
+            if isinstance(summary, Mapping):
+                stats["approvals"]["checked"] += _as_int(summary.get("checked"))
+                stats["approvals"]["reminded"] += _count(summary, "reminded_count", "reminded")
+                stats["approvals"]["escalated"] += _count(summary, "escalated_count", "escalated")
+        else:
+            try:
+                summary = await automation_engine.scan_due(
+                    tenant, binding, definitions, adapter, actx, now=now_value)
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                raise
+            if isinstance(summary, Mapping):
+                for key in _AUTOMATION_COUNTERS:
+                    stats["automation"][key] += _as_int(summary.get(key))
+                if _as_int(summary.get("errors")):
+                    messages = [
+                        str(r.get("error") or r.get("rule_key") or "rule")
+                        for r in summary.get("results") or []
+                        if isinstance(r, Mapping) and r.get("status") == "error"
+                    ]
+                    _commit_quietly(db)
+                    raise SchedulerTaskError(
+                        ("; ".join(messages) or "automation rule errors")[:500],
+                        task_label="automation", retryable=True,
+                    )
+        _commit_quietly(db)
 
 
-async def run_scheduler_cycle(session_factory, settings, adapter_factory=None, *,
-                              now: datetime | None = None,
-                              actor: str = "system:scheduler") -> dict[str, Any]:
-    """Run one global scheduling pass across tenants with an active binding."""
+async def _process_tenant(session_factory, tenant_id: int, adapter_factory, now_value: Any,
+                          stats: dict[str, Any]) -> None:
+    """Compatibility: run all four task types for one tenant in-process."""
+    for task_type in SCHEDULER_TASK_TYPES:
+        try:
+            await _run_tenant_task(session_factory, tenant_id, task_type, adapter_factory,
+                                   now_value, stats)
+        except SchedulerTaskError as exc:
+            stats["errors"].append({
+                "tenant_id": tenant_id,
+                "task": exc.task_label or TASK_ERROR_LABELS.get(task_type, task_type),
+                "error": str(exc),
+            })
+        except Exception as exc:  # noqa: BLE001 - isolate per-task failures
+            stats["errors"].append({
+                "tenant_id": tenant_id,
+                "task": TASK_ERROR_LABELS.get(task_type, task_type),
+                "error": _error_text(exc),
+            })
+
+
+async def _run_cycle(session_factory, settings, adapter_factory=None, *, now=None,
+                     actor: str, use_global_lock: bool, enqueue: bool) -> dict[str, Any]:
     stats = _empty_stats()
     stats["actor"] = actor
-    lock = acquire_global_lock(
-        session_factory, SCHEDULER_JOB_KEY, owner_prefix="scheduler",
-        ttl_seconds=_lock_ttl(settings),
-    )
-    if lock["state"] != "acquired":
-        stats["skipped"] = "scheduler_locked"
+    lock = None
+    if use_global_lock:
+        lock = acquire_global_lock(
+            session_factory, SCHEDULER_JOB_KEY, owner_prefix="scheduler",
+            ttl_seconds=_lock_ttl(settings),
+        )
+        if lock["state"] != "acquired":
+            stats["skipped"] = "scheduler_locked"
+            return stats
+    elif session_factory is None:
+        stats["skipped"] = "scheduler_unavailable"
         return stats
     if isinstance(now, datetime):
         now_value: Any = as_utc(now)
+        queue_now: datetime | None = now_value
     elif now is None:
         now_value = utcnow()
+        queue_now = None
     else:
         now_value = now
+        queue_now = now
     failed = False
     error_text: str | None = None
     heartbeat = start_lock_heartbeat(
         session_factory, SCHEDULER_JOB_KEY, lock, _lock_ttl(settings),
-    )
+    ) if lock is not None else None
+
+    async def handler(task: Mapping[str, Any], task_stats: dict[str, Any] | None) -> None:
+        await _run_tenant_task(
+            session_factory, task.get("tenant_id"), task.get("task_type"),
+            adapter_factory, now_value, task_stats if task_stats is not None else stats,
+        )
+
     try:
-        tenant_ids = _load_cycle_tenants(session_factory)
-        for tenant_id in tenant_ids:
-            stats["tenants_processed"] += 1
-            try:
-                await _process_tenant(session_factory, tenant_id, adapter_factory, now_value, stats)
-            except Exception as exc:  # noqa: BLE001 - isolate tenant failures
-                logger.exception("scheduler tenant %s failed", tenant_id)
-                stats["errors"].append({"tenant_id": tenant_id, "task": "tenant",
-                                        "error": _error_text(exc)})
+        if enqueue:
+            tenant_ids = _load_cycle_tenants(session_factory)
+            for tenant_id in tenant_ids:
+                stats["tenants_processed"] += 1
+                try:
+                    for task_type in SCHEDULER_TASK_TYPES:
+                        item = enqueue_task(
+                            session_factory, tenant_id, task_type,
+                            settings=settings, now=now_value,
+                        )
+                        key = "enqueued" if item.get("enqueued") else "deduped"
+                        stats["queue"][key] += 1
+                except Exception as exc:  # noqa: BLE001 - isolate per-tenant enqueue failures
+                    logger.exception("scheduler enqueue failed for tenant %s", tenant_id)
+                    stats["errors"].append({"tenant_id": tenant_id, "task": "enqueue",
+                                            "error": _error_text(exc)})
+        await drain_due_tasks(
+            session_factory, settings, handler, stats, actor=actor, now=queue_now,
+        )
     except asyncio.CancelledError:
         failed = True
         error_text = "cancelled"
@@ -478,11 +540,33 @@ async def run_scheduler_cycle(session_factory, settings, adapter_factory=None, *
             if not error_text:
                 first = stats["errors"][0]
                 error_text = f"{first.get('task')}: {first.get('error')}"
-        release_global_lock(
-            session_factory, SCHEDULER_JOB_KEY, lock.get("row_id"), lock.get("owner"),
-            status="failed" if failed else "succeeded", error=error_text,
-        )
+        if lock is not None:
+            release_global_lock(
+                session_factory, SCHEDULER_JOB_KEY, lock.get("row_id"), lock.get("owner"),
+                status="failed" if failed else "succeeded", error=error_text,
+            )
     return stats
+
+
+async def run_scheduler_cycle(session_factory, settings, adapter_factory=None, *,
+                              now: datetime | None = None,
+                              actor: str = "system:scheduler") -> dict[str, Any]:
+    """Compatibility entry: global lock + queue-backed scheduling pass across active tenants."""
+    return await _run_cycle(
+        session_factory, settings, adapter_factory, now=now, actor=actor,
+        use_global_lock=True, enqueue=True,
+    )
+
+
+async def run_scheduler_queue_cycle(session_factory, settings, adapter_factory=None, *,
+                                    now: datetime | None = None,
+                                    actor: str = "system:scheduler",
+                                    enqueue: bool = True) -> dict[str, Any]:
+    """Queue worker entry: dedupe-enqueue active tenants, then drain due tasks via leases."""
+    return await _run_cycle(
+        session_factory, settings, adapter_factory, now=now, actor=actor,
+        use_global_lock=False, enqueue=enqueue,
+    )
 
 
 # --- Background loop + status ---------------------------------------------
