@@ -643,7 +643,7 @@ def test_scheduler_tasks_api_filters_retry_audit_and_roles(api_client):
         ).status_code == 403
 
 
-def test_scheduler_task_migration_0005_upgrade_downgrade(tmp_path):
+def test_scheduler_task_migration_upgrade_downgrade(tmp_path):
     db_path = tmp_path / "queue-migration.db"
     url = f"sqlite:///{db_path}"
     env = {**os.environ, "DATABASE_URL": url}
@@ -671,7 +671,7 @@ def test_scheduler_task_migration_0005_upgrade_downgrade(tmp_path):
         "alert_flag", "created_at", "updated_at",
     } <= columns
     assert {"idx_scheduler_task_due", "idx_scheduler_task_tenant_type"} <= indexes
-    assert version == ("0005",)
+    assert version == ("0006",)
 
     alembic("downgrade", "0004")
     con = sqlite3.connect(db_path)
@@ -689,4 +689,4 @@ def test_scheduler_task_migration_0005_upgrade_downgrade(tmp_path):
         version = con.execute("SELECT version_num FROM alembic_version").fetchone()
     finally:
         con.close()
-    assert "erik_scheduler_task" in tables and version == ("0005",)
+    assert "erik_scheduler_task" in tables and version == ("0006",)

@@ -8,7 +8,7 @@
 
 ## Introduction
 
-This project is a **collaborative management solution with a runnable service implementation (v2.7.0)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
+This project is a **collaborative management solution with a runnable service implementation (v2.8.0)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
 
 - **Universal Base**: tenants and organizations, roles and permissions, audit, notifications, approvals, Agent tool gateway and runtime, pack engine, universal tables B1-B20, admin Console, plus **admin industry onboarding** and **controlled industry switch/upgrade**.
 - **Industry Packs**: declaratively define the industry's main object, tables, state machine flows, roles, forms, automations, Agents, dashboards, dictionaries/coding and poka-yoke rules. A tenant chooses an industry once during onboarding; the system previews, validates and applies it automatically. Later industry switches or pack upgrades follow controlled flows (freeze → snapshot/archive → install → verify → activate → audit).
@@ -89,6 +89,8 @@ All 7 pack definitions have landed under `packs/{text,cons,chgr,light,furn,dsgn,
 | Dashboards & AI Q&A | Dashboard framework and read-only fallback page (single-flight anti-breakdown, negative caching anti-penetration, TTL jitter anti-avalanche, optional Redis), management AI Q&A (answers cite main object and record evidence) |
 | Business kill switches | Nine runtime switches (`FEATURE_*_ENABLED`): forms & attachments, dashboards, AI Q&A/Agent, platform callbacks, initial import, compliance backup/restore, pack lifecycle writes, WeCom template wizard, notification delivery; disabled HTTP entries return 503 `FEATURE_DISABLED` and `/healthz` exposes status; notification delivery pauses while outbox rows stay pending for catch-up |
 | Production scheduler, retention cleanup & real inspection | Background scheduler worker dispatches notifications, automation scans, approval timeouts and drift inspection per tenant (isolated failures, `JobRunState` global atomic locks preventing duplicate multi-instance runs, status on `/healthz` and `/metrics`); **persistent scheduler task queue** (`erik_scheduler_task`, Alembic 0005) with dedupe enqueue, tenant concurrency limits, lease heartbeat, timeout isolation, exponential-backoff retries, dead-letter `dead + alert_flag`, task history and manual rerun (CLI/API); automatic cleanup of expired sessions, audit logs, alert-free terminal job runs and terminal scheduler tasks (activity-time cutoff, bounded batches with criteria re-check, per-target isolation); multi-instance maintenance lock for backup/retention; DingTalk/Feishu/WeCom HTTP gateways implement `inspect_assets` inspection — core section failures report `ADAPTER_INSPECTION_FAILED`, optional section failures are stored in `errors` and reported as `ADAPTER_INSPECTION_PARTIAL` without false missing assets, and records are fetched on demand (reconcile only fetches the outbox) |
+| Runtime switches & operations | Nine business switches support database runtime overrides (Alembic 0006 `erik_runtime_feature_switch`) + `/admin/api/v1/feature-switches` API + `/console/switches` + audit, effective without restart (2s cache TTL); notification channel health, single/batch failed outbox replay API and Console; automation rule list/toggle affecting `scan_due`/`handle_event` |
+| Restore automation & LLM cost governance | `db backups` catalog and `db restore --input --target-url --confirm-restore [--allow-overwrite]` (SQLite atomic restore / PostgreSQL `pg_restore` + `PGPASSWORD`, overwrite protection); LLM token/cost/monthly metrics and `LLM_MONTHLY_TOKEN_BUDGET`/`LLM_MONTHLY_COST_BUDGET_USD` budget guard (`LLM_BUDGET_EXCEEDED`) plus Grafana panels |
 | Observability & compliance | Structured JSON logs (`request_id`/`trace_id`/request duration), W3C `traceparent` + `X-Trace-ID`; Prometheus `/metrics` for build info, process start, job/alerts, snapshots, audit, scheduler timestamps; `deploy/monitoring/alerts.yml` alert rules and Grafana dashboard; **audit export** `/admin/api/v1/audit-logs/export` (JSON/CSV, PII masking, SHA-256, export audit) and `/admin/api/v1/compliance/report`; security headers/CSRF/circuit breakers and production config fail-fast |
 | Admin Console | Overview, tenants & onboarding wizard, initial import, pack catalog, upgrade/switch console, tenant overrides, audit query, platform credentials, jobs/alerts retry, tenant Agent run records, dashboard/Q&A insights, health/drift, archive cleanup, WeCom template import wizard |
 | Service-hosted fallback | Capabilities missing or restricted on a platform fall back to hosted H5/Web forms, read-only dashboards, Q&A pages, message center, approval actions and scheduled scans without changing pack trigger semantics or acceptance criteria; WeCom smart-sheet creation restrictions are covered by template generation / import validation / takeover wizard |
@@ -192,10 +194,14 @@ ai-industry-saas/
 │   │   ├── backup_runner.py      # Automatic tenant backup/retention maintenance loop (multi-instance global lock + isolated backups + expired snapshot pruning)
 │   │   ├── scheduler_runner.py   # Production scheduler worker (notifications/automations/approval timeouts/drift + global lock/lease heartbeat + status/metrics)
 │   │   ├── scheduler_queue.py    # Persistent scheduler task queue (dedupe enqueue/lease claim/concurrency/retry backoff/DLQ/history/manual rerun)
+│   │   ├── runtime_switches.py   # Runtime feature switch overrides (DB persistence, cache refresh, audit, no restart)
+│   │   ├── console_ops.py        # Console notification channel health/replay and automation rule services + page routes
+│   │   ├── llm_usage.py          # LLM token/cost/monthly counters and budget guard
 │   │   ├── platform_credentials.py # Runtime platform credential resolution (tenant overrides global, secret_ref resolution, per-tenant HTTP adapter)
 │   │   ├── db_backup.py          # Control-plane DB backup (SQLite online backup / PostgreSQL pg_dump) and verification
 │   │   ├── compliance_audit.py   # Audit export (JSON/CSV, PII masking, SHA-256) and compliance summary report
 │   │   ├── data_classification.py # Field classification and PII/sensitive-text redaction utilities
+│   │   ├── api/console_ops.py    # Channel health/replay and automation rule APIs
 │   │   ├── console_lifecycle.py  # Console tenant wizard/detail/upgrade/switch/override/archive/drift routes
 │   │   ├── console_admin.py      # Console audit/credentials/jobs/agent-runs/insights routes and queries
 │   │   ├── console_import.py     # Console initial import page routes
@@ -214,21 +220,59 @@ ai-industry-saas/
 │   ├── furn/                     # FURN furniture pack (31 / 18 / 32 / 27 / 9 / 11 / 28)
 │   ├── dsgn/                     # DSGN design pack (26 / 14 / 29 / 25 / 9 / 10 / 26)
 │   └── mold/                     # MOLD mold pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke)
-├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix + 0005 scheduler_task_queue)
-├── tests/                        # 782 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security hardening/LLM providers & config/obfuscated release/real-pack E2E/OpenAPI & migrations/retention cleanup/HTTP inspection/WeCom wizard/business kill switches/scheduler/production hardening/platform credentials runtime/account security/hosted messages & approvals)
+├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix + 0005 scheduler_task_queue + 0006 runtime_feature_switches)
+├── install.sh                    # One-click installer (local SQLite / Docker Compose; generates secure .env, migrates and starts)
+├── tests/                        # 822 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security hardening/LLM providers & config/obfuscated release/real-pack E2E/OpenAPI & migrations/retention cleanup/HTTP inspection/WeCom wizard/business kill switches/scheduler/production hardening/platform credentials runtime/account security/hosted messages & approvals)
 ├── docs/                         # Blueprint / industry packs / detailed design / operations runbook
 ├── assets/pet/                   # Independent project pet assets (zh/ and en/)
 ├── assets/diagrams/              # README SVG diagrams: architecture / functional design / request lifecycle / lifecycle
 ├── scripts/                      # Release helper scripts (validation/migration guard/build-time obfuscation)
 ├── deploy/k8s/                   # Hardened K8s manifests (non-root/read-only root filesystem/probes/NetworkPolicy/PDB/HPA/Ingress/Kustomize)
 ├── deploy/monitoring/            # Prometheus alert rules, Grafana dashboard and metric notes
-├── Dockerfile / docker-compose.yml   # api / db / redis (optional shared cache & distributed rate limiting)
+├── Dockerfile / docker-compose.yml   # API / PostgreSQL 16 / Redis (configurable API_PORT, required secrets)
 ├── requirements.txt / requirements-dev.txt / pyproject.toml
 ├── .env.example / .gitignore
 └── .github/workflows/ci.yml + release.yml  # Quality/integration/security scan/image build and release pipelines + release.yml  # Quality/integration/security scan/image build and release pipelines
 ```
 
 ## Installation and Usage
+
+### One-click installation (recommended)
+
+On Linux / macOS / WSL, one command installs dependencies, generates strong random secrets and an initial admin password, validates and runs migrations, initializes the database and starts the service:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/erikwang2013/ai-industry-saas/main/install.sh | bash
+```
+
+Or clone and run:
+
+```bash
+git clone https://github.com/erikwang2013/ai-industry-saas.git
+cd ai-industry-saas
+./install.sh
+```
+
+Common options:
+
+```bash
+./install.sh --docker                  # Docker Compose (PostgreSQL 16 + Redis + API; generates production .env)
+./install.sh --port 8000 --host 0.0.0.0
+./install.sh --no-start                # local install+migrate or Docker build only, no start
+./install.sh --foreground              # run in foreground (default: background + wait for /healthz)
+./install.sh --dir /opt/ai-industry-saas
+./install.sh --dry-run                 # print plan only
+./install.sh --help
+```
+
+The installer will:
+
+1. Generate `.env` (mode 600; strong random `SECRET_KEY`, `BOOTSTRAP_ADMIN_PASSWORD`, `SNAPSHOT_ENCRYPTION_KEY`; existing `.env` is preserved)
+2. In local mode create `.venv` and install `requirements.txt` (prefer `uv`, fallback Python 3.12 `venv`), run `scripts/migration_guard.py check` and `alembic upgrade head`
+3. In local mode start the service in background and wait for `/healthz`; Docker mode runs `docker compose up -d --build`
+4. Print Console URL, admin username and initial password (change it immediately after login)
+
+Stop local background service: `kill $(cat data/server.pid)`; logs: `data/server.log`. On Windows use WSL2 / Git Bash for local mode, or Docker Desktop with `./install.sh --docker` inside the repository.
 
 ### 1. Requirements
 
@@ -274,10 +318,10 @@ Key settings:
 ### 3. Start and Verify
 
 ```bash
-# Run the full test suite (782 tests: 780 passed + 2 skipped locally without AIIS_TEST_*; 782 passed in CI with PostgreSQL 16/Redis 7)
+# Run the full test suite (822 tests: 820 passed + 2 skipped locally without AIIS_TEST_*; 822 passed in CI with PostgreSQL 16/Redis 7; GitHub Actions triggered manually)
 .venv/bin/pytest -q
 
-# Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix + 0005 scheduler_task_queue; SQLite by default)
+# Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix + 0005 scheduler_task_queue + 0006 runtime_feature_switches; SQLite by default)
 .venv/bin/alembic upgrade head
 
 # Start the service (default http://127.0.0.1:8000)
@@ -383,6 +427,8 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
   - Accounts & users: `POST /admin/api/v1/auth/change-password`, `GET /admin/api/v1/auth/sessions`, `POST /admin/api/v1/auth/revoke-sessions`, `GET/POST /admin/api/v1/console-users`, `PUT/DELETE /admin/api/v1/console-users/{id}` (platform admin only, last-admin/self-disable protection, audit; Console pages `/console/account`, `/console/users`)
   - Scheduler task queue: `GET /admin/api/v1/scheduler-tasks` (filters/pagination), `POST /admin/api/v1/scheduler-tasks/{task_id}/retry` (platform admin only, audited)
   - Audit export & compliance report: `GET /admin/api/v1/audit-logs/export` (`format=json|csv`, tenant/date/action/result/limit filters, PII masking, sha256), `GET /admin/api/v1/compliance/report`
+  - Runtime feature switches: `GET /admin/api/v1/feature-switches`, `PUT/DELETE /admin/api/v1/feature-switches/{key}` (platform admin, runtime override + audit, no restart; Console `/console/switches`)
+  - Channel health/replay & automation rules: `GET /admin/api/v1/tenants/{id}/notification-channels/health`, `GET /admin/api/v1/tenants/{id}/notification-outbox`, `POST /admin/api/v1/tenants/{id}/notification-outbox/{record_id}/replay`, `POST .../notification-outbox/replay-failed`, `GET /admin/api/v1/tenants/{id}/automations`, `PUT .../automations/{rule_code}` (Console `/console/channels`, `/console/automations`)
   - LLM configuration: `GET/PUT /admin/api/v1/llm-config`, `GET /admin/api/v1/llm-config/providers` (platform admin; keys only return masked flags / `env:` references)
   - Initial import: `GET /admin/api/v1/tenants/{id}/import/template/{entity}`, `POST .../import/dry-run`, `POST .../import`
   - WeCom template import wizard: `GET /admin/api/v1/tenants/{id}/wecom-template`, `GET .../wecom-template/export`, `POST .../wecom-template/validate`, `POST .../wecom-template/takeover` (Console page `/console/tenants/{id}/wecom-template`)
@@ -401,6 +447,8 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
   .venv/bin/python -m app.cli scheduler retry <task_id>
   .venv/bin/python -m app.cli db backup --output /backup/runtime.dump
   .venv/bin/python -m app.cli db verify --input /backup/runtime.dump
+  .venv/bin/python -m app.cli db backups --dir /backup
+  .venv/bin/python -m app.cli db restore --input /backup/runtime.dump --target-url sqlite:///./data/restored.db --confirm-restore
   .venv/bin/python -m app.cli tenant list
   .venv/bin/python -m app.cli tenant backup <tenant_id>
   .venv/bin/python -m app.cli tenant verify-backup <snapshot_id>
@@ -425,8 +473,9 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 - Optional real notification channels (disabled by default, keeps simulated path): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD_REF`, `SMTP_FROM`, `SMTP_STARTTLS`, `SMTP_USE_SSL`, `SMTP_TIMEOUT_SECONDS`, `SMS_API_URL`, `SMS_API_KEY_REF`, `SMS_SENDER`.
 - Security and cache switches (optional): `REDIS_URL` (empty = in-process cache/limiter), `RATE_LIMIT_ENABLED`, `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_AUTH_REQUESTS`, `RATE_LIMIT_AUTH_WINDOW_SECONDS`, `API_ENCRYPTION_ENABLED`, `API_ENCRYPTION_KEY` (AES-256-GCM payload encryption), `SNAPSHOT_ENCRYPTION_KEY` (snapshot encryption at rest), `CALLBACK_MAX_SKEW_SECONDS`, `PLATFORM_RATE_LIMIT_RPS`, `PLATFORM_RATE_LIMIT_BURST`, `PLATFORM_CIRCUIT_BREAKER_THRESHOLD` (default `5`), `PLATFORM_CIRCUIT_BREAKER_RECOVERY_SECONDS` (default `30`); platform HTTP gateways add a circuit breaker on top of token bucket/exponential backoff retries (open returns `PLATFORM_CIRCUIT_OPEN`, HTTP 503 + `Retry-After`).
 - Automatic backup & restore: `BACKUP_ENABLED` (default `true`), `BACKUP_INTERVAL_SECONDS` (default `86400`, <=0 disables), `BACKUP_RETENTION_DAYS` (default `30` for pruning expired automatic tenant backups; 0 keeps forever), `SNAPSHOT_DIR` (default `data/snapshots`; Docker Compose mounts `api_data:/app/data` for persistence). `restore` automatically creates a pre-restore snapshot of current state (returned as `pre_restore_snapshot_id`); `tenant backup-all` / `tenant prune-snapshots` are available for manual batch backup/pruning; production startup logs a warning when `SNAPSHOT_ENCRYPTION_KEY` is empty.
+- LLM cost governance: `LLM_MONTHLY_TOKEN_BUDGET` (default `0` unlimited), `LLM_MONTHLY_COST_BUDGET_USD` (default `0.0` unlimited); monthly token/cost is counted per process in UTC months and exceeds return `LLM_BUDGET_EXCEEDED` (process-local counters; Redis/DB migration planned).
 - LLM switches: `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (or provider-specific env vars such as `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`), `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `LLM_API_VERSION` (Azure default `2024-10-21`), `LLM_CONFIG_KEY` (console key encryption material; falls back to `API_ENCRYPTION_KEY`/`SECRET_KEY`). Config saved in Console `/console/llm` takes precedence over these env vars.
-- Current implementation covers the P0-P4 core, all 7 industry pack definitions, three-platform adapters with real HTTP gateway inspection (core/optional section tolerance and on-demand records), P7-ADP-06 WeCom template import wizard, control-plane retention cleanup, business kill switches, production scheduler worker/lease heartbeat/CLI, runtime platform credential resolution, control-plane DB backup CLI/verify, Console account security/user management APIs and pages, persistent scheduler task queue (0005), audit export with PII masking/compliance report, production fail-fast config/non-root image/Redis auth & persistence, JSON structured logs/traceparent/request latency metrics, platform gateway circuit breaker, scheduled control-plane backup, K8s deployment baseline/migration guard/CI security scans/SBOM/release pipeline, hosted message center/notification preferences/hosted approval APIs, offline P8 hardening, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections, CSRF origin checks/security headers/fail-closed secrets) and 22 mainstream international/Chinese LLM providers with Console configuration (782 tests passing); real platform sandboxes, real LLM integration, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending; see [`docs/运维手册.md`](docs/运维手册.md) for operations, backup restore and upgrade/switch drills. P9 production/commercial roadmap tasks (P9-A/B/C) are in section 11 of `docs/开发任务规划.md` on the dev branch.
+- Current implementation covers the P0-P4 core, all 7 industry pack definitions, three-platform adapters with real HTTP gateway inspection (core/optional section tolerance and on-demand records), P7-ADP-06 WeCom template import wizard, control-plane retention cleanup, business kill switches, production scheduler worker/lease heartbeat/CLI, runtime platform credential resolution, control-plane DB backup CLI/verify, Console account security/user management APIs and pages, persistent scheduler task queue (0005), runtime feature switch overrides (0006), notification channel health/replay and automation rule management, control-plane restore automation and backup catalog, LLM token/cost metrics and monthly budget guard, audit export with PII masking/compliance report, production fail-fast config/non-root image/Redis auth & persistence, JSON structured logs/traceparent/request latency metrics, platform gateway circuit breaker, scheduled control-plane backup, K8s deployment baseline/migration guard/CI security scans/SBOM/release pipeline, one-click installer install.sh (local/Docker), hosted message center/notification preferences/hosted approval APIs, offline P8 hardening, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections, CSRF origin checks/security headers/fail-closed secrets) and 22 mainstream international/Chinese LLM providers with Console configuration (822 tests passing); real platform sandboxes, real LLM integration, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending; see [`docs/运维手册.md`](docs/运维手册.md) for operations, backup restore and upgrade/switch drills. P9 production/commercial roadmap tasks (P9-A/B/C) are in section 11 of `docs/开发任务规划.md` on the dev branch.
 
 ## Project Pet · Leilei
 

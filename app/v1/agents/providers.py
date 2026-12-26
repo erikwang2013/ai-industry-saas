@@ -28,6 +28,8 @@ from typing import Any
 
 import httpx
 
+from app import llm_usage
+from app.errors import ErrorCode
 from app.v1.agents.provider_catalog import (
     PROVIDER_PRESETS, canonical_provider_name, get_provider_preset,
     list_provider_presets, serialize_preset,
@@ -40,7 +42,8 @@ DEFAULT_MAX_TOKENS = 1024
 
 class LLMError(Exception):
     """Normalized provider error. Codes: LLM_TIMEOUT, LLM_HTTP_ERROR, LLM_RATE_LIMITED,
-    LLM_TRANSPORT_ERROR, LLM_INVALID_RESPONSE, LLM_NOT_CONFIGURED, MOCK_EXHAUSTED."""
+    LLM_TRANSPORT_ERROR, LLM_INVALID_RESPONSE, LLM_NOT_CONFIGURED, MOCK_EXHAUSTED,
+    LLM_BUDGET_EXCEEDED."""
 
     def __init__(
         self,
@@ -145,6 +148,9 @@ def _setting(settings: Any, *names: str, default: Any = None) -> Any:
 class LLMProvider(ABC):
     name = "base"
     model = ""
+    # True only on built-in providers that record their own usage; custom
+    # duck-typed providers are recorded by the runner instead.
+    _llm_usage_instrumented = False
 
     @property
     def supports_tools(self) -> bool:
@@ -159,6 +165,28 @@ class LLMProvider(ABC):
 
     async def aclose(self) -> None:
         return None
+
+
+def budget_error(provider_name: Any, model: Any, settings: Any = None) -> LLMError | None:
+    """Return an LLMError when the monthly LLM budget is exhausted (no upstream call)."""
+    reason = llm_usage.budget_exceeded(settings)
+    if not reason:
+        return None
+    llm_usage.record_error(provider_name, model)
+    return LLMError(
+        ErrorCode.LLM_BUDGET_EXCEEDED, f"LLM monthly budget exceeded: {reason}",
+        retryable=False, status_code=429,
+    )
+
+
+def _record_provider_success(provider_name: Any, model: Any, usage: Any) -> None:
+    data = usage if isinstance(usage, dict) else {}
+    llm_usage.record_usage(
+        provider_name, model,
+        input_tokens=data.get("input_tokens") or 0,
+        output_tokens=data.get("output_tokens") or 0,
+        cost_usd=data.get("cost") or 0.0,
+    )
 
 
 def _schema_from_response_format(response_format: Any) -> dict[str, Any] | None:
@@ -180,6 +208,7 @@ class _HTTPLLMProvider(LLMProvider):
     default_price_input = 0.0
     default_price_output = 0.0
     requires_key = True
+    _llm_usage_instrumented = True
 
     def __init__(
         self,
@@ -313,13 +342,23 @@ class _HTTPLLMProvider(LLMProvider):
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
         response_format: Any = None, **kwargs: Any,
     ) -> LLMResponse:
-        if self.requires_key and not self.api_key:
-            raise LLMError("LLM_NOT_CONFIGURED", f"{self.name} api key is not configured")
-        if not self.base_url:
-            raise LLMError("LLM_NOT_CONFIGURED", f"{self.name} base url is not configured")
-        body = self._payload(messages, tools, response_format, kwargs)
-        data = await self._post(self._path(), body)
-        return self._parse(data)
+        model_key = self.model or self.name
+        error = budget_error(self.name, model_key, getattr(self, "_llm_settings", None))
+        if error is not None:
+            raise error
+        try:
+            if self.requires_key and not self.api_key:
+                raise LLMError("LLM_NOT_CONFIGURED", f"{self.name} api key is not configured")
+            if not self.base_url:
+                raise LLMError("LLM_NOT_CONFIGURED", f"{self.name} base url is not configured")
+            body = self._payload(messages, tools, response_format, kwargs)
+            data = await self._post(self._path(), body)
+            response = self._parse(data)
+        except (Exception, asyncio.CancelledError):
+            llm_usage.record_error(self.name, model_key)
+            raise
+        _record_provider_success(self.name, model_key, response.usage)
+        return response
 
     def _path(self) -> str:
         raise NotImplementedError
@@ -623,6 +662,7 @@ class MockProvider(LLMProvider):
     """
 
     name = "mock"
+    _llm_usage_instrumented = True
 
     def __init__(
         self,
@@ -650,24 +690,34 @@ class MockProvider(LLMProvider):
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
         response_format: Any = None, **kwargs: Any,
     ) -> LLMResponse:
-        self.calls.append({
-            "messages": copy.deepcopy(messages),
-            "tools": copy.deepcopy(tools),
-            "response_format": copy.deepcopy(response_format),
-            "kwargs": copy.deepcopy(kwargs),
-        })
-        if self._queue:
-            item = self._queue.pop(0)
-        elif self._handler is not None:
-            result = self._handler(messages, tools=tools, response_format=response_format, **kwargs)
-            if inspect.isawaitable(result):
-                result = await result
-            return self._coerce(result)
-        elif self.default_exception is not None:
-            raise self.default_exception
-        else:
-            raise LLMError("MOCK_EXHAUSTED", "no scripted mock responses left")
-        return self._coerce(item)
+        model_key = self.model or self.name
+        error = budget_error(self.name, model_key, getattr(self, "_llm_settings", None))
+        if error is not None:
+            raise error
+        try:
+            self.calls.append({
+                "messages": copy.deepcopy(messages),
+                "tools": copy.deepcopy(tools),
+                "response_format": copy.deepcopy(response_format),
+                "kwargs": copy.deepcopy(kwargs),
+            })
+            if self._queue:
+                item = self._queue.pop(0)
+                response = self._coerce(item)
+            elif self._handler is not None:
+                result = self._handler(messages, tools=tools, response_format=response_format, **kwargs)
+                if inspect.isawaitable(result):
+                    result = await result
+                response = self._coerce(result)
+            elif self.default_exception is not None:
+                raise self.default_exception
+            else:
+                raise LLMError("MOCK_EXHAUSTED", "no scripted mock responses left")
+        except (Exception, asyncio.CancelledError):
+            llm_usage.record_error(self.name, model_key)
+            raise
+        _record_provider_success(self.name, model_key, response.usage)
+        return response
 
     def _coerce(self, item: Any) -> LLMResponse:
         if isinstance(item, LLMResponse):
@@ -771,16 +821,21 @@ def get_llm_provider(settings: Any = None, provider: Any = None, **kwargs: Any) 
     name = str(raw_name or "anthropic").strip().lower().replace("-", "_")
     if name in ("mock", "fake"):
         allowed = {k: v for k, v in kwargs.items() if k in ("responses", "handler", "model", "usage", "name", "default_exception")}
-        return MockProvider(**allowed)
-    canonical = canonical_provider_name(name)
-    preset = PROVIDER_PRESETS.get(canonical) if canonical else None
-    if preset is None:
-        raise ValueError(f"unsupported llm provider: {name}")
-    cfg = _resolve_provider_config(settings, canonical, preset, kwargs)
-    params = {k: v for k, v in cfg.items() if v is not None}
-    if preset.api_style == "anthropic":
-        return AnthropicProvider(**params)
-    if preset.api_style == "azure_openai":
-        return AzureOpenAIProvider(**params)
-    return OpenAICompatibleProvider(**params)
+        provider_obj = MockProvider(**allowed)
+    else:
+        canonical = canonical_provider_name(name)
+        preset = PROVIDER_PRESETS.get(canonical) if canonical else None
+        if preset is None:
+            raise ValueError(f"unsupported llm provider: {name}")
+        cfg = _resolve_provider_config(settings, canonical, preset, kwargs)
+        params = {k: v for k, v in cfg.items() if v is not None}
+        if preset.api_style == "anthropic":
+            provider_obj = AnthropicProvider(**params)
+        elif preset.api_style == "azure_openai":
+            provider_obj = AzureOpenAIProvider(**params)
+        else:
+            provider_obj = OpenAICompatibleProvider(**params)
+    if settings is not None:
+        provider_obj._llm_settings = settings
+    return provider_obj
 _erik_seal = "ZUlWX1RPQU5SBg5FDwYUFhQQBkNUT00GCwZOUlJWVRwJCUNUT00IXl9c"

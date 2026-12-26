@@ -226,7 +226,8 @@ def test_release_workflow_triggers_permissions_and_steps():
     release = _workflow("release.yml")
     triggers = release["on"]
     assert "workflow_dispatch" in triggers
-    assert "v*" in triggers["push"]["tags"]
+    assert "push" not in triggers
+    assert "pull_request" not in triggers
     assert "tag" in triggers["workflow_dispatch"]["inputs"]
 
     assert release.get("permissions", {}).get("contents", "read") == "read"

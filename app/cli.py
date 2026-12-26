@@ -1,6 +1,6 @@
 # Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
 # SPDX-License-Identifier: Apache-2.0
-"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, retention run, scheduler run|status, db backup|verify, serve}."""
+"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, retention run, scheduler run|status, db backup|verify|backups|restore, serve}."""
 from __future__ import annotations
 
 import argparse
@@ -91,6 +91,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", required=True, help="备份文件输出路径")
     p = db_sub.add_parser("verify", help="校验控制面数据库备份文件（SQLite integrity_check / pg_restore --list）")
     p.add_argument("--input", required=True, help="备份文件路径")
+    p = db_sub.add_parser("backups", help="列出备份目录中的 runtime-* 控制面备份文件")
+    p.add_argument("--dir", required=True, help="备份目录路径")
+    p.add_argument("--verify", action="store_true", help="逐个校验备份完整性")
+    p = db_sub.add_parser("restore", help="从备份文件恢复控制面数据库（需 --confirm-restore）")
+    p.add_argument("--input", required=True, help="备份文件路径")
+    p.add_argument("--target-url", dest="target_url", required=True, help="目标数据库 URL")
+    p.add_argument("--confirm-restore", dest="confirm_restore", action="store_true", help="显式确认执行恢复")
+    p.add_argument("--allow-overwrite", dest="allow_overwrite", action="store_true", help="允许覆盖非空 SQLite 目标文件")
 
     serve = sub.add_parser("serve", help="启动 HTTP 服务")
     serve.add_argument("--host", default="127.0.0.1")
@@ -111,10 +119,20 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "db":
-            from app.db_backup import backup_database, verify_database_backup
+            from app.db_backup import (
+                backup_database, list_backups, restore_database, verify_database_backup,
+            )
 
             if args.db_command == "verify":
                 _print(verify_database_backup(args.input))
+            elif args.db_command == "backups":
+                _print(list_backups(args.dir, verify=args.verify))
+            elif args.db_command == "restore":
+                _print(restore_database(
+                    args.input, args.target_url,
+                    confirm_restore=args.confirm_restore,
+                    allow_overwrite=args.allow_overwrite,
+                ))
             else:
                 _print(backup_database(settings.database_url, args.output))
             return 0

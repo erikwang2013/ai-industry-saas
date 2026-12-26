@@ -35,6 +35,17 @@ scrape_configs:
 | `aiis_pack_snapshot_total`, `aiis_pack_snapshot_bytes` | Stored snapshot count and total size |
 | `aiis_runtime_audit_log_total` | Runtime audit log entries |
 | `aiis_tenants_total`, `aiis_packs_published_total`, `aiis_pack_operations_total` | Runtime DB counts |
+| `aiis_llm_requests_total{provider,model,status}` | LLM completion calls by status (`ok` / `error`) |
+| `aiis_llm_tokens_total{provider,model,type}` | LLM tokens by type (`input` / `output`) |
+| `aiis_llm_cost_usd_total{provider,model}` | Estimated LLM cost in USD |
+| `aiis_llm_monthly_tokens{provider,model,month}` | Current-month LLM tokens (input + output) per UTC `YYYY-MM` |
+| `aiis_llm_monthly_cost_usd{provider,model,month}` | Current-month estimated LLM cost in USD per UTC `YYYY-MM` |
+| `aiis_llm_budget_tokens`, `aiis_llm_budget_cost_usd` | Configured monthly LLM budget (`0` = disabled) |
+
+LLM usage counters are process-local (in-memory): they reset on restart and are not
+shared across multiple workers/replicas. Monthly budget enforcement (`LLM_MONTHLY_TOKEN_BUDGET`,
+`LLM_MONTHLY_COST_BUDGET_USD`) uses the same process-local counters and rejects calls with
+`LLM_BUDGET_EXCEEDED` once the current UTC month reaches the configured budget.
 
 When a DB query fails, `/metrics` still returns `200` and logs a warning; DB-derived
 samples fall back to zero/default values while static metrics remain available.

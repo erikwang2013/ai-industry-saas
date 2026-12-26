@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}通知渠道{% endblock %}
+{% block content %}
+<h1>通知渠道健康与失败重放</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel">{{ message }}</div>{% endif %}
+{% if can_select_tenant %}
+<div class="panel">
+  <form class="inline" method="get" action="/console/channels">
+    <label class="field">租户
+      <select name="tenant_id">
+        <option value="">请选择租户</option>
+        {% for t in tenants %}
+        <option value="{{ t.id }}" {{ 'selected' if tenant_id == t.id else '' }}>{{ t.name }}（{{ t.tenant_code }} · #{{ t.id }}）</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="primary" type="submit">查看</button>
+  </form>
+</div>
+{% endif %}
+{% if tenant_id is none %}
+<div class="empty">请选择租户查看通知渠道健康状态与失败 outbox。</div>
+{% else %}
+<p class="muted">
+  当前租户：{% if selected_tenant %}{{ selected_tenant.name }}（{{ selected_tenant.tenant_code }} · #{{ selected_tenant.id }}）{% else %}#{{ tenant_id }}{% endif %}
+</p>
+<div class="panel">
+  <h2>通知渠道健康</h2>
+  {% if not health_available %}
+  <div class="empty">{{ health_reason or '租户尚未激活行业包或通知渠道健康信息不可用。' }}</div>
+  {% elif channels %}
+  <table>
+    <thead><tr><th>渠道</th><th>健康</th><th>状态</th><th>连续失败</th><th>累计失败</th><th>失败记录</th><th>最近错误</th><th>最近检查</th><th>最近成功</th><th>最近失败</th></tr></thead>
+    <tbody>
+    {% for c in channels %}
+      <tr>
+        <td>{{ c.channel }}</td>
+        <td><span class="badge {{ 'ok' if c.healthy else 'bad' }}">{{ '健康' if c.healthy else '异常' }}</span></td>
+        <td>{{ c.status }}</td>
+        <td>{{ c.consecutive_failures }}</td>
+        <td>{{ c.total_failures }}</td>
+        <td>{{ c.failed_count }}</td>
+        <td class="muted" style="word-break:break-all;">{{ c.last_error or '-' }}</td>
+        <td class="muted">{{ c.last_checked_at or '-' }}</td>
+        <td class="muted">{{ c.last_success_at or '-' }}</td>
+        <td class="muted">{{ c.last_failure_at or '-' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">暂无通知渠道健康记录。</div>{% endif %}
+</div>
+<div class="panel">
+  <h2>通知 outbox</h2>
+  <form class="inline" method="get" action="/console/channels">
+    <input type="hidden" name="tenant_id" value="{{ tenant_id }}">
+    <label class="field">状态
+      <select name="status">
+        <option value="" {{ 'selected' if not filters.status else '' }}>全部</option>
+        {% for s in outbox_statuses %}<option value="{{ s }}" {{ 'selected' if filters.status == s else '' }}>{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="primary" type="submit">筛选</button>
+  </form>
+  {% if not outbox_available %}
+  <div class="empty">{{ outbox_reason or '租户尚未激活行业包或通知 outbox 表不可用。' }}</div>
+  {% else %}
+  <p class="muted" style="margin-top:10px;">共 {{ total }} 条，当前显示 {{ records|length }} 条</p>
+  <form method="post" action="/console/channels/{{ tenant_id }}/outbox/replay-failed" class="inline" style="margin-bottom:12px;">
+    <label class="field">批量上限<input name="limit" value="{{ limit }}" style="width:80px;"></label>
+    <button class="primary" type="submit">批量重放失败通知</button>
+  </form>
+  {% if records %}
+  <table>
+    <thead><tr><th>记录 ID</th><th>渠道</th><th>接收方</th><th>状态</th><th>重试次数</th><th>错误</th><th>下次重试</th><th>去重键</th><th>更新时间</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for r in records %}
+      <tr>
+        <td>{{ r.record_id }}</td>
+        <td>{{ r.channel }}</td>
+        <td>{{ r.recipient_id or '-' }}</td>
+        <td>
+          <span class="badge {{ 'ok' if r.status in ['sent', 'delivered'] else ('bad' if r.status == 'failed' else ('warn' if r.status == 'pending' else '')) }}">{{ r.status }}</span>
+          {% if r.dead_letter %}<span class="badge bad">死信</span>{% endif %}
+          {% if r.pending_retry %}<span class="badge warn">待重试</span>{% endif %}
+        </td>
+        <td>{{ r.retry_count }}</td>
+        <td class="muted" style="word-break:break-all;">{{ r.error or '-' }}</td>
+        <td class="muted">{{ r.next_retry_at or '-' }}</td>
+        <td class="muted">{{ r.dedupe_key or '-' }}</td>
+        <td class="muted">{{ r.updated_at or '-' }}</td>
+        <td>
+          {% if r.status == 'failed' %}
+          <form method="post" action="/console/channels/{{ tenant_id }}/outbox/{{ r.record_id }}/replay"><button class="primary" type="submit">重放</button></form>
+          {% else %}-{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">暂无通知 outbox 记录。</div>{% endif %}
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

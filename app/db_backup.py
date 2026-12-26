@@ -1,6 +1,7 @@
 """Control-plane database backup helper (SQLite online backup / PostgreSQL pg_dump)."""
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -8,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 
 from app.errors import AppError, ErrorCode
 
@@ -111,5 +112,138 @@ def verify_database_backup(input_path: str | Path) -> dict[str, Any]:
         entries = sum(1 for line in proc.stdout.splitlines() if line.strip() and not line.startswith(";"))
         return {"format": "postgresql", "valid": True, "path": str(target), "entries": entries}
     raise AppError(ErrorCode.VALIDATION_ERROR, "无法识别的备份文件格式", 422)
+
+
+def list_backups(backup_dir: str | Path, *, verify: bool = False) -> list[dict[str, Any]]:
+    """List runtime-* backup files in ``backup_dir``, newest filename first."""
+    directory = Path(backup_dir)
+    if not directory.is_dir():
+        raise AppError(ErrorCode.NOT_FOUND, f"备份目录不存在: {directory}", 404)
+    items: list[dict[str, Any]] = []
+    for item in sorted(directory.glob("runtime-*"), key=lambda p: p.name, reverse=True):
+        if not item.is_file():
+            continue
+        if item.suffix == ".db":
+            backend = "sqlite"
+        elif item.suffix == ".dump":
+            backend = "postgresql"
+        else:
+            continue
+        stat = item.stat()
+        entry: dict[str, Any] = {
+            "path": str(item),
+            "filename": item.name,
+            "backend": backend,
+            "size": stat.st_size,
+            "mtime": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+        }
+        if verify:
+            try:
+                verify_database_backup(item)
+                entry["valid"] = True
+            except AppError as exc:
+                entry["valid"] = False
+                entry["error"] = exc.message
+        items.append(entry)
+    return items
+
+
+def _sqlite_integrity_ok(path: Path) -> bool:
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        row = conn.execute("PRAGMA integrity_check").fetchone()
+    finally:
+        conn.close()
+    return bool(row and row[0] == "ok")
+
+
+def restore_database(input_path: str | Path, target_url: str, *,
+                     confirm_restore: bool = False,
+                     allow_overwrite: bool = False) -> dict[str, Any]:
+    """Restore a verified control-plane backup into ``target_url``."""
+    if not confirm_restore:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "恢复操作需要显式确认 confirm_restore=True", 422)
+    if not str(target_url or "").strip():
+        raise AppError(ErrorCode.VALIDATION_ERROR, "目标数据库 URL 未配置", 422)
+    source = Path(input_path)
+    info = verify_database_backup(source)
+    try:
+        url = make_url(str(target_url))
+    except Exception as exc:  # noqa: BLE001 - SQLAlchemy parse error
+        raise AppError(ErrorCode.VALIDATION_ERROR, "目标数据库 URL 无效", 422) from exc
+    backend = url.get_backend_name()
+    if backend == "sqlite":
+        if info["format"] != "sqlite":
+            raise AppError(ErrorCode.VALIDATION_ERROR, "备份格式与目标后端不匹配", 422)
+        target = url.database
+        if not target or target == ":memory:":
+            raise AppError(ErrorCode.VALIDATION_ERROR, "SQLite 目标数据库路径无效", 422)
+        target_path = Path(target)
+        if target_path.resolve() == source.resolve():
+            raise AppError(ErrorCode.VALIDATION_ERROR, "恢复目标不能与备份文件相同", 422)
+        if target_path.exists():
+            if target_path.is_dir():
+                raise AppError(ErrorCode.VALIDATION_ERROR, f"SQLite 恢复目标不是文件: {target_path}", 422)
+            if target_path.stat().st_size > 0 and not allow_overwrite:
+                raise AppError(ErrorCode.CONFLICT, f"目标数据库已存在且非空: {target_path}", 409)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = target_path.with_name(f".{target_path.name}.restore-tmp")
+        tmp_path.unlink(missing_ok=True)
+        try:
+            src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+            dst = sqlite3.connect(str(tmp_path))
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+                src.close()
+        except sqlite3.Error as exc:
+            tmp_path.unlink(missing_ok=True)
+            raise AppError(ErrorCode.PLATFORM_OPERATION_FAILED, f"SQLite 恢复失败: {exc}", 500) from exc
+        try:
+            if not _sqlite_integrity_ok(tmp_path):
+                raise AppError(ErrorCode.PLATFORM_OPERATION_FAILED, "SQLite 恢复后完整性检查失败", 500)
+            os.replace(tmp_path, target_path)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
+        if not _sqlite_integrity_ok(target_path):
+            raise AppError(ErrorCode.PLATFORM_OPERATION_FAILED, "SQLite 恢复后完整性检查失败", 500)
+        return {"backend": "sqlite", "target": str(target_path), "restored": True}
+    if backend == "postgresql":
+        if info["format"] != "postgresql":
+            raise AppError(ErrorCode.VALIDATION_ERROR, "备份格式与目标后端不匹配", 422)
+        if not url.database:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "PostgreSQL 目标 URL 缺少数据库名", 422)
+        if shutil.which("pg_restore") is None:
+            raise AppError(ErrorCode.PLATFORM_OPERATION_FAILED, "pg_restore 未安装，无法恢复 PostgreSQL", 500)
+        dsn = URL.create(
+            drivername="postgresql", username=url.username, password=None,
+            host=url.host, port=url.port, database=url.database, query=url.query,
+        ).render_as_string(hide_password=False)
+        env = os.environ.copy()
+        if url.password is not None:
+            env["PGPASSWORD"] = str(url.password)
+        try:
+            proc = subprocess.run(
+                ["pg_restore", "--clean", "--if-exists", "--no-owner",
+                 f"--dbname={dsn}", str(source)],
+                capture_output=True, text=True, check=False, env=env,
+            )
+        except OSError as exc:
+            raise AppError(
+                ErrorCode.PLATFORM_OPERATION_FAILED, "PostgreSQL 恢复失败: 无法执行 pg_restore", 500,
+            ) from exc
+        if proc.returncode != 0:
+            raise AppError(
+                ErrorCode.PLATFORM_OPERATION_FAILED,
+                f"PostgreSQL 恢复失败 (pg_restore exited {proc.returncode})", 500,
+            )
+        return {
+            "backend": "postgresql",
+            "target": url.set(drivername="postgresql").render_as_string(hide_password=True),
+            "restored": True,
+        }
+    raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的数据库后端: {backend}", 422)
 
 _erik_seal = "Iw8QGRIJBwgUQEgDSUBSUFJWQAUSCQtATUAIFBQQE1pPTwUSCQtOGBka"

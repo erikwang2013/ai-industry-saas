@@ -128,3 +128,58 @@ groups:
         annotations:
           summary: "Pack snapshots report zero bytes"
           description: "Snapshots exist but total recorded snapshot size is zero."
+
+  - name: aiis-llm
+    rules:
+      - alert: AiisLlmHighErrorRate
+        expr: |
+          sum(rate(aiis_llm_requests_total{status="error"}[5m]))
+          /
+          clamp_min(sum(rate(aiis_llm_requests_total[5m])), 1e-9)
+          > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High LLM request error rate"
+          description: "More than 10% of LLM completion calls failed over 5 minutes."
+      - alert: AiisLlmTokenBudgetNearLimit
+        expr: |
+          aiis_llm_budget_tokens > 0
+          and (sum(aiis_llm_monthly_tokens) / aiis_llm_budget_tokens) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM monthly token budget is over 80% used"
+          description: "Current-month LLM token usage exceeds 80% of aiis_llm_budget_tokens."
+      - alert: AiisLlmTokenBudgetExceeded
+        expr: |
+          aiis_llm_budget_tokens > 0
+          and (sum(aiis_llm_monthly_tokens) >= aiis_llm_budget_tokens)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LLM monthly token budget exceeded"
+          description: "Current-month LLM token usage reached the configured aiis_llm_budget_tokens; new LLM calls are rejected."
+      - alert: AiisLlmCostBudgetNearLimit
+        expr: |
+          aiis_llm_budget_cost_usd > 0
+          and (sum(aiis_llm_monthly_cost_usd) / aiis_llm_budget_cost_usd) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM monthly cost budget is over 80% used"
+          description: "Current-month LLM cost exceeds 80% of aiis_llm_budget_cost_usd."
+      - alert: AiisLlmCostBudgetExceeded
+        expr: |
+          aiis_llm_budget_cost_usd > 0
+          and (sum(aiis_llm_monthly_cost_usd) >= aiis_llm_budget_cost_usd)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LLM monthly cost budget exceeded"
+          description: "Current-month LLM cost reached the configured aiis_llm_budget_cost_usd; new LLM calls are rejected."
