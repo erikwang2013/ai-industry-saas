@@ -72,7 +72,11 @@ def test_security_headers_and_csrf_origin_guard(tmp_path):
 
 
 def test_production_security_headers_include_hsts(tmp_path):
-    settings = _settings(tmp_path, app_env="production")
+    settings = _settings(
+        tmp_path, app_env="production",
+        secret_key="prod-hardening-secret-0123456789",
+        snapshot_encryption_key="prod-snapshot-key",
+    )
     with TestClient(create_app(settings)) as client:
         resp = client.get("/healthz")
         assert resp.status_code == 200

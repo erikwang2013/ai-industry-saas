@@ -497,9 +497,10 @@ def test_validate_fields_callable_and_expression_validators():
 
 
 def test_validate_fields_payload_errors_and_none_form():
-    assert validate_fields(None, {"a": 1}) == {"a": 1}
+    source = {"a": 1}
+    result = validate_fields(None, source)
+    assert result == source and result is not source
     assert validate_fields(None, None) == {}
-    assert validate_fields(None, {"a": 1}) is not {"a": 1}
     with pytest.raises(AppError) as exc:
         validate_fields({"fields": ["a"]}, ["not", "a", "dict"])
     err = _err(exc)

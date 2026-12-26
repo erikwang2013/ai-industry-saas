@@ -79,6 +79,13 @@
 - **托管消息与审批**：消息中心页、通知列表/已读、通知偏好、托管审批查询/动作 API；租户/角色/参与人校验与幂等键；消息相关路径纳入 forms 开关。
 - **测试与规划**：新增 `test_scheduler_ops.py`、`test_platform_credentials_runtime.py`、`test_db_backup.py`、`test_console_account_security.py`、`test_hosted_messages.py`、`test_hosted_approvals.py`；全量 **709 passed**；P9 任务规划新增 P9-OPS-04 / P9-SEC-04 / P9-CON-02 并标注已交付/剩余状态。
 
+### 1.9 生产基线加固与质量门禁（v2.6.3）
+
+- **生产配置与部署**：`APP_ENV=production` 启动 fail-fast 校验（强 `SECRET_KEY`、非默认管理员密码、启用自动备份时的 `SNAPSHOT_ENCRYPTION_KEY`、启用载荷加密时的 `API_ENCRYPTION_KEY`）；Dockerfile 非 root 用户与只读目录权限、`.dockerignore`、compose 必填密钥/Redis 鉴权与 AOF；`/healthz` 暴露应用版本与核心版本。
+- **可观测性与韧性**：`app/observability.py` JSON 日志与请求耗时日志/指标；三平台 HTTP 网关接入 `AsyncCircuitBreaker`（熔断打开返回 `PLATFORM_CIRCUIT_OPEN`/503），保留令牌桶与指数退避重试。
+- **备份与校验**：`backup_control_plane` 在维护锁内自动备份控制面库并按保留期清理；`db verify --input` 支持 SQLite `integrity_check` 与 PostgreSQL `pg_restore --list`；租户备份/控制面备份/保留期清理失败互相隔离。
+- **CI 与缺陷修复**：quality（compileall/ruff/pip check）、test（PostgreSQL 16 + Redis 7 + 覆盖率门禁 80%）、docker 构建冒烟；修复 `console_admin` 未导入 `IntegrityError`（并发用户名冲突会抛 NameError 而非 409）及 `test_write_gate` 恒真断言；新增 `test_p9_baseline.py`、`test_integration_services.py`，全量 **721 passed**；P9 任务规划新增 P9-ARCH-01/P9-OPS-05/P9-QA-02 并更新 Gate M9-PROD。
+
 ## 2. 看板与查询服务
 
 - 行业包 `dashboards.yaml` 定义（同自建版 DSL：widgets/type/query group_by/aggregates/filters/order/limit/drilldown）。
