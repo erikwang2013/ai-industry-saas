@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}用户管理{% endblock %}
+{% block content %}
+<h1>用户管理</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel" style="background:#dcfce7;border-color:#86efac;color:#15803d;">{{ message }}</div>{% endif %}
+
+<div class="panel">
+  <h2 style="margin-top:0;">新建用户</h2>
+  <form class="inline" method="post" action="/console/users">
+    <label class="field">用户名<input name="username" required placeholder="2-64 位字母/数字/_.@-"></label>
+    <label class="field">姓名<input name="name" placeholder="默认同用户名"></label>
+    <label class="field">角色
+      <select name="role">
+        {% for r in roles|reverse %}<option value="{{ r }}">{{ role_labels.get(r, r) }}（{{ r }}）</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">租户
+      <select name="tenant_id">
+        <option value="">平台级（仅平台管理员）</option>
+        {% for t in tenants %}<option value="{{ t.id }}">{{ t.name }}（#{{ t.id }} · {{ t.tenant_code }}）</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">初始密码<input name="password" type="password" required placeholder="至少 8 位，不能为纯数字" autocomplete="new-password"></label>
+    <button class="primary" type="submit">创建用户</button>
+  </form>
+  <p class="muted" style="margin-top:8px;">新建用户首次登录需修改密码；用户名在租户范围内唯一。</p>
+</div>
+
+<div class="panel">
+  <form class="inline" method="get" action="/console/users">
+    <label class="field">角色
+      <select name="role">
+        <option value="">全部</option>
+        {% for r in roles %}<option value="{{ r }}" {{ 'selected' if filters.role == r else '' }}>{{ role_labels.get(r, r) }}（{{ r }}）</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">状态
+      <select name="status">
+        <option value="">全部</option>
+        {% for s in user_statuses %}<option value="{{ s }}" {{ 'selected' if filters.status == s else '' }}>{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">租户 ID<input name="tenant_id" value="{{ filters.tenant_id }}" placeholder="全部"></label>
+    <button class="primary" type="submit">筛选</button>
+  </form>
+  <p class="muted" style="margin-top:10px;">共 {{ total }} 个用户，显示 {{ users|length }} 个</p>
+  {% if users %}
+  <div style="overflow-x:auto;">
+  <table>
+    <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>租户</th><th>状态</th><th>需改密</th><th>最近登录</th><th>编辑</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td>{{ u.id }}</td>
+        <td>{{ u.username }}<br><span class="muted">{{ u.name }}</span></td>
+        <td>{{ role_labels.get(u.role, u.role) }}<br><span class="muted">{{ u.role }}</span></td>
+        <td>
+          {% if u.tenant_id %}{{ tenant_names.get(u.tenant_id, '#' ~ u.tenant_id) }}<br><span class="muted">#{{ u.tenant_id }}</span>
+          {% else %}平台级{% endif %}
+        </td>
+        <td><span class="badge {{ 'ok' if u.status == 'active' else 'bad' }}">{{ u.status }}</span></td>
+        <td>{% if u.must_change_password %}<span class="badge warn">需修改</span>{% else %}-{% endif %}</td>
+        <td class="muted">{{ u.last_login_at or '-' }}</td>
+        <td>
+          <form class="inline" method="post" action="/console/users/{{ u.id }}/update">
+            <label class="field">姓名<input name="name" value="{{ u.name }}" required></label>
+            <label class="field">角色
+              <select name="role">
+                {% for r in roles %}<option value="{{ r }}" {{ 'selected' if u.role == r else '' }}>{{ role_labels.get(r, r) }}</option>{% endfor %}
+              </select>
+            </label>
+            <label class="field">租户
+              <select name="tenant_id">
+                <option value="">无 / 平台级</option>
+                {% for t in tenants %}<option value="{{ t.id }}" {{ 'selected' if u.tenant_id == t.id else '' }}>{{ t.name }}（#{{ t.id }}）</option>{% endfor %}
+              </select>
+            </label>
+            <label class="field">状态
+              <select name="status">
+                <option value="active" {{ 'selected' if u.status == 'active' else '' }}>active</option>
+                <option value="disabled" {{ 'selected' if u.status == 'disabled' else '' }}>disabled</option>
+              </select>
+            </label>
+            <button class="primary" type="submit">保存</button>
+          </form>
+        </td>
+        <td>
+          <form class="inline" method="post" action="/console/users/{{ u.id }}/reset-password">
+            <label class="field">重置密码<input name="password" type="password" required placeholder="至少 8 位" autocomplete="new-password"></label>
+            <button type="submit">重置密码</button>
+          </form>
+          {% if u.status == 'active' %}
+          <form method="post" action="/console/users/{{ u.id }}/disable" style="margin-top:8px;">
+            <button type="submit">停用</button>
+          </form>
+          {% else %}
+          <form method="post" action="/console/users/{{ u.id }}/update" style="margin-top:8px;">
+            <input type="hidden" name="status" value="active">
+            <button type="submit">启用</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<div class="empty">暂无用户。</div>{% endif %}
+</div>
+{% endblock %}
