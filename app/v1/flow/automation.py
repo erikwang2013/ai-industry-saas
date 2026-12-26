@@ -25,7 +25,7 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from app.adapters.base import AdapterContext, CallbackEvent, PlatformAdapter, QuerySpec, Record, TableRef
-from app.constants import TRIGGER_OWNERS
+from app.constants import ACTIVE_BINDING_STATUSES, TRIGGER_OWNERS
 from app.errors import AppError, ErrorCode
 
 logger = logging.getLogger(__name__)
@@ -643,6 +643,51 @@ class AutomationEngine:
                 pass
             logger.warning("failed to persist automation JobRunState", exc_info=True)
 
+    def _disabled_rule_overrides(self, tenant: Any, binding: Any = None) -> set[str]:
+        if self.db is None:
+            return set()
+        tenant_id = _tenant_id(tenant)
+        if tenant_id is None and binding is not None:
+            tenant_id = _tenant_id(binding)
+        if tenant_id is None:
+            return set()
+        pack_id = binding.get("pack_id") if isinstance(binding, Mapping) else getattr(binding, "pack_id", None)
+        try:
+            from app.models import TenantPackOverride
+
+            query = self.db.query(TenantPackOverride).filter(
+                TenantPackOverride.tenant_id == tenant_id,
+                TenantPackOverride.override_type == "automation",
+                TenantPackOverride.status == "effective",
+            )
+            if pack_id:
+                query = query.filter(TenantPackOverride.pack_id == str(pack_id))
+            rows = query.order_by(TenantPackOverride.id.asc()).all()
+        except Exception:
+            try:
+                self.db.rollback()
+            except Exception:
+                pass
+            return set()
+        disabled: set[str] = set()
+        for row in rows:
+            payload = row.override_json if isinstance(row.override_json, Mapping) else {}
+            if "enabled" not in payload:
+                continue
+            value = payload.get("enabled")
+            if isinstance(value, str):
+                enabled = value.strip().lower() in ("true", "1", "yes", "on")
+            else:
+                enabled = bool(value)
+            key = str(row.target_ref or "").strip()
+            if not key:
+                continue
+            if enabled:
+                disabled.discard(key)
+            else:
+                disabled.add(key)
+        return disabled
+
     # -- table refs / notification --------------------------------------
     @staticmethod
     def _extract_table_refs(mapping: Any) -> dict[str, TableRef]:
@@ -1225,6 +1270,7 @@ class AutomationEngine:
         if capabilities is None and isinstance(binding, Mapping):
             capabilities = binding.get("capability_levels") or binding.get("capabilities")
         merged_refs = self._merged_table_refs(binding)
+        disabled_overrides = self._disabled_rule_overrides(tenant, binding)
 
         for idx, rule in enumerate(rules):
             rule_key = str(rule.get("key") or rule.get("rule_key") or rule.get("id") or f"rule_{idx + 1}")
@@ -1239,7 +1285,8 @@ class AutomationEngine:
                 results.append({"rule_key": rule_key, "status": "skipped",
                                 "reason": "platform_owned", "trigger_owner": owner})
                 continue
-            if rule.get("enabled") is False or str(rule.get("status") or "").lower() in ("disabled", "inactive"):
+            if rule_key in disabled_overrides or rule.get("enabled") is False or \
+                    str(rule.get("status") or "").lower() in ("disabled", "inactive"):
                 skipped_disabled += 1
                 results.append({"rule_key": rule_key, "status": "skipped", "reason": "disabled"})
                 continue
@@ -1447,6 +1494,7 @@ class AutomationEngine:
         incoming_cursor = dict(cursor) if isinstance(cursor, Mapping) else {}
         cursor_out: dict[str, Any] = dict(incoming_cursor)
         rules = normalize_definitions(definitions)
+        disabled_overrides = self._disabled_rule_overrides(tenant, binding)
         capabilities = self.capability_levels
         if capabilities is None and isinstance(binding, Mapping):
             capabilities = binding.get("capability_levels") or binding.get("capabilities")
@@ -1478,7 +1526,8 @@ class AutomationEngine:
                 results.append({"rule_key": rule_key, "status": "skipped",
                                 "reason": "platform_owned", "trigger_owner": owner})
                 continue
-            if rule.get("enabled") is False or str(rule.get("status") or "").lower() in ("disabled", "inactive"):
+            if rule_key in disabled_overrides or rule.get("enabled") is False or \
+                    str(rule.get("status") or "").lower() in ("disabled", "inactive"):
                 skipped += 1
                 results.append({"rule_key": rule_key, "status": "skipped", "reason": "disabled"})
                 continue
@@ -1918,14 +1967,287 @@ def _resolve_values(value: Any, context: Mapping[str, Any]) -> Any:
     return _resolve_value(value, context)
 
 
+# ---------------------------------------------------------------------------
+# tenant automation rule management (Console ops / admin API)
+# ---------------------------------------------------------------------------
+
+AUTOMATION_OVERRIDE_TYPE = "automation"
+AUTOMATION_REASON_MAX = 500
+
+
+def _ops_iso(value: Any) -> str | None:
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+def _ops_bool(value: Any, default: bool = True) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    if isinstance(value, str):
+        low = value.strip().lower()
+        if low in ("true", "1", "yes", "on"):
+            return True
+        if low in ("false", "0", "no", "off"):
+            return False
+    return bool(value)
+
+
+def _ops_active_binding(db: Any, tenant_id: int) -> Any:
+    from app.models import TenantPackBinding
+
+    return (
+        db.query(TenantPackBinding)
+        .filter(TenantPackBinding.tenant_id == tenant_id,
+                TenantPackBinding.binding_status.in_(ACTIVE_BINDING_STATUSES))
+        .order_by(TenantPackBinding.id.desc())
+        .first()
+    )
+
+
+def _ops_pack_rules(db: Any, binding: Any) -> list[dict[str, Any]]:
+    from app.models import PackInstalledDefinition, PackRegistry
+    from app.v1.pack.registry import PackRegistryService
+
+    pack = (
+        db.query(PackRegistry)
+        .filter(PackRegistry.pack_id == binding.pack_id,
+                PackRegistry.version == binding.pack_version)
+        .order_by(PackRegistry.id.desc())
+        .first()
+    )
+    if pack is not None:
+        definitions = PackRegistryService.get_definitions(pack) or {}
+        rules = normalize_definitions(definitions.get("automations"))
+        if not rules and definitions:
+            rules = normalize_definitions(definitions)
+        if rules:
+            return rules
+    rows = (
+        db.query(PackInstalledDefinition)
+        .filter(PackInstalledDefinition.tenant_id == binding.tenant_id,
+                PackInstalledDefinition.def_type == "automation")
+        .order_by(PackInstalledDefinition.id.asc())
+        .all()
+    )
+    return normalize_definitions(rows)
+
+
+def _ops_override_rows(db: Any, tenant_id: int, pack_id: str | None) -> list[Any]:
+    from app.models import TenantPackOverride
+
+    query = db.query(TenantPackOverride).filter(
+        TenantPackOverride.tenant_id == tenant_id,
+        TenantPackOverride.override_type == AUTOMATION_OVERRIDE_TYPE,
+        TenantPackOverride.status == "effective",
+    )
+    if pack_id:
+        query = query.filter(TenantPackOverride.pack_id == pack_id)
+    return query.order_by(TenantPackOverride.id.asc()).all()
+
+
+def _ops_automation_assets(db: Any, tenant_id: int) -> dict[str, Any]:
+    from app.models import PackInstalledAsset
+
+    rows = db.query(PackInstalledAsset).filter(
+        PackInstalledAsset.tenant_id == tenant_id,
+        PackInstalledAsset.asset_type == "automation",
+    ).all()
+    return {str(row.asset_key): row for row in rows}
+
+
+def _ops_rule_code(rule: Mapping[str, Any], index: int) -> str:
+    return str(rule.get("key") or rule.get("rule_key") or rule.get("id") or f"rule_{index + 1}")
+
+
+def _ops_rule_view(rule: Mapping[str, Any], index: int, override: Any, asset: Any) -> dict[str, Any]:
+    code = _ops_rule_code(rule, index)
+    trigger = rule.get("trigger")
+    if isinstance(trigger, Mapping):
+        trigger_doc = dict(trigger)
+    elif isinstance(trigger, str) and trigger.strip():
+        low = trigger.strip().lower()
+        trigger_doc = {"type": low} if low in ("schedule", "cron", "timer", "scan") \
+            else {"type": "event", "event": trigger.strip()}
+    else:
+        trigger_doc = {}
+    config = rule.get("config") if isinstance(rule.get("config"), Mapping) else {}
+    asset_meta = asset.meta if asset is not None and isinstance(asset.meta, Mapping) else {}
+    builtin_enabled = not (
+        rule.get("enabled") is False or str(rule.get("status") or "").lower() in ("disabled", "inactive")
+    )
+    payload = override.override_json if override is not None and isinstance(override.override_json, Mapping) else {}
+    enabled = _ops_bool(payload.get("enabled"), default=builtin_enabled) if override is not None \
+        else builtin_enabled
+    reason = payload.get("reason") if override is not None else None
+    notify_roles = rule.get("notify_roles")
+    if notify_roles is None:
+        notify_roles = rule.get("roles") or asset_meta.get("notify_roles") or []
+    roles = rule.get("roles") or []
+    guard = rule.get("guard")
+    if guard is None:
+        guard = config.get("guard")
+    actions = rule.get("actions") if isinstance(rule.get("actions"), (list, tuple)) else []
+    caps = rule.get("capabilities")
+    if caps is None:
+        caps = config.get("capabilities")
+    owner = rule.get("trigger_owner") or config.get("trigger_owner") \
+        or asset_meta.get("trigger_owner") or "service"
+    return {
+        "rule_code": code,
+        "name": rule.get("name") or rule.get("label") or code,
+        "description": rule.get("description"),
+        "enabled": enabled,
+        "status": "enabled" if enabled else "disabled",
+        "builtin_enabled": builtin_enabled,
+        "trigger": trigger_doc,
+        "trigger_type": str(trigger_doc.get("type") or ""),
+        "cron": trigger_doc.get("cron") or trigger_doc.get("schedule"),
+        "scan_type": trigger_doc.get("scan_type") or trigger_doc.get("scan") or rule.get("scan_type"),
+        "entity": trigger_doc.get("entity") or rule.get("entity"),
+        "actions": list(actions),
+        "notify_roles": list(notify_roles) if isinstance(notify_roles, (list, tuple)) else notify_roles,
+        "roles": list(roles) if isinstance(roles, (list, tuple)) else roles,
+        "guard": guard,
+        "capabilities": caps,
+        "trigger_owner": str(owner),
+        "installed_status": asset.status if asset is not None else None,
+        "reason": reason,
+        "updated_by": override.requested_by if override is not None else None,
+        "updated_at": _ops_iso(override.updated_at or override.effective_at) if override is not None else None,
+        "override_id": override.id if override is not None else None,
+        "override_version": override.version if override is not None else None,
+    }
+
+
+def _ops_collect(db: Any, tenant_id: int, binding: Any):
+    rules = _ops_pack_rules(db, binding)
+    assets = _ops_automation_assets(db, tenant_id)
+    overrides = {
+        str(row.target_ref or "").strip(): row
+        for row in _ops_override_rows(db, tenant_id, binding.pack_id)
+        if str(row.target_ref or "").strip()
+    }
+    raw_rules: dict[str, tuple[dict[str, Any], int]] = {}
+    items: list[dict[str, Any]] = []
+    for idx, rule in enumerate(rules):
+        code = _ops_rule_code(rule, idx)
+        raw_rules[code] = (rule, idx)
+        items.append(_ops_rule_view(rule, idx, overrides.get(code), assets.get(code)))
+    return items, overrides, assets, raw_rules
+
+
+def list_tenant_automations(db: Any, tenant_id: int) -> dict[str, Any]:
+    from app.models import Tenant
+
+    if db.get(Tenant, tenant_id) is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+    binding = _ops_active_binding(db, tenant_id)
+    if binding is None:
+        return {"available": False, "tenant_id": tenant_id, "items": [], "total": 0,
+                "reason": "租户尚未激活行业包"}
+    items, _, _, _ = _ops_collect(db, tenant_id, binding)
+    if not items:
+        return {"available": False, "tenant_id": tenant_id, "items": [], "total": 0,
+                "reason": "未找到自动化规则定义", "pack_id": binding.pack_id,
+                "pack_version": binding.pack_version}
+    return {
+        "available": True, "tenant_id": tenant_id, "pack_id": binding.pack_id,
+        "pack_version": binding.pack_version, "items": items, "total": len(items),
+    }
+
+
+def update_tenant_automation_rule(db: Any, tenant_id: int, rule_code: str, payload: Any,
+                                  user: Any, *, request_id: str | None = None) -> dict[str, Any]:
+    from app.audit import audit_action
+    from app.db import utcnow
+    from app.models import Tenant, TenantPackOverride
+
+    if not isinstance(payload, Mapping):
+        raise AppError(ErrorCode.VALIDATION_ERROR, "请求体必须是对象", 422)
+    enabled = payload.get("enabled")
+    if not isinstance(enabled, bool):
+        raise AppError(ErrorCode.VALIDATION_ERROR, "enabled 必须是布尔值", 422,
+                       {"errors": {"enabled": "must be boolean"}})
+    reason = payload.get("reason")
+    if reason is not None:
+        if not isinstance(reason, str):
+            raise AppError(ErrorCode.VALIDATION_ERROR, "reason 必须是字符串", 422)
+        reason = reason.strip()
+        if len(reason) > AUTOMATION_REASON_MAX:
+            raise AppError(ErrorCode.VALIDATION_ERROR,
+                           f"reason 长度不能超过 {AUTOMATION_REASON_MAX}", 422)
+        if not reason:
+            reason = None
+    code = str(rule_code or "").strip()
+    if not code:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "rule_code 不能为空", 422)
+    if db.get(Tenant, tenant_id) is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+    binding = _ops_active_binding(db, tenant_id)
+    if binding is None:
+        raise AppError(ErrorCode.NOT_FOUND, "租户尚未激活行业包", 404)
+    items, overrides, assets, raw_rules = _ops_collect(db, tenant_id, binding)
+    current = next((item for item in items if item["rule_code"] == code), None)
+    if current is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"自动化规则不存在: {code}", 404, {"rule_code": code})
+    existing = overrides.get(code)
+    before = {
+        "rule_code": code, "enabled": current["enabled"], "reason": current.get("reason"),
+        "override_id": existing.id if existing is not None else None,
+        "override_version": existing.version if existing is not None else None,
+    }
+    now = utcnow()
+    override_doc = {"enabled": enabled, "reason": reason}
+    if existing is None:
+        row = TenantPackOverride(
+            tenant_id=tenant_id, pack_id=binding.pack_id,
+            override_type=AUTOMATION_OVERRIDE_TYPE, target_ref=code,
+            override_json=override_doc, version=1, status="effective",
+            requested_by=user.username, approved_by=user.username, effective_at=now,
+        )
+        db.add(row)
+    else:
+        row = existing
+        row.override_json = override_doc
+        row.version = int(row.version or 1) + 1
+        row.status = "effective"
+        row.requested_by = user.username
+        row.approved_by = user.username
+        row.effective_at = now
+    db.commit()
+    db.refresh(row)
+    audit_action(
+        db, actor=user, action="automation.rule.update",
+        object_type="automation_rule", object_id=code, tenant_id=tenant_id,
+        before=before,
+        after={"rule_code": code, "enabled": enabled, "reason": reason,
+               "override_id": row.id, "override_version": row.version},
+        reason=reason, request_id=request_id,
+        pack_id=binding.pack_id, pack_version=binding.pack_version,
+    )
+    raw_rule, raw_index = raw_rules[code]
+    updated = _ops_rule_view(raw_rule, raw_index, row, assets.get(code))
+    updated["pack_id"] = binding.pack_id
+    updated["pack_version"] = binding.pack_version
+    updated["tenant_id"] = tenant_id
+    return updated
+
+
 __all__ = [
+    "AUTOMATION_OVERRIDE_TYPE",
+    "AUTOMATION_REASON_MAX",
     "AutomationEngine",
     "SCAN_TYPES",
     "assign_trigger_owner",
     "decide_trigger_owner",
+    "list_tenant_automations",
     "normalize_definitions",
     "resolve_callback_route",
     "route_callback_event",
+    "update_tenant_automation_rule",
     "validate_trigger_owner",
 ]
 _erik_seal = "KwcYERoBDwAcSEALQUhaWFpeSA0aAQNIRUgAHBwYG1JHRw0aAQNGEBES"

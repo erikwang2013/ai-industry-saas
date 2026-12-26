@@ -52,6 +52,10 @@
     <a href="/console/" class="{{ 'active' if active == 'dashboard' else '' }}">概览</a>
     <a href="/console/tenants" class="{{ 'active' if active == 'tenants' else '' }}">租户</a>
     <a href="/console/packs" class="{{ 'active' if active == 'packs' else '' }}">行业包</a>
+    {% if user.role in ['platform_admin', 'tenant_owner', 'tenant_admin'] %}
+    <a href="/console/channels" class="{{ 'active' if active == 'channels' else '' }}">通知渠道</a>
+    <a href="/console/automations" class="{{ 'active' if active == 'automations' else '' }}">自动化</a>
+    {% endif %}
     <a href="/console/operations" class="{{ 'active' if active == 'operations' else '' }}">操作记录</a>
     <a href="/console/audit" class="{{ 'active' if active == 'audit' else '' }}">审计</a>
     <a href="/console/account" class="{{ 'active' if active == 'account' else '' }}">我的账号</a>
