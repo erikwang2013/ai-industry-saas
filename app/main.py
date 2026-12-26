@@ -22,7 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
-from app.v1.api import admin, auth, console_admin as console_admin_api, llm_config as llm_config_api, pack_lifecycle
+from app.v1.api import admin, auth, console_admin as console_admin_api, llm_config as llm_config_api, pack_lifecycle, wecom_template as wecom_template_api
 from app.v1.api.admin import serialize_pack
 from app.v1.api.auth import authenticate, clear_session_cookie, set_session_cookie
 from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
@@ -34,9 +34,11 @@ from app.v1.hosted_forms import HostedFormService
 from app.v1.console_lifecycle import register_console_lifecycle_routes
 from app.v1.console_import import register_console_import_routes
 from app.v1.console_admin import register_console_admin_routes
+from app.v1.console_wecom import register_console_wecom_routes
 from app.v1.llm_config import register_console_llm_routes
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
+from app.feature_switches import disabled_feature_for_request, feature_status
 from app.models import ConsoleSession, ConsoleUser, PackOperationRecord, PackRegistry, Tenant
 from app.security import ensure_bootstrap_admin, hash_token
 from app.v1 import tenants as tenant_service
@@ -83,7 +85,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             seed_default_capabilities(db)
             ensure_bootstrap_admin(db, settings)
         backup_task = None
-        if settings.backup_enabled and settings.backup_interval_seconds > 0:
+        backup_active = bool(settings.backup_enabled and settings.backup_interval_seconds > 0)
+        if backup_active or bool(settings.retention_enabled):
             from app.v1.backup_runner import auto_backup_loop
             backup_task = asyncio.create_task(auto_backup_loop(_app))
         if settings.app_env == "production" and not settings.snapshot_encryption_key:
@@ -142,6 +145,30 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                     content=error_envelope(ErrorCode.RATE_LIMITED, "请求过于频繁，请稍后再试", rid),
                     headers={"Retry-After": str(result.retry_after), "X-Request-ID": rid},
                 )
+        feature = disabled_feature_for_request(settings, request.method, request.url.path)
+        if feature is not None:
+            app.state.metrics["http_requests_total"] += 1
+            app.state.metrics["http_errors_total"] += 1
+            headers = {"X-Request-ID": rid, "Retry-After": "60"}
+            if request.url.path.startswith(("/api/", "/admin/api/")):
+                return JSONResponse(
+                    status_code=503,
+                    content=error_envelope(
+                        ErrorCode.FEATURE_DISABLED,
+                        f"{feature.label}已关停",
+                        rid,
+                        {"feature": feature.key, "setting": feature.setting},
+                    ),
+                    headers=headers,
+                )
+            body = (
+                "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+                f"<title>503 · {html.escape(feature.label)}已关停</title></head>"
+                "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+                f"<h1>503</h1><p>{html.escape(feature.label)}已关停（FEATURE_DISABLED）。</p>"
+                "<p><a href='/console/'>返回管理后台</a></p></body></html>"
+            )
+            return HTMLResponse(body, status_code=503, headers=headers)
         try:
             response = await call_next(request)
         except Exception:
@@ -236,6 +263,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.include_router(pack_lifecycle.router)
     app.include_router(console_admin_api.router)
     app.include_router(llm_config_api.router)
+    app.include_router(wecom_template_api.router)
     app.include_router(compliance_router)
     app.include_router(imports_router)
     app.include_router(forms_router)
@@ -298,6 +326,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                 "factory": request.app.state.adapter_factory is not None,
             },
             "version": s.core_version,
+            "features": feature_status(s),
             "request_id": rid,
         }
         return JSONResponse(
@@ -480,6 +509,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     register_console_import_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_admin_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_llm_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+    register_console_wecom_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
 
     # 载荷加密中间件最后注册 => 位于最外层：既能解密请求，也能把限流/鉴权错误响应统一加密。
     if settings.api_encryption_enabled:

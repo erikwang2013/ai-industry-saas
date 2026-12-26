@@ -21,6 +21,7 @@ from typing import Any
 from app.adapters.base import AdapterContext, PlatformAdapter, PlatformError, Record, TableRef
 from app.config import get_settings
 from app.errors import AppError, ErrorCode
+from app.feature_switches import is_feature_enabled
 from app.v1.flow.channels import resolve_channel_senders
 
 logger = logging.getLogger(__name__)
@@ -868,14 +869,18 @@ class NotificationService:
 
     # -- dispatch --------------------------------------------------------
     async def dispatch_due(self, now: Any = None, max_retries: int = 5) -> dict[str, Any]:
-        outbox = self._require_outbox()
-        now_dt = _now_aware(now)
-        max_retries = max(1, int(max_retries))
-        records = await self._list_all(outbox)
         summary: dict[str, Any] = {
             "processed": 0, "sent": 0, "delivered": 0, "failed": 0,
             "retried": 0, "dead": 0, "fallback": 0, "results": [],
         }
+        if not is_feature_enabled(get_settings(), "notifications"):
+            summary["disabled"] = True
+            summary["skipped"] = "feature_disabled"
+            return summary
+        outbox = self._require_outbox()
+        now_dt = _now_aware(now)
+        max_retries = max(1, int(max_retries))
+        records = await self._list_all(outbox)
         for record in records:
             fields = record.fields or {}
             status = str(fields.get("status") or "").lower()

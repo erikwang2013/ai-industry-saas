@@ -10,26 +10,31 @@ against current Feishu Open Platform docs/scopes before production use:
 
   POST      /open-apis/auth/v3/tenant_access_token/internal
   bitable app prefix /open-apis/bitable/v1/apps/{app_token}:
-    POST          /tables
+    GET|POST      /tables
     PUT|DELETE    /tables/{table_id}
+    GET           /tables/{table_id}/fields
     POST|PUT|DELETE /tables/{table_id}/fields[/{field_id}]
     GET|POST      /tables/{table_id}/records
     GET|PUT|DELETE /tables/{table_id}/records/{record_id}
-    POST          /tables/{table_id}/views          ; DELETE /views/{view_id}
-    POST          /tables/{table_id}/forms          ; DELETE /forms/{form_id}
-    PUT|DELETE    /resources/{resource_id}/permissions
+    GET           /tables/{table_id}/views          ; POST .../views ; DELETE /views/{view_id}
+    GET           /tables/{table_id}/forms          ; POST .../forms ; DELETE /forms/{form_id}
+    GET|PUT|DELETE /resources/{resource_id}/permissions
   POST      /open-apis/im/v1/messages (cards / app messages)
   POST|DELETE /open-apis/event/v1/webhooks
-  POST      /open-apis/approval/v4/instances[/{approval_id}[/cancel]]  (GET|POST)
+  GET|POST  /open-apis/approval/v4/instances ; GET|POST /instances/{approval_id}[/cancel]
   GET       /open-apis/contact/v3/users[/{user_id}] ; PUT .../users/{user_id}/roles
   GET       /open-apis/contact/v3/departments
-  POST|PUT|DELETE /open-apis/automation/v1/flows[/{automation_id}[/status]]
-  POST      /open-apis/dashboard/v1/dashboards ; DELETE .../dashboards/{dashboard_id}
+  GET|POST|PUT|DELETE /open-apis/automation/v1/flows[/{automation_id}[/status]]
+  GET|POST  /open-apis/dashboard/v1/dashboards ; DELETE .../dashboards/{dashboard_id}
 
 Real Feishu responses usually wrap payloads in ``{"code": 0, "msg": "ok",
-"data": {...}}``; this P0-PoC emulator/adapter keeps payloads flat and the
-HTTP gateway only inspects the non-zero ``code`` error envelope. Unwrap
-``data`` when verifying against the live sandbox.
+"data": {...}}``; this P0-PoC emulator keeps payloads flat and the HTTP
+gateway inspects the non-zero ``code`` error envelope while ``inspect_assets``
+unwraps ``data`` when present. List endpoints accept ``limit``/``page_size``
+and ``cursor``/``page_token`` and return ``nextCursor``/``page_token``;
+``inspect_assets`` walks pages with a bounded page count and propagates
+``PlatformError`` so drift/health report ``ADAPTER_INSPECTION_FAILED`` instead
+of inspecting a partial snapshot.
 """
 from __future__ import annotations
 
@@ -79,6 +84,113 @@ def _field_spec_from_json(item: dict[str, Any]) -> FieldSpec:
         options=list(item.get("options") or []), meta=dict(item.get("meta") or {}))
 
 
+def _unwrap_data(payload: dict[str, Any]) -> dict[str, Any]:
+    data = payload.get("data")
+    return data if isinstance(data, dict) else payload
+
+
+def _first_value(item: dict[str, Any], *keys: str, default: Any = None) -> Any:
+    for key in keys:
+        value = item.get(key)
+        if value is not None:
+            return value
+    return default
+
+
+def _list_items(payload: dict[str, Any], *keys: str) -> list[dict[str, Any]]:
+    for key in keys:
+        value = payload.get(key)
+        if isinstance(value, list):
+            return [item for item in value if isinstance(item, dict)]
+    return []
+
+
+def _field_snapshot(item: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    key = str(item.get("key") or item.get("fieldKey") or item.get("field_key")
+              or item.get("field_name") or "")
+    if not key:
+        return None
+    name = str(item.get("name") or item.get("label") or item.get("field_name") or key)
+    options, meta = item.get("options"), item.get("meta")
+    return key, {
+        "field_id": str(_first_value(item, "fieldId", "field_id", "id", default=key)),
+        "key": key, "name": name, "label": str(item.get("label") or name),
+        "type": str(item.get("type") or "string"),
+        "required": bool(item.get("required", False)),
+        "options": list(options) if isinstance(options, list) else [],
+        "meta": dict(meta) if isinstance(meta, dict) else {},
+    }
+
+
+def _record_snapshot(item: dict[str, Any]) -> dict[str, Any]:
+    fields = item.get("fields")
+    return {
+        "id": str(_first_value(item, "id", "recordId", "record_id", default="") or ""),
+        "fields": dict(fields) if isinstance(fields, dict) else {},
+        "created_at": _first_value(item, "createdAt", "created_at"),
+        "updated_at": _first_value(item, "updatedAt", "updated_at"),
+        "version": item.get("version"),
+    }
+
+
+def _put_link_asset(store: dict[str, Any], item: dict[str, Any], *,
+                    id_keys: tuple[str, ...], prefix: str, table_id: str,
+                    table_key: str) -> None:
+    ident = str(_first_value(item, *id_keys, default="") or "")
+    if not ident:
+        return
+    entry: dict[str, Any] = {
+        f"{prefix}_id": ident,
+        "key": str(item.get("key") or ident),
+        "table_id": str(_first_value(item, "tableId", "table_id", default=table_id) or table_id),
+        "table_key": str(_first_value(item, "tableKey", "table_key", default=table_key) or table_key),
+        "name": str(item.get("name") or item.get("key") or ident),
+    }
+    config = item.get("config")
+    entry["config"] = dict(config) if isinstance(config, dict) else {}
+    if prefix == "form":
+        fields = item.get("fields")
+        entry["fields"] = list(fields) if isinstance(fields, list) else []
+    store[ident] = entry
+
+
+def _put_indexed(store: dict[str, dict[str, Any]], item: dict[str, Any],
+                 id_keys: tuple[str, ...], canonical_key: str) -> None:
+    ident = str(_first_value(item, *id_keys, default="") or "")
+    if not ident:
+        return
+    entry = dict(item)
+    entry.setdefault(canonical_key, ident)
+    entry["key"] = str(entry.get("key") or ident)
+    entry["name"] = str(entry.get("name") or entry["key"])
+    store[ident] = entry
+
+
+def _roles_snapshot(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    raw = payload.get("permissions")
+    if isinstance(raw, dict):
+        return {str(k): (dict(v) if isinstance(v, dict) else {"role": str(k)}) for k, v in raw.items()}
+    if raw is None:
+        raw = payload.get("roles")
+    if not isinstance(raw, list):
+        return {}
+    roles: dict[str, dict[str, Any]] = {}
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        role_key = str(_first_value(item, "key", "role", "name", default="") or "")
+        if not role_key:
+            continue
+        perms, scope = item.get("permissions"), item.get("data_scope")
+        roles[role_key] = {
+            "role": role_key,
+            "name": str(item.get("name") or role_key),
+            "permissions": list(perms) if isinstance(perms, list) else [],
+            "data_scope": dict(scope) if isinstance(scope, dict) else {},
+        }
+    return roles
+
+
 class InMemoryFeishuGateway:
     """Deterministic Feishu Open API emulator backed by MemoryAdapter storage."""
 
@@ -90,9 +202,11 @@ class InMemoryFeishuGateway:
         self.request_count = 0
         self._routes = [
             ("POST", r"/open-apis/auth/v3/tenant_access_token/internal", self._token),
+            ("GET", _BITABLE + r"/tables", self._list_tables),
             ("POST", _BITABLE + r"/tables", self._create_table),
             ("PUT", _BITABLE + r"/tables/(?P<table_id>[^/]+)", self._update_table),
             ("DELETE", _BITABLE + r"/tables/(?P<table_id>[^/]+)", self._delete_table),
+            ("GET", _BITABLE + r"/tables/(?P<table_id>[^/]+)/fields", self._list_fields),
             ("POST", _BITABLE + r"/tables/(?P<table_id>[^/]+)/fields", self._create_fields),
             ("PUT", _BITABLE + r"/tables/(?P<table_id>[^/]+)/fields/(?P<field_id>[^/]+)", self._update_field),
             ("DELETE", _BITABLE + r"/tables/(?P<table_id>[^/]+)/fields/(?P<field_id>[^/]+)", self._delete_field),
@@ -101,15 +215,19 @@ class InMemoryFeishuGateway:
             ("GET", _BITABLE + r"/tables/(?P<table_id>[^/]+)/records/(?P<record_id>[^/]+)", self._get_record),
             ("PUT", _BITABLE + r"/tables/(?P<table_id>[^/]+)/records/(?P<record_id>[^/]+)", self._update_record),
             ("DELETE", _BITABLE + r"/tables/(?P<table_id>[^/]+)/records/(?P<record_id>[^/]+)", self._delete_record),
+            ("GET", _BITABLE + r"/tables/(?P<table_id>[^/]+)/views", self._list_views),
             ("POST", _BITABLE + r"/tables/(?P<table_id>[^/]+)/views", self._create_view),
             ("DELETE", _BITABLE + r"/views/(?P<view_id>[^/]+)", self._delete_view),
+            ("GET", _BITABLE + r"/tables/(?P<table_id>[^/]+)/forms", self._list_forms),
             ("POST", _BITABLE + r"/tables/(?P<table_id>[^/]+)/forms", self._create_form),
             ("DELETE", _BITABLE + r"/forms/(?P<form_id>[^/]+)", self._delete_form),
+            ("GET", _BITABLE + r"/resources/(?P<resource_id>[^/]+)/permissions", self._list_permissions),
             ("PUT", _BITABLE + r"/resources/(?P<resource_id>[^/]+)/permissions", self._set_permissions),
             ("DELETE", _BITABLE + r"/resources/(?P<resource_id>[^/]+)/permissions", self._delete_permissions),
             ("POST", r"/open-apis/im/v1/messages", self._send_message),
             ("POST", r"/open-apis/event/v1/webhooks", self._register_callback),
             ("DELETE", r"/open-apis/event/v1/webhooks", self._unregister_callback),
+            ("GET", r"/open-apis/approval/v4/instances", self._list_approvals),
             ("POST", r"/open-apis/approval/v4/instances", self._create_approval),
             ("POST", r"/open-apis/approval/v4/instances/(?P<approval_id>[^/]+)/cancel", self._cancel_approval),
             ("GET", r"/open-apis/approval/v4/instances/(?P<approval_id>[^/]+)", self._query_approval),
@@ -117,9 +235,11 @@ class InMemoryFeishuGateway:
             ("GET", r"/open-apis/contact/v3/users/(?P<user_id>[^/]+)", self._get_user),
             ("PUT", r"/open-apis/contact/v3/users/(?P<user_id>[^/]+)/roles", self._assign_roles),
             ("GET", r"/open-apis/contact/v3/departments", self._sync_departments),
+            ("GET", r"/open-apis/automation/v1/flows", self._list_automations),
             ("POST", r"/open-apis/automation/v1/flows", self._create_automation),
             ("PUT", r"/open-apis/automation/v1/flows/(?P<automation_id>[^/]+)/status", self._enable_automation),
             ("DELETE", r"/open-apis/automation/v1/flows/(?P<automation_id>[^/]+)", self._delete_automation),
+            ("GET", r"/open-apis/dashboard/v1/dashboards", self._list_dashboards),
             ("POST", r"/open-apis/dashboard/v1/dashboards", self._create_dashboard),
             ("DELETE", r"/open-apis/dashboard/v1/dashboards/(?P<dashboard_id>[^/]+)", self._delete_dashboard),
         ]
@@ -151,6 +271,61 @@ class InMemoryFeishuGateway:
     async def _token(self, match, body, params) -> dict:
         self.token_requests += 1
         return {"tenant_access_token": "inmem-feishu-token", "expire": 7200}
+
+    async def _snapshot(self) -> dict:
+        return await self.memory.inspect_assets(self._ctx())
+
+    async def _list_tables(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        tables = [
+            {"tableId": tid, "key": t["key"], "name": t["name"], "label": t.get("label", t["name"])}
+            for tid, t in snap["tables"].items()
+        ]
+        return {"tables": tables, "total": len(tables), "nextCursor": None}
+
+    async def _list_fields(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        table = snap["tables"].get(match["table_id"])
+        if table is None:
+            raise PlatformError(code="NOT_FOUND", message=f"table not found: {match['table_id']}",
+                                retryable=False, raw_status=404)
+        fields = [
+            {"fieldId": f["field_id"], "key": key, "name": f.get("name", key),
+             "label": f.get("label", f.get("name", key)), "type": f.get("type", "string"),
+             "required": bool(f.get("required", False)),
+             "options": list(f.get("options") or []), "meta": dict(f.get("meta") or {})}
+            for key, f in table["fields"].items()
+        ]
+        return {"fields": fields, "total": len(fields), "nextCursor": None}
+
+    async def _list_views(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        views = [v for v in snap["views"].values() if v.get("table_id") == match["table_id"]]
+        return {"views": views, "total": len(views), "nextCursor": None}
+
+    async def _list_forms(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        forms = [f for f in snap["forms"].values() if f.get("table_id") == match["table_id"]]
+        return {"forms": forms, "total": len(forms), "nextCursor": None}
+
+    async def _list_permissions(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        return {"permissions": snap["permissions"].get(match["resource_id"], {})}
+
+    async def _list_approvals(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        approvals = list(snap["approvals"].values())
+        return {"approvals": approvals, "total": len(approvals), "nextCursor": None}
+
+    async def _list_automations(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        automations = list(snap["automations"].values())
+        return {"automations": automations, "total": len(automations), "nextCursor": None}
+
+    async def _list_dashboards(self, match, body, params) -> dict:
+        snap = await self._snapshot()
+        dashboards = list(snap["dashboards"].values())
+        return {"dashboards": dashboards, "total": len(dashboards), "nextCursor": None}
 
     async def _create_table(self, match, body, params) -> dict:
         spec = TableSpec(key=body.get("key") or body["name"], name=body["name"],
@@ -346,12 +521,16 @@ class HttpFeishuGateway:
     Credentials come from constructor args or env refs from app.config
     (``env:FEISHU_APP_ID`` / ``env:FEISHU_APP_SECRET``). ``transport=`` allows
     injecting a ``httpx.MockTransport`` for tests. Secrets/tokens are never
-    logged. Endpoint paths are P0-PoC to verify against live docs. Limited:
-    no asset snapshot/list-all call is implemented, so ``inspect_assets`` is
-    unavailable and DriftService/health report ADAPTER_INSPECTION_FAILED.
+    logged. Endpoint paths are P0-PoC to verify against live docs.
+    ``inspect_assets`` walks the list endpoints with bounded pagination
+    (unwrapping ``data`` envelopes); any ``PlatformError`` propagates so
+    DriftService/health report ``ADAPTER_INSPECTION_FAILED`` instead of
+    checking a partial snapshot.
     """
 
     TOKEN_PATH = "/open-apis/auth/v3/tenant_access_token/internal"
+    INSPECT_PAGE_SIZE = 100
+    INSPECT_MAX_PAGES = 20
 
     def __init__(self, app_id: Optional[str] = None, app_secret: Optional[str] = None, *,
                  app_token: str = DEFAULT_APP_TOKEN, base_url: str = "https://open.feishu.cn",
@@ -490,6 +669,92 @@ class HttpFeishuGateway:
                                  message=detail or f"Feishu server error ({status})")
         return PlatformError(code="PLATFORM_OPERATION_FAILED", retryable=False, raw_status=status,
                              message=detail or f"Feishu request failed ({status})")
+
+    async def _inspect_pages(self, path: str, params: dict[str, Any] | None,
+                             *keys: str) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        query = dict(params or {})
+        query.setdefault("limit", str(self.INSPECT_PAGE_SIZE))
+        query.setdefault("page_size", str(self.INSPECT_PAGE_SIZE))
+        seen: set[str] = set()
+        for _ in range(self.INSPECT_MAX_PAGES):
+            res = _unwrap_data(await self.request("GET", path, params=dict(query)))
+            items.extend(_list_items(res, *keys))
+            cursor = _first_value(res, "nextCursor", "next_cursor", "nextPageToken",
+                                  "next_page_token", "page_token", "pageToken")
+            has_more = _first_value(res, "hasMore", "has_more")
+            if has_more is False or not cursor or str(cursor) in seen:
+                break
+            seen.add(str(cursor))
+            query["cursor"] = str(cursor)
+            query["page_token"] = str(cursor)
+        return items
+
+    async def _inspect_payload(self, path: str) -> dict[str, Any]:
+        return _unwrap_data(await self.request("GET", path))
+
+    async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict[str, Any]:
+        tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
+        platform = (ctx.platform if ctx and ctx.platform else None) or "feishu"
+        snapshot: dict[str, Any] = {
+            "namespace": [platform, tenant_id],
+            "tables": {}, "views": {}, "forms": {}, "permissions": {},
+            "messages": [], "approvals": {}, "users": {}, "departments": [],
+            "automations": {}, "dashboards": {}, "callback_url": None,
+        }
+        base = f"/open-apis/bitable/v1/apps/{self.app_token}"
+        for item in await self._inspect_pages(f"{base}/tables", None, "tables", "items"):
+            table_id = str(_first_value(item, "tableId", "table_id", "id", "key", default="") or "")
+            if not table_id:
+                continue
+            key = str(_first_value(item, "key", "tableKey", "table_key", default=table_id) or table_id)
+            name = str(_first_value(item, "name", "tableName", default=key) or key)
+            label = str(_first_value(item, "label", default=name) or name)
+            fields: dict[str, Any] = {}
+            for raw in await self._inspect_pages(
+                    f"{base}/tables/{table_id}/fields", None, "fields", "items"):
+                parsed = _field_snapshot(raw)
+                if parsed is not None:
+                    fields[parsed[0]] = parsed[1]
+            records = [
+                _record_snapshot(raw) for raw in await self._inspect_pages(
+                    f"{base}/tables/{table_id}/records", None, "records", "items")
+            ]
+            snapshot["tables"][table_id] = {"key": key, "name": name, "label": label,
+                                            "fields": fields, "records": records}
+            for raw in await self._inspect_pages(
+                    f"{base}/tables/{table_id}/views", None, "views", "items"):
+                _put_link_asset(snapshot["views"], raw, id_keys=("viewId", "view_id", "id", "key"),
+                                prefix="view", table_id=table_id, table_key=key)
+            for raw in await self._inspect_pages(
+                    f"{base}/tables/{table_id}/forms", None, "forms", "items"):
+                _put_link_asset(snapshot["forms"], raw, id_keys=("formId", "form_id", "id", "key"),
+                                prefix="form", table_id=table_id, table_key=key)
+            payload = await self._inspect_payload(f"{base}/resources/{table_id}/permissions")
+            roles = _roles_snapshot(payload)
+            if roles:
+                snapshot["permissions"][table_id] = roles
+        for raw in await self._inspect_pages(
+                "/open-apis/contact/v3/users", None, "users", "items"):
+            user_id = str(_first_value(raw, "user_id", "userId", "id", "open_id", "name",
+                                       default="") or "")
+            if user_id:
+                snapshot["users"][user_id] = dict(raw)
+        snapshot["departments"] = await self._inspect_pages(
+            "/open-apis/contact/v3/departments", None, "departments", "items")
+        for raw in await self._inspect_pages(
+                "/open-apis/automation/v1/flows", None, "automations", "flows", "items"):
+            _put_indexed(snapshot["automations"], raw,
+                         ("automationId", "automation_id", "id", "key"), "automation_id")
+        for raw in await self._inspect_pages(
+                "/open-apis/dashboard/v1/dashboards", None, "dashboards", "items"):
+            _put_indexed(snapshot["dashboards"], raw,
+                         ("dashboardId", "dashboard_id", "id", "key"), "dashboard_id")
+        for raw in await self._inspect_pages(
+                "/open-apis/approval/v4/instances", None, "approvals", "instances", "items"):
+            _put_indexed(snapshot["approvals"], raw,
+                         ("approvalId", "approval_id", "id", "key"), "approval_id")
+        return snapshot
 
     async def aclose(self) -> None:
         if self._client is not None and self._owns_client:

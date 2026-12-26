@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block title %}企业微信模板导入 · {{ tenant.name }}{% endblock %}
+{% block content %}
+<h1>企业微信智能表格模板导入 <span class="muted" style="font-size:13px;">{{ tenant.name }} · {{ tenant.tenant_code }} · #{{ tenant.id }}</span></h1>
+<p>
+  <a href="/console/tenants/{{ tenant.id }}">← 返回租户详情</a>
+  · 平台：<code>{{ tenant.platform }}</code>
+  · 当前行业包：{{ tenant.current_pack_id ~ '@' ~ tenant.current_pack_version if tenant.current_pack_id else '未安装' }}
+</p>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel" style="background:#dcfce7;border-color:#86efac;color:#15803d;">{{ message }}</div>{% endif %}
+{% if takeover_info %}
+<div class="panel">
+  <h2 style="margin-top:0;">服务接管状态</h2>
+  <p>
+    <span class="badge ok">已由服务接管</span>
+    · 模式：<code>{{ takeover_info.mode }}</code>
+    · managed_by：<code>{{ takeover_info.managed_by }}</code>
+    · 映射哈希：<code>{{ takeover_info.mapping_hash }}</code>
+    {% if takeover_info.at %}· 接管时间：{{ takeover_info.at }}{% endif %}
+    {% if takeover_info.operation_id %}· 操作 #{{ takeover_info.operation_id }}{% endif %}
+  </p>
+  {% if takeover_info.assets %}
+  <p class="muted">资产：共 {{ takeover_info.assets.total }} 项（表 {{ takeover_info.assets.tables }} / 字段 {{ takeover_info.assets.fields }} / 视图 {{ takeover_info.assets.views }} / 表单 {{ takeover_info.assets.forms }}），其中新增 {{ takeover_info.assets.created }}、更新 {{ takeover_info.assets.updated }}。</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if packs %}
+<div class="panel">
+  <h2 style="margin-top:0;">1. 选择行业包并生成模板</h2>
+  <form class="inline" method="get" action="/console/tenants/{{ tenant.id }}/wecom-template">
+    <label class="field">已发布的企微兼容行业包
+      <select name="pack_ref">
+        {% for p in packs %}
+        <option value="{{ p.ref }}" {% if p.pack_id == selected_pack_id and p.version == selected_version %}selected{% endif %}>{{ p.name }}（{{ p.pack_id }}@{{ p.version }}）</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="primary" type="submit">生成模板</button>
+  </form>
+  {% if template %}
+  <p style="margin-top:12px;">
+    当前模板：<strong>{{ template.pack.pack_id }}@{{ template.pack.version }}</strong>
+    · 表 {{ template.summary.tables }}（必填 {{ template.summary.pack_tables }} / 基础表 {{ template.summary.base_tables }}）
+    · 字段 {{ template.summary.fields }}
+    · 视图 {{ template.summary.views }} / 表单 {{ template.summary.forms }}
+    · 清单校验和 <code>{{ template.pack.checksum }}</code>
+  </p>
+  <p>
+    下载模板清单：
+    <a href="/console/tenants/{{ tenant.id }}/wecom-template/download?format=json&pack_id={{ selected_pack_id }}&version={{ selected_version }}">JSON</a> ·
+    <a href="/console/tenants/{{ tenant.id }}/wecom-template/download?format=txt&pack_id={{ selected_pack_id }}&version={{ selected_version }}">文本清单（TXT）</a>
+  </p>
+  <details>
+    <summary class="muted">查看操作说明与映射 JSON 格式</summary>
+    <ol class="muted" style="line-height:1.8;">
+      {% for line in template.instructions %}<li>{{ line }}</li>{% endfor %}
+    </ol>
+    <p class="muted">{{ template.mapping_format.description }}</p>
+    <pre style="background:#f8fafc;border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;font-size:12px;">{{ template.mapping_format.example | tojson(indent=2) }}</pre>
+  </details>
+  {% endif %}
+</div>
+
+{% if template %}
+<div class="panel">
+  <h2 style="margin-top:0;">2. 人工创建清单</h2>
+  <p class="muted">在企业微信智能表格中按以下清单创建资源（标记“必填”的表及其全部字段必须映射；基础表、视图、表单为可选）。</p>
+  <table>
+    <thead><tr><th>表 key</th><th>名称 / 标题</th><th>类型</th><th>必填</th><th>字段数</th><th>说明</th></tr></thead>
+    <tbody>
+      {% for t in template.tables %}
+      <tr>
+        <td><code>{{ t.key }}</code></td>
+        <td>{{ t.name }}<br><span class="muted">{{ t.label }}</span></td>
+        <td><span class="badge">{{ t.kind }}</span></td>
+        <td>{{ '是' if t.required else '否' }}</td>
+        <td>{{ t.fields|length }}</td>
+        <td class="muted">{{ t.description }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <details style="margin-top:12px;">
+    <summary class="muted">展开全部字段清单</summary>
+    {% for t in template.tables %}
+    <h3 style="font-size:14px;margin:14px 0 6px;">{{ t.key }} <span class="muted">（{{ t.name }} · {{ t.label }}）</span></h3>
+    <table>
+      <thead><tr><th>字段 key</th><th>标题</th><th>类型</th><th>企微类型提示</th><th>必填</th><th>唯一</th><th>约束</th><th>说明</th></tr></thead>
+      <tbody>
+        {% for f in t.fields %}
+        <tr>
+          <td><code>{{ f.key }}</code></td>
+          <td>{{ f.label }}</td>
+          <td><code>{{ f.type }}</code></td>
+          <td class="muted">{{ f.wecom_type }}</td>
+          <td>{{ '是' if f.required else '否' }}</td>
+          <td>{{ '是' if f.unique else '否' }}</td>
+          <td class="muted">{% if f.options %}options: {{ f.options|join(', ') }}{% endif %}{% if f.ref %}{% if f.options %}; {% endif %}ref: {{ f.ref }}{% endif %}{% if not f.options and not f.ref %}-{% endif %}</td>
+          <td class="muted">{{ f.description }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </details>
+  {% if template.views or template.forms %}
+  <details style="margin-top:12px;">
+    <summary class="muted">视图与表单清单（可选）</summary>
+    <table style="margin-top:8px;">
+      <thead><tr><th>key</th><th>关联表</th><th>名称</th><th>字段</th></tr></thead>
+      <tbody>
+        {% for v in template.views %}
+        <tr><td><code>{{ v.key }}</code>（视图）</td><td><code>{{ v.table_key }}</code></td><td>{{ v.name }}</td><td class="muted">{{ v.fields|join(', ') }}</td></tr>
+        {% endfor %}
+        {% for f in template.forms %}
+        <tr><td><code>{{ f.key }}</code>（表单）</td><td><code>{{ f.table_key }}</code></td><td>{{ f.name }}</td><td class="muted">{{ f.fields|join(', ') }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endif %}
+  <details style="margin-top:12px;">
+    <summary class="muted">查看完整模板 JSON</summary>
+    <pre style="background:#f8fafc;border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;max-height:360px;font-size:12px;">{{ template_json }}</pre>
+  </details>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">3. 粘贴 / 上传资源映射并校验、确认接管</h2>
+  <form method="post" action="/console/tenants/{{ tenant.id }}/wecom-template/validate" enctype="multipart/form-data">
+    <input type="hidden" name="pack_id" value="{{ selected_pack_id or '' }}">
+    <input type="hidden" name="version" value="{{ selected_version or '' }}">
+    <input type="hidden" name="confirm_token" value="{{ report.confirm_token if report and report.confirm_token else '' }}">
+    <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+    <p class="muted">在企微创建资源后，粘贴或上传映射 JSON（包含 table_id / field_id，可选 view_id / form_id、name、label、type）。先校验，通过后点击“确认接管”。</p>
+    <label class="field">资源映射 JSON
+      <textarea name="mapping_json" rows="14" style="width:100%;border:1px solid #cbd5e1;border-radius:6px;padding:8px;font-family:monospace;font-size:13px;" placeholder="粘贴资源映射 JSON，或上传 .json 文件">{{ mapping_text }}</textarea>
+    </label>
+    <div class="inline" style="margin-top:10px;">
+      <label class="field">上传映射文件（可选，UTF-8 JSON）
+        <input type="file" name="mapping_file" accept=".json,application/json">
+      </label>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:12px;">
+      <button class="primary" type="submit">校验映射（dry-run）</button>
+      {% if report and report.compatible and report.confirm_token %}
+        {% if can_takeover %}
+        <button class="primary" type="submit" formaction="/console/tenants/{{ tenant.id }}/wecom-template/takeover">确认接管</button>
+        {% else %}
+        <span class="muted">校验通过；仅租户负责人或平台管理员可确认接管。</span>
+        {% endif %}
+      {% endif %}
+    </div>
+  </form>
+  {% if report and not report.compatible %}
+  <p class="muted" style="margin-top:10px;">校验未通过时不会写入任何控制面资产，请按下方 blockers 修正映射后重新校验。</p>
+  {% endif %}
+</div>
+
+{% if report %}
+<div class="panel">
+  <h2 style="margin-top:0;">4. 校验报告（dry-run）</h2>
+  <p>
+    行业包 <strong>{{ report.pack.pack_id }}@{{ report.pack.version }}</strong> ·
+    {% if report.compatible %}<span class="badge ok">兼容，可接管</span>{% else %}<span class="badge bad">不兼容，禁止接管</span>{% endif %}
+    · blockers {{ report.blockers|length }} / warnings {{ report.warnings|length }}
+    · 映射哈希 <code>{{ report.mapping_hash }}</code>
+    {% if report.confirm_token %}· 确认令牌有效期至 {{ report.expires_at }}{% endif %}
+  </p>
+  <table>
+    <thead><tr><th>覆盖项</th><th>必填</th><th>已提供</th><th>可选</th><th>可选已提供</th></tr></thead>
+    <tbody>
+      <tr><td>表</td><td>{{ report.coverage.tables.required }}</td><td>{{ report.coverage.tables.provided }}</td><td>{{ report.coverage.tables.optional }}</td><td>{{ report.coverage.tables.optional_provided }}</td></tr>
+      <tr><td>字段</td><td>{{ report.coverage.fields.required }}</td><td>{{ report.coverage.fields.provided }}</td><td>{{ report.coverage.fields.optional }}</td><td>{{ report.coverage.fields.optional_provided }}</td></tr>
+      <tr><td>视图</td><td>{{ report.coverage.views.required }}</td><td>{{ report.coverage.views.provided }}</td><td>{{ report.coverage.views.optional }}</td><td>-</td></tr>
+      <tr><td>表单</td><td>{{ report.coverage.forms.required }}</td><td>{{ report.coverage.forms.provided }}</td><td>{{ report.coverage.forms.optional }}</td><td>-</td></tr>
+    </tbody>
+  </table>
+  {% if report.blockers %}
+  <h3 style="font-size:14px;margin:14px 0 6px;">Blockers（阻断项）</h3>
+  <table>
+    <thead><tr><th>错误码</th><th>路径</th><th>说明</th></tr></thead>
+    <tbody>
+      {% for b in report.blockers %}
+      <tr><td><span class="badge bad">{{ b.code }}</span></td><td><code>{{ b.path }}</code></td><td>{{ b.message }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if report.warnings %}
+  <h3 style="font-size:14px;margin:14px 0 6px;">Warnings（告警项）</h3>
+  <table>
+    <thead><tr><th>告警码</th><th>路径</th><th>说明</th></tr></thead>
+    <tbody>
+      {% for w in report.warnings %}
+      <tr><td><span class="badge warn">{{ w.code }}</span></td><td><code>{{ w.path }}</code></td><td>{{ w.message }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if report.compatible and report.confirm_token and can_takeover %}
+  <p class="muted" style="margin-top:12px;">确认接管将在令牌与幂等键保护下写入 PackInstalledAsset / PackInstalledDefinition / TenantPackBinding，并把资源标记为 managed_by=service；重复提交使用同一幂等键将返回原操作结果。</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}
+{% else %}
+<div class="panel"><div class="empty">当前平台暂无可用的已发布行业包，或租户平台不是企业微信。</div></div>
+{% endif %}
+{% endblock %}

@@ -8,7 +8,7 @@
 
 ## 简介
 
-本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.5.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
+本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.6.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
 
 - **通用底座**：租户与组织、角色权限、审计、通知、审批、Agent 工具网关与运行时、行业包引擎、通用数据表 B1-B20、管理后台 Console，以及**后台选行业初始化**与**受控行业切换/升级**机制。
 - **行业包**：声明式定义该行业的主对象、数据表、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换行业或升级行业包走受控流程（冻结→快照/归档→安装→校验→激活→审计）。
@@ -63,7 +63,7 @@
 
 每个行业包均按同一详略模板给出：行业定位、端到端流程与状态机、数据表字典（D 系列，通用支撑映射 B 表）、角色与入口（R 系列）、表单与卡片（F 系列）、自动化触发（A 系列）、AI Agents（G 系列）、看板与 AI 问答（DB 系列）、编码规则/字典/样例数据、防呆规则（PY 系列）、初始化套用与验收清单、行业默认参数与决策、专属二期扩展、仓库落地差异。
 
-7 个行业包定义已全部落地在 `packs/{mold,text,cons,chgr,light,furn,dsgn}/`（manifest + 定义 YAML + prompts + seed + tests），均通过校验器、MemoryAdapter 能力档与真实包 E2E（飞书能力档、MOLD→TEXT 切换/回滚、DSGN 升级/回滚、三适配器内存网关安装与漂移）测试。
+7 个行业包定义已全部落地在 `packs/{text,cons,chgr,light,furn,dsgn,mold}/`（manifest + 定义 YAML + prompts + seed + tests），均通过校验器、MemoryAdapter 能力档与真实包 E2E（飞书能力档、MOLD→TEXT 切换/回滚、DSGN 升级/回滚、三适配器内存网关安装与漂移）测试。
 
 ## 核心功能
 
@@ -85,8 +85,10 @@
 | 大模型多供应商与配置 | 内置 22 个国内外主流 LLM 供应商预设；Console `/console/llm` 与 `/admin/api/v1/llm-config` 配置接口地址、模型与密钥（`env:` 引用或 AES-256-GCM 加密存储）；运行时优先使用控制台配置，其次环境变量/应用设置，最后供应商默认值 |
 | Agent 运行时 | 统一工具网关 S1-S10、结构化输出 schema 校验、写回白名单、人工确认闸门、运行记录与人工反馈、LLM 评测门禁 |
 | 看板与 AI 问答 | 看板框架与只读兜底页（缓存单飞防击穿、负缓存防穿透、TTL 抖动防雪崩，可选 Redis）、管理层 AI 问答（回答附主对象与记录依据） |
-| 管理后台 Console | 概览、租户与选行业向导、初始导入、行业包管理、升级/切换控制台、租户覆盖层、审计查询、平台凭据、任务/告警重试、租户 Agent 运行记录、看板与问答洞察、健康检查/漂移、归档清理 |
-| 服务托管兜底 | 平台缺失或受限能力由服务托管 H5/Web 表单、只读看板、问答页、消息中心、审批动作与定时扫描兜底，不改变行业包触发语义与验收结果 |
+| 业务关停开关 | 9 项运行期开关（`FEATURE_*_ENABLED`）：表单与附件、看板、AI 问答/Agent、平台回调、初始导入、合规备份恢复、行业包生命周期写操作、企业微信模板向导、通知外发；关闭后 HTTP 返回 503 `FEATURE_DISABLED`，`/healthz` 暴露状态；通知外发暂停但发件箱保留待补发 |
+| 保留期清理与真实巡检 | 自动清理过期会话/审计日志/无告警终态任务（按最近活动时间、分批删除且条件重检、异常隔离），与自动备份独立调度；钉钉/飞书/企业微信 HTTP 网关实现 `inspect_assets` 真实巡检，平台错误上报 `ADAPTER_INSPECTION_FAILED` 而非误报资产缺失 |
+| 管理后台 Console | 概览、租户与选行业向导、初始导入、行业包管理、升级/切换控制台、租户覆盖层、审计查询、平台凭据、任务/告警重试、租户 Agent 运行记录、看板与问答洞察、健康检查/漂移、归档清理、企业微信模板导入向导 |
+| 服务托管兜底 | 平台缺失或受限能力由服务托管 H5/Web 表单、只读看板、问答页、消息中心、审批动作与定时扫描兜底，不改变行业包触发语义与验收结果；企业微信智能表格创建受限时提供模板生成/导入校验/确认接管向导 |
 
 ### 大模型支持与配置（国内外主流）
 
@@ -184,22 +186,26 @@ ai-industry-saas/
 │   │   ├── tenants.py            # 租户服务
 │   │   ├── hosted_forms.py       # 服务托管表单/看板/问答页（含看板 60s 缓存、单飞防击穿、TTL 抖动、可选 Redis 与数据范围过滤）
 │   │   ├── llm_config.py         # 大模型配置服务：加密存储/掩码/优先级解析/Console `/console/llm` 路由
-│   │   ├── backup_runner.py      # 自动租户备份循环（定时导出全部租户 + 清理过期快照）
+│   │   ├── backup_runner.py      # 自动租户备份/保留期清理维护循环（备份失败隔离 + 过期快照清理）
 │   │   ├── console_lifecycle.py  # Console 租户向导/详情/升级/切换/覆盖层/归档/漂移页面路由
 │   │   ├── console_admin.py      # Console 审计/凭据/任务/Agent 运行/看板问答洞察页面路由与查询服务
 │   │   ├── console_import.py     # Console 初始导入页面路由
-│   │   └── compliance.py         # B16 数据请求与租户备份/恢复服务
-│   └── console_templates/        # Jinja2 页面（Console + console_llm + 托管表单/看板/问答页）
+│   │   ├── console_wecom.py      # Console 企业微信模板导入向导页面路由
+│   │   ├── compliance.py         # B16 数据请求与租户备份/恢复服务
+│   │   ├── feature_switches.py   # 9 项业务关停开关注册、路径匹配与服务级守卫
+│   │   ├── retention.py          # 控制面运行态保留期清理（会话/审计/终态任务）
+│   │   └── wecom_template*.py    # 企业微信智能表格模板生成/导入校验/确认接管服务
+│   └── console_templates/        # Jinja2 页面（Console + console_llm + tenant_wecom_template + 托管表单/看板/问答页）
 ├── packs/                        # 7 个行业包（统一结构：manifest + 定义 YAML + prompts + tests）
-│   ├── mold/                     # 模具 MOLD（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
 │   ├── text/                     # 纺织 TEXT（31 表 / 16 角色 / 32 表单 / 24 自动化 / 8 Agent / 9 看板 / 24 防呆）
 │   ├── cons/                     # 3C CONS（35 表 / 17 角色 / 30 表单 / 26 自动化 / 9 Agent / 10 看板 / 28 防呆）
 │   ├── chgr/                     # 充电器 CHGR（32 表 / 18 角色 / 32 表单 / 27 自动化 / 9 Agent / 11 看板 / 26 防呆）
 │   ├── light/                    # 照明灯具 LIGHT（29 表 / 17 角色 / 30 表单 / 26 自动化 / 9 Agent / 10 看板 / 28 防呆）
 │   ├── furn/                     # 家具 FURN（31 表 / 18 角色 / 32 表单 / 27 自动化 / 9 Agent / 11 看板 / 28 防呆）
-│   └── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
+│   ├── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
+│   └── mold/                     # 模具 MOLD（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
 ├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀）
-├── tests/                        # 569 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移）
+├── tests/                        # 644 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移/保留期清理/网关巡检/企微模板向导/业务关停开关）
 ├── docs/                         # 方案 / 行业包 / 详细功能设计 / 运维手册
 ├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
 ├── assets/diagrams/              # README SVG 图：架构设计 / 功能设计 / 请求周期 / 生命周期
@@ -251,11 +257,12 @@ mkdir -p data
 | `ADAPTER_MODE` | `memory` | `memory` 内存适配器 / `dingtalk` 钉钉 / `feishu` 飞书 / `wecom` 企业微信适配器 |
 | `LLM_PROVIDER` | `anthropic` | 大模型供应商预设（`openai`/`anthropic`/`gemini`/`deepseek`/`qwen`/`zhipu`/`moonshot`/`doubao`/`hunyuan`/`ernie`/`ollama` 等，见 Console `/console/llm`；与控制台配置同时存在时控制台优先） |
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | 空 | 大模型接口地址、模型与密钥（密钥支持 `env:变量名`；也可使用供应商专属环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`） |
+| `FEATURE_*_ENABLED` / `RETENTION_ENABLED` | `true` | 9 项业务关停开关与保留期清理配置（详见下方配置说明） |
 
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（应为 569 passed）
+# 运行全量测试（应为 644 passed）
 .venv/bin/pytest -q
 
 # 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀；SQLite 默认）
@@ -300,10 +307,10 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 服务启动后打开 `http://127.0.0.1:8000/console/login`，或使用 CLI/HTTP API：
 
-1. **校验并发布行业包**（以 MOLD 为例）：
+1. **校验并发布行业包**（以 CONS（3C）为例）：
    ```bash
-   .venv/bin/python -m app.cli pack validate packs/mold
-   .venv/bin/python -m app.cli pack publish packs/mold
+   .venv/bin/python -m app.cli pack validate packs/cons
+   .venv/bin/python -m app.cli pack publish packs/cons
    ```
 2. **创建租户**（平台可选 `dingtalk` / `wecom` / `feishu`；响应中的 `data.id` 即后续 `<TENANT_ID>`）：
    ```bash
@@ -317,13 +324,13 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 3. **安装预览**（返回 `confirm_token`、资源清单、能力兜底项与回滚计划；不写平台）：
    ```bash
    curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/pack-preview \
-     -H 'Content-Type: application/json' -d '{"pack_id":"MOLD","version":"1.0.0"}'
+     -H 'Content-Type: application/json' -d '{"pack_id":"CONS","version":"1.0.0"}'
    ```
 4. **确认安装**（替换 `<CONFIRM_TOKEN>`；需要幂等键）：
    ```bash
    curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/pack-install \
      -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-install-1' \
-     -d '{"pack_id":"MOLD","version":"1.0.0","params":{},"confirm_token":"<CONFIRM_TOKEN>","idempotency_key":"demo-install-1"}'
+     -d '{"pack_id":"CONS","version":"1.0.0","params":{},"confirm_token":"<CONFIRM_TOKEN>","idempotency_key":"demo-install-1"}'
    ```
 5. **自检并激活**（`<OPERATION_ID>` 取安装响应中的 `operation_id`）：
    ```bash
@@ -331,14 +338,14 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
    curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/activate \
      -H 'Content-Type: application/json' -d '{"operation_id": <OPERATION_ID>}'
    ```
-   激活后租户状态变为 `active`，绑定 `MOLD@1.0.0`，可查看健康检查：
+   激活后租户状态变为 `active`，绑定 `CONS@1.0.0`，可查看健康检查：
    `GET /admin/api/v1/tenants/<TENANT_ID>/health`。
 
 ### 6. 业务入口与接口
 
 > **API 版本化**：所有 JSON API 统一带版本前缀——服务 API 为 `/api/v1/*`，Console 管理 API 为 `/admin/api/v1/*`（版本常量见 `app/constants.py` 的 `API_PREFIX` / `ADMIN_API_PREFIX`）。业务代码目录同步版本化：v1 API 路由位于 `app/v1/api/`，v1 业务服务位于 `app/v1/pack/`、`app/v1/flow/`、`app/v1/agents/`，跨版本共享内核（配置/模型/适配器/审计）保留在 `app/`；后续 v2 平行新增 `app/v2/`。`/healthz`、`/metrics`、Console 页面（`/console/*`）与服务托管 HTML 页面（`/f/*`、`/dashboard/*`、`/qa/*`）不带版本前缀。
 
-- **Console**：`/console/login` 登录后查看概览、租户、行业包、操作记录、审计、平台凭据、大模型配置、任务告警（`/console/`、`/console/tenants`、`/console/packs`、`/console/operations`、`/console/audit`、`/console/credentials`、`/console/llm`、`/console/jobs`）；租户详情页 `/console/tenants/{id}` 集成选行业向导、初始导入、安装进度与自检、同包升级、受控切换、租户覆盖层、归档清理、漂移巡检、Agent 运行记录与看板/问答洞察。`/console/llm` 支持配置大模型供应商、接口地址、模型、API Key（`env:` 引用或加密保存）、超时与重试。
+- **Console**：`/console/login` 登录后查看概览、租户、行业包、操作记录、审计、平台凭据、大模型配置、任务告警（`/console/`、`/console/tenants`、`/console/packs`、`/console/operations`、`/console/audit`、`/console/credentials`、`/console/llm`、`/console/jobs`）；租户详情页 `/console/tenants/{id}` 集成选行业向导、初始导入、安装进度与自检、同包升级、受控切换、租户覆盖层、归档清理、漂移巡检、Agent 运行记录与看板/问答洞察；企业微信租户另提供 `/console/tenants/{id}/wecom-template` 模板导入向导。`/console/llm` 支持配置大模型供应商、接口地址、模型、API Key（`env:` 引用或加密保存）、超时与重试。
 - **服务托管页面**（需表单令牌，平台 OAuth 免登待接入）：
   - 表单：`/f/{tenant_code}/{form_code}?token=...`
   - 只读看板：`/dashboard/{tenant_code}/{dashboard_code}?token=...`
@@ -360,14 +367,16 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   - 审计/凭据/任务/Agent：`GET /admin/api/v1/audit-logs`、`GET/POST/PUT/DELETE /admin/api/v1/platform-credentials`、`GET /admin/api/v1/jobs`、`POST /admin/api/v1/jobs/{id}/retry`、`GET /admin/api/v1/tenants/{id}/agent-runs`、`GET /admin/api/v1/tenants/{id}/insights`
   - 大模型配置：`GET/PUT /admin/api/v1/llm-config`、`GET /admin/api/v1/llm-config/providers`（平台管理员；Key 仅返回掩码/`env:` 引用）
   - 初始导入：`GET /admin/api/v1/tenants/{id}/import/template/{entity}`、`POST .../import/dry-run`、`POST .../import`
+  - 企业微信模板导入向导：`GET /admin/api/v1/tenants/{id}/wecom-template`、`GET .../wecom-template/export`、`POST .../wecom-template/validate`、`POST .../wecom-template/takeover`（Console 页面 `/console/tenants/{id}/wecom-template`）
   - 数据请求与备份：`GET/POST /admin/api/v1/tenants/{id}/data-requests`、`POST .../data-requests/{req_id}/approve|reject|execute`、`POST /admin/api/v1/tenants/{id}/backup`、`GET /admin/api/v1/snapshots/{snapshot_id}/verify`、`POST .../backup/{snapshot_id}/restore-dry-run|restore`
 - **CLI**：
   ```bash
-  .venv/bin/python -m app.cli pack validate packs/mold
-  .venv/bin/python -m app.cli pack publish packs/mold
+  .venv/bin/python -m app.cli pack validate packs/cons
+  .venv/bin/python -m app.cli pack publish packs/cons
   .venv/bin/python -m app.cli pack health <tenant_id>
   .venv/bin/python -m app.cli pack drift <tenant_id>
   .venv/bin/python -m app.cli pack reconcile <tenant_id>
+  .venv/bin/python -m app.cli retention run
   .venv/bin/python -m app.cli tenant list
   .venv/bin/python -m app.cli tenant backup <tenant_id>
   .venv/bin/python -m app.cli tenant verify-backup <snapshot_id>
@@ -379,12 +388,14 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 - 环境变量见 [`.env.example`](.env.example)：`DATABASE_URL`、`SECRET_KEY`、`CONFIRM_TOKEN_TTL_SECONDS`、平台凭据引用、`ADAPTER_MODE`、`LLM_PROVIDER` 等。
 - `ADAPTER_MODE=memory`（默认）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
-- `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试，支持 `update_field`/`update_table`、内存网关 `inspect_assets`；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
+- `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试，支持 `update_field`/`update_table`；三平台 HTTP 网关均已实现 `inspect_assets` 真实巡检——分页拉取表/字段/记录/视图/表单等，平台错误向上传播为 `ADAPTER_INSPECTION_FAILED` 而非误报资产缺失；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
+- 业务关停开关（默认均为 `true`）：`FEATURE_FORMS_ENABLED`（托管表单与附件）、`FEATURE_DASHBOARDS_ENABLED`（看板）、`FEATURE_AI_ENABLED`（AI 问答/Agent）、`FEATURE_CALLBACKS_ENABLED`（平台回调）、`FEATURE_IMPORTS_ENABLED`（初始导入）、`FEATURE_COMPLIANCE_ENABLED`（数据请求/备份恢复 API）、`FEATURE_PACK_LIFECYCLE_ENABLED`（行业包生命周期写操作）、`FEATURE_WECOM_TEMPLATE_ENABLED`（企业微信模板导入向导）、`FEATURE_NOTIFICATIONS_ENABLED`（通知外发）；关闭后对应 HTTP 入口返回 503 `FEATURE_DISABLED`，`/healthz` 的 `features` 字段展示当前状态；通知开关仅暂停发件箱外发，重新开启后可补发。
+- 保留期清理：`RETENTION_ENABLED`（默认 `true`）、`AUDIT_LOG_RETENTION_DAYS`（默认 `180`，0=不删）、`JOB_RUN_RETENTION_DAYS`（默认 `90`，0=不删；清理无告警终态任务）、`SESSION_RETENTION_DAYS`（默认 `0`，仅清理已过期会话）、`RETENTION_BATCH_SIZE`（默认 `5000`）；维护循环在备份或保留期任一启用时启动，备份失败不影响清理，也可手动执行 `retention run`（有错误时返回非零退出码）。
 - 通知真实通道（可选，默认关闭走模拟）：`SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME`、`SMTP_PASSWORD_REF`、`SMTP_FROM`、`SMTP_STARTTLS`、`SMTP_USE_SSL`、`SMTP_TIMEOUT_SECONDS`、`SMS_API_URL`、`SMS_API_KEY_REF`、`SMS_SENDER`。
 - 安全与缓存相关开关（可选）：`REDIS_URL`（留空使用进程内缓存/限流）、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_REQUESTS`、`RATE_LIMIT_WINDOW_SECONDS`、`RATE_LIMIT_AUTH_REQUESTS`、`RATE_LIMIT_AUTH_WINDOW_SECONDS`、`API_ENCRYPTION_ENABLED`、`API_ENCRYPTION_KEY`（AES-256-GCM 载荷加密）、`SNAPSHOT_ENCRYPTION_KEY`（备份快照落盘加密）、`CALLBACK_MAX_SKEW_SECONDS`、`PLATFORM_RATE_LIMIT_RPS`、`PLATFORM_RATE_LIMIT_BURST`。
 - 自动备份与恢复：`BACKUP_ENABLED`（默认 `true`）、`BACKUP_INTERVAL_SECONDS`（默认 `86400`，≤0 关闭）、`BACKUP_RETENTION_DAYS`（默认 `30`，自动租户备份过期清理，0 永久保留）、`SNAPSHOT_DIR`（默认 `data/snapshots`，Docker Compose 挂载 `api_data:/app/data` 持久化）。恢复执行 `restore` 前会自动生成当前状态的 pre-restore 快照（返回 `pre_restore_snapshot_id`）；也可用 `tenant backup-all` / `tenant prune-snapshots` 手动批量备份与清理；生产环境未配置 `SNAPSHOT_ENCRYPTION_KEY` 时启动会记录告警日志。
 - 大模型相关开关：`LLM_PROVIDER`、`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`（或各供应商环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`）、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_RETRIES`、`LLM_API_VERSION`（Azure 默认 `2024-10-21`）、`LLM_CONFIG_KEY`（控制台密钥加密材料，缺省回退 `API_ENCRYPTION_KEY`/`SECRET_KEY`）；管理后台 `/console/llm` 保存的配置优先于以上环境变量。
-- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器首增、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护）与 22 个国内外主流大模型适配及 Console 配置（569 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。
+- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器与 HTTP 网关真实巡检、P7-ADP-06 企业微信模板导入向导、控制面保留期清理、业务关停开关、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护）与 22 个国内外主流大模型适配及 Console 配置（644 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。
 
 ## 项目宠物 · 垒垒（Leilei）
 
@@ -402,7 +413,7 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 ## 文档
 
 - [`docs/通用底座-项目规划与功能拆分.md`](docs/通用底座-项目规划与功能拆分.md)：通用底座完整规划（元模型、B1-B20、行业包规范与机制、后台选行业初始化、受控切换与升级、多平台适配、工具网关 S1-S10、验收清单、二期扩展、防呆设计 GP1-GP15）
-- `docs/行业包/01-模具行业包.md` ~ `docs/行业包/07-设计行业包.md`：首批 7 个行业包完整配置
+- `docs/行业包/02-纺织行业包.md`、`03-3C行业包.md`、`04-充电器行业包.md`、`05-照明灯具行业包.md`、`06-家具行业包.md`、`07-设计行业包.md`、`01-模具行业包.md`：首批 7 个行业包完整配置（模具文档列末）
 - [`docs/详细功能设计/`](docs/详细功能设计/)：可开发级详细功能设计，共 5 篇：
   - [`00-总体架构与平台适配.md`](docs/详细功能设计/00-总体架构与平台适配.md)：服务架构、控制面/数据面边界、平台适配契约、三平台能力矩阵与兜底策略、字段映射、请求与事件链路
   - [`01-数据模型与运行态存储.md`](docs/详细功能设计/01-数据模型与运行态存储.md)：控制面运行态库表结构、平台数据面表字段约定、平台资源映射、一致性与对账
