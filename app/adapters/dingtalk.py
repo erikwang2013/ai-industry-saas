@@ -52,7 +52,9 @@ against current DingTalk open-platform docs/scopes before production use:
   DELETE /v1.0/dashboard/dashboards/{dashboardId}
 
 List endpoints accept ``limit`` + ``cursor`` and return ``nextCursor``;
-``inspect_assets`` walks pages with a bounded page count.
+``inspect_assets`` walks pages with a bounded page count and propagates
+``PlatformError`` so drift/health report ``ADAPTER_INSPECTION_FAILED`` instead
+of inspecting a partial snapshot.
 """
 from __future__ import annotations
 
@@ -606,9 +608,9 @@ class HttpDingTalkGateway:
     Credentials default to env refs from app.config (``env:DINGTALK_APP_KEY`` /
     ``env:DINGTALK_APP_SECRET``); a ``httpx.MockTransport`` can be injected for
     tests via ``transport=``. Endpoint paths are P0-PoC to verify.
-    ``inspect_assets`` walks the list endpoints best-effort (bounded pagination);
-    auth failures propagate while missing/failed optional resources degrade to
-    empty sections so DriftService/health can keep inspecting.
+    ``inspect_assets`` walks the list endpoints with bounded pagination; any
+    ``PlatformError`` propagates so DriftService/health report
+    ``ADAPTER_INSPECTION_FAILED`` instead of checking a partial snapshot.
     """
 
     TOKEN_PATH = "/v1.0/oauth2/accessToken"
@@ -778,12 +780,7 @@ class HttpDingTalkGateway:
         query.setdefault("limit", str(self.INSPECT_PAGE_SIZE))
         seen: set[str] = set()
         for _ in range(self.INSPECT_MAX_PAGES):
-            try:
-                res = await self.request("GET", path, params=dict(query))
-            except PlatformError as exc:
-                if exc.code == "PLATFORM_AUTH_FAILED":
-                    raise
-                break
+            res = await self.request("GET", path, params=dict(query))
             items.extend(_list_items(res, *keys))
             cursor = _first_value(res, "nextCursor", "next_cursor", "nextPageToken",
                                   "next_page_token", "page_token")
@@ -794,13 +791,8 @@ class HttpDingTalkGateway:
             query["cursor"] = str(cursor)
         return items
 
-    async def _inspect_payload(self, path: str) -> dict[str, Any] | None:
-        try:
-            return await self.request("GET", path)
-        except PlatformError as exc:
-            if exc.code == "PLATFORM_AUTH_FAILED":
-                raise
-            return None
+    async def _inspect_payload(self, path: str) -> dict[str, Any]:
+        return await self.request("GET", path)
 
     async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict[str, Any]:
         tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
@@ -847,7 +839,7 @@ class HttpDingTalkGateway:
                 _put_link_asset(snapshot["forms"], raw, id_keys=("formId", "form_id", "id", "key"),
                                 prefix="form", table_id=table_id, table_key=key)
             payload = await self._inspect_payload(f"/v1.0/aiTable/resources/{table_id}/permissions")
-            roles = _roles_snapshot(payload) if payload is not None else {}
+            roles = _roles_snapshot(payload)
             if roles:
                 snapshot["permissions"][table_id] = roles
         for raw in await self._inspect_pages("/v1.0/contact/users", None, "users", "items"):
@@ -1196,8 +1188,9 @@ class DingTalkAdapter(PlatformAdapter):
         """Snapshot platform assets via the gateway.
 
         In-memory gateway delegates to MemoryAdapter; HTTP gateway lists
-        tables/fields/records and other resources best-effort. Gateways that
-        do not implement ``inspect_assets`` raise PLATFORM_OPERATION_FAILED.
+        tables/fields/records and other resources, raising PlatformError when
+        a listing fails. Gateways that do not implement ``inspect_assets``
+        raise PLATFORM_OPERATION_FAILED.
         """
         inspector = getattr(self.gateway, "inspect_assets", None)
         if not callable(inspector):

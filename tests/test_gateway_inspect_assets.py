@@ -56,6 +56,15 @@ AUTH_RESPONSES = {
     "feishu": httpx.Response(200, json={"code": 99991663, "msg": "token invalid"}),
     "wecom": httpx.Response(200, json={"errcode": 40014, "errmsg": "invalid access_token"}),
 }
+FAILURE_CASES = (
+    ("tables", "timeout", "PLATFORM_OPERATION_FAILED"),
+    ("fields", 500, "PLATFORM_OPERATION_FAILED"),
+    ("records", "bad-json", "PLATFORM_OPERATION_FAILED"),
+    ("views", 429, "PLATFORM_RATE_LIMITED"),
+    ("forms", 404, "NOT_FOUND"),
+    ("permissions", 500, "PLATFORM_OPERATION_FAILED"),
+)
+ADAPTER_CLASSES = {"dingtalk": DingTalkAdapter, "feishu": FeishuAdapter, "wecom": WeComAdapter}
 
 
 def _json(payload: dict, status: int = 200) -> httpx.Response:
@@ -308,62 +317,30 @@ async def test_wecom_http_inspect_assets_structure_and_pagination():
 
 
 @pytest.mark.parametrize("kind", PLATFORMS)
-async def test_http_inspect_assets_partial_failures_keep_structure(kind):
+@pytest.mark.parametrize("section,failure,code", FAILURE_CASES)
+async def test_http_inspect_assets_failure_raises_platform_error(kind, section, failure, code):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == TOKEN_PATHS[kind]:
-            return httpx.Response(200, json=TOKEN_BODIES[kind])
-        if path == TABLES_PATHS[kind]:
-            return httpx.Response(200, json=TABLES_BODIES[kind])
-        if path.endswith("/fields"):
-            return httpx.Response(500, json={"message": "boom"})
-        if path.endswith("/records"):
-            return httpx.Response(200, text="not-json")
-        if path.endswith("/views"):
-            return httpx.Response(200, json={"views": "not-a-list"})
-        if path.endswith("/forms"):
-            return httpx.Response(404, json={"message": "gone"})
-        if path.endswith("/permissions"):
-            return httpx.Response(200, json={"permissions": "bad"})
-        return httpx.Response(500, json={"message": "down"})
+            return _json(TOKEN_BODIES[kind])
+        if path == TABLES_PATHS[kind] and section != "tables":
+            return _json(TABLES_BODIES[kind])
+        if path == TABLES_PATHS[kind] or path.endswith("/" + section):
+            if failure == "timeout":
+                raise httpx.ReadTimeout("timed out", request=request)
+            if failure == "bad-json":
+                return httpx.Response(200, text="not-json")
+            return httpx.Response(int(failure), json={"message": "failed"})
+        return _json({})
 
     gateway = _gateway(kind, handler)
     try:
-        snap = await gateway.inspect_assets(AdapterContext(tenant_id=5, platform=kind))
+        adapter = ADAPTER_CLASSES[kind](gateway=gateway)
+        with pytest.raises(PlatformError) as exc:
+            await adapter.inspect_assets(AdapterContext(tenant_id=5, platform=kind))
     finally:
         await gateway.aclose()
-    assert set(snap) == SNAPSHOT_KEYS
-    assert snap["namespace"] == [kind, 5]
-    assert set(snap["tables"]) == {"t1"}
-    table = snap["tables"]["t1"]
-    assert (table["key"], table["name"]) == ("orders", "订单")
-    assert table["fields"] == {} and table["records"] == []
-    for key in ("views", "forms", "permissions", "approvals", "users",
-                "automations", "dashboards"):
-        assert snap[key] == {}
-    assert snap["departments"] == [] and snap["messages"] == []
-    assert snap["callback_url"] is None
-
-
-@pytest.mark.parametrize("kind", PLATFORMS)
-async def test_http_inspect_assets_tables_failure_returns_empty_snapshot(kind):
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == TOKEN_PATHS[kind]:
-            return httpx.Response(200, json=TOKEN_BODIES[kind])
-        return httpx.Response(500, json={"message": "down"})
-
-    gateway = _gateway(kind, handler)
-    try:
-        snap = await gateway.inspect_assets(AdapterContext(tenant_id=3, platform=kind))
-    finally:
-        await gateway.aclose()
-    assert set(snap) == SNAPSHOT_KEYS
-    assert snap["namespace"] == [kind, 3]
-    for key in ("tables", "views", "forms", "permissions", "approvals", "users",
-                "automations", "dashboards"):
-        assert snap[key] == {}
-    assert snap["departments"] == [] and snap["messages"] == []
-    assert snap["callback_url"] is None
+    assert exc.value.code == code
 
 
 @pytest.mark.parametrize("kind", PLATFORMS)
@@ -386,7 +363,7 @@ async def test_http_inspect_assets_pagination_is_bounded(kind):
                     "page_token": cursor, "has_more": True}})
             return httpx.Response(200, json={"sheets": [
                 {"table_id": "t1", "key": "orders", "name": "订单"}], "next_cursor": cursor})
-        return httpx.Response(404, json={"message": "not found"})
+        return _json({})
 
     gateway = _gateway(kind, handler)
     try:
@@ -468,7 +445,11 @@ async def test_http_gateway_inspect_assets_drift_and_health_integration(tmp_path
         assert activated["status"] == "succeeded"
         db.expire_all()
 
+        fail = {"on": False}
+
         async def proxy(request: httpx.Request) -> httpx.Response:
+            if fail["on"]:
+                return httpx.Response(500, json={"message": "platform down"})
             body = json.loads(request.content) if request.content else None
             params = dict(request.url.params)
             token = module._CURRENT_TENANT.set(tenant_id)
@@ -492,6 +473,17 @@ async def test_http_gateway_inspect_assets_drift_and_health_integration(tmp_path
         assert op_health["ok"] is True, op_health["issues"]
         health = await health_engine.health(tenant_id)
         assert health["ok"] is True, health["issues"]
+
+        fail["on"] = True
+        drift_fail = await DriftService(db, adapter_factory=lambda _p: http_adapter).inspect_drift(
+            tenant_id, persist=False)
+        op_fail = await health_engine.operation_health(op["operation_id"])
+        health_fail = await health_engine.health(tenant_id)
+        for report in (drift_fail, op_fail, health_fail):
+            codes = {issue["code"] for issue in report["issues"]}
+            assert report["ok"] is False
+            assert "ADAPTER_INSPECTION_FAILED" in codes, codes
+            assert "ASSET_MISSING_ON_PLATFORM" not in codes
     finally:
         if http_gateway is not None:
             await http_gateway.aclose()

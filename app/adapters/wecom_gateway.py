@@ -25,7 +25,8 @@ coverage is limited; see capability matrix). Smartsheet actions live under
 
 List endpoints accept ``table_id`` where needed plus ``limit`` + ``cursor``
 and return snake_case ``next_cursor``; ``inspect_assets`` walks pages with a
-bounded page count.
+bounded page count and propagates ``PlatformError`` so drift/health report
+``ADAPTER_INSPECTION_FAILED`` instead of inspecting a partial snapshot.
 """
 from __future__ import annotations
 
@@ -517,9 +518,9 @@ class HttpWeComGateway:
     via ``transport=``. Access tokens are fetched from ``POST /cgi-bin/gettoken``
     with ``corpid``/``corpsecret`` params and sent as the ``access_token`` query
     param. Secrets and tokens are never logged.
-    ``inspect_assets`` walks the list endpoints best-effort (bounded pagination);
-    auth failures propagate while missing/failed optional resources degrade to
-    empty sections so DriftService/health can keep inspecting.
+    ``inspect_assets`` walks the list endpoints with bounded pagination; any
+    ``PlatformError`` propagates so DriftService/health report
+    ``ADAPTER_INSPECTION_FAILED`` instead of checking a partial snapshot.
     """
 
     TOKEN_PATH = "/cgi-bin/gettoken"
@@ -679,12 +680,7 @@ class HttpWeComGateway:
         query.setdefault("limit", str(self.INSPECT_PAGE_SIZE))
         seen: set[str] = set()
         for _ in range(self.INSPECT_MAX_PAGES):
-            try:
-                res = await self.request("GET", path, params=dict(query))
-            except PlatformError as exc:
-                if exc.code == "PLATFORM_AUTH_FAILED":
-                    raise
-                break
+            res = await self.request("GET", path, params=dict(query))
             items.extend(_list_items(res, *keys))
             cursor = _first_value(res, "next_cursor", "nextCursor", "next_page_token",
                                   "nextPageToken", "cursor")
@@ -696,13 +692,8 @@ class HttpWeComGateway:
         return items
 
     async def _inspect_payload(self, path: str,
-                               params: dict[str, Any] | None = None) -> dict[str, Any] | None:
-        try:
-            return await self.request("GET", path, params=params)
-        except PlatformError as exc:
-            if exc.code == "PLATFORM_AUTH_FAILED":
-                raise
-            return None
+                               params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return await self.request("GET", path, params=params)
 
     async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict[str, Any]:
         tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
@@ -746,7 +737,7 @@ class HttpWeComGateway:
                                 prefix="form", table_id=table_id, table_key=key)
             payload = await self._inspect_payload(
                 f"/cgi-bin/wedoc/smartsheet/resources/{table_id}/permissions")
-            roles = _roles_snapshot(payload) if payload is not None else {}
+            roles = _roles_snapshot(payload)
             if roles:
                 snapshot["permissions"][table_id] = roles
         for raw in await self._inspect_pages("/cgi-bin/user/list", None, "users", "items"):

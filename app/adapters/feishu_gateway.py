@@ -32,7 +32,9 @@ Real Feishu responses usually wrap payloads in ``{"code": 0, "msg": "ok",
 gateway inspects the non-zero ``code`` error envelope while ``inspect_assets``
 unwraps ``data`` when present. List endpoints accept ``limit``/``page_size``
 and ``cursor``/``page_token`` and return ``nextCursor``/``page_token``;
-``inspect_assets`` walks pages with a bounded page count.
+``inspect_assets`` walks pages with a bounded page count and propagates
+``PlatformError`` so drift/health report ``ADAPTER_INSPECTION_FAILED`` instead
+of inspecting a partial snapshot.
 """
 from __future__ import annotations
 
@@ -520,10 +522,10 @@ class HttpFeishuGateway:
     (``env:FEISHU_APP_ID`` / ``env:FEISHU_APP_SECRET``). ``transport=`` allows
     injecting a ``httpx.MockTransport`` for tests. Secrets/tokens are never
     logged. Endpoint paths are P0-PoC to verify against live docs.
-    ``inspect_assets`` walks the list endpoints best-effort (bounded pagination,
-    unwrapping ``data`` envelopes); auth failures propagate while missing/failed
-    optional resources degrade to empty sections so DriftService/health can keep
-    inspecting.
+    ``inspect_assets`` walks the list endpoints with bounded pagination
+    (unwrapping ``data`` envelopes); any ``PlatformError`` propagates so
+    DriftService/health report ``ADAPTER_INSPECTION_FAILED`` instead of
+    checking a partial snapshot.
     """
 
     TOKEN_PATH = "/open-apis/auth/v3/tenant_access_token/internal"
@@ -676,12 +678,7 @@ class HttpFeishuGateway:
         query.setdefault("page_size", str(self.INSPECT_PAGE_SIZE))
         seen: set[str] = set()
         for _ in range(self.INSPECT_MAX_PAGES):
-            try:
-                res = _unwrap_data(await self.request("GET", path, params=dict(query)))
-            except PlatformError as exc:
-                if exc.code == "PLATFORM_AUTH_FAILED":
-                    raise
-                break
+            res = _unwrap_data(await self.request("GET", path, params=dict(query)))
             items.extend(_list_items(res, *keys))
             cursor = _first_value(res, "nextCursor", "next_cursor", "nextPageToken",
                                   "next_page_token", "page_token", "pageToken")
@@ -693,13 +690,8 @@ class HttpFeishuGateway:
             query["page_token"] = str(cursor)
         return items
 
-    async def _inspect_payload(self, path: str) -> dict[str, Any] | None:
-        try:
-            return _unwrap_data(await self.request("GET", path))
-        except PlatformError as exc:
-            if exc.code == "PLATFORM_AUTH_FAILED":
-                raise
-            return None
+    async def _inspect_payload(self, path: str) -> dict[str, Any]:
+        return _unwrap_data(await self.request("GET", path))
 
     async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict[str, Any]:
         tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
@@ -739,7 +731,7 @@ class HttpFeishuGateway:
                 _put_link_asset(snapshot["forms"], raw, id_keys=("formId", "form_id", "id", "key"),
                                 prefix="form", table_id=table_id, table_key=key)
             payload = await self._inspect_payload(f"{base}/resources/{table_id}/permissions")
-            roles = _roles_snapshot(payload) if payload is not None else {}
+            roles = _roles_snapshot(payload)
             if roles:
                 snapshot["permissions"][table_id] = roles
         for raw in await self._inspect_pages(
