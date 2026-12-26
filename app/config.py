@@ -103,6 +103,13 @@ class Settings(BaseSettings):
     backup_retention_days: int = 30
     snapshot_dir: str = ""
 
+    # Control-plane runtime retention cleanup (audit/job/session tables).
+    retention_enabled: bool = True
+    audit_log_retention_days: int = 180
+    job_run_retention_days: int = 90
+    session_retention_days: int = 0
+    retention_batch_size: int = 5000
+
 
 @lru_cache
 def get_settings() -> Settings:

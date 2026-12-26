@@ -1,6 +1,6 @@
 # Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
 # SPDX-License-Identifier: Apache-2.0
-"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, serve}."""
+"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, retention run, serve}."""
 from __future__ import annotations
 
 import argparse
@@ -66,6 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("tenant_id", type=int)
     p.add_argument("snapshot_id", type=int)
     p.add_argument("--confirm-token", dest="confirm_token", required=True)
+
+    retention = sub.add_parser("retention", help="运行态数据保留期清理")
+    retention_sub = retention.add_subparsers(dest="retention_command", required=True)
+    retention_sub.add_parser("run", help="清理过期控制面运行态数据（审计日志/终态任务/过期会话）")
 
     serve = sub.add_parser("serve", help="启动 HTTP 服务")
     serve.add_argument("--host", default="127.0.0.1")
@@ -156,6 +160,11 @@ def main(argv: list[str] | None = None) -> int:
                     _print(asyncio.run(service.restore_apply(
                         args.tenant_id, args.snapshot_id, args.confirm_token, "cli")))
                     return 0
+            if args.command == "retention":
+                from app.v1.retention import run_retention_cycle
+
+                _print(asyncio.run(run_retention_cycle(factory, settings)))
+                return 0
         return 0
     except AppError as exc:
         print(
