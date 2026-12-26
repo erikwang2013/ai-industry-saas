@@ -1,13 +1,10 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v2.6.3); must match pyproject version with a v prefix"
+        description: "Release tag (e.g. v2.8.0); must match pyproject version with a v prefix"
         required: true
         type: string
 
@@ -37,11 +34,7 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
-          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
-            tag="${GITHUB_REF_NAME}"
-          else
-            tag="${INPUT_TAG}"
-          fi
+          tag="${INPUT_TAG}"
           expected="v${version}"
           if [ "${tag}" != "${expected}" ]; then
             echo "release tag '${tag}' does not match pyproject version '${expected}'" >&2

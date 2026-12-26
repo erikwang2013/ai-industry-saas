@@ -10,7 +10,7 @@ from sqlalchemy import (
     JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text,
     UniqueConstraint, func, text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, synonym
 
 from app.db import Base, utcnow
 
@@ -327,6 +327,22 @@ class SchedulerTask(TimestampMixin, Base):
     last_error: Mapped[Optional[str]] = mapped_column(Text)
     payload_summary: Mapped[Optional[dict]] = mapped_column(JSON)
     alert_flag: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class RuntimeFeatureSwitch(TimestampMixin, Base):
+    """Persistent runtime overrides for business feature switches (P9-CON-01/02)."""
+
+    __tablename__ = "erik_runtime_feature_switch"
+    __table_args__ = (
+        UniqueConstraint("feature_key", name="uq_runtime_feature_switch_key"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    feature_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(Text)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(128))
+    key = synonym("feature_key")
 
 
 class PackArchive(TimestampMixin, Base):

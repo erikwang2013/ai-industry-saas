@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}功能开关{% endblock %}
+{% block content %}
+<h1>运行时功能开关</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel" style="background:#dcfce7;border-color:#86efac;color:#15803d;">{{ message }}</div>{% endif %}
+<div class="panel">
+  <p class="muted" style="margin-top:0;">运行时覆盖持久化保存并立即生效（无需重启）；清除覆盖后回退到环境变量默认值。</p>
+  <div style="overflow-x:auto;">
+  <table>
+    <thead><tr><th>开关</th><th>环境默认</th><th>当前生效</th><th>来源</th><th>最近修改人</th><th>原因</th><th>更新时间</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for s in switches %}
+      <tr>
+        <td>{{ s.label }}<br><span class="muted">{{ s.key }}</span></td>
+        <td><span class="badge {{ 'ok' if s.env_default else 'bad' }}">{{ '开启' if s.env_default else '关停' }}</span></td>
+        <td><span class="badge {{ 'ok' if s.effective else 'bad' }}">{{ '开启' if s.effective else '关停' }}</span></td>
+        <td>
+          {% if s.source == 'runtime' %}<span class="badge warn">运行时覆盖</span>
+          {% else %}<span class="badge">环境默认</span>{% endif %}
+        </td>
+        <td class="muted">{{ s.updated_by or '-' }}</td>
+        <td class="muted">{{ s.reason or '-' }}</td>
+        <td class="muted">{{ s.updated_at or '-' }}</td>
+        <td>
+          <form class="inline" method="post" action="/console/switches/{{ s.key }}">
+            <input type="hidden" name="enabled" value="{{ 'false' if s.effective else 'true' }}">
+            <label class="field">原因<input name="reason" value="{{ s.reason or '' }}" placeholder="可选"></label>
+            <button class="primary" type="submit">{{ '关停' if s.effective else '启用' }}</button>
+          </form>
+          {% if s.override is not none %}
+          <form method="post" action="/console/switches/{{ s.key }}/reset" style="margin-top:8px;">
+            <button type="submit">恢复默认</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

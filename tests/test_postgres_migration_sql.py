@@ -31,11 +31,11 @@ def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[s
     )
 
 
-def test_alembic_single_head_is_0005():
+def test_alembic_single_head_is_0006():
     proc = _run_alembic("heads", database_url="sqlite:///:memory:")
     assert proc.returncode == 0, proc.stderr
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    assert lines == ["0005 (head)"], proc.stdout
+    assert lines == ["0006 (head)"], proc.stdout
 
 
 def test_sqlite_upgrade_head_creates_schema(tmp_path):
@@ -51,10 +51,12 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         version = con.execute("SELECT version_num FROM alembic_version").fetchone()
     finally:
         con.close()
-    assert EXPECTED_TABLES | {"alembic_version", "erik_scheduler_task"} <= tables
+    assert EXPECTED_TABLES | {
+        "alembic_version", "erik_scheduler_task", "erik_runtime_feature_switch",
+    } <= tables
     assert "idx_archive_tenant_status" in indexes
     assert {"idx_scheduler_task_due", "idx_scheduler_task_tenant_type"} <= indexes
-    assert version == ("0005",)
+    assert version == ("0006",)
 
 
 def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
@@ -84,8 +86,11 @@ def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
     assert "CREATE INDEX idx_archive_tenant_status ON pack_archive" in sql
     assert "CREATE TABLE erik_scheduler_task" in sql
     assert "CREATE INDEX idx_scheduler_task_due ON erik_scheduler_task" in sql
+    assert "CREATE TABLE erik_runtime_feature_switch" in sql
+    assert "uq_runtime_feature_switch_key" in sql
     assert "UPDATE alembic_version SET version_num='0004'" in sql
     assert "UPDATE alembic_version SET version_num='0005'" in sql
+    assert "UPDATE alembic_version SET version_num='0006'" in sql
     assert "BIGSERIAL" in sql
     lowered = sql.lower()
     assert "autoincrement" not in lowered

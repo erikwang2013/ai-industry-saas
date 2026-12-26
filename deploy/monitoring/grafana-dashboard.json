@@ -174,6 +174,65 @@
         {"refId": "A", "expr": "aiis_feature_enabled", "legendFormat": "{{feature}}"}
       ],
       "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "LLM Token Usage",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 36},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (provider, model, type) (aiis_llm_tokens_total)",
+          "legendFormat": "{{provider}}/{{model}} {{type}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "LLM Cost (USD)",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 36},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (provider, model) (aiis_llm_cost_usd_total)",
+          "legendFormat": "{{provider}}/{{model}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "LLM Requests by Status",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 44},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (provider, model, status) (aiis_llm_requests_total)",
+          "legendFormat": "{{provider}}/{{model}} {{status}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "LLM Monthly Usage vs Budget",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 44},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"refId": "A", "expr": "sum(aiis_llm_monthly_tokens)", "legendFormat": "monthly tokens"},
+        {"refId": "B", "expr": "aiis_llm_budget_tokens", "legendFormat": "token budget"},
+        {"refId": "C", "expr": "sum(aiis_llm_monthly_cost_usd)", "legendFormat": "monthly cost usd"},
+        {"refId": "D", "expr": "aiis_llm_budget_cost_usd", "legendFormat": "cost budget usd"}
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
     }
   ],
   "refresh": "30s",

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}自动化规则{% endblock %}
+{% block content %}
+<h1>自动化规则管理</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel">{{ message }}</div>{% endif %}
+{% if can_select_tenant %}
+<div class="panel">
+  <form class="inline" method="get" action="/console/automations">
+    <label class="field">租户
+      <select name="tenant_id">
+        <option value="">请选择租户</option>
+        {% for t in tenants %}
+        <option value="{{ t.id }}" {{ 'selected' if tenant_id == t.id else '' }}>{{ t.name }}（{{ t.tenant_code }} · #{{ t.id }}）</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="primary" type="submit">查看</button>
+  </form>
+</div>
+{% endif %}
+{% if tenant_id is none %}
+<div class="empty">请选择租户查看自动化规则。</div>
+{% else %}
+<p class="muted">
+  当前租户：{% if selected_tenant %}{{ selected_tenant.name }}（{{ selected_tenant.tenant_code }} · #{{ selected_tenant.id }}）{% else %}#{{ tenant_id }}{% endif %}
+  {% if pack_id %} · 行业包 {{ pack_id }}@{{ pack_version or '' }}{% endif %}
+</p>
+<div class="panel">
+  <h2>规则列表</h2>
+  {% if not available %}
+  <div class="empty">{{ reason or '暂无自动化规则定义。' }}</div>
+  {% else %}
+  <p class="muted">共 {{ total }} 条规则；停用后调度扫描和事件触发都会跳过该规则。</p>
+  {% if automations %}
+  <table>
+    <thead><tr><th>规则编码</th><th>名称</th><th>状态</th><th>触发</th><th>归属</th><th>角色 / 守卫</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for a in automations %}
+      <tr>
+        <td>{{ a.rule_code }}</td>
+        <td>
+          {{ a.name }}
+          {% if a.description %}<div class="muted">{{ a.description }}</div>{% endif %}
+        </td>
+        <td>
+          <span class="badge {{ 'ok' if a.enabled else 'bad' }}">{{ '启用' if a.enabled else '停用' }}</span>
+          <div class="muted">{{ a.status }}</div>
+        </td>
+        <td>
+          <div>{{ a.trigger_type or '-' }}</div>
+          {% if a.cron %}<div class="muted">cron: {{ a.cron }}</div>{% endif %}
+          {% if a.scan_type %}<div class="muted">scan: {{ a.scan_type }}</div>{% endif %}
+          {% if a.entity %}<div class="muted">entity: {{ a.entity }}</div>{% endif %}
+          {% if a.actions %}<div class="muted">actions: {{ a.actions|join(', ') }}</div>{% endif %}
+        </td>
+        <td>{{ a.trigger_owner }}</td>
+        <td>
+          {% if a.roles %}<div>roles: {{ a.roles|join(', ') }}</div>{% endif %}
+          {% if a.notify_roles %}<div>notify: {{ a.notify_roles|join(', ') }}</div>{% endif %}
+          {% if a.guard %}<div>guard: {{ a.guard }}</div>{% endif %}
+          {% if not a.roles and not a.notify_roles and not a.guard %}-{% endif %}
+        </td>
+        <td>
+          {% if a.reason %}<div class="muted">原因: {{ a.reason }}</div>{% endif %}
+          {% if a.updated_by %}<div class="muted">{{ a.updated_by }} · {{ a.updated_at or '' }}</div>{% endif %}
+          <form class="inline" method="post" action="/console/automations/{{ tenant_id }}/{{ a.rule_code }}">
+            <input name="reason" placeholder="变更原因（可选）" value="">
+            {% if a.enabled %}
+            <button type="submit" name="enabled" value="false">停用</button>
+            {% else %}
+            <button class="primary" type="submit" name="enabled" value="true">启用</button>
+            {% endif %}
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">暂无自动化规则。</div>{% endif %}
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

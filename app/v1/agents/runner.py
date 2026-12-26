@@ -20,7 +20,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from app.v1.agents.providers import LLMError, LLMProvider, get_llm_provider
+from app.v1.agents.providers import LLMError, LLMProvider, budget_error, get_llm_provider
+from app import llm_usage
 from app.v1.agents.tools import (
     READ_TOOLS, WRITE_TOOLS, ToolGateway, sanitize_output, write_b12_audit,
 )
@@ -462,15 +463,37 @@ class AgentRunner:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise asyncio.TimeoutError()
+        instrumented = bool(getattr(self.llm_provider, "_llm_usage_instrumented", False))
+        provider_name = str(getattr(self.llm_provider, "name", "") or type(self.llm_provider).__name__)
+        model_key = self._model_name()
+        error = budget_error(provider_name, model_key, self.settings)
+        if error is not None:
+            raise error
         coro = self.llm_provider.complete(
             messages, tools=tools, response_format=response_format, max_tokens=max_tokens,
         )
         try:
-            return await asyncio.wait_for(coro, timeout=remaining)
+            response = await asyncio.wait_for(coro, timeout=remaining)
         except asyncio.TimeoutError:
+            if not instrumented:
+                llm_usage.record_error(provider_name, model_key)
             raise LLMError(
                 "LLM_TIMEOUT", f"LLM call timed out after {timeout_seconds}s", retryable=True
             ) from None
+        except Exception:
+            if not instrumented:
+                llm_usage.record_error(provider_name, model_key)
+            raise
+        if not instrumented:
+            usage = getattr(response, "usage", None)
+            data = usage if isinstance(usage, dict) else {}
+            llm_usage.record_usage(
+                provider_name, model_key,
+                input_tokens=data.get("input_tokens") or 0,
+                output_tokens=data.get("output_tokens") or 0,
+                cost_usd=data.get("cost") or 0.0,
+            )
+        return response
 
     # --- main run ------------------------------------------------------
     async def run(

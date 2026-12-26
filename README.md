@@ -8,7 +8,7 @@
 
 ## 简介
 
-本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.7.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
+本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.8.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
 
 - **通用底座**：租户与组织、角色权限、审计、通知、审批、Agent 工具网关与运行时、行业包引擎、通用数据表 B1-B20、管理后台 Console，以及**后台选行业初始化**与**受控行业切换/升级**机制。
 - **行业包**：声明式定义该行业的主对象、数据表、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换行业或升级行业包走受控流程（冻结→快照/归档→安装→校验→激活→审计）。
@@ -88,7 +88,9 @@
 | 业务关停开关 | 9 项运行期开关（`FEATURE_*_ENABLED`）：表单与附件、看板、AI 问答/Agent、平台回调、初始导入、合规备份恢复、行业包生命周期写操作、企业微信模板向导、通知外发；关闭后 HTTP 返回 503 `FEATURE_DISABLED`，`/healthz` 暴露状态；通知外发暂停但发件箱保留待补发 |
 | 生产调度、保留期清理与真实巡检 | 后台调度 Worker 按租户执行通知外发、自动化扫描、审批超时与漂移巡检（租户级异常隔离，`JobRunState` 全局原子锁防多实例重复，状态见 `/healthz` 与 `/metrics`）；**持久调度任务队列**（`erik_scheduler_task`，Alembic 0005）支持去重入队、租户并发限制、租约心跳、超时隔离、指数退避重试、死信 `dead + alert_flag`、历史查询与手工重跑（CLI/API）；自动清理过期会话/审计日志/无告警终态任务与终态调度任务（活动时间判断、分批删除且条件重检、异常隔离），备份/预留期维护循环多实例锁；钉钉/飞书/企业微信 HTTP 网关实现 `inspect_assets` 巡检——核心分节失败报 `ADAPTER_INSPECTION_FAILED`，可选分节失败写入 `errors` 并报 `ADAPTER_INSPECTION_PARTIAL` 且不误报缺失，records 按需拉取（对账仅拉 outbox） |
 | 管理后台 Console | 概览、租户与选行业向导、初始导入、行业包管理、升级/切换控制台、租户覆盖层、审计查询、平台凭据、任务/告警重试、租户 Agent 运行记录、看板与问答洞察、健康检查/漂移、归档清理、企业微信模板导入向导、**账号自助 `/console/account`（改密/会话/注销其他会话）与用户管理 `/console/users`（平台管理员成员 CRUD/停用/重置密码）** |
-| 可观测性与合规 | 结构化 JSON 日志（`request_id`/`trace_id`/请求耗时）、W3C `traceparent` 与 `X-Trace-ID`；Prometheus `/metrics` 覆盖 build info、进程启动、任务/告警、快照、审计、调度时间等指标；`deploy/monitoring/alerts.yml` 告警规则与 Grafana 面板；**审计导出** `/admin/api/v1/audit-logs/export`（JSON/CSV、PII 脱敏、SHA-256、导出审计）与 `/admin/api/v1/compliance/report` 合规摘要；安全响应头/CSRF/熔断与生产配置 fail-fast |
+| 运行时开关与运营闭环 | 9 项业务开关支持数据库运行时覆盖（Alembic 0006 `erik_runtime_feature_switch`）+ API `/admin/api/v1/feature-switches` + Console `/console/switches` + 审计，无需重启生效（2s 缓存 TTL）；通知渠道健康、失败 outbox 单条/批量重放 API 与 Console；自动化规则列表/启停并影响 `scan_due`/`handle_event` |
+| 备份恢复与 LLM 成本治理 | `db backups` 备份目录查询与 `db restore --input --target-url --confirm-restore [--allow-overwrite]`（SQLite 原子恢复/PostgreSQL `pg_restore` + `PGPASSWORD`、覆盖保护）；LLM token/成本/月度指标与 `LLM_MONTHLY_TOKEN_BUDGET`/`LLM_MONTHLY_COST_BUDGET_USD` 预算保护（`LLM_BUDGET_EXCEEDED`）及 Grafana 面板 |
+| 可观测性与合规 | 结构化 JSON 日志（`request_id`/`trace_id`/请求耗时）、W3C `traceparent` 与 `X-Trace-ID`；Prometheus `/metrics` 覆盖 build info、进程启动、任务/告警、快照、审计、调度时间、LLM token/成本/预算等指标；`deploy/monitoring/alerts.yml` 告警规则与 Grafana 面板；**审计导出** `/admin/api/v1/audit-logs/export`（JSON/CSV、PII 脱敏、SHA-256、导出审计）与 `/admin/api/v1/compliance/report` 合规摘要；安全响应头/CSRF/熔断与生产配置 fail-fast |
 | 服务托管兜底 | 平台缺失或受限能力由服务托管 H5/Web 表单、只读看板、问答页、消息中心、审批动作与定时扫描兜底，不改变行业包触发语义与验收结果；企业微信智能表格创建受限时提供模板生成/导入校验/确认接管向导 |
 
 ### 大模型支持与配置（国内外主流）
@@ -190,10 +192,14 @@ ai-industry-saas/
 │   │   ├── backup_runner.py      # 自动租户备份/保留期清理维护循环（多实例全局锁 + 备份失败隔离 + 过期快照清理）
 │   │   ├── scheduler_runner.py   # 生产调度 Worker（通知/自动化/审批超时/漂移巡检 + 全局锁/租约心跳 + 状态/指标）
 │   │   ├── scheduler_queue.py    # 持久调度任务队列（去重入队/租约领取/并发限制/重试退避/死信/历史/手工重跑）
+│   │   ├── runtime_switches.py   # 运行时功能开关覆盖（数据库持久化、缓存刷新、审计与无需重启生效）
+│   │   ├── console_ops.py        # Console 通知渠道健康/失败重放与自动化规则管理服务及页面路由
+│   │   ├── llm_usage.py          # LLM token/成本/月度统计与预算保护计数器
 │   │   ├── platform_credentials.py # 平台凭据运行时解析（tenant 覆盖 global、secret_ref 解析、按租户构造 HTTP adapter）
 │   │   ├── db_backup.py          # 控制面数据库备份（SQLite 在线备份 / PostgreSQL pg_dump）与备份校验
 │   │   ├── compliance_audit.py   # 审计导出（JSON/CSV、PII 脱敏、SHA-256）与合规摘要报告
 │   │   ├── data_classification.py # 字段分级与 PII/敏感文本脱敏工具
+│   │   ├── api/console_ops.py    # 渠道健康/重放与自动化规则管理 API
 │   │   ├── console_lifecycle.py  # Console 租户向导/详情/升级/切换/覆盖层/归档/漂移页面路由
 │   │   ├── console_admin.py      # Console 审计/凭据/任务/Agent 运行/看板问答洞察页面路由与查询服务
 │   │   ├── console_import.py     # Console 初始导入页面路由
@@ -212,21 +218,59 @@ ai-industry-saas/
 │   ├── furn/                     # 家具 FURN（31 表 / 18 角色 / 32 表单 / 27 自动化 / 9 Agent / 11 看板 / 28 防呆）
 │   ├── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
 │   └── mold/                     # 模具 MOLD（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
-├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue）
-├── tests/                        # 782 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移/保留期清理/网关巡检/企微模板向导/业务关停开关/调度队列/生产加固/凭据运行时/账号安全/托管消息审批/合规导出/可观测性/部署清单/集成测试）
+├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue + 0006 runtime_feature_switches）
+├── install.sh                    # 一键安装脚本（本地 SQLite / Docker Compose，生成安全 .env、迁移并启动）
+├── tests/                        # 822 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移/保留期清理/网关巡检/企微模板向导/业务关停开关/调度队列/生产加固/凭据运行时/账号安全/托管消息审批/合规导出/可观测性/部署清单/集成测试）
 ├── docs/                         # 方案 / 行业包 / 详细功能设计 / 运维手册
 ├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
 ├── assets/diagrams/              # README SVG 图：架构设计 / 功能设计 / 请求周期 / 生命周期
 ├── scripts/                      # 发布辅助脚本（校验/迁移守卫/构建期混淆）
 ├── deploy/k8s/                   # K8s 安全部署清单（非 root/只读根文件系统/探针/NetworkPolicy/PDB/HPA/Ingress/Kustomize）
 ├── deploy/monitoring/            # Prometheus 告警规则、Grafana 面板与指标说明
-├── Dockerfile / docker-compose.yml   # 含 api / db / redis（可选共享缓存与分布式限流）
+├── Dockerfile / docker-compose.yml   # API / PostgreSQL 16 / Redis（API_PORT 可配置、安全必填密钥）
 ├── requirements.txt / requirements-dev.txt / pyproject.toml
 ├── .env.example / .gitignore
 └── .github/workflows/ci.yml + release.yml  # 质量/集成/安全扫描/镜像构建与发布流水线
 ```
 
 ## 安装与使用
+
+### 一键安装（推荐）
+
+Linux / macOS / WSL 可执行一条命令完成安装、生成强随机密钥与管理员初始密码、创建虚拟环境、安装依赖、校验迁移、初始化数据库并启动服务：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/erikwang2013/ai-industry-saas/main/install.sh | bash
+```
+
+也可以克隆仓库后执行：
+
+```bash
+git clone https://github.com/erikwang2013/ai-industry-saas.git
+cd ai-industry-saas
+./install.sh
+```
+
+常用选项：
+
+```bash
+./install.sh --docker                  # Docker Compose（PostgreSQL 16 + Redis + API，自动生成生产 .env）
+./install.sh --port 8000 --host 0.0.0.0
+./install.sh --no-start                # 本地只安装并迁移 / Docker 只构建镜像，不启动服务
+./install.sh --foreground              # 本地前台运行（默认后台启动并等待 /healthz）
+./install.sh --dir /opt/ai-industry-saas
+./install.sh --dry-run                 # 只查看安装计划
+./install.sh --help
+```
+
+脚本会：
+
+1. 生成 `.env`（权限 600；强随机 `SECRET_KEY`、`BOOTSTRAP_ADMIN_PASSWORD`、`SNAPSHOT_ENCRYPTION_KEY`；已有 `.env` 不覆盖）
+2. 本地模式创建 `.venv` 并安装 `requirements.txt`（优先 `uv`，其次 Python 3.12 `venv`），执行 `scripts/migration_guard.py check` 与 `alembic upgrade head`
+3. 本地模式后台启动服务并等待 `/healthz`；Docker 模式执行 `docker compose up -d --build`
+4. 打印 Console 地址、管理员账号与初始密码（登录后请立即修改）
+
+本地后台模式停止：`kill $(cat data/server.pid)`；日志：`data/server.log`。Windows 建议使用 WSL2 / Git Bash 执行本地脚本，或安装 Docker Desktop 后在仓库目录执行 `./install.sh --docker`。
 
 ### 1. 环境要求
 
@@ -272,10 +316,10 @@ mkdir -p data
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（782 项：本地未设置 AIIS_TEST_* 时 780 passed + 2 skipped；CI 启动 PostgreSQL 16/Redis 7 后 782 passed）
+# 运行全量测试（822 项：本地未设置 AIIS_TEST_* 时 820 passed + 2 skipped；CI 启动 PostgreSQL 16/Redis 7 后 822 passed；GitHub Actions 手动触发）
 .venv/bin/pytest -q
 
-# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue；SQLite 默认）
+# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue + 0006 runtime_feature_switches；SQLite 默认）
 .venv/bin/alembic upgrade head
 
 # 启动服务（默认 http://127.0.0.1:8000）
@@ -381,6 +425,8 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   - 账号与用户管理：`POST /admin/api/v1/auth/change-password`、`GET /admin/api/v1/auth/sessions`、`POST /admin/api/v1/auth/revoke-sessions`、`GET/POST /admin/api/v1/console-users`、`PUT/DELETE /admin/api/v1/console-users/{id}`（仅平台管理员，含最后管理员/自停用保护与审计；Console 页面 `/console/account`、`/console/users`）
   - 调度任务队列：`GET /admin/api/v1/scheduler-tasks`（筛选/分页）、`POST /admin/api/v1/scheduler-tasks/{task_id}/retry`（仅平台管理员，记录审计）
   - 审计导出与合规报告：`GET /admin/api/v1/audit-logs/export`（`format=json|csv`、租户/日期/action/result/limit 过滤、PII 脱敏、sha256）、`GET /admin/api/v1/compliance/report`
+  - 运行时功能开关：`GET /admin/api/v1/feature-switches`、`PUT/DELETE /admin/api/v1/feature-switches/{key}`（平台管理员，运行时覆盖并写审计，无需重启；Console `/console/switches`）
+  - 渠道健康/失败重放与自动化规则：`GET /admin/api/v1/tenants/{id}/notification-channels/health`、`GET /admin/api/v1/tenants/{id}/notification-outbox`、`POST /admin/api/v1/tenants/{id}/notification-outbox/{record_id}/replay`、`POST .../notification-outbox/replay-failed`、`GET /admin/api/v1/tenants/{id}/automations`、`PUT .../automations/{rule_code}`（Console `/console/channels`、`/console/automations`）
   - 大模型配置：`GET/PUT /admin/api/v1/llm-config`、`GET /admin/api/v1/llm-config/providers`（平台管理员；Key 仅返回掩码/`env:` 引用）
   - 初始导入：`GET /admin/api/v1/tenants/{id}/import/template/{entity}`、`POST .../import/dry-run`、`POST .../import`
   - 企业微信模板导入向导：`GET /admin/api/v1/tenants/{id}/wecom-template`、`GET .../wecom-template/export`、`POST .../wecom-template/validate`、`POST .../wecom-template/takeover`（Console 页面 `/console/tenants/{id}/wecom-template`）
@@ -399,6 +445,8 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   .venv/bin/python -m app.cli scheduler retry <task_id>
   .venv/bin/python -m app.cli db backup --output /backup/runtime.dump
   .venv/bin/python -m app.cli db verify --input /backup/runtime.dump
+  .venv/bin/python -m app.cli db backups --dir /backup
+  .venv/bin/python -m app.cli db restore --input /backup/runtime.dump --target-url sqlite:///./data/restored.db --confirm-restore
   .venv/bin/python -m app.cli tenant list
   .venv/bin/python -m app.cli tenant backup <tenant_id>
   .venv/bin/python -m app.cli tenant verify-backup <snapshot_id>
@@ -423,8 +471,9 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 - 通知真实通道（可选，默认关闭走模拟）：`SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME`、`SMTP_PASSWORD_REF`、`SMTP_FROM`、`SMTP_STARTTLS`、`SMTP_USE_SSL`、`SMTP_TIMEOUT_SECONDS`、`SMS_API_URL`、`SMS_API_KEY_REF`、`SMS_SENDER`。
 - 安全与缓存相关开关（可选）：`REDIS_URL`（留空使用进程内缓存/限流）、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_REQUESTS`、`RATE_LIMIT_WINDOW_SECONDS`、`RATE_LIMIT_AUTH_REQUESTS`、`RATE_LIMIT_AUTH_WINDOW_SECONDS`、`API_ENCRYPTION_ENABLED`、`API_ENCRYPTION_KEY`（AES-256-GCM 载荷加密）、`SNAPSHOT_ENCRYPTION_KEY`（备份快照落盘加密）、`CALLBACK_MAX_SKEW_SECONDS`、`PLATFORM_RATE_LIMIT_RPS`、`PLATFORM_RATE_LIMIT_BURST`、`PLATFORM_CIRCUIT_BREAKER_THRESHOLD`（默认 `5`）、`PLATFORM_CIRCUIT_BREAKER_RECOVERY_SECONDS`（默认 `30`）；平台 HTTP 网关在令牌桶/指数退避重试之外增加熔断（打开时返回 `PLATFORM_CIRCUIT_OPEN`，HTTP 503 + `Retry-After`）。
 - 自动备份与恢复：`BACKUP_ENABLED`（默认 `true`）、`BACKUP_INTERVAL_SECONDS`（默认 `86400`，≤0 关闭）、`BACKUP_RETENTION_DAYS`（默认 `30`，自动租户备份过期清理，0 永久保留）、`SNAPSHOT_DIR`（默认 `data/snapshots`，Docker Compose 挂载 `api_data:/app/data` 持久化）。恢复执行 `restore` 前会自动生成当前状态的 pre-restore 快照（返回 `pre_restore_snapshot_id`）；也可用 `tenant backup-all` / `tenant prune-snapshots` 手动批量备份与清理；生产环境未配置 `SNAPSHOT_ENCRYPTION_KEY` 时启动会记录告警日志。
+- 大模型成本治理：`LLM_MONTHLY_TOKEN_BUDGET`（默认 `0` 不限制）、`LLM_MONTHLY_COST_BUDGET_USD`（默认 `0.0` 不限制）；月度 token/成本按进程内 UTC 月份统计，超限返回 `LLM_BUDGET_EXCEEDED`（当前为进程级内存计数，后续迁移 Redis/DB）。
 - 大模型相关开关：`LLM_PROVIDER`、`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`（或各供应商环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`）、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_RETRIES`、`LLM_API_VERSION`（Azure 默认 `2024-10-21`）、`LLM_CONFIG_KEY`（控制台密钥加密材料，缺省回退 `API_ENCRYPTION_KEY`/`SECRET_KEY`）；管理后台 `/console/llm` 保存的配置优先于以上环境变量。
-- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器与 HTTP 网关真实巡检（核心/可选分节容错与按需 records）、P7-ADP-06 企业微信模板导入向导、控制面保留期清理、业务关停开关、生产调度 Worker/租约心跳/CLI、平台凭据运行时解析、控制面 DB 备份 CLI/校验、Console 账号安全与用户管理 API/页面、持久调度任务队列（0005）、审计导出与 PII 脱敏/合规报告、生产配置 fail-fast/非 root 镜像/Redis 鉴权与持久化、JSON 结构化日志/traceparent/请求耗时指标、平台网关熔断、控制面自动备份、K8s 部署清单/迁移守卫/CI 安全扫描/SBOM/发布流水线、托管消息中心/通知偏好/托管审批 API、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护/CSRF Origin/安全响应头/密钥 fail-closed）与 22 个国内外主流大模型适配及 Console 配置（782 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。生产化与商业化后续任务（P9-A/B/C）见 dev 分支 `docs/开发任务规划.md` 第 11 节。
+- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器与 HTTP 网关真实巡检（核心/可选分节容错与按需 records）、P7-ADP-06 企业微信模板导入向导、控制面保留期清理、业务关停开关、生产调度 Worker/租约心跳/CLI、平台凭据运行时解析、控制面 DB 备份 CLI/校验、Console 账号安全与用户管理 API/页面、持久调度任务队列（0005）、运行时功能开关覆盖（0006）、通知渠道健康/失败重放与自动化规则管理、控制面 DB 恢复自动化与备份目录、LLM token/成本指标与月度预算保护、审计导出与 PII 脱敏/合规报告、生产配置 fail-fast/非 root 镜像/Redis 鉴权与持久化、JSON 结构化日志/traceparent/请求耗时指标、平台网关熔断、控制面自动备份、K8s 部署清单/迁移守卫/CI 安全扫描/SBOM/发布流水线、一键安装脚本 install.sh（本地/Docker）、托管消息中心/通知偏好/托管审批 API、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护/CSRF Origin/安全响应头/密钥 fail-closed）与 22 个国内外主流大模型适配及 Console 配置（822 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。生产化与商业化后续任务（P9-A/B/C）见 dev 分支 `docs/开发任务规划.md` 第 11 节。
 
 ## 项目宠物 · 垒垒（Leilei）
 

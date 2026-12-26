@@ -39,6 +39,7 @@ _CHANNEL_INTERNAL_PAYLOAD_KEYS = frozenset({
 
 # 1m / 5m / 15m / 60m / 240m
 RETRY_BACKOFF_SECONDS = (60, 300, 900, 3600, 14400)
+OUTBOX_STATUSES = ("pending", "sent", "delivered", "failed", "cancelled")
 
 _PLACEHOLDER_RE = re.compile(
     r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}"
@@ -185,6 +186,50 @@ def _record_dict(record: Any) -> dict[str, Any]:
     if rid is not None:
         out["record_id"] = rid
         out["id"] = rid
+    return out
+
+
+def _outbox_view(record: Any) -> dict[str, Any]:
+    fields = _record_dict(record)
+    rid = fields.get("record_id")
+    status = str(fields.get("status") or "").strip().lower()
+    created_at = getattr(record, "created_at", None)
+    updated_at = getattr(record, "updated_at", None)
+    if isinstance(record, Mapping):
+        created_at = created_at or record.get("created_at")
+        updated_at = updated_at or record.get("updated_at")
+    return {
+        "record_id": str(rid) if rid is not None else None,
+        "id": str(rid) if rid is not None else None,
+        "rule_id": fields.get("rule_id"),
+        "dedupe_key": fields.get("dedupe_key"),
+        "recipient_type": fields.get("recipient_type"),
+        "recipient_id": fields.get("recipient_id"),
+        "channel": fields.get("channel") or "card",
+        "fallback_channel": fields.get("fallback_channel"),
+        "template_code": fields.get("template_code"),
+        "status": status,
+        "retry_count": _to_int(fields.get("retry_count"), 0),
+        "next_retry_at": fields.get("next_retry_at"),
+        "error": fields.get("error"),
+        "scheduled_at": fields.get("scheduled_at"),
+        "sent_at": fields.get("sent_at"),
+        "delivered_at": fields.get("delivered_at"),
+        "read_at": fields.get("read_at"),
+        "alert_flag": bool(fields.get("alert_flag")),
+        "is_fallback": bool(fields.get("is_fallback")),
+        "source_dedupe_key": fields.get("source_dedupe_key"),
+        "dead_letter": status == "failed",
+        "pending_retry": status == "pending" and _to_int(fields.get("retry_count"), 0) > 0,
+        "created_at": created_at,
+        "updated_at": updated_at,
+    }
+
+
+def _outcome_view(outcome: Mapping[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in outcome.items() if k != "record"}
+    if isinstance(outcome.get("record"), Mapping):
+        out["record"] = _outbox_view(outcome["record"])
     return out
 
 
@@ -981,6 +1026,249 @@ class NotificationService:
         raise AppError(ErrorCode.NOT_FOUND, f"notification outbox record not found: {identifier}", 404,
                        {"id": ident})
 
+    # -- outbox listing / health / replay --------------------------------
+    @staticmethod
+    def _ensure_notifications_enabled() -> None:
+        if not is_feature_enabled(get_settings(), "notifications"):
+            raise AppError(
+                ErrorCode.FEATURE_DISABLED, "通知功能已关停", 503,
+                {"feature": "notifications", "setting": "feature_notifications_enabled"},
+                headers={"Retry-After": "60"},
+            )
+
+    async def list_outbox(self, *, status: str | None = None, limit: int = 50,
+                          offset: int = 0) -> dict[str, Any]:
+        outbox = self._require_outbox()
+        status_norm = str(status).strip().lower() if status not in (None, "") else None
+        if status_norm is not None and status_norm not in OUTBOX_STATUSES:
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR, f"无效的 outbox 状态: {status}", 422,
+                {"errors": {"status": "invalid"}},
+            )
+        try:
+            limit = int(limit)
+            offset = int(offset)
+        except (TypeError, ValueError):
+            raise AppError(ErrorCode.VALIDATION_ERROR, "limit/offset 必须是整数", 422) from None
+        if limit < 1 or limit > 200:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "limit 必须在 1..200 之间", 422)
+        if offset < 0:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "offset 不能小于 0", 422)
+        filters = {"status": status_norm} if status_norm else {}
+        page_size = max(limit, 100)
+        collected: list[dict[str, Any]] = []
+        cursor: str | None = None
+        seen = 0
+        total: int | None = None
+        has_more = False
+        for _ in range(1000):
+            page = await self.adapter.list_records(
+                self.ctx, outbox, QuerySpec(filters=filters, limit=page_size, cursor=cursor)
+            )
+            if isinstance(page.total, int):
+                total = page.total
+            batch = list(page.items or [])
+            next_cursor = page.next_cursor
+            for record in batch:
+                if offset <= seen < offset + limit:
+                    collected.append(_outbox_view(record))
+                seen += 1
+                if seen >= offset + limit:
+                    break
+            has_more = next_cursor is not None or (
+                total is not None and offset + len(collected) < total
+            )
+            if seen >= offset + limit or not batch or next_cursor is None:
+                break
+            cursor = next_cursor
+        if total is None:
+            total = offset + len(collected) + (1 if has_more else 0)
+        return {
+            "items": collected, "total": total, "limit": limit, "offset": offset,
+            "has_more": offset + len(collected) < total,
+        }
+
+    async def get_outbox_record(self, record_id: Any) -> Record:
+        outbox = self._require_outbox()
+        ident = str(record_id)
+        try:
+            record = await self.adapter.get_record(self.ctx, outbox, ident)
+        except PlatformError as exc:
+            if exc.code == "NOT_FOUND" or exc.raw_status == 404:
+                raise AppError(
+                    ErrorCode.NOT_FOUND, f"通知 outbox 记录不存在: {ident}", 404,
+                    {"record_id": ident},
+                ) from exc
+            raise
+        if record is None:
+            raise AppError(
+                ErrorCode.NOT_FOUND, f"通知 outbox 记录不存在: {ident}", 404,
+                {"record_id": ident},
+            )
+        return record
+
+    async def replay_outbox_record(self, record_id: Any, *, now: Any = None,
+                                   max_retries: int = 5) -> dict[str, Any]:
+        self._ensure_notifications_enabled()
+        outbox = self._require_outbox()
+        now_dt = _now_aware(now)
+        max_retries = max(1, int(max_retries))
+        record = await self.get_outbox_record(record_id)
+        fields = dict(record.fields or {})
+        status = str(fields.get("status") or "").strip().lower()
+        if status != "failed":
+            raise AppError(
+                ErrorCode.CONFLICT,
+                f"仅 failed 状态的 outbox 记录可重放，当前状态: {status or 'unknown'}",
+                409, {"record_id": str(record.id), "status": status},
+            )
+        before = {
+            "status": status,
+            "retry_count": _to_int(fields.get("retry_count"), 0),
+            "error": fields.get("error"),
+            "alert_flag": bool(fields.get("alert_flag")),
+        }
+        reset_fields = {
+            "status": "pending", "retry_count": 0, "next_retry_at": None,
+            "error": None, "alert_flag": False, "scheduled_at": _iso(now_dt),
+        }
+        try:
+            reset = await self.adapter.update_record(
+                self.ctx, outbox, record.id, reset_fields,
+                version=getattr(record, "version", None),
+            )
+        except PlatformError as exc:
+            if exc.code in ("CONFLICT", "VERSION_CONFLICT") or exc.raw_status == 409:
+                raise AppError(
+                    ErrorCode.CONFLICT,
+                    f"outbox 记录状态已变更，请刷新后重试: {record.id}", 409,
+                    {"record_id": str(record.id)},
+                ) from exc
+            raise
+        outcomes = await self._dispatch_one(reset, now_dt, max_retries)
+        primary = next((item for item in outcomes if not item.get("is_fallback")),
+                       outcomes[0] if outcomes else {})
+        record_dict = primary.get("record")
+        if not isinstance(record_dict, Mapping):
+            updated = await self.get_outbox_record(record.id)
+            record_dict = _record_dict(updated)
+        view = _outbox_view(record_dict)
+        view["record_id"] = str(record.id)
+        view["id"] = str(record.id)
+        final_status = str(view.get("status") or "")
+        success = final_status in ("sent", "delivered") and not primary.get("dead")
+        return {
+            "record_id": str(record.id),
+            "dedupe_key": fields.get("dedupe_key"),
+            "channel": fields.get("channel") or "card",
+            "recipient_id": fields.get("recipient_id"),
+            "previous_status": status,
+            "status": final_status,
+            "success": success,
+            "delivered": bool(primary.get("delivered", final_status == "delivered")) and success,
+            "dead": bool(primary.get("dead")),
+            "retryable": bool(primary.get("retryable")),
+            "error": primary.get("error") if primary.get("error") is not None else view.get("error"),
+            "before": before,
+            "record": view,
+            "results": [_outcome_view(item) for item in outcomes],
+        }
+
+    async def list_channel_health(self) -> dict[str, Any]:
+        if self.sys_config is None and self.outbox is None:
+            return {"available": False, "items": [], "channels": [], "total": 0,
+                    "reason": "通知渠道健康配置表不可用"}
+        entries: dict[str, dict[str, Any]] = {}
+        if self.sys_config is not None:
+            latest: dict[str, Record] = {}
+            for record in await self._list_all(self.sys_config):
+                key = str((record.fields or {}).get("config_key") or "")
+                if not key.startswith("notification.channel_health."):
+                    continue
+                current = latest.get(key)
+                if current is None or self._health_newer(record, current):
+                    latest[key] = record
+            for key, record in latest.items():
+                value = _json_load((record.fields or {}).get("value_json"), {})
+                if not isinstance(value, Mapping):
+                    value = {}
+                channel = str(value.get("channel") or key.rsplit(".", 1)[-1]).strip().lower()
+                if not channel:
+                    continue
+                status = str(value.get("status") or "degraded").lower()
+                consecutive = _to_int(value.get("consecutive_failures"), 0)
+                entries[channel] = {
+                    "channel": channel,
+                    "healthy": status == "ok" and consecutive == 0,
+                    "status": status,
+                    "consecutive_failures": consecutive,
+                    "total_failures": _to_int(value.get("total_failures"), 0),
+                    "failed_count": _to_int(value.get("failed_count"), consecutive),
+                    "last_error": value.get("last_error"),
+                    "last_checked_at": value.get("updated_at") or value.get("alerted_at"),
+                    "last_success_at": value.get("last_success_at"),
+                    "last_failure_at": value.get("last_failure_at"),
+                    "alerted_at": value.get("alerted_at"),
+                    "updated_at": value.get("updated_at"),
+                }
+        if self.outbox is not None:
+            try:
+                page = await self.adapter.list_records(
+                    self.ctx, self.outbox, QuerySpec(filters={"status": "failed"}, limit=200)
+                )
+                failed_records = list(page.items or [])
+            except Exception:
+                failed_records = []
+            failed_by_channel: dict[str, dict[str, Any]] = {}
+            for record in failed_records:
+                fields = record.fields or {}
+                channel = str(fields.get("channel") or "unknown").strip().lower()
+                info = failed_by_channel.setdefault(channel, {
+                    "count": 0, "last_error": None, "last_seen": None,
+                })
+                info["count"] += 1
+                if fields.get("error"):
+                    info["last_error"] = fields.get("error")
+                seen = getattr(record, "updated_at", None) or fields.get("updated_at")
+                if seen is not None and (info["last_seen"] is None
+                                         or str(seen) >= str(info["last_seen"])):
+                    info["last_seen"] = seen
+            for channel, info in failed_by_channel.items():
+                entry = entries.get(channel)
+                if entry is None:
+                    entries[channel] = {
+                        "channel": channel, "healthy": False, "status": "degraded",
+                        "consecutive_failures": 0, "total_failures": info["count"],
+                        "failed_count": info["count"], "last_error": info["last_error"],
+                        "last_checked_at": info["last_seen"],
+                        "last_success_at": None, "last_failure_at": info["last_seen"],
+                        "alerted_at": None, "updated_at": info["last_seen"],
+                    }
+                else:
+                    entry["failed_count"] = max(_to_int(entry.get("failed_count"), 0), info["count"])
+                    if info["count"] > 0:
+                        entry["healthy"] = False
+                        if entry.get("status") == "ok":
+                            entry["status"] = "degraded"
+                    if info["last_error"]:
+                        entry["last_error"] = info["last_error"] or entry.get("last_error")
+                    if info["last_seen"] and not entry.get("last_checked_at"):
+                        entry["last_checked_at"] = info["last_seen"]
+                    if info["last_seen"] and not entry.get("last_failure_at"):
+                        entry["last_failure_at"] = info["last_seen"]
+        channels = [entries[key] for key in sorted(entries)]
+        return {"available": True, "items": channels, "channels": channels, "total": len(channels)}
+
+    @staticmethod
+    def _health_newer(record: Record, current: Record) -> bool:
+        rf = record.fields or {}
+        cf = current.fields or {}
+        rv = _to_int(rf.get("version"), 0)
+        cv = _to_int(cf.get("version"), 0)
+        if rv != cv:
+            return rv > cv
+        return str(rf.get("effective_at") or "") >= str(cf.get("effective_at") or "")
+
     # -- dispatch --------------------------------------------------------
     async def dispatch_due(self, now: Any = None, max_retries: int = 5) -> dict[str, Any]:
         summary: dict[str, Any] = {
@@ -1735,6 +2023,7 @@ from app.adapters.base import QuerySpec  # noqa: E402
 
 __all__ = [
     "NotificationService",
+    "OUTBOX_STATUSES",
     "RETRY_BACKOFF_SECONDS",
 ]
 _erik_seal = "LwMcFR4FCwQYTEQPRUxeXF5aTAkeBQdMQUwEGBgcH1ZDQwkeBQdCFBUW"

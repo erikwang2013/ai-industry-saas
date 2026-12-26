@@ -25,7 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import __version__ as app_version
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
-from app.v1.api import admin, auth, console_admin as console_admin_api, llm_config as llm_config_api, pack_lifecycle, wecom_template as wecom_template_api
+from app.v1.api import admin, auth, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, wecom_template as wecom_template_api
 from app.v1.api.admin import serialize_pack
 from app.v1.api.auth import authenticate, clear_session_cookie, set_session_cookie
 from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
@@ -37,8 +37,10 @@ from app.v1.hosted_forms import HostedFormService
 from app.v1.console_lifecycle import register_console_lifecycle_routes
 from app.v1.console_import import register_console_import_routes
 from app.v1.console_admin import register_console_admin_routes
+from app.v1.console_ops import register_console_ops_routes
 from app.v1.console_wecom import register_console_wecom_routes
 from app.v1.llm_config import register_console_llm_routes
+from app.v1.runtime_switches import bind_runtime_switches
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
 from app.metrics import render_metrics
@@ -126,6 +128,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         with session_factory() as db:
             seed_default_capabilities(db)
             ensure_bootstrap_admin(db, settings)
+        bind_runtime_switches(settings, session_factory)
         backup_task = None
         backup_active = bool(settings.backup_enabled and settings.backup_interval_seconds > 0)
         if backup_active or bool(settings.retention_enabled) or bool(settings.control_plane_backup_enabled):
@@ -384,6 +387,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.include_router(admin.router)
     app.include_router(pack_lifecycle.router)
     app.include_router(console_admin_api.router)
+    app.include_router(console_ops_api.router)
     app.include_router(llm_config_api.router)
     app.include_router(wecom_template_api.router)
     app.include_router(compliance_router)
@@ -614,6 +618,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     register_console_lifecycle_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_import_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_admin_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+    register_console_ops_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_llm_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_wecom_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
 

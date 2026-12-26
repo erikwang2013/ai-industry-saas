@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, StrictBool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,9 +16,10 @@ from app.security import (
     hash_password, reset_failed_login, revoke_sessions, validate_password_strength,
 )
 from app.v1.api.auth import serialize_user
-from app.v1.api.deps import get_current_user, get_db, require_roles
+from app.v1.api.deps import get_current_user, get_db, get_settings_from_app, require_roles
 from app.v1.api.utils import api_ok, get_request_id
 from app.v1.console_admin import ConsoleAdminService
+from app.v1.runtime_switches import RuntimeSwitchService
 from app.v1.tenants import USERNAME_RE
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["console-admin"])
@@ -26,6 +27,13 @@ router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["console-admin"])
 
 def _service(request: Request, db: Session) -> ConsoleAdminService:
     return ConsoleAdminService(db, adapter_factory=getattr(request.app.state, "adapter_factory", None))
+
+
+def _runtime_switch_service(request: Request, db: Session) -> RuntimeSwitchService:
+    return RuntimeSwitchService(
+        db, get_settings_from_app(request),
+        session_factory=getattr(request.app.state, "session_factory", None),
+    )
 
 
 class CredentialCreateRequest(BaseModel):
@@ -41,6 +49,13 @@ class CredentialUpdateRequest(BaseModel):
     secret_ref: str | None = None
     scope: dict | None = None
     status: str | None = None
+
+
+class FeatureSwitchUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: StrictBool
+    reason: str | None = None
 
 
 @router.get("/audit-logs")
@@ -119,6 +134,43 @@ def delete_credential(
 ):
     data = _service(request, db).delete_credential(
         credential_id, user, request_id=get_request_id(request),
+    )
+    return api_ok(request, data)
+
+
+@router.get("/feature-switches")
+def list_feature_switches(
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    data = _runtime_switch_service(request, db).list_status()
+    return api_ok(request, data)
+
+
+@router.put("/feature-switches/{key}")
+def update_feature_switch(
+    key: str,
+    request: Request,
+    body: FeatureSwitchUpdateRequest,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    data = _runtime_switch_service(request, db).set_override(
+        key, body.enabled, body.reason, user, request_id=get_request_id(request),
+    )
+    return api_ok(request, data)
+
+
+@router.delete("/feature-switches/{key}")
+def reset_feature_switch(
+    key: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    data = _runtime_switch_service(request, db).clear_override(
+        key, user, request_id=get_request_id(request),
     )
     return api_ok(request, data)
 

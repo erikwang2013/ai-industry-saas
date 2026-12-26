@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     llm_config_key: str = ""
     llm_price_input_per_mtok: float | None = None
     llm_price_output_per_mtok: float | None = None
+    # Monthly LLM budget protection (process-local counters; 0 disables).
+    llm_monthly_token_budget: int = 0
+    llm_monthly_cost_budget_usd: float = 0.0
 
     # Platform app credentials are stored as secret references, never plaintext in logs.
     dingtalk_app_key_ref: str = "env:DINGTALK_APP_KEY"
