@@ -29,8 +29,8 @@
   └─ 工具网关 S1-S10 / 通知与审批框架 / 看板与 AI 问答框架 / 技术保障 T1-T18 / 安全合规 SEC1-SEC19
         │ 加载行业包（manifest / 版本 / 校验和 / 签名）
 行业包（可插拔，首批 7 个）
-  ├─ 01 模具 MOLD    ├─ 02 纺织 TEXT    ├─ 03 3C CONS
-  ├─ 04 充电器 CHGR  ├─ 05 照明灯具 LIGHT  ├─ 06 家具 FURN  └─ 07 设计 DSGN
+  ├─ 01 纺织 TEXT    ├─ 02 3C CONS      ├─ 03 充电器 CHGR
+  ├─ 04 照明灯具 LIGHT  ├─ 05 家具 FURN   ├─ 06 设计 DSGN  └─ 07 模具 MOLD
   └─ 每包：表字段字典 D 系列 / 状态机 / 角色 R 系列 / 表单 F 系列 / 自动化 A 系列 / Agent G 系列 / 看板 DB 系列 / 防呆 PY 系列
         │ 同一接口契约 S9
 平台适配层
@@ -41,7 +41,7 @@
    控制面：服务运行态库（PostgreSQL 16 / 单机 SQLite；B1/B4/B5/B6/B18/B20 等）
 ```
 
-**技术栈**：Python 3.12 单体服务（FastAPI + httpx + pydantic v2 + SQLAlchemy/Alembic + APScheduler/系统 cron），管理后台 Console 用 Jinja2 + HTMX 由服务托管；业务数据（数据面）沉淀在平台 AI 表格，服务侧仅保留控制面运行态库（PostgreSQL 16，单机/开发可用 SQLite）；按"通用底座 / 行业包定义 / 平台适配器（钉钉、企业微信、飞书）/ LLM / 调度"拆分模块，后续可按模块替换为 Go/Rust。
+**技术栈**：Python 3.12 单体服务（FastAPI + httpx + pydantic v2 + SQLAlchemy/Alembic + APScheduler/系统 cron），管理后台 Console 用 Jinja2 + HTMX 由服务托管；业务数据（数据面）沉淀在平台 AI 表格，服务侧仅保留控制面运行态库（PostgreSQL 16，单机/开发可用 SQLite；控制面物理表统一使用 `erik_` 前缀，如 `erik_tenants`、`erik_pack_snapshot`、`erik_llm_config`，由 Alembic 0004 迁移重命名）；按"通用底座 / 行业包定义 / 平台适配器（钉钉、企业微信、飞书）/ LLM / 调度"拆分模块，后续可按模块替换为 Go/Rust。
 
 **实施原则**：先底座后行业包；统一底座与行业包定义单一来源；声明式行业包（不绕过安全与审计）；平台原生优先、缺失兜底；参数可配置；全程留痕；安全左移；租户单一行业绑定（初始化选一次，切换受控）。
 
@@ -53,13 +53,13 @@
 
 | 编号 | 行业包 | 包标识 | 主对象（主线键） | 文档 |
 |------|--------|--------|------------------|------|
-| 01 | 模具 | MOLD | 模号（mold_no） | [`docs/行业包/01-模具行业包.md`](docs/行业包/01-模具行业包.md) |
-| 02 | 纺织 | TEXT | 布号/订单号（fabric_no/order_no） | [`docs/行业包/02-纺织行业包.md`](docs/行业包/02-纺织行业包.md) |
-| 03 | 3C | CONS | 工单号（work_order_no） | [`docs/行业包/03-3C行业包.md`](docs/行业包/03-3C行业包.md) |
-| 04 | 充电器 | CHGR | 批次号（batch_no）/订单号 | [`docs/行业包/04-充电器行业包.md`](docs/行业包/04-充电器行业包.md) |
-| 05 | 照明灯具 | LIGHT | 订单号（order_no）/产品型号 | [`docs/行业包/05-照明灯具行业包.md`](docs/行业包/05-照明灯具行业包.md) |
-| 06 | 家具 | FURN | 订单号（order_no） | [`docs/行业包/06-家具行业包.md`](docs/行业包/06-家具行业包.md) |
-| 07 | 设计 | DSGN | 项目号（project_no） | [`docs/行业包/07-设计行业包.md`](docs/行业包/07-设计行业包.md) |
+| 01 | 纺织 | TEXT | 布号/订单号（fabric_no/order_no） | [`docs/行业包/02-纺织行业包.md`](docs/行业包/02-纺织行业包.md) |
+| 02 | 3C | CONS | 工单号（work_order_no） | [`docs/行业包/03-3C行业包.md`](docs/行业包/03-3C行业包.md) |
+| 03 | 充电器 | CHGR | 批次号（batch_no）/订单号 | [`docs/行业包/04-充电器行业包.md`](docs/行业包/04-充电器行业包.md) |
+| 04 | 照明灯具 | LIGHT | 订单号（order_no）/产品型号 | [`docs/行业包/05-照明灯具行业包.md`](docs/行业包/05-照明灯具行业包.md) |
+| 05 | 家具 | FURN | 订单号（order_no） | [`docs/行业包/06-家具行业包.md`](docs/行业包/06-家具行业包.md) |
+| 06 | 设计 | DSGN | 项目号（project_no） | [`docs/行业包/07-设计行业包.md`](docs/行业包/07-设计行业包.md) |
+| 07 | 模具 | MOLD | 模号（mold_no） | [`docs/行业包/01-模具行业包.md`](docs/行业包/01-模具行业包.md) |
 
 每个行业包均按同一详略模板给出：行业定位、端到端流程与状态机、数据表字典（D 系列，通用支撑映射 B 表）、角色与入口（R 系列）、表单与卡片（F 系列）、自动化触发（A 系列）、AI Agents（G 系列）、看板与 AI 问答（DB 系列）、编码规则/字典/样例数据、防呆规则（PY 系列）、初始化套用与验收清单、行业默认参数与决策、专属二期扩展、仓库落地差异。
 
@@ -118,13 +118,13 @@
 
 首批覆盖 7 个行业包，每个行业包可独立启用：
 
-1. **模具**：注塑/压铸/冲压/吹塑等模具制造，模号主线，设计-采购-加工-外发-交付全流程
-2. **纺织**：织造/印染/后整理，布号/订单主线，打样-采购-织造-印染-验布-出货
-3. **3C**：消费电子/配件/智能硬件制造，工单主线，NPI-BOM-采购-IQC-SMT/组装-测试-出货-ECN/追溯
-4. **充电器**：电源适配器/充电器/快充/无线充，批次主线，规格评审-采购-IQC-组装-老化安规-出货-认证追溯
-5. **照明灯具**：LED 灯具/商业/户外/家居照明，订单主线，设计选型-采购-组装-老化光电测试-出货-工程安装
-6. **家具**：定制/板式/实木/软体家具，订单主线，量尺-拆单-开料封边打孔-涂装组装-包装-配送安装
-7. **设计**：品牌/平面/工业/空间/UI 设计服务，项目主线，商机提案-合同-立项-设计评审-交付验收-回款
+1. **纺织**：织造/印染/后整理，布号/订单主线，打样-采购-织造-印染-验布-出货
+2. **3C**：消费电子/配件/智能硬件制造，工单主线，NPI-BOM-采购-IQC-SMT/组装-测试-出货-ECN/追溯
+3. **充电器**：电源适配器/充电器/快充/无线充，批次主线，规格评审-采购-IQC-组装-老化安规-出货-认证追溯
+4. **照明灯具**：LED 灯具/商业/户外/家居照明，订单主线，设计选型-采购-组装-老化光电测试-出货-工程安装
+5. **家具**：定制/板式/实木/软体家具，订单主线，量尺-拆单-开料封边打孔-涂装组装-包装-配送安装
+6. **设计**：品牌/平面/工业/空间/UI 设计服务，项目主线，商机提案-合同-立项-设计评审-交付验收-回款
+7. **模具**：注塑/压铸/冲压/吹塑等模具制造，模号主线，设计-采购-加工-外发-交付全流程
 
 后续可按行业包规范扩展更多行业（如五金、包装、医疗器械、服装等）。
 
@@ -184,6 +184,7 @@ ai-industry-saas/
 │   │   ├── tenants.py            # 租户服务
 │   │   ├── hosted_forms.py       # 服务托管表单/看板/问答页（含看板 60s 缓存、单飞防击穿、TTL 抖动、可选 Redis 与数据范围过滤）
 │   │   ├── llm_config.py         # 大模型配置服务：加密存储/掩码/优先级解析/Console `/console/llm` 路由
+│   │   ├── backup_runner.py      # 自动租户备份循环（定时导出全部租户 + 清理过期快照）
 │   │   ├── console_lifecycle.py  # Console 租户向导/详情/升级/切换/覆盖层/归档/漂移页面路由
 │   │   ├── console_admin.py      # Console 审计/凭据/任务/Agent 运行/看板问答洞察页面路由与查询服务
 │   │   ├── console_import.py     # Console 初始导入页面路由
@@ -197,8 +198,8 @@ ai-industry-saas/
 │   ├── light/                    # 照明灯具 LIGHT（29 表 / 17 角色 / 30 表单 / 26 自动化 / 9 Agent / 10 看板 / 28 防呆）
 │   ├── furn/                     # 家具 FURN（31 表 / 18 角色 / 32 表单 / 27 自动化 / 9 Agent / 11 看板 / 28 防呆）
 │   └── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
-├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config）
-├── tests/                        # 565 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移）
+├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀）
+├── tests/                        # 569 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移）
 ├── docs/                         # 方案 / 行业包 / 详细功能设计 / 运维手册
 ├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
 ├── assets/diagrams/              # README SVG 图：架构设计 / 功能设计 / 请求周期 / 生命周期
@@ -254,10 +255,10 @@ mkdir -p data
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（应为 565 passed）
+# 运行全量测试（应为 569 passed）
 .venv/bin/pytest -q
 
-# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config；SQLite 默认）
+# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀；SQLite 默认）
 .venv/bin/alembic upgrade head
 
 # 启动服务（默认 http://127.0.0.1:8000）
@@ -381,8 +382,9 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 - `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试，支持 `update_field`/`update_table`、内存网关 `inspect_assets`；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
 - 通知真实通道（可选，默认关闭走模拟）：`SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME`、`SMTP_PASSWORD_REF`、`SMTP_FROM`、`SMTP_STARTTLS`、`SMTP_USE_SSL`、`SMTP_TIMEOUT_SECONDS`、`SMS_API_URL`、`SMS_API_KEY_REF`、`SMS_SENDER`。
 - 安全与缓存相关开关（可选）：`REDIS_URL`（留空使用进程内缓存/限流）、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_REQUESTS`、`RATE_LIMIT_WINDOW_SECONDS`、`RATE_LIMIT_AUTH_REQUESTS`、`RATE_LIMIT_AUTH_WINDOW_SECONDS`、`API_ENCRYPTION_ENABLED`、`API_ENCRYPTION_KEY`（AES-256-GCM 载荷加密）、`SNAPSHOT_ENCRYPTION_KEY`（备份快照落盘加密）、`CALLBACK_MAX_SKEW_SECONDS`、`PLATFORM_RATE_LIMIT_RPS`、`PLATFORM_RATE_LIMIT_BURST`。
+- 自动备份与恢复：`BACKUP_ENABLED`（默认 `true`）、`BACKUP_INTERVAL_SECONDS`（默认 `86400`，≤0 关闭）、`BACKUP_RETENTION_DAYS`（默认 `30`，自动租户备份过期清理，0 永久保留）、`SNAPSHOT_DIR`（默认 `data/snapshots`，Docker Compose 挂载 `api_data:/app/data` 持久化）。恢复执行 `restore` 前会自动生成当前状态的 pre-restore 快照（返回 `pre_restore_snapshot_id`）；也可用 `tenant backup-all` / `tenant prune-snapshots` 手动批量备份与清理；生产环境未配置 `SNAPSHOT_ENCRYPTION_KEY` 时启动会记录告警日志。
 - 大模型相关开关：`LLM_PROVIDER`、`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`（或各供应商环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`）、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_RETRIES`、`LLM_API_VERSION`（Azure 默认 `2024-10-21`）、`LLM_CONFIG_KEY`（控制台密钥加密材料，缺省回退 `API_ENCRYPTION_KEY`/`SECRET_KEY`）；管理后台 `/console/llm` 保存的配置优先于以上环境变量。
-- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器首增、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护）与 22 个国内外主流大模型适配及 Console 配置（565 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。
+- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器首增、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护）与 22 个国内外主流大模型适配及 Console 配置（569 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。
 
 ## 项目宠物 · 垒垒（Leilei）
 

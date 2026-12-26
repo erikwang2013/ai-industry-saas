@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
-# SPDX-License-Identifier: Apache-2.0
-# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
-# SPDX-License-Identifier: Apache-2.0
 """Build an obfuscated release copy of the ``app`` package.
 
 The source tree stays readable and testable; this script writes a separate

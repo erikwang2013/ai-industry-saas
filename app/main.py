@@ -3,10 +3,11 @@
 """FastAPI application factory, middleware, error handlers and console pages."""
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -81,13 +82,26 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         with session_factory() as db:
             seed_default_capabilities(db)
             ensure_bootstrap_admin(db, settings)
-        yield
+        backup_task = None
+        if settings.backup_enabled and settings.backup_interval_seconds > 0:
+            from app.v1.backup_runner import auto_backup_loop
+            backup_task = asyncio.create_task(auto_backup_loop(_app))
+        if settings.app_env == "production" and not settings.snapshot_encryption_key:
+            logger.warning("SNAPSHOT_ENCRYPTION_KEY is empty; backup snapshots are stored as plaintext JSON")
+        try:
+            yield
+        finally:
+            if backup_task is not None:
+                backup_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await backup_task
 
     app = FastAPI(title=settings.app_name, version=settings.core_version, lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.adapter_factory = adapter_factory
+    app.state.snapshot_dir = settings.snapshot_dir or None
     app.state.validated_pack_dirs = {}
     app.state.metrics = {"http_requests_total": 0, "http_errors_total": 0}
     app.state.rate_limiter = RateLimiter(settings.redis_url)

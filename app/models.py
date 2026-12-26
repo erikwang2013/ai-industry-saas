@@ -23,7 +23,7 @@ class TimestampMixin:
 
 
 class Tenant(TimestampMixin, Base):
-    __tablename__ = "tenants"
+    __tablename__ = "erik_tenants"
     __table_args__ = (
         UniqueConstraint("platform", "platform_tenant_key", name="uq_tenant_platform_key"),
     )
@@ -45,7 +45,7 @@ class Tenant(TimestampMixin, Base):
 
 
 class PackRegistry(TimestampMixin, Base):
-    __tablename__ = "pack_registry"
+    __tablename__ = "erik_pack_registry"
     __table_args__ = (
         UniqueConstraint("pack_id", "version", name="uq_pack_version"),
         Index("idx_pack_status", "status"),
@@ -65,7 +65,7 @@ class PackRegistry(TimestampMixin, Base):
 
 
 class TenantPackBinding(TimestampMixin, Base):
-    __tablename__ = "tenant_pack_binding"
+    __tablename__ = "erik_tenant_pack_binding"
     __table_args__ = (
         Index(
             "uq_binding_active_tenant", "tenant_id", unique=True,
@@ -76,7 +76,7 @@ class TenantPackBinding(TimestampMixin, Base):
     )
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
     pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
     pack_version: Mapped[str] = mapped_column(String(20), nullable=False)
     binding_status: Mapped[str] = mapped_column(String(16), default="installing", nullable=False)
@@ -88,14 +88,14 @@ class TenantPackBinding(TimestampMixin, Base):
 
 
 class PackOperationRecord(TimestampMixin, Base):
-    __tablename__ = "pack_operation_record"
+    __tablename__ = "erik_pack_operation_record"
     __table_args__ = (
         UniqueConstraint("idempotency_key", name="uq_operation_idempotency"),
         Index("idx_operation_tenant_status", "tenant_id", "status"),
     )
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
     op_type: Mapped[str] = mapped_column(String(16), nullable=False)
     from_pack_id: Mapped[Optional[str]] = mapped_column(String(32))
     from_version: Mapped[Optional[str]] = mapped_column(String(20))
@@ -116,7 +116,7 @@ class PackOperationRecord(TimestampMixin, Base):
 
 
 class JobRunState(TimestampMixin, Base):
-    __tablename__ = "job_run_state"
+    __tablename__ = "erik_job_run_state"
     __table_args__ = (
         UniqueConstraint("run_id", name="uq_job_run_id"),
         UniqueConstraint("idempotency_key", name="uq_job_idempotency_key"),
@@ -126,7 +126,7 @@ class JobRunState(TimestampMixin, Base):
     )
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"))
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
     job_key: Mapped[str] = mapped_column(String(128), nullable=False)
     run_id: Mapped[str] = mapped_column(String(64), nullable=False)
     idempotency_key: Mapped[Optional[str]] = mapped_column(String(160))
@@ -143,11 +143,11 @@ class JobRunState(TimestampMixin, Base):
 
 
 class TenantPackOverride(TimestampMixin, Base):
-    __tablename__ = "tenant_pack_override"
+    __tablename__ = "erik_tenant_pack_override"
     __table_args__ = (Index("idx_override_tenant_pack_status", "tenant_id", "pack_id", "status"),)
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
     pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
     override_type: Mapped[str] = mapped_column(String(16), nullable=False)
     target_ref: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -160,14 +160,14 @@ class TenantPackOverride(TimestampMixin, Base):
 
 
 class PackInstalledAsset(TimestampMixin, Base):
-    __tablename__ = "pack_installed_asset"
+    __tablename__ = "erik_pack_installed_asset"
     __table_args__ = (
         UniqueConstraint("tenant_id", "asset_type", "asset_key", name="uq_asset_tenant_type_key"),
         Index("idx_asset_tenant_pack", "tenant_id", "pack_id", "pack_version"),
     )
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
     pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
     pack_version: Mapped[str] = mapped_column(String(20), nullable=False)
     asset_type: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -179,11 +179,11 @@ class PackInstalledAsset(TimestampMixin, Base):
 
 
 class PackSnapshot(Base):
-    __tablename__ = "pack_snapshot"
+    __tablename__ = "erik_pack_snapshot"
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
-    operation_id: Mapped[Optional[int]] = mapped_column(ForeignKey("pack_operation_record.id", ondelete="SET NULL"))
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
+    operation_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_pack_operation_record.id", ondelete="SET NULL"))
     snapshot_type: Mapped[str] = mapped_column(String(24), nullable=False)
     storage_path: Mapped[str] = mapped_column(String(512), nullable=False)
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -194,11 +194,11 @@ class PackSnapshot(Base):
 
 
 class PlatformCredential(TimestampMixin, Base):
-    __tablename__ = "platform_credential"
+    __tablename__ = "erik_platform_credential"
     __table_args__ = (UniqueConstraint("tenant_id", "platform", "credential_key", name="uq_credential_ref"),)
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"))
     platform: Mapped[str] = mapped_column(String(16), nullable=False)
     credential_key: Mapped[str] = mapped_column(String(64), nullable=False)
     secret_ref: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -209,7 +209,7 @@ class PlatformCredential(TimestampMixin, Base):
 class LlmConfig(TimestampMixin, Base):
     """Singleton console-managed LLM endpoint configuration (B14 system params)."""
 
-    __tablename__ = "llm_config"
+    __tablename__ = "erik_llm_config"
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
     provider: Mapped[str] = mapped_column(String(32), default="anthropic", nullable=False)
@@ -225,7 +225,7 @@ class LlmConfig(TimestampMixin, Base):
 
 
 class PlatformCapability(TimestampMixin, Base):
-    __tablename__ = "platform_capability"
+    __tablename__ = "erik_platform_capability"
     __table_args__ = (UniqueConstraint("platform", "capability", name="uq_platform_capability"),)
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
@@ -238,11 +238,11 @@ class PlatformCapability(TimestampMixin, Base):
 
 
 class PackInstalledDefinition(TimestampMixin, Base):
-    __tablename__ = "pack_installed_definition"
+    __tablename__ = "erik_pack_installed_definition"
     __table_args__ = (UniqueConstraint("tenant_id", "def_type", "code", name="uq_installed_definition"),)
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
     pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
     pack_version: Mapped[str] = mapped_column(String(20), nullable=False)
     def_type: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -252,13 +252,13 @@ class PackInstalledDefinition(TimestampMixin, Base):
 
 
 class ConsoleUser(TimestampMixin, Base):
-    __tablename__ = "console_user"
+    __tablename__ = "erik_console_user"
     __table_args__ = (
         Index("uq_console_user_tenant_username", text("coalesce(tenant_id, 0)"), "username", unique=True),
     )
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"))
     username: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -271,10 +271,10 @@ class ConsoleUser(TimestampMixin, Base):
 
 
 class ConsoleSession(Base):
-    __tablename__ = "console_session"
+    __tablename__ = "erik_console_session"
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("console_user.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("erik_console_user.id", ondelete="CASCADE"), nullable=False, index=True)
     token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     ip: Mapped[Optional[str]] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -284,11 +284,11 @@ class ConsoleSession(Base):
 class RuntimeAuditLog(Base):
     """Append-only service-side audit fallback/mirror (B12 lives on platform tables)."""
 
-    __tablename__ = "runtime_audit_log"
+    __tablename__ = "erik_runtime_audit_log"
     __table_args__ = (Index("idx_runtime_audit_obj", "object_type", "object_id"),)
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"))
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
     actor_type: Mapped[str] = mapped_column(String(16), default="human", nullable=False)
     actor_id: Mapped[Optional[str]] = mapped_column(String(128))
     action: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -305,18 +305,18 @@ class RuntimeAuditLog(Base):
 
 
 class PackArchive(TimestampMixin, Base):
-    __tablename__ = "pack_archive"
+    __tablename__ = "erik_pack_archive"
     __table_args__ = (Index("idx_archive_tenant_status", "tenant_id", "status"),)
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
-    binding_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tenant_pack_binding.id", ondelete="SET NULL"))
-    operation_id: Mapped[Optional[int]] = mapped_column(ForeignKey("pack_operation_record.id", ondelete="SET NULL"))
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
+    binding_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenant_pack_binding.id", ondelete="SET NULL"))
+    operation_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_pack_operation_record.id", ondelete="SET NULL"))
     pack_id: Mapped[str] = mapped_column(String(32), nullable=False)
     pack_version: Mapped[str] = mapped_column(String(20), nullable=False)
     archive_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="archived", nullable=False)
-    snapshot_id: Mapped[Optional[int]] = mapped_column(ForeignKey("pack_snapshot.id", ondelete="SET NULL"))
+    snapshot_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_pack_snapshot.id", ondelete="SET NULL"))
     retention_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     requested_by: Mapped[Optional[str]] = mapped_column(String(128))
     first_approver: Mapped[Optional[str]] = mapped_column(String(128))

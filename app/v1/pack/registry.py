@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.constants import PACK_DISPLAY_ORDER
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import PackRegistry, RuntimeAuditLog
@@ -117,7 +118,14 @@ class PackRegistryService:
         query = self.db.query(PackRegistry)
         if status:
             query = query.filter(PackRegistry.status == status)
-        return query.order_by(PackRegistry.pack_id.asc(), PackRegistry.id.desc()).all()
+        rows = query.all()
+        order = {pack_id: idx for idx, pack_id in enumerate(PACK_DISPLAY_ORDER)}
+        # Preserve the configured industry order (MOLD last); unknown packs follow
+        # alphabetically; multiple versions keep newest first.
+        return sorted(
+            rows,
+            key=lambda row: (order.get(row.pack_id, len(order)), row.pack_id, -row.id),
+        )
 
     def get_pack(self, pack_id: str, version: str | None = None, status: str | None = None) -> PackRegistry:
         query = self.db.query(PackRegistry).filter(PackRegistry.pack_id == pack_id)

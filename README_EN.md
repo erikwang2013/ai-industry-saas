@@ -41,7 +41,7 @@ Platform Adapter Layer
    Control plane: service runtime DB (PostgreSQL 16 / single-host SQLite; B1/B4/B5/B6/B18/B20, etc.)
 ```
 
-**Tech stack**: Python 3.12 monolith (FastAPI + httpx + pydantic v2 + SQLAlchemy/Alembic + APScheduler/system cron); admin Console uses Jinja2 + HTMX hosted by the service; business data (data plane) lives in platform AI tables, and the service keeps only the control-plane runtime DB (PostgreSQL 16, SQLite for single-host/development). Modules are split by "universal base / industry pack definitions / platform adapters (DingTalk, WeCom, Feishu) / LLM / scheduler", so modules can later be replaced with Go/Rust.
+**Tech stack**: Python 3.12 monolith (FastAPI + httpx + pydantic v2 + SQLAlchemy/Alembic + APScheduler/system cron); admin Console uses Jinja2 + HTMX hosted by the service; business data (data plane) lives in platform AI tables, and the service keeps only the control-plane runtime DB (PostgreSQL 16, SQLite for single-host/development); runtime DB physical tables use the `erik_` prefix (e.g. `erik_tenants`, `erik_pack_snapshot`, `erik_llm_config`) via Alembic 0004. Modules are split by "universal base / industry pack definitions / platform adapters (DingTalk, WeCom, Feishu) / LLM / scheduler", so modules can later be replaced with Go/Rust.
 
 **Implementation principles**: base first, then packs; single source for base and pack definitions; declarative packs (cannot bypass security or audit); platform-native first with fallbacks when missing; configurable parameters; full audit trail; security shifted left; one active industry binding per tenant (chosen once at onboarding; switching is controlled).
 
@@ -55,13 +55,13 @@ Platform Adapter Layer
 
 | No. | Industry Pack | Pack ID | Main Object (key) | Document |
 |-----|---------------|---------|-------------------|----------|
-| 01 | Mold | MOLD | Mold No. (mold_no) | [`docs/行业包/01-模具行业包.md`](docs/行业包/01-模具行业包.md) |
-| 02 | Textile | TEXT | Fabric No. / Order No. (fabric_no/order_no) | [`docs/行业包/02-纺织行业包.md`](docs/行业包/02-纺织行业包.md) |
-| 03 | 3C | CONS | Work Order No. (work_order_no) | [`docs/行业包/03-3C行业包.md`](docs/行业包/03-3C行业包.md) |
-| 04 | Charger | CHGR | Batch No. (batch_no) / Order No. | [`docs/行业包/04-充电器行业包.md`](docs/行业包/04-充电器行业包.md) |
-| 05 | Lighting | LIGHT | Order No. (order_no) / Product Model | [`docs/行业包/05-照明灯具行业包.md`](docs/行业包/05-照明灯具行业包.md) |
-| 06 | Furniture | FURN | Order No. (order_no) | [`docs/行业包/06-家具行业包.md`](docs/行业包/06-家具行业包.md) |
-| 07 | Design | DSGN | Project No. (project_no) | [`docs/行业包/07-设计行业包.md`](docs/行业包/07-设计行业包.md) |
+| 01 | Textile | TEXT | Fabric No. / Order No. (fabric_no/order_no) | [`docs/行业包/02-纺织行业包.md`](docs/行业包/02-纺织行业包.md) |
+| 02 | 3C | CONS | Work Order No. (work_order_no) | [`docs/行业包/03-3C行业包.md`](docs/行业包/03-3C行业包.md) |
+| 03 | Charger | CHGR | Batch No. (batch_no) / Order No. | [`docs/行业包/04-充电器行业包.md`](docs/行业包/04-充电器行业包.md) |
+| 04 | Lighting | LIGHT | Order No. (order_no) / Product Model | [`docs/行业包/05-照明灯具行业包.md`](docs/行业包/05-照明灯具行业包.md) |
+| 05 | Furniture | FURN | Order No. (order_no) | [`docs/行业包/06-家具行业包.md`](docs/行业包/06-家具行业包.md) |
+| 06 | Design | DSGN | Project No. (project_no) | [`docs/行业包/07-设计行业包.md`](docs/行业包/07-设计行业包.md) |
+| 07 | Mold | MOLD | Mold No. (mold_no) | [`docs/行业包/01-模具行业包.md`](docs/行业包/01-模具行业包.md) |
 
 Every industry pack follows the same detailed template: positioning, end-to-end flow and state machine, entity dictionary (D series, universal support mapped to B tables), roles and entry points (R series), forms and cards (F series), automation triggers (A series), AI Agents (G series), dashboards and AI Q&A (DB series), coding rules/dictionaries/sample data, poka-yoke rules (PY series), onboarding & acceptance checklist, industry default parameters and decisions, phase-two extensions and repository rollout differences.
 
@@ -120,13 +120,13 @@ Configuration priority (highest first):
 
 Seven initial industry packs, each independently enabled:
 
-1. **Mold**: injection/die-cast/stamping/blow molding mold manufacturing; mold number as main key; design-purchase-machining-outsourcing-delivery end-to-end
-2. **Textile**: weaving/dyeing/finishing; fabric/order as main keys; sampling-purchase-weaving-dyeing-fabric inspection-shipping
-3. **3C**: consumer electronics/accessories/smart hardware manufacturing; work order as main key; NPI-BOM-purchase-IQC-SMT/assembly-test-shipping-ECN/traceability
-4. **Charger**: power adapters/chargers/fast chargers/wireless charging; batch as main key; spec review-purchase-IQC-assembly-burn-in/safety-shipping-certification traceability
-5. **Lighting**: LED fixtures/commercial/outdoor/home lighting; order as main key; design/selection-purchase-assembly-burn-in/photometric testing-shipping-engineering installation
-6. **Furniture**: custom/panel/solid-wood/upholstered furniture; order as main key; measurement-splitting-cutting/edge-banding/drilling-finishing/assembly-packing-delivery/installation
-7. **Design**: brand/graphic/industrial/spatial/UI design services; project as main key; lead-proposal-contract-kickoff-design review-delivery/acceptance-payment
+1. **Textile**: weaving/dyeing/finishing; fabric/order as main keys; sampling-purchase-weaving-dyeing-fabric inspection-shipping
+2. **3C**: consumer electronics/accessories/smart hardware manufacturing; work order as main key; NPI-BOM-purchase-IQC-SMT/assembly-test-shipping-ECN/traceability
+3. **Charger**: power adapters/chargers/fast chargers/wireless charging; batch as main key; spec review-purchase-IQC-assembly-burn-in/safety-shipping-certification traceability
+4. **Lighting**: LED fixtures/commercial/outdoor/home lighting; order as main key; design/selection-purchase-assembly-burn-in/photometric testing-shipping-engineering installation
+5. **Furniture**: custom/panel/solid-wood/upholstered furniture; order as main key; measurement-splitting-cutting/edge-banding/drilling-finishing/assembly-packing-delivery/installation
+6. **Design**: brand/graphic/industrial/spatial/UI design services; project as main key; lead-proposal-contract-kickoff-design review-delivery/acceptance-payment
+7. **Mold**: injection/die-cast/stamping/blow molding mold manufacturing; mold number as main key; design-purchase-machining-outsourcing-delivery end-to-end
 
 More industries can be added via the pack spec (hardware, packaging, medical devices, apparel, etc.).
 
@@ -186,6 +186,7 @@ ai-industry-saas/
 │   │   ├── tenants.py            # Tenant service
 │   │   ├── hosted_forms.py       # Service-hosted forms/dashboards/Q&A pages (60s dashboard cache, single-flight, TTL jitter, optional Redis, data-scope filtering)
 │   │   ├── llm_config.py         # LLM config service: encrypted storage/masking/priority resolution/Console `/console/llm` routes
+│   │   ├── backup_runner.py      # Automatic tenant backup loop (scheduled export of all tenants + expired snapshot pruning)
 │   │   ├── console_lifecycle.py  # Console tenant wizard/detail/upgrade/switch/override/archive/drift routes
 │   │   ├── console_admin.py      # Console audit/credentials/jobs/agent-runs/insights routes and queries
 │   │   ├── console_import.py     # Console initial import page routes
@@ -199,8 +200,8 @@ ai-industry-saas/
 │   ├── light/                    # LIGHT lighting pack (29 / 17 / 30 / 26 / 9 / 10 / 28)
 │   ├── furn/                     # FURN furniture pack (31 / 18 / 32 / 27 / 9 / 11 / 28)
 │   └── dsgn/                     # DSGN design pack (26 / 14 / 29 / 25 / 9 / 10 / 26)
-├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive + 0003 llm_config)
-├── tests/                        # 565 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security hardening/LLM providers & config/obfuscated release/real-pack E2E/OpenAPI & migrations)
+├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix)
+├── tests/                        # 569 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security hardening/LLM providers & config/obfuscated release/real-pack E2E/OpenAPI & migrations)
 ├── docs/                         # Blueprint / industry packs / detailed design / operations runbook
 ├── assets/pet/                   # Independent project pet assets (zh/ and en/)
 ├── assets/diagrams/              # README SVG diagrams: architecture / functional design / request lifecycle / lifecycle
@@ -256,10 +257,10 @@ Key settings:
 ### 3. Start and Verify
 
 ```bash
-# Run the full test suite (expect 565 passed)
+# Run the full test suite (expect 569 passed)
 .venv/bin/pytest -q
 
-# Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config; SQLite by default)
+# Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix; SQLite by default)
 .venv/bin/alembic upgrade head
 
 # Start the service (default http://127.0.0.1:8000)
@@ -383,8 +384,9 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 - `ADAPTER_MODE=dingtalk|feishu|wecom`: the corresponding platform adapter (all provide injectable InMemory/HTTP gateways and pass the same S9 contract suite, including `update_field`/`update_table` and in-memory gateway `inspect_assets`; real open-platform endpoints, signing/event encryption and credentials must be verified against the P0 capability matrix and live sandboxes).
 - Optional real notification channels (disabled by default, keeps simulated path): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD_REF`, `SMTP_FROM`, `SMTP_STARTTLS`, `SMTP_USE_SSL`, `SMTP_TIMEOUT_SECONDS`, `SMS_API_URL`, `SMS_API_KEY_REF`, `SMS_SENDER`.
 - Security and cache switches (optional): `REDIS_URL` (empty = in-process cache/limiter), `RATE_LIMIT_ENABLED`, `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_AUTH_REQUESTS`, `RATE_LIMIT_AUTH_WINDOW_SECONDS`, `API_ENCRYPTION_ENABLED`, `API_ENCRYPTION_KEY` (AES-256-GCM payload encryption), `SNAPSHOT_ENCRYPTION_KEY` (snapshot encryption at rest), `CALLBACK_MAX_SKEW_SECONDS`, `PLATFORM_RATE_LIMIT_RPS`, `PLATFORM_RATE_LIMIT_BURST`.
+- Automatic backup & restore: `BACKUP_ENABLED` (default `true`), `BACKUP_INTERVAL_SECONDS` (default `86400`, <=0 disables), `BACKUP_RETENTION_DAYS` (default `30` for pruning expired automatic tenant backups; 0 keeps forever), `SNAPSHOT_DIR` (default `data/snapshots`; Docker Compose mounts `api_data:/app/data` for persistence). `restore` automatically creates a pre-restore snapshot of current state (returned as `pre_restore_snapshot_id`); `tenant backup-all` / `tenant prune-snapshots` are available for manual batch backup/pruning; production startup logs a warning when `SNAPSHOT_ENCRYPTION_KEY` is empty.
 - LLM switches: `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (or provider-specific env vars such as `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`), `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `LLM_API_VERSION` (Azure default `2024-10-21`), `LLM_CONFIG_KEY` (console key encryption material; falls back to `API_ENCRYPTION_KEY`/`SECRET_KEY`). Config saved in Console `/console/llm` takes precedence over these env vars.
-- Current implementation covers the P0-P4 core, all 7 industry pack definitions, first increments of the three platform adapters, offline P8 hardening, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections) and 22 mainstream international/Chinese LLM providers with Console configuration (565 tests passing); real platform sandboxes, real LLM integration, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending; see [`docs/运维手册.md`](docs/运维手册.md) for operations, backup restore and upgrade/switch drills.
+- Current implementation covers the P0-P4 core, all 7 industry pack definitions, first increments of the three platform adapters, offline P8 hardening, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections) and 22 mainstream international/Chinese LLM providers with Console configuration (569 tests passing); real platform sandboxes, real LLM integration, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending; see [`docs/运维手册.md`](docs/运维手册.md) for operations, backup restore and upgrade/switch drills.
 
 ## Project Pet · Leilei
 

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
 # SPDX-License-Identifier: Apache-2.0
-"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|verify-backup|restore-dry-run|restore, serve}."""
+"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, serve}."""
 from __future__ import annotations
 
 import argparse
@@ -54,6 +54,9 @@ def build_parser() -> argparse.ArgumentParser:
     tenant_sub.add_parser("list", help="列出全部租户")
     p = tenant_sub.add_parser("backup", help="导出租户运行态配置与平台数据备份")
     p.add_argument("tenant_id", type=int)
+    p = tenant_sub.add_parser("backup-all", help="备份全部租户并清理过期自动快照")
+    p.add_argument("--retention-days", type=int, default=None)
+    tenant_sub.add_parser("prune-snapshots", help="清理已过期的自动租户备份快照")
     p = tenant_sub.add_parser("verify-backup", help="校验备份快照文件与校验和")
     p.add_argument("snapshot_id", type=int)
     p = tenant_sub.add_parser("restore-dry-run", help="恢复演练：对比备份快照与当前租户状态（只读，签发一次性确认令牌）")
@@ -127,9 +130,21 @@ def main(argv: list[str] | None = None) -> int:
                     return 0
                 from app.v1.compliance import BackupService
 
-                service = BackupService(db)
+                service = BackupService(db, snapshot_dir=settings.snapshot_dir or None)
                 if args.tenant_command == "backup":
                     _print(asyncio.run(service.export_tenant(args.tenant_id, actor="cli")))
+                    return 0
+                if args.tenant_command == "backup-all":
+                    retention = (args.retention_days if args.retention_days is not None
+                                 else settings.backup_retention_days)
+                    exported = asyncio.run(service.export_all_tenants(
+                        actor="cli", retention_days=retention,
+                    ))
+                    pruned = service.prune_expired_snapshots(actor="cli")
+                    _print({"exported": exported, "pruned": pruned})
+                    return 0
+                if args.tenant_command == "prune-snapshots":
+                    _print(service.prune_expired_snapshots(actor="cli"))
                     return 0
                 if args.tenant_command == "verify-backup":
                     _print(service.verify_backup(args.snapshot_id))

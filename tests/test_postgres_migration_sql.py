@@ -13,13 +13,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PG_URL = "postgresql+psycopg://user:pass@localhost:5432/db"
 
-EXPECTED_TABLES = {
+LEGACY_TABLES = {
     "pack_registry", "platform_capability", "tenants", "console_user",
     "job_run_state", "pack_installed_asset", "pack_installed_definition",
     "pack_operation_record", "platform_credential", "runtime_audit_log",
     "tenant_pack_binding", "tenant_pack_override", "console_session",
     "pack_snapshot", "pack_archive", "llm_config",
 }
+EXPECTED_TABLES = {f"erik_{name}" for name in LEGACY_TABLES}
 
 
 def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[str]:
@@ -30,11 +31,11 @@ def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[s
     )
 
 
-def test_alembic_single_head_is_0003():
+def test_alembic_single_head_is_0004():
     proc = _run_alembic("heads", database_url="sqlite:///:memory:")
     assert proc.returncode == 0, proc.stderr
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    assert lines == ["0003 (head)"], proc.stdout
+    assert lines == ["0004 (head)"], proc.stdout
 
 
 def test_sqlite_upgrade_head_creates_schema(tmp_path):
@@ -52,7 +53,7 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         con.close()
     assert EXPECTED_TABLES | {"alembic_version"} <= tables
     assert "idx_archive_tenant_status" in indexes
-    assert version == ("0003",)
+    assert version == ("0004",)
 
 
 def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
@@ -76,10 +77,11 @@ def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
         get_settings.cache_clear()
 
     assert "CREATE TABLE alembic_version" in sql
-    for table in EXPECTED_TABLES:
+    for table in LEGACY_TABLES:
         assert re.search(rf"CREATE TABLE {table}\b", sql), f"missing CREATE TABLE {table}"
+        assert f"ALTER TABLE {table} RENAME TO erik_{table}" in sql
     assert "CREATE INDEX idx_archive_tenant_status ON pack_archive" in sql
-    assert "UPDATE alembic_version SET version_num='0003'" in sql
+    assert "UPDATE alembic_version SET version_num='0004'" in sql
     assert "BIGSERIAL" in sql
     lowered = sql.lower()
     assert "autoincrement" not in lowered
