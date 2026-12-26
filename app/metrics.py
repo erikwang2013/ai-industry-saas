@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import func
 
 from app import __version__ as app_version
+from app import llm_usage
 from app.config import get_settings
 from app.feature_switches import feature_status
 from app.models import (
@@ -31,6 +32,81 @@ _DEFAULT_JOB_STATUSES = ("pending", "running", "succeeded", "failed")
 
 def _escape_label(value: Any) -> str:
     return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _format_number(value: Any) -> str:
+    text = f"{float(value or 0.0):.8f}".rstrip("0")
+    return text + "0" if text.endswith(".") else text
+
+
+def _llm_metric_lines(settings: Any) -> list[str]:
+    snap = llm_usage.snapshot()
+    lines = [
+        "# HELP aiis_llm_requests_total LLM completion requests by provider, model and status",
+        "# TYPE aiis_llm_requests_total counter",
+    ]
+    for item in snap["totals"]:
+        labels = (
+            f'provider="{_escape_label(item["provider"])}",'
+            f'model="{_escape_label(item["model"])}"'
+        )
+        lines.append(f'aiis_llm_requests_total{{{labels},status="ok"}} {item["requests_ok"]}')
+        lines.append(f'aiis_llm_requests_total{{{labels},status="error"}} {item["requests_error"]}')
+    lines += [
+        "# HELP aiis_llm_tokens_total Total LLM tokens by provider, model and type",
+        "# TYPE aiis_llm_tokens_total counter",
+    ]
+    for item in snap["totals"]:
+        labels = (
+            f'provider="{_escape_label(item["provider"])}",'
+            f'model="{_escape_label(item["model"])}"'
+        )
+        lines.append(f'aiis_llm_tokens_total{{{labels},type="input"}} {item["input_tokens"]}')
+        lines.append(f'aiis_llm_tokens_total{{{labels},type="output"}} {item["output_tokens"]}')
+    lines += [
+        "# HELP aiis_llm_cost_usd_total Total estimated LLM cost in USD by provider and model",
+        "# TYPE aiis_llm_cost_usd_total counter",
+    ]
+    for item in snap["totals"]:
+        labels = (
+            f'provider="{_escape_label(item["provider"])}",'
+            f'model="{_escape_label(item["model"])}"'
+        )
+        lines.append(f"aiis_llm_cost_usd_total{{{labels}}} {_format_number(item['cost_usd'])}")
+    lines += [
+        "# HELP aiis_llm_monthly_tokens Monthly LLM tokens (input+output) by provider, model and month",
+        "# TYPE aiis_llm_monthly_tokens gauge",
+    ]
+    for item in snap["monthly"]:
+        labels = (
+            f'provider="{_escape_label(item["provider"])}",'
+            f'model="{_escape_label(item["model"])}",'
+            f'month="{_escape_label(item["month"])}"'
+        )
+        tokens = int(item["input_tokens"]) + int(item["output_tokens"])
+        lines.append(f"aiis_llm_monthly_tokens{{{labels}}} {tokens}")
+    lines += [
+        "# HELP aiis_llm_monthly_cost_usd Monthly estimated LLM cost in USD by provider, model and month",
+        "# TYPE aiis_llm_monthly_cost_usd gauge",
+    ]
+    for item in snap["monthly"]:
+        labels = (
+            f'provider="{_escape_label(item["provider"])}",'
+            f'model="{_escape_label(item["model"])}",'
+            f'month="{_escape_label(item["month"])}"'
+        )
+        lines.append(f"aiis_llm_monthly_cost_usd{{{labels}}} {_format_number(item['cost_usd'])}")
+    token_budget = int(getattr(settings, "llm_monthly_token_budget", 0) or 0)
+    cost_budget = float(getattr(settings, "llm_monthly_cost_budget_usd", 0.0) or 0.0)
+    lines += [
+        "# HELP aiis_llm_budget_tokens Configured monthly LLM token budget (0 = disabled)",
+        "# TYPE aiis_llm_budget_tokens gauge",
+        f"aiis_llm_budget_tokens {token_budget}",
+        "# HELP aiis_llm_budget_cost_usd Configured monthly LLM cost budget in USD (0 = disabled)",
+        "# TYPE aiis_llm_budget_cost_usd gauge",
+        f"aiis_llm_budget_cost_usd {_format_number(cost_budget)}",
+    ]
+    return lines
 
 
 def _timestamp_seconds(value: Any) -> float:
@@ -162,5 +238,6 @@ def render_metrics(request: Any, db: Any) -> str:
         "# TYPE aiis_scheduler_last_finish_timestamp_seconds gauge",
         f"aiis_scheduler_last_finish_timestamp_seconds {_format_timestamp(scheduler.get('last_finished_at'))}",
     ]
+    lines += _llm_metric_lines(settings)
     return "\n".join(lines) + "\n"
 _erik_seal = "IAwTGhEKBAsXQ0sASkNRU1FVQwYRCghDTkMLFxcTEFlMTAYRCghNGxoZ"
