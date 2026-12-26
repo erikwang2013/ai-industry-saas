@@ -13,7 +13,7 @@ Note: ``base.PlatformAdapter`` is the authoritative ABC implemented here;
 from __future__ import annotations
 
 import json as _json
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from app.adapters.base import (
     AdapterContext, ApprovalRef, ApprovalSpec, ApprovalStatus, AutomationSpec,
@@ -377,19 +377,29 @@ class FeishuAdapter(PlatformAdapter):
             raise PlatformError(code="VALIDATION_ERROR", message=f"unknown asset_type: {asset_type}",
                                 retryable=False, raw_status=400)
 
-    async def inspect_assets(self, ctx: AdapterContext) -> dict[str, Any]:
+    async def inspect_assets(
+        self,
+        ctx: AdapterContext,
+        include_records: bool = False,
+        *,
+        record_table_keys: Optional[Iterable[str]] = None,
+    ) -> dict[str, Any]:
         """Snapshot platform assets via the gateway.
 
         In-memory gateway delegates to MemoryAdapter; HTTP gateway lists
-        tables/fields/records and other resources best-effort. Gateways that
-        do not implement ``inspect_assets`` raise PLATFORM_OPERATION_FAILED.
+        tables/fields/records and other resources best-effort. Core failures
+        (tables, fields, requested records) raise PlatformError; optional
+        section failures are returned in ``snapshot["errors"]``. Records are
+        opt-in via ``include_records``/``record_table_keys``. Gateways that do
+        not implement ``inspect_assets`` raise PLATFORM_OPERATION_FAILED.
         """
         inspector = getattr(self.gateway, "inspect_assets", None)
         if not callable(inspector):
             raise PlatformError(code="PLATFORM_OPERATION_FAILED",
                                 message="inspect_assets not supported by this gateway",
                                 retryable=False)
-        return await inspector(ctx)
+        return await inspector(ctx, include_records=include_records,
+                               record_table_keys=record_table_keys)
 
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:

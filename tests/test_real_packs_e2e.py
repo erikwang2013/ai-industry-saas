@@ -434,7 +434,7 @@ async def test_same_pack_upgrade_real_dsgn(db, tmp_path):
     assert db.query(models.PackInstalledAsset).filter_by(
         tenant_id=tenant.id, asset_type="field", asset_key="design_project.priority_note").count() == 1
 
-    info = await adapter.inspect_assets(ctx)
+    info = await adapter.inspect_assets(ctx, include_records=True)
     project_table = next(t for t in info["tables"].values() if t["key"] == "design_project")
     assert project_table["fields"]["priority_note"]["type"] == "text"
     assert [r.fields["project_no"] for r in project_table["records"]] == ["DP-2026-001"]
@@ -448,7 +448,7 @@ async def test_same_pack_upgrade_real_dsgn(db, tmp_path):
     tenant_row = db.get(models.Tenant, tenant.id)
     assert (tenant_row.status, tenant_row.current_pack_id, tenant_row.current_pack_version) == \
         ("active", "DSGN", "1.0.0")
-    info = await adapter.inspect_assets(ctx)
+    info = await adapter.inspect_assets(ctx, include_records=True)
     project_table = next(t for t in info["tables"].values() if t["key"] == "design_project")
     assert "priority_note" not in project_table["fields"]
     assert [r.fields["project_no"] for r in project_table["records"]] == ["DP-2026-001"]

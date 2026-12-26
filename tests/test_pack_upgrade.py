@@ -336,7 +336,7 @@ async def test_execute_additive_upgrade_success_and_idempotent_replay(db, tmp_pa
     assert snap.checksum
 
     # platform resources: additive, records preserved
-    info = await adapter.inspect_assets(ctx)
+    info = await adapter.inspect_assets(ctx, include_records=True)
     project_table = next(t for t in info["tables"].values() if t["key"] == "test_project")
     assert "priority" in project_table["fields"]
     assert project_table["fields"]["priority"]["type"] == "enum"
@@ -565,7 +565,7 @@ async def test_execute_failure_compensates_and_restores(db, tmp_path):
     assert len(defs) == 9 and all(d.pack_version == "1.0.0" for d in defs)
 
     # platform compensated: new field/table/view gone, old data intact
-    info = await adapter.inspect_assets(ctx)
+    info = await adapter.inspect_assets(ctx, include_records=True)
     project_table = next(t for t in info["tables"].values() if t["key"] == "test_project")
     assert "priority" not in project_table["fields"]
     assert len(project_table["records"]) == 1
@@ -643,7 +643,7 @@ async def test_rollback_after_success_restores_previous_version(db, tmp_path):
     assert not any(d.code == "R3" for d in defs)
 
     # platform resources restored
-    info = await adapter.inspect_assets(ctx)
+    info = await adapter.inspect_assets(ctx, include_records=True)
     project_table = next(t for t in info["tables"].values() if t["key"] == "test_project")
     assert "priority" not in project_table["fields"]
     assert len(project_table["records"]) == 1

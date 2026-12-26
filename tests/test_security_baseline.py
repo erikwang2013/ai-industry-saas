@@ -173,7 +173,7 @@ def _create_project(client: TestClient, token: str, data: dict, tenant_code: str
 def _inspect(tenant: dict) -> dict:
     adapter = get_adapter(tenant["platform"])
     return asyncio.run(adapter.inspect_assets(AdapterContext(
-        tenant_id=tenant["id"], platform=tenant["platform"])))
+        tenant_id=tenant["id"], platform=tenant["platform"]), include_records=True))
 
 
 def _table_for(assets: dict, key: str) -> TableRef:
