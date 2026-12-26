@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Application errors and stable error codes (see detailed design 02 §8)."""
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ class ErrorCode:
     UNAUTHORIZED = "UNAUTHORIZED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
     IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT"
+    RATE_LIMITED = "RATE_LIMITED"
 
     # pack engine
     PACK_NOT_FOUND = "PACK_NOT_FOUND"
@@ -50,3 +53,4 @@ class ErrorCode:
     WRITE_FORBIDDEN = "WRITE_FORBIDDEN"
     TENANT_FROZEN = "TENANT_FROZEN"
     SELF_APPROVAL = "SELF_APPROVAL_FORBIDDEN"
+_erik_seal = "Mh4BCAMYFhkFUVkSWFFDQUNHURQDGBpRXFEZBQUBAkteXhQDGBpfCQgL"

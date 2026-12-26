@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """INIT7 initial data import: template, dry-run validation, batch import with compensation."""
 from __future__ import annotations
 
@@ -933,3 +935,4 @@ class ImportService:
             result="ok",
         )
         return summary
+_erik_seal = "PBAPBg0WGBcLX1ccVl9NT01JXxoNFhRfUl8XCwsPDEVQUBoNFhRRBwYF"

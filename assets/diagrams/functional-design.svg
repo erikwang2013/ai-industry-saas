@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 830" width="1200" height="830" role="img" aria-labelledby="func-title func-desc">
+  <title id="func-title">功能设计 Functional Design</title>
+  <desc id="func-desc">九大功能域：租户与行业包、通用表与元模型、表单与写闸门、通知审批、AI Agent、看板、安全合规、备份容灾、Console 可观测。</desc>
+  <metadata id="copyright" data-erik-seal="d1tETUZdU1xAFBxXHRQGBAYCFFFGXV8UGRRcQEBERw4bG1FGXV8aTE1O">Copyright (c) 2026 erik - https://erik.xyz ⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣</metadata>
+  <defs>
+    <style>
+      .bg{fill:#f8fafc}
+      .title{font:700 26px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#0f172a}
+      .sub{font:400 13px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#475569}
+      .card{fill:#ffffff;stroke:#cbd5e1;stroke-width:1.5}
+      .chip{stroke:none}
+      .h{font:700 15px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#0f172a}
+      .b{font:400 12px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#334155}
+      .footer{font:400 12px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#64748b}
+      .copyright{font:600 12px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#4f46e5}
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1200" height="830" rx="14"/>
+  <text class="title" x="40" y="46">功能设计 · Functional Design</text>
+  <text class="sub" x="40" y="70">通用底座 + 7 个行业包 · 声明式定义 · 人工闸门 · 全程审计 · 安全左移</text>
+
+  <!-- Row 1 -->
+  <g>
+    <rect class="card" x="40" y="96" width="350" height="214" rx="12"/>
+    <rect class="chip" x="40" y="96" width="350" height="38" rx="12" fill="#eef2ff"/>
+    <text class="h" x="58" y="121">01 · 租户与行业包生命周期</text>
+    <text class="b" x="58" y="158">• 租户开通：provisioning → active / frozen</text>
+    <text class="b" x="58" y="182">• 行业包注册 / 版本 / 校验和 / 可选签名</text>
+    <text class="b" x="58" y="206">• 选行业向导：预览 → 确认 → 事务安装 → 自检</text>
+    <text class="b" x="58" y="230">• 受控升级 / 切换 / 回滚 / 归档清理</text>
+    <text class="b" x="58" y="254">• 租户覆盖层（非破坏性定制）</text>
+    <text class="b" x="58" y="278">• 单一行业绑定，切换走审批与数据映射</text>
+  </g>
+  <g>
+    <rect class="card" x="425" y="96" width="350" height="214" rx="12"/>
+    <rect class="chip" x="425" y="96" width="350" height="38" rx="12" fill="#ecfeff"/>
+    <text class="h" x="443" y="121">02 · 通用表与元模型</text>
+    <text class="b" x="443" y="158">• B1-B20 控制面通用模型（SQLAlchemy）</text>
+    <text class="b" x="443" y="182">• 数据表 / 字段 / 状态机 / 角色 / 表单定义</text>
+    <text class="b" x="443" y="206">• 自动化 / Agent / 看板 / 问答配置</text>
+    <text class="b" x="443" y="230">• 枚举字典 · 编码规则 · 工作日历</text>
+    <text class="b" x="443" y="254">• 平台对象映射 PackInstalledAsset</text>
+    <text class="b" x="443" y="278">• Alembic 迁移与版本化资产</text>
+  </g>
+  <g>
+    <rect class="card" x="810" y="96" width="350" height="214" rx="12"/>
+    <rect class="chip" x="810" y="96" width="350" height="38" rx="12" fill="#ecfdf5"/>
+    <text class="h" x="828" y="121">03 · 表单 / 记录 / 写闸门</text>
+    <text class="b" x="828" y="158">• 托管 H5 / Web 表单与平台卡片回调</text>
+    <text class="b" x="828" y="182">• schema 校验与敏感字段脱敏</text>
+    <text class="b" x="828" y="206">• 状态机流转与人工确认闸门</text>
+    <text class="b" x="828" y="230">• 幂等键（进程内 + DB 唯一约束）</text>
+    <text class="b" x="828" y="254">• 附件类型白名单 / 大小与数量限制</text>
+    <text class="b" x="828" y="278">• 数据范围（本人 / 角色）过滤</text>
+  </g>
+
+  <!-- Row 2 -->
+  <g>
+    <rect class="card" x="40" y="340" width="350" height="214" rx="12"/>
+    <rect class="chip" x="40" y="340" width="350" height="38" rx="12" fill="#fffbeb"/>
+    <text class="h" x="58" y="365">04 · 通知与审批</text>
+    <text class="b" x="58" y="402">• 模板化通知 · 发件箱重试 / 回执</text>
+    <text class="b" x="58" y="426">• SMTP 邮件（STARTTLS/SSL）</text>
+    <text class="b" x="58" y="450">• HTTP 短信通道与通道降级</text>
+    <text class="b" x="58" y="474">• 审批路由 / 转交 / 撤回 / 超时提醒</text>
+    <text class="b" x="58" y="498">• 平台审批适配与回调处理</text>
+    <text class="b" x="58" y="522">• 静默、汇总与个人偏好</text>
+  </g>
+  <g>
+    <rect class="card" x="425" y="340" width="350" height="214" rx="12"/>
+    <rect class="chip" x="425" y="340" width="350" height="38" rx="12" fill="#f5f3ff"/>
+    <text class="h" x="443" y="365">05 · AI Agent 与问答</text>
+    <text class="b" x="443" y="402">• 工具网关 S1-S10：白名单 / 脱敏 / 审计</text>
+    <text class="b" x="443" y="426">• 结构化输出 schema 校验与重试</text>
+    <text class="b" x="443" y="450">• 写回白名单 · 人工确认 · 禁止自批</text>
+    <text class="b" x="443" y="474">• 运行记录 B13 · 人工反馈</text>
+    <text class="b" x="443" y="498">• 管理问答附主对象/记录依据</text>
+    <text class="b" x="443" y="522">• 提示词注入防护 · LLM 字段最小化</text>
+  </g>
+  <g>
+    <rect class="card" x="810" y="340" width="350" height="214" rx="12"/>
+    <rect class="chip" x="810" y="340" width="350" height="38" rx="12" fill="#e0f2fe"/>
+    <text class="h" x="828" y="365">06 · 看板与缓存</text>
+    <text class="b" x="828" y="402">• 看板定义、角色权限与数据范围</text>
+    <text class="b" x="828" y="426">• 缓存击穿防护：单飞锁（本地 + Redis NX）</text>
+    <text class="b" x="828" y="450">• 缓存穿透防护：负缓存短 TTL</text>
+    <text class="b" x="828" y="474">• 缓存雪崩防护：TTL 随机抖动</text>
+    <text class="b" x="828" y="498">• Redis 可选，故障自动回退内存</text>
+    <text class="b" x="828" y="522">• 写操作清缓存 · 只读兜底页</text>
+  </g>
+
+  <!-- Row 3 -->
+  <g>
+    <rect class="card" x="40" y="584" width="350" height="214" rx="12"/>
+    <rect class="chip" x="40" y="584" width="350" height="38" rx="12" fill="#fef2f2"/>
+    <text class="h" x="58" y="609">07 · 安全与合规</text>
+    <text class="b" x="58" y="646">• 密码 PBKDF2 / 会话哈希 / 角色权限</text>
+    <text class="b" x="58" y="670">• 登录失败锁定 5 次 / 15 分钟</text>
+    <text class="b" x="58" y="694">• 回调验签 + 时间戳/nonce 防重放</text>
+    <text class="b" x="58" y="718">• 平台原生 AES 回调解密（飞书/企微）</text>
+    <text class="b" x="58" y="742">• 载荷 AES-256-GCM · 快照落盘加密</text>
+    <text class="b" x="58" y="766">• 入站限流 / 平台令牌桶 / 审计脱敏</text>
+  </g>
+  <g>
+    <rect class="card" x="425" y="584" width="350" height="214" rx="12"/>
+    <rect class="chip" x="425" y="584" width="350" height="38" rx="12" fill="#f0fdf4"/>
+    <text class="h" x="443" y="609">08 · 备份与容灾</text>
+    <text class="b" x="443" y="646">• 租户完整导出快照（可选 AES-GCM 加密）</text>
+    <text class="b" x="443" y="670">• 快照 SHA-256 校验与解密校验</text>
+    <text class="b" x="443" y="694">• 恢复 dry-run 差异报告</text>
+    <text class="b" x="443" y="718">• 一次性确认令牌 apply 恢复</text>
+    <text class="b" x="443" y="742">• 归档清理快照与留存期管理</text>
+    <text class="b" x="443" y="766">• 数据请求导出 / 删除证明</text>
+  </g>
+  <g>
+    <rect class="card" x="810" y="584" width="350" height="214" rx="12"/>
+    <rect class="chip" x="810" y="584" width="350" height="38" rx="12" fill="#f1f5f9"/>
+    <text class="h" x="828" y="609">09 · Console 与可观测</text>
+    <text class="b" x="828" y="646">• 概览 / 租户 / 选行业向导</text>
+    <text class="b" x="828" y="670">• 行业包管理 / 升级切换控制台</text>
+    <text class="b" x="828" y="694">• 覆盖层 / 审计 / 凭据管理</text>
+    <text class="b" x="828" y="718">• 任务与告警重试 / Agent 运行记录</text>
+    <text class="b" x="828" y="742">• /healthz · /metrics（请求/错误/租户）</text>
+    <text class="b" x="828" y="766">• 离线加固与真实包 E2E 验收</text>
+  </g>
+
+  <text class="footer" x="40" y="822">README 功能设计 · 9 个功能域覆盖通用底座与行业包全链路</text>
+  <text class="copyright" x="1160" y="822" text-anchor="end">© https://erik.xyz</text>
+
+  <text x="0" y="0" fill="none" opacity="0" aria-hidden="true" data-erik-seal="d1tETUZdU1xAFBxXHRQGBAYCFFFGXV8UGRRcQEBERw4bG1FGXV8aTE1O">Copyright (c) 2026 erik - https://erik.xyz ⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣</text>
+</svg>

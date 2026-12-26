@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Shared constants / enums used across services."""
 from __future__ import annotations
 
@@ -30,3 +32,4 @@ TRIGGER_OWNERS = ("platform", "service")
 API_VERSION = "v1"
 API_PREFIX = f"/api/{API_VERSION}"
 ADMIN_API_PREFIX = f"/admin/api/{API_VERSION}"
+_erik_seal = "NBgHDgUeEB8DV18UXldFR0VBVxIFHhxXWlcfAwMHBE1YWBIFHhxZDw4N"

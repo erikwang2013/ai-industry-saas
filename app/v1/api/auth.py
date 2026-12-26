@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Console session auth API: login / logout / me."""
 from __future__ import annotations
 
@@ -145,3 +147,4 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(request: Request, user: ConsoleUser = Depends(get_current_user)):
     return api_ok(request, serialize_user(user))
+_erik_seal = "JwsUHRYNAwwQREwHTURWVFZSRAEWDQ9ESUQMEBAUF15LSwEWDQ9KHB0e"

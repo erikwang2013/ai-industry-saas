@@ -8,7 +8,7 @@
 
 ## Introduction
 
-This project is a **collaborative management solution with a runnable service implementation (v2.4.0)** for multiple industries, including the blueprint, development-grade detailed design, dev task plan, plus the FastAPI service, 7 industry pack definitions and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
+This project is a **collaborative management solution with a runnable service implementation (v2.5.0)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
 
 - **Universal Base**: tenants and organizations, roles and permissions, audit, notifications, approvals, Agent tool gateway and runtime, pack engine, universal tables B1-B20, admin Console, plus **admin industry onboarding** and **controlled industry switch/upgrade**.
 - **Industry Packs**: declaratively define the industry's main object, tables, state machine flows, roles, forms, automations, Agents, dashboards, dictionaries/coding and poka-yoke rules. A tenant chooses an industry once during onboarding; the system previews, validates and applies it automatically. Later industry switches or pack upgrades follow controlled flows (freeze → snapshot/archive → install → verify → activate → audit).
@@ -45,6 +45,12 @@ Platform Adapter Layer
 
 **Implementation principles**: base first, then packs; single source for base and pack definitions; declarative packs (cannot bypass security or audit); platform-native first with fallbacks when missing; configurable parameters; full audit trail; security shifted left; one active industry binding per tenant (chosen once at onboarding; switching is controlled).
 
+### Architecture Diagram (SVG)
+
+![Architecture](assets/diagrams/architecture.svg)
+
+> Diagram labels are in Chinese; structure and layer names follow the architecture above.
+
 ## Initial Industry Packs
 
 | No. | Industry Pack | Pack ID | Main Object (key) | Document |
@@ -63,6 +69,10 @@ All 7 pack definitions have landed under `packs/{mold,text,cons,chgr,light,furn,
 
 ## Core Capabilities
 
+### Functional Design Diagram (SVG)
+
+![Functional Design](assets/diagrams/functional-design.svg)
+
 ### Universal Base
 
 | Module | Capabilities |
@@ -73,10 +83,29 @@ All 7 pack definitions have landed under `packs/{mold,text,cons,chgr,light,furn,
 | Universal tables & meta-model | B1-B20: tenants, users & orgs, roles & permissions, pack registry/binding/operations, attachments, notification templates/outbox/preferences, approval records, operation log, Agent runs, system params & coding rules, work calendar, data requests & destruction, partner master data, job runs & idempotency, enumerations, tenant overrides |
 | Notifications & approvals | Templated notifications, outbox retry/receipts, escalation/reminders, quiet hours & digests, fallback channels, personal preferences; approval routing, transfer/withdraw/timeout reminders, platform approval adapter |
 | Audit & security | Append-only operation log (tenant/pack version/platform/ before-after values/request ID/sensitive operations); Agent security, LLM data minimisation & redaction, tenant isolation, attachment & drawing protection, indirect prompt-injection defence, retention & destruction, supply-chain & pack signing |
+| API security & rate limiting | Per-IP fixed-window inbound rate limiting with a separate login bucket (429 + Retry-After); AES-256-GCM request/response payload encryption middleware (optional strict mode); callback signature + timestamp/nonce replay protection with native Feishu/WeCom AES callback decryption; outbound platform token bucket; optional AES-GCM snapshot encryption at rest |
+| Multi-provider LLM & config | 22 built-in international/Chinese LLM presets; Console `/console/llm` and `/admin/api/v1/llm-config` configure base URL, model and API key (`env:` reference or AES-256-GCM encrypted storage); runtime priority: console config > env/settings > preset defaults |
 | Agent runtime | Unified tool gateway S1-S10, structured output schema validation, write allowlist, human confirmation gates, run records & human feedback, LLM evaluation gates |
-| Dashboards & AI Q&A | Dashboard framework and read-only fallback page, management AI Q&A (answers cite main object and record evidence) |
+| Dashboards & AI Q&A | Dashboard framework and read-only fallback page (single-flight anti-breakdown, negative caching anti-penetration, TTL jitter anti-avalanche, optional Redis), management AI Q&A (answers cite main object and record evidence) |
 | Admin Console | Overview, tenants & onboarding wizard, initial import, pack catalog, upgrade/switch console, tenant overrides, audit query, platform credentials, jobs/alerts retry, tenant Agent run records, dashboard/Q&A insights, health/drift, archive cleanup |
 | Service-hosted fallback | Capabilities missing or restricted on a platform fall back to hosted H5/Web forms, read-only dashboards, Q&A pages, message center, approval actions and scheduled scans without changing pack trigger semantics or acceptance criteria |
+
+### LLM Providers & Console Configuration (International + Chinese)
+
+Built-in catalog of 22 provider presets (`app/v1/agents/provider_catalog.py`):
+
+- **International**: OpenAI (GPT), Anthropic Claude, Google Gemini, Azure OpenAI, Mistral AI, Groq, xAI Grok
+- **Chinese mainstream**: DeepSeek, Qwen / Tongyi (Alibaba Cloud Bailian), Zhipu GLM, Moonshot Kimi, Doubao (Volcengine Ark), Tencent Hunyuan, Baidu ERNIE (Qianfan), MiniMax, iFlytek Spark, Baichuan, Yi (01.AI)
+- **Aggregator / local / custom**: OpenRouter, SiliconFlow, Ollama (local, no API key required), custom OpenAI-compatible endpoint
+
+Configuration priority (highest first):
+
+1. **Admin Console → LLM** (`/console/llm`, platform admin): select provider, base URL, model/deployment, API key, timeout and retries, enable/disable. Keys accept `env:VAR_NAME` references or plaintext input encrypted at rest with AES-256-GCM (`llm_config` table, Alembic 0003); pages, APIs and audit logs only show masked flags.
+2. **Admin API**: `GET/PUT /admin/api/v1/llm-config`, `GET /admin/api/v1/llm-config/providers` (platform admin).
+3. **Environment variables / settings**: `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (`env:NAME` supported), or provider-specific variables (`DEEPSEEK_API_KEY`, `DASHSCOPE_API_KEY`, `ZHIPU_API_KEY`, `MOONSHOT_API_KEY`, `ARK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `AZURE_OPENAI_API_KEY`, etc.).
+4. **Preset defaults**: fall back to the preset base URL/model when not configured; Azure OpenAI requires resource endpoint (base URL) + deployment name (model); Ollama needs no key.
+
+> Most Chinese providers expose OpenAI-compatible endpoints; Azure uses the `api-key` header and `/openai/deployments/{deployment}` path. AI Q&A and Agent runtime resolve providers through the same priority order.
 
 ### Industry Packs (included in every pack)
 
@@ -101,23 +130,13 @@ Seven initial industry packs, each independently enabled:
 
 More industries can be added via the pack spec (hardware, packaging, medical devices, apparel, etc.).
 
-## Project Phase Plan
+## Request Lifecycle
 
-| Phase | Goal | Suggested Window |
-|-------|------|------------------|
-| P0 | Scope, platform PoC and meta-model/pack spec v1 (7-pack baseline) | Weeks 1-3 |
-| P1 | Universal base (B1-B20) and pack engine (IP1-IP12), DingTalk reference implementation | Weeks 2-6 |
-| P2 | Pack flow framework (forms/automations/notifications/approvals) + full Mold reference pack | Weeks 4-9 |
-| P3 | Tool gateway S1-S10, Agent runtime, dashboards & AI Q&A framework | Weeks 7-11 |
-| P4 | Admin industry onboarding (INIT1-INIT9) and controlled switch/upgrade (SW1-SW10) | Weeks 8-12 |
-| P5 | Remaining 6 industry pack definitions and first-platform rollout | Weeks 10-16 |
-| P6 | Feishu adapter and 7 packs on Feishu | Weeks 11-17 (parallel) |
-| P7 | WeCom adapter and 7 packs on WeCom | Weeks 12-18 (parallel) |
-| P8 | Multi-platform integration, security and acceptance | Weeks 17-22 |
+![Request Lifecycle](assets/diagrams/request-lifecycle.svg)
 
-Total duration about **22 weeks (11 bi-weekly sprints; recommended 20-24 weeks)**; refined effort about **315 person-days** (about **300-340 person-days** including 15% buffer), recommended 7-8 person team. Scope can be trimmed if only one platform or some packs are enabled (single platform saves about 25-35%).
+## Lifecycle
 
-> Current implementation progress: **v2.4.0 (P0-P4 core + 7 industry packs + three-platform adapters + P8 hardening)**, see [`docs/实现进度.md`](docs/实现进度.md).
+![Lifecycle](assets/diagrams/lifecycle.svg)
 
 ## Project Directory
 
@@ -129,6 +148,8 @@ ai-industry-saas/
 │   ├── config.py / db.py / models.py / errors.py / constants.py
 │   │                             # Settings, SQLAlchemy session, B1-B20 control-plane models, error codes, constants (incl. API version)
 │   ├── security.py / audit.py    # Console password/session/RBAC, runtime audit (shared across versions)
+│   ├── cache.py / crypto.py / ratelimit.py
+│   │                             # JSON cache (single-flight / negative cache / TTL jitter, optional Redis), AES-256-GCM payload & snapshot encryption, inbound limiter & outbound token bucket
 │   ├── adapters/                 # Platform adapter layer S9 contracts & implementations (shared across versions)
 │   │   ├── base.py / capabilities.py / registry.py
 │   │   ├── memory.py             # In-memory adapter (default for dev/test/demo)
@@ -142,6 +163,7 @@ ai-industry-saas/
 │   │   │   ├── admin.py          # /admin/api/v1/*: pack validate/publish, tenants, preview/install/activate/health, capability matrix
 │   │   │   ├── pack_lifecycle.py # /admin/api/v1/*: overrides, same-pack upgrade, controlled switch, archive cleanup, drift
 │   │   │   ├── console_admin.py  # /admin/api/v1/*: audit logs, platform credentials, jobs, agent runs, insights
+│   │   │   ├── llm_config.py     # /admin/api/v1/llm-config: LLM config read/write and provider catalog
 │   │   │   ├── imports.py        # /admin/api/v1/*: INIT7 import template / dry-run / batch import
 │   │   │   ├── compliance.py     # /admin/api/v1/*: B16 data requests, tenant backup/verify/restore
 │   │   │   ├── forms.py          # Hosted forms/attachments/dictionaries/work calendar/dashboard/Q&A pages + /api/v1/* endpoints
@@ -157,16 +179,18 @@ ai-industry-saas/
 │   │   │   └── imports.py        # INIT7 initial import (template/validation/batch/idempotency/compensation/B12)
 │   │   ├── flow/                 # Flow & write-back framework
 │   │   │   ├── state_machine.py / write_gate.py / records.py
-│   │   │   └── notifications.py / channels.py / approval.py / automation.py / callbacks.py
+│   │   │   └── notifications.py / channels.py / approval.py / automation.py / callbacks.py / callback_security.py
 │   │   ├── agents/               # Agent runtime & tool gateway
-│   │   │   ├── tools.py / providers.py / runner.py / qa.py
+│   │   │   ├── tools.py / providers.py / provider_catalog.py / runner.py / qa.py
+│   │   │   # provider_catalog.py: 22 international/Chinese LLM presets (OpenAI/Claude/Gemini/DeepSeek/Qwen/GLM/Kimi/Doubao etc.)
 │   │   ├── tenants.py            # Tenant service
-│   │   ├── hosted_forms.py       # Service-hosted forms/dashboards/Q&A pages (60s dashboard cache + data-scope filtering)
+│   │   ├── hosted_forms.py       # Service-hosted forms/dashboards/Q&A pages (60s dashboard cache, single-flight, TTL jitter, optional Redis, data-scope filtering)
+│   │   ├── llm_config.py         # LLM config service: encrypted storage/masking/priority resolution/Console `/console/llm` routes
 │   │   ├── console_lifecycle.py  # Console tenant wizard/detail/upgrade/switch/override/archive/drift routes
 │   │   ├── console_admin.py      # Console audit/credentials/jobs/agent-runs/insights routes and queries
 │   │   ├── console_import.py     # Console initial import page routes
 │   │   └── compliance.py         # B16 data requests and tenant backup/restore service
-│   └── console_templates/        # Jinja2 pages (Console + hosted form/dashboard/Q&A pages)
+│   └── console_templates/        # Jinja2 pages (Console + console_llm + hosted form/dashboard/Q&A pages)
 ├── packs/                        # 7 industry packs (uniform layout: manifest + definition YAML + prompts + tests)
 │   ├── mold/                     # MOLD mold pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke)
 │   ├── text/                     # TEXT textile pack (31 / 16 / 32 / 24 / 8 / 9 / 24)
@@ -175,12 +199,13 @@ ai-industry-saas/
 │   ├── light/                    # LIGHT lighting pack (29 / 17 / 30 / 26 / 9 / 10 / 28)
 │   ├── furn/                     # FURN furniture pack (31 / 18 / 32 / 27 / 9 / 11 / 28)
 │   └── dsgn/                     # DSGN design pack (26 / 14 / 29 / 25 / 9 / 10 / 26)
-├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive)
-├── tests/                        # 546 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security/real-pack E2E/OpenAPI & migrations)
-├── docs/                         # Blueprint / detailed design / dev task plan / implementation progress / operations runbook
-├── assets/pet/                   # Independent project pet assets (zh/ and en/, separate from site/)
-├── site/                         # Bilingual static project site
-├── Dockerfile / docker-compose.yml
+├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive + 0003 llm_config)
+├── tests/                        # 565 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security hardening/LLM providers & config/obfuscated release/real-pack E2E/OpenAPI & migrations)
+├── docs/                         # Blueprint / industry packs / detailed design / operations runbook
+├── assets/pet/                   # Independent project pet assets (zh/ and en/)
+├── assets/diagrams/              # README SVG diagrams: architecture / functional design / request lifecycle / lifecycle
+├── scripts/                      # Release scripts: embed_hidden_copyright.py (code-layer hidden/encrypted copyright verify), obfuscate_release.py (build-time obfuscation)
+├── Dockerfile / docker-compose.yml   # api / db / redis (optional shared cache & distributed rate limiting)
 ├── requirements.txt / requirements-dev.txt / pyproject.toml
 ├── .env.example / .gitignore
 └── .github/workflows/ci.yml
@@ -225,15 +250,16 @@ Key settings:
 | `SECRET_KEY` | `change-me-in-production` | Session/signature secret; must be changed in production |
 | `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` | `admin` / `admin123456` | Platform admin created on first startup; change immediately |
 | `ADAPTER_MODE` | `memory` | `memory` in-memory adapter / `dingtalk` DingTalk / `feishu` Feishu / `wecom` WeCom adapter |
-| `LLM_PROVIDER` | `anthropic` | Agent model provider adapter |
+| `LLM_PROVIDER` | `anthropic` | LLM provider preset (`openai`/`anthropic`/`gemini`/`deepseek`/`qwen`/`zhipu`/`moonshot`/`doubao`/`hunyuan`/`ernie`/`ollama` etc.; see Console `/console/llm`; console config wins when enabled) |
+| `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | empty | LLM endpoint base URL, model and API key (`env:NAME` supported; provider-specific env vars such as `DEEPSEEK_API_KEY` / `DASHSCOPE_API_KEY` also work) |
 
 ### 3. Start and Verify
 
 ```bash
-# Run the full test suite (expect 546 passed)
+# Run the full test suite (expect 565 passed)
 .venv/bin/pytest -q
 
-# Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive; SQLite by default)
+# Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config; SQLite by default)
 .venv/bin/alembic upgrade head
 
 # Start the service (default http://127.0.0.1:8000)
@@ -313,7 +339,7 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 
 > **API versioning**: all JSON APIs carry a version prefix — service APIs are `/api/v1/*`, Console admin APIs are `/admin/api/v1/*` (constants `API_PREFIX` / `ADMIN_API_PREFIX` in `app/constants.py`). Business directories are versioned in lockstep: v1 API routers live in `app/v1/api/`, v1 business services in `app/v1/pack/`, `app/v1/flow/` and `app/v1/agents/`, while the shared kernel (config/models/adapters/audit) stays in `app/`; a future v2 adds `app/v2/` in parallel. `/healthz`, `/metrics`, Console pages (`/console/*`) and hosted HTML pages (`/f/*`, `/dashboard/*`, `/qa/*`) are unversioned.
 
-- **Console**: `/console/login`; after login view overview, tenants, packs, operations, audit, platform credentials and jobs (`/console/`, `/console/tenants`, `/console/packs`, `/console/operations`, `/console/audit`, `/console/credentials`, `/console/jobs`). The tenant detail page `/console/tenants/{id}` integrates the onboarding wizard, initial import, install progress & self-check, same-pack upgrade, controlled switch, tenant overrides, archive cleanup, drift inspection, Agent run records and dashboard/Q&A insights.
+- **Console**: `/console/login`; after login view overview, tenants, packs, operations, audit, platform credentials, LLM configuration and jobs (`/console/`, `/console/tenants`, `/console/packs`, `/console/operations`, `/console/audit`, `/console/credentials`, `/console/llm`, `/console/jobs`). The tenant detail page `/console/tenants/{id}` integrates the onboarding wizard, initial import, install progress & self-check, same-pack upgrade, controlled switch, tenant overrides, archive cleanup, drift inspection, Agent run records and dashboard/Q&A insights. `/console/llm` configures provider, base URL, model, API key (`env:` reference or encrypted storage), timeout and retries.
 - **Service-hosted pages** (form token required; platform OAuth SSO pending):
   - Form: `/f/{tenant_code}/{form_code}?token=...`
   - Read-only dashboard: `/dashboard/{tenant_code}/{dashboard_code}?token=...`
@@ -333,6 +359,7 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
   - Drift & reconcile: `GET /admin/api/v1/tenants/{tenant_id}/drift`, `POST /admin/api/v1/tenants/{tenant_id}/drift/inspect`, `GET|POST /admin/api/v1/tenants/{tenant_id}/reconcile`
 - **Console admin APIs (operations & compliance)**:
   - Audit/credentials/jobs/agents: `GET /admin/api/v1/audit-logs`, `GET/POST/PUT/DELETE /admin/api/v1/platform-credentials`, `GET /admin/api/v1/jobs`, `POST /admin/api/v1/jobs/{id}/retry`, `GET /admin/api/v1/tenants/{id}/agent-runs`, `GET /admin/api/v1/tenants/{id}/insights`
+  - LLM configuration: `GET/PUT /admin/api/v1/llm-config`, `GET /admin/api/v1/llm-config/providers` (platform admin; keys only return masked flags / `env:` references)
   - Initial import: `GET /admin/api/v1/tenants/{id}/import/template/{entity}`, `POST .../import/dry-run`, `POST .../import`
   - Data requests & backup: `GET/POST /admin/api/v1/tenants/{id}/data-requests`, `POST .../data-requests/{req_id}/approve|reject|execute`, `POST /admin/api/v1/tenants/{id}/backup`, `GET /admin/api/v1/snapshots/{snapshot_id}/verify`, `POST .../backup/{snapshot_id}/restore-dry-run|restore`
 - **CLI**:
@@ -355,7 +382,9 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 - `ADAPTER_MODE=memory` (default): local in-memory adapter for development/testing/demo; tenant data is namespace-isolated.
 - `ADAPTER_MODE=dingtalk|feishu|wecom`: the corresponding platform adapter (all provide injectable InMemory/HTTP gateways and pass the same S9 contract suite, including `update_field`/`update_table` and in-memory gateway `inspect_assets`; real open-platform endpoints, signing/event encryption and credentials must be verified against the P0 capability matrix and live sandboxes).
 - Optional real notification channels (disabled by default, keeps simulated path): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD_REF`, `SMTP_FROM`, `SMTP_STARTTLS`, `SMTP_USE_SSL`, `SMTP_TIMEOUT_SECONDS`, `SMS_API_URL`, `SMS_API_KEY_REF`, `SMS_SENDER`.
-- Current implementation covers the P0-P4 core, all 7 industry pack definitions, first increments of the three platform adapters and offline P8 hardening (546 tests passing); real platform sandboxes, real LLM channel, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending — see [`docs/实现进度.md`](docs/实现进度.md) and [`docs/运维手册.md`](docs/运维手册.md).
+- Security and cache switches (optional): `REDIS_URL` (empty = in-process cache/limiter), `RATE_LIMIT_ENABLED`, `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_AUTH_REQUESTS`, `RATE_LIMIT_AUTH_WINDOW_SECONDS`, `API_ENCRYPTION_ENABLED`, `API_ENCRYPTION_KEY` (AES-256-GCM payload encryption), `SNAPSHOT_ENCRYPTION_KEY` (snapshot encryption at rest), `CALLBACK_MAX_SKEW_SECONDS`, `PLATFORM_RATE_LIMIT_RPS`, `PLATFORM_RATE_LIMIT_BURST`.
+- LLM switches: `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (or provider-specific env vars such as `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`), `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `LLM_API_VERSION` (Azure default `2024-10-21`), `LLM_CONFIG_KEY` (console key encryption material; falls back to `API_ENCRYPTION_KEY`/`SECRET_KEY`). Config saved in Console `/console/llm` takes precedence over these env vars.
+- Current implementation covers the P0-P4 core, all 7 industry pack definitions, first increments of the three platform adapters, offline P8 hardening, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections) and 22 mainstream international/Chinese LLM providers with Console configuration (565 tests passing); real platform sandboxes, real LLM integration, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending; see [`docs/运维手册.md`](docs/运维手册.md) for operations, backup restore and upgrade/switch drills.
 
 ## Project Pet · Leilei
 
@@ -380,8 +409,6 @@ Twelve expressions (`assets/pet/zh/expressions/*.svg`, English version under `as
   - [`02-行业包引擎与选行业切换.md`](docs/详细功能设计/02-行业包引擎与选行业切换.md): manifest spec, pack registry/validation/publish, industry onboarding, same-pack upgrade, controlled switch, overrides
   - [`03-流程表单通知审批与工具网关.md`](docs/详细功能设计/03-流程表单通知审批与工具网关.md): forms and write gate, state machine, automations, notifications, approvals, tool gateway S1-S10, hosted pages and Console API
   - [`04-Agent看板安全测试与7个行业包配置开发.md`](docs/详细功能设计/04-Agent看板安全测试与7个行业包配置开发.md): Agent runtime, dashboards & queries, security & compliance, testing & acceptance, 7-pack configuration
-- [`docs/开发任务规划.md`](docs/开发任务规划.md): phased task list (0.5-5 person-day granularity), dependencies, milestones, 22-week/11-sprint schedule, role allocation, effort summary and acceptance gates
-- [`docs/实现进度.md`](docs/实现进度.md): v2.4.0 implementation progress (P0-P4 core, 7 industry packs, three-platform adapters, P8 hardening, task ID mapping, local run & tests, known gaps)
 - [`docs/运维手册.md`](docs/运维手册.md): deployment, monitoring, backup/restore, upgrade/switch/rollback drills and incident runbook (Chinese)
 - Related repository: [`../ai-industry`](../ai-industry) (self-hosted edition: Laravel + Filament + Vue3 H5 + PostgreSQL)
 
@@ -389,6 +416,10 @@ Twelve expressions (`assets/pet/zh/expressions/*.svg`, English version under `as
 
 This project's code and documentation are open-sourced under [Apache-2.0](LICENSE).
 
-- Repository contents such as `app/`, `packs/`, `docs/`, `site/`, `tests/` and `alembic/` are licensed under Apache-2.0 unless otherwise noted.
-- Third-party dependencies follow their respective licenses; the bundled three.js license is at `site/assets/js/THREE-LICENSE.txt`.
-- The project pet "Leilei" asset set (`assets/pet/` and `site/assets/img/{zh,en}/pet/`) is original artwork for this project and is open-sourced with the project.
+- **Copyright © 2026 erik · <https://erik.xyz> · <erik@erik.xyz>**. Source files keep a copyright/SPDX header at the top; README SVGs also carry the copyright link.⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣
+- **Code comments**: core modules keep Chinese docstrings plus design/limit notes (e.g. `shortcut:` markers for known boundaries) for auditability, debugging and maintenance.
+- **Code-layer hidden/encrypted copyright**: beyond visible file headers, every Python module embeds an executable encrypted seal `_erik_seal` (per-path XOR key + base64, not a comment); HTML templates embed a hidden DOM node, SVGs embed `<metadata>` + invisible `<text>`, and READMEs embed zero-width watermarks. `app.copyright_notice()` exposes runtime notice; verify with `scripts/embed_hidden_copyright.py --verify`.
+- **Code obfuscation**: `scripts/obfuscate_release.py` builds `dist/obfuscated` with comments/docstrings stripped, scope-aware local-variable renaming and bytecode-only `.pyc` output (plus optional `--pyarmor`), injecting the encrypted copyright seal and hidden watermark into every module; the source tree stays readable, testable and auditable.
+- Repository contents such as `app/`, `packs/`, `docs/`, `tests/` and `alembic/` are licensed under Apache-2.0 unless otherwise noted.
+- Third-party dependencies follow their respective licenses.
+- The project pet "Leilei" asset set (`assets/pet/`) is original artwork for this project and is open-sourced with the project.

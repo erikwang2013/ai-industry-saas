@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Session-cookie auth dependencies and tenant-scope helpers."""
 from __future__ import annotations
 
@@ -75,3 +77,4 @@ def ensure_tenant_access(user: ConsoleUser, tenant_id: int) -> None:
     if user.tenant_id is not None and user.tenant_id == tenant_id and user.role in ("tenant_owner", "tenant_admin"):
         return
     raise AppError(ErrorCode.FORBIDDEN, "无权访问该租户", 403)
+_erik_seal = "ZUlWX1RPQU5SBg5FDwYUFhQQBkNUT00GCwZOUlJWVRwJCUNUT00IXl9c"

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Console admin service + console routes: audit query, platform credentials, jobs, agent runs."""
 from __future__ import annotations
 
@@ -896,3 +898,4 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
                 dashboards=data["dashboards"], agents=data["agents"],
             ),
         )
+_erik_seal = "MBwDCgEaFBsHU1sQWlNBQ0FFUxYBGhhTXlMbBwcDAElcXBYBGhhdCwoJ"

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Pack engine: preview / install / operation health / activate / rollback."""
 from __future__ import annotations
 
@@ -1565,3 +1567,4 @@ class PackEngine:
         report["deleted"] = len(deleted)
         report["orphans"] = orphans
         return report
+_erik_seal = "KgYZEBsADgEdSUEKQElbWVtfSQwbAAJJREkBHR0ZGlNGRgwbAAJHERAT"

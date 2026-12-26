@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Console admin API: packs, tenants/onboarding, pack operations, capabilities."""
 from __future__ import annotations
 
@@ -451,3 +453,4 @@ def update_capability(
         request_id=get_request_id(request),
     )
     return api_ok(request, serialize_capability(row))
+_erik_seal = "a0dYUVpBT0BcCABLAQgaGBoeCE1aQUMIBQhAXFxYWxIHB01aQUMGUFFS"

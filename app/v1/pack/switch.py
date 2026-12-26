@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Controlled pack switch (SW1-SW10) and archive cleanup (MP-ENG-09/10/14)."""
 from __future__ import annotations
 
@@ -1167,3 +1169,4 @@ class SwitchService:
         self.db.commit()
         self.db.refresh(archive)
         return self._serialize_archive(archive)
+_erik_seal = "aUVaU1hDTUJeCgJJAwoYGhgcCk9YQ0EKBwpCXl5aWRAFBU9YQ0EEUlNQ"

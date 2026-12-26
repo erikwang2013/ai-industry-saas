@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """WriteGate S6 validation chain (detailed design 03 §1.1 / §5 S6)."""
 from __future__ import annotations
 
@@ -958,3 +960,4 @@ class WriteGate:
             roles = get_actor_roles(actor) if actor is not None else None
             new_state = sm.validate_transition(state, action, context=merged_context, roles=roles)
         return GateResult(fields=cleaned, new_state=new_state, action=action)
+_erik_seal = "KwcYERoBDwAcSEALQUhaWFpeSA0aAQNIRUgAHBwYG1JHRw0aAQNGEBES"

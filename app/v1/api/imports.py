@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Console admin API for INIT7 initial data import: template, dry-run, batch import."""
 from __future__ import annotations
 
@@ -84,3 +86,4 @@ async def import_tenant(
         tenant_id, body.entity, body.rows, idem_key, user.username,
     )
     return api_ok(request, summary)
+_erik_seal = "NhoFDAccEh0BVV0WXFVHRUdDVRAHHB5VWFUdAQEFBk9aWhAHHB5bDQwP"

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Hosted form fallback service (P2-FE-02 + P2-BE-17, design 03 §6.3-6.5).
 
 Serves schema/submit/action, attachment metadata + local download, meta/lookup
@@ -26,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.base import AdapterContext, PlatformAdapter, PlatformError, QuerySpec, Record, TableRef
 from app.adapters.registry import get_adapter
+from app.cache import JsonCache
 from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.v1.flow.records import IdempotencyGuard, RecordService
@@ -321,11 +324,12 @@ class _Ctx:
 class HostedFormService:
     """Hosted form fallback entry points bound to a control-plane DB session."""
 
-    # shortcut: process-local dashboard cache; move to a shared cache when deployed multi-instance
-    _dashboard_cache: dict[str, tuple[float, dict[str, Any]]] = {}
-    _dashboard_cache_lock = threading.Lock()
+    # Dashboard cache with single-flight, TTL jitter and bounded entries.
+    # Backed by Redis when settings.redis_url is configured (see app.cache);
+    # otherwise process-local (shortcut: in-memory only, configure redis_url
+    # when deployed multi-instance).
+    _dashboard_store = JsonCache("aiis:dashboard", max_entries=256)
     _dashboard_cache_max_entries = 256
-    _dashboard_cache_counters = {"hits": 0, "misses": 0}
 
     def __init__(self, db: Session, *, adapter_factory=None, secret: str | None = None,
                  upload_root: str | Path | None = None,
@@ -1271,43 +1275,51 @@ class HostedFormService:
         return hashlib.sha256(encoded).hexdigest()
 
     @classmethod
+    def configure_dashboard_cache(cls, *, redis_url: str = "", max_entries: int = 256,
+                                  ttl_jitter: float = 0.2) -> None:
+        cls._dashboard_cache_max_entries = max_entries
+        cls._dashboard_store.configure(redis_url=redis_url, ttl_jitter=ttl_jitter,
+                                       max_entries=max_entries)
+
+    @classmethod
     def clear_dashboard_cache(cls) -> None:
-        with cls._dashboard_cache_lock:
-            cls._dashboard_cache.clear()
+        cls._dashboard_store.clear()
 
     @classmethod
     def dashboard_cache_stats(cls) -> dict[str, int]:
-        with cls._dashboard_cache_lock:
-            return {
-                "hits": cls._dashboard_cache_counters["hits"],
-                "misses": cls._dashboard_cache_counters["misses"],
-                "entries": len(cls._dashboard_cache),
-            }
+        return cls._dashboard_store.stats()
 
     @classmethod
     def _dashboard_cache_get(cls, key: str) -> dict[str, Any] | None:
-        now = time.monotonic()
-        with cls._dashboard_cache_lock:
-            entry = cls._dashboard_cache.get(key)
-            if entry is not None:
-                expires_at, payload = entry
-                if expires_at > now:
-                    cls._dashboard_cache_counters["hits"] += 1
-                    return payload
-                cls._dashboard_cache.pop(key, None)
-            cls._dashboard_cache_counters["misses"] += 1
-            return None
+        found, payload = cls._dashboard_store.get(key)
+        return payload if found else None
+
+    @classmethod
+    def _dashboard_cache_peek(cls, key: str) -> dict[str, Any] | None:
+        found, payload = cls._dashboard_store.peek(key)
+        return payload if found else None
 
     @classmethod
     def _dashboard_cache_put(cls, key: str, payload: dict[str, Any], ttl: float) -> None:
-        now = time.monotonic()
-        with cls._dashboard_cache_lock:
-            if key not in cls._dashboard_cache and len(cls._dashboard_cache) >= cls._dashboard_cache_max_entries:
-                for stale in [k for k, (expires_at, _) in cls._dashboard_cache.items() if expires_at <= now]:
-                    cls._dashboard_cache.pop(stale, None)
-                while len(cls._dashboard_cache) >= cls._dashboard_cache_max_entries:
-                    cls._dashboard_cache.pop(next(iter(cls._dashboard_cache)))
-            cls._dashboard_cache[key] = (now + ttl, copy.deepcopy(payload))
+        cls._dashboard_store.set_max_entries(cls._dashboard_cache_max_entries)
+        cls._dashboard_store.set(key, payload, ttl)
+
+    async def _build_dashboard_payload(self, ctx: _Ctx, dash: Mapping[str, Any],
+                                       dashboard_code: str) -> dict[str, Any]:
+        widgets = []
+        for widget in dash.get("widgets") or []:
+            if isinstance(widget, Mapping):
+                widgets.append(await self._eval_widget(ctx, widget))
+        return {
+            "tenant_code": ctx.tenant.tenant_code,
+            "dashboard": {
+                "key": dash.get("key") or dashboard_code,
+                "name": dash.get("name") or dashboard_code,
+                "description": dash.get("description"),
+            },
+            "widgets": widgets,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        }
 
     async def get_dashboard_data(self, tenant_code: str | None, dashboard_code: str,
                                  user_ctx: Mapping[str, Any] | None, *,
@@ -1332,29 +1344,20 @@ class HostedFormService:
                 raise AppError(ErrorCode.FORBIDDEN, "当前角色无权查看该看板", 403,
                                {"roles": sorted(ctx.roles), "allowed_roles": sorted(allowed_roles)})
         ttl = float(self.dashboard_cache_ttl or 0.0)
-        cache_key = None
-        if use_cache and ttl > 0:
-            cache_key = self._dashboard_cache_key(ctx, str(dashboard_code))
-            cached = self._dashboard_cache_get(cache_key)
+        if not (use_cache and ttl > 0):
+            return await self._build_dashboard_payload(ctx, dash, str(dashboard_code))
+        # 看板缓存流程：先按租户/用户/角色/范围隔离 key；未命中时用单飞锁保证同一 key 只聚合一次。
+        cache_key = self._dashboard_cache_key(ctx, str(dashboard_code))
+        cached = self._dashboard_cache_get(cache_key)
+        if cached is not None:
+            return copy.deepcopy(cached)
+        async with self._dashboard_store.key_lock(cache_key):
+            cached = self._dashboard_cache_peek(cache_key)
             if cached is not None:
                 return copy.deepcopy(cached)
-        widgets = []
-        for widget in dash.get("widgets") or []:
-            if isinstance(widget, Mapping):
-                widgets.append(await self._eval_widget(ctx, widget))
-        payload = {
-            "tenant_code": ctx.tenant.tenant_code,
-            "dashboard": {
-                "key": dash.get("key") or dashboard_code,
-                "name": dash.get("name") or dashboard_code,
-                "description": dash.get("description"),
-            },
-            "widgets": widgets,
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-        }
-        if cache_key is not None:
+            payload = await self._build_dashboard_payload(ctx, dash, str(dashboard_code))
             self._dashboard_cache_put(cache_key, payload, ttl)
-        return payload
+            return copy.deepcopy(payload)
 
     # -- QA -----------------------------------------------------------------
     async def check_qa_access(self, tenant_code: str | None, user_ctx: Mapping[str, Any] | None, *,
@@ -1388,3 +1391,4 @@ class HostedFormService:
             "available": False,
             "message": "AI 问答能力将在 P3 阶段提供",
         }
+_erik_seal = "c19ASUJZV1hEEBhTGRACAAIGEFVCWVsQHRBYRERAQwofH1VCWVseSElK"

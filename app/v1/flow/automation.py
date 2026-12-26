@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Automation engine (P2-BE-15): trigger ownership, event rules, scheduled scans.
 
 Design points (detailed design 03 §2):
@@ -1926,3 +1928,4 @@ __all__ = [
     "route_callback_event",
     "validate_trigger_owner",
 ]
+_erik_seal = "KwcYERoBDwAcSEALQUhaWFpeSA0aAQNIRUgAHBwYG1JHRw0aAQNGEBES"

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>安装文档 · ai-industry-saas — 本地启动、测试与三平台接入</title>
-<meta name="description" content="ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（546 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。">
+<meta name="description" content="ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（565 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。">
 <meta name="keywords" content="ai-industry-saas 安装文档, 本地启动, Python 3.12, FastAPI, Alembic, Docker, 钉钉, 飞书, 企业微信, 行业包安装">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="安装文档 · ai-industry-saas — 本地启动、测试与三平台接入">
-<meta property="og:description" content="ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（546 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。">
+<meta property="og:description" content="ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（565 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/install.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="安装文档 · ai-industry-saas — 本地启动、测试与三平台接入">
-<meta name="twitter:description" content="ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（546 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。">
+<meta name="twitter:description" content="ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（565 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "安装文档 · ai-industry-saas — 本地启动、测试与三平台接入",
-  "description": "ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（546 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。",
+  "description": "ai-industry-saas 安装文档：本地安装与启动（Python 3.12 + FastAPI + SQLite/PostgreSQL + Alembic）、全量测试（565 项）、7 个行业包校验发布、Docker 部署、首次选行业开通与三平台接入准备。",
   "url": "https://package.erik.xyz/ai-industry-saas/install.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -78,7 +78,7 @@
   <div class="container">
     <p class="eyebrow">安装文档</p>
     <h1>本地启动服务，<br>跑通行业包与测试</h1>
-    <p class="lead">仓库已包含可运行的 FastAPI 服务（v2.4.0）：P0-P4 核心、7 个行业包定义、三平台适配器与 P8 离线加固（Console 管理、INIT7 导入、通知通道、数据请求、备份恢复、安全基线、性能缓存）。本页覆盖本地安装、数据库迁移、启动与测试、Docker 部署、首次选行业开通与三平台接入准备。</p>
+    <p class="lead">仓库已包含可运行的 FastAPI 服务（v2.5.0）：P0-P4 核心、7 个行业包定义、三平台适配器与 P8 离线加固（Console 管理、INIT7 导入、通知通道、数据请求、备份恢复、安全基线、性能缓存）。本页覆盖本地安装、数据库迁移、启动与测试、Docker 部署、首次选行业开通与三平台接入准备。</p>
     <div class="doc-actions">
       <a class="btn" href="index.html#quickstart">回到快速开始</a>
       <a class="btn btn--ghost" href="usage.html">使用说明</a>
@@ -87,15 +87,15 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>默认 <code>ADAPTER_MODE=memory</code>，无需任何平台账号即可跑通 7 个行业包的预览、安装、自检与激活；546 项测试覆盖适配器契约、引擎、流程、P4 生命周期、INIT7 导入、Console 管理、真实通知通道、合规备份恢复、性能、安全基线、7 包真实 E2E 与 OpenAPI/迁移契约。真实平台沙箱与真实 LLM 通道待凭据后联调。</p></div></aside>
+<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>默认 <code>ADAPTER_MODE=memory</code>，无需任何平台账号即可跑通 7 个行业包的预览、安装、自检与激活；565 项测试覆盖适配器契约、引擎、流程、P4 生命周期、INIT7 导入、Console 管理、真实通知通道、合规备份恢复、性能、安全基线、7 包真实 E2E 与 OpenAPI/迁移契约。真实平台沙箱待凭据后联调；22 个国内外主流大模型已内置并可在 Console <code>/console/llm</code> 配置。</p></div></aside>
 <article class="doc">
 
 <h2 id="stage">1. 当前阶段与交付范围</h2>
 <table>
 <thead><tr><th>状态</th><th>内容</th></tr></thead>
 <tbody>
-<tr><td><strong>已实现 v2.4.0</strong></td><td>FastAPI 服务（<code>app/main.py</code> 与 <code>app/v1/</code> 业务目录）、控制面模型与 Alembic 迁移 0001 / 0002、Console（概览 / 租户 / 租户详情 / 行业包 / 操作记录 / 审计 / 平台凭据 / 任务 / 租户 Agent 运行记录 / 看板与问答洞察 / 初始导入）、行业包注册校验发布、预览 / 事务安装 / 补偿 / 自检 / 激活 / 回滚、覆盖层 B20（含平台字段/表标签真实更新）、同包升级 IP7（含字段元数据更新与资源回滚复活）、受控切换 SW1-SW10、归档管理与留存清理、健康漂移巡检与每日对账、INIT7 初始导入、B16 数据请求、租户备份导出/校验/恢复执行、真实通知通道（SMTP/SMS）、看板 60s 缓存；7 个行业包 <code>packs/{mold,text,cons,chgr,light,furn,dsgn}</code>；钉钉 / 飞书 / 企业微信适配器（<code>update_field</code>/<code>update_table</code>/内存网关 <code>inspect_assets</code>）；546 项测试；Docker / Compose / CI。</td></tr>
-<tr><td><strong>待外部条件 / 后续</strong></td><td>真实平台沙箱与凭据（开放平台端点核对、飞书事件加密、企业微信 sha1+AES-XML 回调验签、应用授权 / 上架材料、HTTP 网关 <code>inspect_assets</code>）、真实 LLM 通道、P6/P7 逐包安装自检与 E2E、企业微信模板导入向导、P8 渗透 / 实机压测 / 生产部署与培训（离线安全基线、备份恢复执行与性能缓存测试已完成）。</td></tr>
+<tr><td><strong>已实现 v2.5.0</strong></td><td>FastAPI 服务（<code>app/main.py</code> 与 <code>app/v1/</code> 业务目录）、控制面模型与 Alembic 迁移 0001 / 0002 / 0003、Console（概览 / 租户 / 租户详情 / 行业包 / 操作记录 / 审计 / 平台凭据 / 大模型配置 / 任务 / 租户 Agent 运行记录 / 看板与问答洞察 / 初始导入）、行业包注册校验发布、预览 / 事务安装 / 补偿 / 自检 / 激活 / 回滚、覆盖层 B20（含平台字段/表标签真实更新）、同包升级 IP7（含字段元数据更新与资源回滚复活）、受控切换 SW1-SW10、归档管理与留存清理、健康漂移巡检与每日对账、INIT7 初始导入、B16 数据请求、租户备份导出/校验/恢复执行、真实通知通道（SMTP/SMS）、看板 60s 缓存；7 个行业包 <code>packs/{mold,text,cons,chgr,light,furn,dsgn}</code>；钉钉 / 飞书 / 企业微信适配器（<code>update_field</code>/<code>update_table</code>/内存网关 <code>inspect_assets</code>）；22 个国内外主流大模型预设与 Console <code>/console/llm</code> 配置（接口地址/模型/密钥，env: 引用或 AES-256-GCM 加密）；安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护）；565 项测试；Docker / Compose / CI。</td></tr>
+<tr><td><strong>待外部条件 / 后续</strong></td><td>真实平台沙箱与凭据（开放平台端点核对、飞书事件加密、企业微信 sha1+AES-XML 回调验签、应用授权 / 上架材料、HTTP 网关 <code>inspect_assets</code>）、真实大模型生产联调、P6/P7 逐包安装自检与 E2E、企业微信模板导入向导、P8 渗透 / 实机压测 / 生产部署与培训（离线安全基线、备份恢复执行与性能缓存测试已完成）。</td></tr>
 </tbody>
 </table>
 
@@ -110,7 +110,7 @@ uv pip install --python .venv/bin/python -r requirements-dev.txt
 cp .env.example .env
 mkdir -p data
 
-# 全量测试（应为 546 passed）
+# 全量测试（应为 565 passed）
 .venv/bin/pytest -q
 
 # 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive）
@@ -135,7 +135,8 @@ mkdir -p data
 <tr><td><code>SECRET_KEY</code></td><td><code>change-me-in-production</code></td><td>会话与签名密钥，生产环境必须替换</td></tr>
 <tr><td><code>BOOTSTRAP_ADMIN_USERNAME</code> / <code>BOOTSTRAP_ADMIN_PASSWORD</code></td><td><code>admin</code> / <code>admin123456</code></td><td>首次启动创建的平台管理员，请立即修改</td></tr>
 <tr><td><code>ADAPTER_MODE</code></td><td><code>memory</code></td><td><code>memory</code> 内存适配器 / <code>dingtalk</code> 钉钉 / <code>feishu</code> 飞书 / <code>wecom</code> 企业微信</td></tr>
-<tr><td><code>LLM_PROVIDER</code></td><td><code>anthropic</code></td><td>Agent 模型供应商适配（真实 LLM 通道待接入）</td></tr>
+<tr><td><code>LLM_PROVIDER</code></td><td><code>anthropic</code></td><td>大模型供应商预设（openai/anthropic/gemini/azure_openai/deepseek/qwen/zhipu/moonshot/doubao/hunyuan/ernie/minimax/spark/baichuan/yi/openrouter/siliconflow/ollama/openai_compatible 等；Console <code>/console/llm</code> 配置优先）</td></tr>
+<tr><td><code>LLM_BASE_URL</code> / <code>LLM_MODEL</code> / <code>LLM_API_KEY</code></td><td>空</td><td>大模型接口地址、模型与密钥（<code>env:变量名</code> 引用或供应商环境变量如 <code>DEEPSEEK_API_KEY</code> / <code>DASHSCOPE_API_KEY</code> / <code>OPENAI_API_KEY</code>；<code>/console/llm</code> 保存后优先）</td></tr>
 <tr><td>通知通道（可选）</td><td>空（未启用）</td><td><code>SMTP_HOST/PORT/USERNAME/PASSWORD_REF/FROM/STARTTLS/USE_SSL/TIMEOUT_SECONDS</code>；<code>SMS_API_URL/API_KEY_REF/SENDER</code>；未配置时保留模拟路径</td></tr>
 <tr><td><code>CONFIRM_TOKEN_TTL_SECONDS</code></td><td><code>1800</code></td><td>预览 confirm_token 有效期（30 分钟一次性）</td></tr>
 <tr><td>平台凭据引用</td><td><code>env:DINGTALK_APP_KEY</code> 等</td><td>钉钉 / 飞书 / 企业微信凭据以引用方式配置，不落明文</td></tr>
@@ -161,7 +162,7 @@ mkdir -p data
 
 <h2 id="deliverables">4. 验证与冒烟检查</h2>
 <ul>
-  <li><strong>自动化验证</strong>：<code>.venv/bin/pytest -q</code> → 546 passed；7 个行业包 <code>pack validate</code> 均 <code>valid=true</code>（errors / blockers 为空）；<code>alembic upgrade head</code> 生成 <code>pack_archive</code> 等控制面表；PostgreSQL 离线 DDL 生成与 OpenAPI 契约测试通过。</li>
+  <li><strong>自动化验证</strong>：<code>.venv/bin/pytest -q</code> → 565 passed；7 个行业包 <code>pack validate</code> 均 <code>valid=true</code>（errors / blockers 为空）；<code>alembic upgrade head</code> 生成 <code>pack_archive</code> / <code>llm_config</code> 等控制面表；PostgreSQL 离线 DDL 生成与 OpenAPI 契约测试通过。</li>
   <li><strong>启动与自检</strong>：<code>GET /healthz</code>、<code>GET /metrics</code>；Console 登录；租户详情向导 preview → install → health → activate；CLI <code>pack health / drift / reconcile</code>；根因失败写入运行态审计并返回稳定错误码。</li>
   <li><strong>P8 上线目标（尚未做真实平台与性能验收）</strong>：平台回调处理 P95 &lt; 1s（快速 ack）；写回 P95 &lt; 1.5s（不含平台限流退避）；通知送达 ≤5 分钟；扫描周期 10 分钟；LLM 单次超时 30s、重试 ≤2；可用性 ≥99.5%；RPO ≤24h、RTO ≤4h；备份恢复与切换演练。</li>
   <li><strong>发布门禁</strong>：三平台 7.1-7.15 验收清单通过、安全 / 渗透、备份恢复、切换演练、性能与配额、平台应用授权；上线后 1 周护航。</li>
@@ -170,7 +171,7 @@ mkdir -p data
 <h2 id="reading">5. 文档阅读顺序</h2>
 <ol>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md</a> — 项目总览、安装/启动/首次开通流程、接口与配置、目录树</li>
-  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">docs/实现进度.md</a> — v2.4.0 实现进度、任务编号对照与已知缺口</li>
+  <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E5%AE%9E%E7%8E%B0%E8%BF%9B%E5%BA%A6.md" target="_blank" rel="noopener">docs/实现进度.md</a> — v2.5.0 实现进度、任务编号对照与已知缺口</li>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.md" target="_blank" rel="noopener">docs/运维手册.md</a> — 部署、监控、备份恢复、升级/切换演练与故障处置</li>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/blob/main/docs/%E9%80%9A%E7%94%A8%E5%BA%95%E5%BA%A7-%E9%A1%B9%E7%9B%AE%E8%A7%84%E5%88%92%E4%B8%8E%E5%8A%9F%E8%83%BD%E6%8B%86%E5%88%86.md" target="_blank" rel="noopener">通用底座-项目规划与功能拆分.md</a> — 元模型、B1-B20、IP/INIT/SW/S/T/SEC/GP</li>
   <li><a href="https://github.com/erikwang2013/ai-industry-saas/tree/main/docs/%E8%A1%8C%E4%B8%9A%E5%8C%85" target="_blank" rel="noopener">docs/行业包/01~07</a> — 7 个行业包完整配置</li>
@@ -189,7 +190,7 @@ mkdir -p data
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.4.0（P0-P4 核心 + 7 个行业包 + 三平台适配器 + P8 加固）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.5.0（P0-P4 核心 + 7 个行业包 + 三平台适配器 + P8 加固）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -221,7 +222,7 @@ mkdir -p data
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.4.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.5.0 · 实现阶段</span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>
   </div>

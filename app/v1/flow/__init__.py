@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Flow engine primitives: Guard DSL, state machine, WriteGate, RecordService."""
 from app.v1.flow.records import RecordService
 from app.v1.flow.state_machine import (
@@ -34,3 +36,4 @@ __all__ = [
     "validate_fields",
     "validate_transition",
 ]
+_erik_seal = "JgoVHBcMAg0RRU0GTEVXVVdTRQAXDA5FSEUNEREVFl9KSgAXDA5LHRwf"

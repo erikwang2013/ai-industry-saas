@@ -1,0 +1,227 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 870" width="1200" height="870" role="img" aria-labelledby="life-title life-desc">
+  <title id="life-title">生命周期 Lifecycle</title>
+  <desc id="life-desc">租户开通与行业包初始化、同包升级、跨包切换三条生命周期状态流及失败回滚路径。</desc>
+  <metadata id="copyright" data-erik-seal="akZZUFtATkFdCQFKAAkbGRsfCUxbQEIJBAlBXV1ZWhMGBkxbQEIHUVBT">Copyright (c) 2026 erik - https://erik.xyz ⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/>
+    </marker>
+    <style>
+      .bg{fill:#f8fafc}
+      .title{font:700 26px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#0f172a}
+      .sub{font:400 13px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#475569}
+      .lane{fill:#ffffff;stroke:#cbd5e1;stroke-width:1.5}
+      .lane-head{fill:#eef2ff;stroke:#c7d2fe;stroke-width:1.2}
+      .lane-head-amber{fill:#fffbeb;stroke:#fde68a;stroke-width:1.2}
+      .lane-head-teal{fill:#ecfeff;stroke:#a5f3fc;stroke-width:1.2}
+      .lane-title{font:700 14px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#1e293b}
+      .state{fill:#ffffff;stroke:#818cf8;stroke-width:1.5}
+      .state-amber{fill:#fffbeb;stroke:#f59e0b;stroke-width:1.5}
+      .state-teal{fill:#ecfeff;stroke:#22d3ee;stroke-width:1.5}
+      .state-green{fill:#ecfdf5;stroke:#34d399;stroke-width:1.5}
+      .h{font:600 12px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#0f172a}
+      .t{font:400 11px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#334155}
+      .t-s{font:400 10px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#475569}
+      .rollback{fill:#fef2f2;stroke:#fca5a5;stroke-width:1.2}
+      .rollback-t{font:400 11px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#991b1b}
+      .link{stroke:#64748b;stroke-width:1.6;fill:none;marker-end:url(#arrow)}
+      .link-red{stroke:#dc2626;stroke-width:1.3;fill:none;stroke-dasharray:5 4;marker-end:url(#arrow-red)}
+      .note{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1.2}
+      .footer{font:400 12px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#64748b}
+      .copyright{font:600 12px 'PingFang SC','Microsoft YaHei','Noto Sans SC',Arial,sans-serif;fill:#4f46e5}
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1200" height="870" rx="14"/>
+  <text class="title" x="40" y="46">生命周期 · Lifecycle</text>
+  <text class="sub" x="40" y="70">租户与行业包：初始化、同包升级、跨包切换的前置校验、审批、快照、激活与失败回滚</text>
+
+  <!-- Lane A: onboarding -->
+  <rect class="lane" x="20" y="84" width="1160" height="204" rx="12"/>
+  <rect class="lane-head" x="20" y="84" width="1160" height="34" rx="12"/>
+  <text class="lane-title" x="40" y="106">A · 租户开通与行业包初始化（INIT）</text>
+
+  <g>
+    <rect class="state" x="40" y="136" width="145" height="62" rx="9"/>
+    <text class="h" x="112" y="161" text-anchor="middle">租户开通</text>
+    <text class="t-s" x="112" y="180" text-anchor="middle">provisioning</text>
+  </g>
+  <line class="link" x1="185" y1="167" x2="200" y2="167"/>
+  <g>
+    <rect class="state" x="202" y="136" width="145" height="62" rx="9"/>
+    <text class="h" x="274" y="161" text-anchor="middle">选择行业包</text>
+    <text class="t-s" x="274" y="180" text-anchor="middle">已发布 + 兼容</text>
+  </g>
+  <line class="link" x1="347" y1="167" x2="362" y2="167"/>
+  <g>
+    <rect class="state-teal" x="364" y="136" width="145" height="62" rx="9"/>
+    <text class="h" x="436" y="161" text-anchor="middle">安装预览</text>
+    <text class="t-s" x="436" y="180" text-anchor="middle">差异/兼容校验</text>
+  </g>
+  <line class="link" x1="509" y1="167" x2="524" y2="167"/>
+  <g>
+    <rect class="state-amber" x="526" y="136" width="145" height="62" rx="9"/>
+    <text class="h" x="598" y="161" text-anchor="middle">确认 / 审批</text>
+    <text class="t-s" x="598" y="180" text-anchor="middle">confirm_token</text>
+  </g>
+  <line class="link" x1="671" y1="167" x2="686" y2="167"/>
+  <g>
+    <rect class="state" x="688" y="136" width="145" height="62" rx="9"/>
+    <text class="h" x="760" y="161" text-anchor="middle">事务安装</text>
+    <text class="t-s" x="760" y="180" text-anchor="middle">幂等键 / 操作记录</text>
+  </g>
+  <line class="link" x1="833" y1="167" x2="848" y2="167"/>
+  <g>
+    <rect class="state-teal" x="850" y="136" width="145" height="62" rx="9"/>
+    <text class="h" x="922" y="161" text-anchor="middle">初始导入 + 自检</text>
+    <text class="t-s" x="922" y="180" text-anchor="middle">迁移 / 校验和</text>
+  </g>
+  <line class="link" x1="995" y1="167" x2="1010" y2="167"/>
+  <g>
+    <rect class="state-green" x="1012" y="136" width="145" height="62" rx="9"/>
+    <text class="h" x="1084" y="161" text-anchor="middle">激活 active</text>
+    <text class="t-s" x="1084" y="180" text-anchor="middle">binding active</text>
+  </g>
+
+  <rect class="rollback" x="688" y="230" width="307" height="36" rx="8"/>
+  <text class="rollback-t" x="841" y="253" text-anchor="middle">失败 / 取消 → 回滚清理，不留半安装状态</text>
+  <line class="link-red" x1="760" y1="198" x2="760" y2="230"/>
+  <rect class="note" x="1012" y="230" width="145" height="36" rx="8"/>
+  <text class="t-s" x="1084" y="253" text-anchor="middle">租户可 frozen / 归档</text>
+  <line class="link" x1="1084" y1="198" x2="1084" y2="230"/>
+
+  <!-- Lane B: upgrade -->
+  <rect class="lane" x="20" y="300" width="1160" height="204" rx="12"/>
+  <rect class="lane-head-amber" x="20" y="300" width="1160" height="34" rx="12"/>
+  <text class="lane-title" x="40" y="322">B · 同包升级（SW · upgrade：active → active'）</text>
+
+  <g>
+    <rect class="state-green" x="40" y="352" width="145" height="62" rx="9"/>
+    <text class="h" x="112" y="377" text-anchor="middle">当前 active</text>
+    <text class="t-s" x="112" y="396" text-anchor="middle">旧版本 vN</text>
+  </g>
+  <line class="link" x1="185" y1="383" x2="200" y2="383"/>
+  <g>
+    <rect class="state-teal" x="202" y="352" width="145" height="62" rx="9"/>
+    <text class="h" x="274" y="377" text-anchor="middle">升级预览</text>
+    <text class="t-s" x="274" y="396" text-anchor="middle">兼容/字段差异</text>
+  </g>
+  <line class="link" x1="347" y1="383" x2="362" y2="383"/>
+  <g>
+    <rect class="state-teal" x="364" y="352" width="145" height="62" rx="9"/>
+    <text class="h" x="436" y="377" text-anchor="middle">创建快照</text>
+    <text class="t-s" x="436" y="396" text-anchor="middle">回滚点</text>
+  </g>
+  <line class="link" x1="509" y1="383" x2="524" y2="383"/>
+  <g>
+    <rect class="state-amber" x="526" y="352" width="145" height="62" rx="9"/>
+    <text class="h" x="598" y="377" text-anchor="middle">冻结绑定</text>
+    <text class="t-s" x="598" y="396" text-anchor="middle">写入暂停</text>
+  </g>
+  <line class="link" x1="671" y1="383" x2="686" y2="383"/>
+  <g>
+    <rect class="state" x="688" y="352" width="145" height="62" rx="9"/>
+    <text class="h" x="760" y="377" text-anchor="middle">迁移 / 应用</text>
+    <text class="t-s" x="760" y="396" text-anchor="middle">版本化资产</text>
+  </g>
+  <line class="link" x1="833" y1="383" x2="848" y2="383"/>
+  <g>
+    <rect class="state-teal" x="850" y="352" width="145" height="62" rx="9"/>
+    <text class="h" x="922" y="377" text-anchor="middle">校验与自检</text>
+    <text class="t-s" x="922" y="396" text-anchor="middle">完整性 / 激活前检查</text>
+  </g>
+  <line class="link" x1="995" y1="383" x2="1010" y2="383"/>
+  <g>
+    <rect class="state-green" x="1012" y="352" width="145" height="62" rx="9"/>
+    <text class="h" x="1084" y="377" text-anchor="middle">激活 active</text>
+    <text class="t-s" x="1084" y="396" text-anchor="middle">新版本 vN+1</text>
+  </g>
+
+  <rect class="rollback" x="688" y="446" width="307" height="36" rx="8"/>
+  <text class="rollback-t" x="841" y="469" text-anchor="middle">失败 → 回滚快照 → 恢复旧版本与绑定状态</text>
+  <line class="link-red" x1="760" y1="414" x2="760" y2="446"/>
+
+  <!-- Lane C: switch -->
+  <rect class="lane" x="20" y="516" width="1160" height="296" rx="12"/>
+  <rect class="lane-head-teal" x="20" y="516" width="1160" height="34" rx="12"/>
+  <text class="lane-title" x="40" y="538">C · 跨包切换（SW · switch：旧行业包 → 新行业包）</text>
+
+  <g>
+    <rect class="state" x="34" y="568" width="112" height="62" rx="9"/>
+    <text class="h" x="90" y="593" text-anchor="middle">申请</text>
+    <text class="t-s" x="90" y="611" text-anchor="middle">影响报告</text>
+  </g>
+  <line class="link" x1="146" y1="599" x2="160" y2="599"/>
+  <g>
+    <rect class="state-amber" x="162" y="568" width="112" height="62" rx="9"/>
+    <text class="h" x="218" y="593" text-anchor="middle">审批</text>
+    <text class="t-s" x="218" y="611" text-anchor="middle">人工复核</text>
+  </g>
+  <line class="link" x1="274" y1="599" x2="288" y2="599"/>
+  <g>
+    <rect class="state-amber" x="290" y="568" width="112" height="62" rx="9"/>
+    <text class="h" x="346" y="593" text-anchor="middle">冻结</text>
+    <text class="t-s" x="346" y="611" text-anchor="middle">tenant/binding</text>
+  </g>
+  <line class="link" x1="402" y1="599" x2="416" y2="599"/>
+  <g>
+    <rect class="state-teal" x="418" y="568" width="112" height="62" rx="9"/>
+    <text class="h" x="474" y="593" text-anchor="middle">快照 / 导出</text>
+    <text class="t-s" x="474" y="611" text-anchor="middle">回滚点</text>
+  </g>
+  <line class="link" x1="530" y1="599" x2="544" y2="599"/>
+  <g>
+    <rect class="state" x="546" y="568" width="112" height="62" rx="9"/>
+    <text class="h" x="602" y="593" text-anchor="middle">归档旧包</text>
+    <text class="t-s" x="602" y="611" text-anchor="middle">只读保留</text>
+  </g>
+  <line class="link" x1="658" y1="599" x2="672" y2="599"/>
+  <g>
+    <rect class="state" x="674" y="568" width="112" height="62" rx="9"/>
+    <text class="h" x="730" y="593" text-anchor="middle">安装新包</text>
+    <text class="t-s" x="730" y="611" text-anchor="middle">事务安装</text>
+  </g>
+  <line class="link" x1="786" y1="599" x2="800" y2="599"/>
+  <g>
+    <rect class="state-teal" x="802" y="568" width="112" height="62" rx="9"/>
+    <text class="h" x="858" y="593" text-anchor="middle">数据映射</text>
+    <text class="t-s" x="858" y="611" text-anchor="middle">字段/字典迁移</text>
+  </g>
+  <line class="link" x1="914" y1="599" x2="928" y2="599"/>
+  <g>
+    <rect class="state-teal" x="930" y="568" width="100" height="62" rx="9"/>
+    <text class="h" x="980" y="593" text-anchor="middle">校验自检</text>
+    <text class="t-s" x="980" y="611" text-anchor="middle">激活前检查</text>
+  </g>
+  <line class="link" x1="1030" y1="599" x2="1044" y2="599"/>
+  <g>
+    <rect class="state-green" x="1046" y="568" width="112" height="62" rx="9"/>
+    <text class="h" x="1102" y="593" text-anchor="middle">激活新包</text>
+    <text class="t-s" x="1102" y="611" text-anchor="middle">binding active</text>
+  </g>
+
+  <rect class="rollback" x="162" y="662" width="230" height="38" rx="8"/>
+  <text class="rollback-t" x="277" y="686" text-anchor="middle">审批拒绝 → 保持原绑定 active</text>
+  <line class="link-red" x1="218" y1="630" x2="218" y2="662"/>
+
+  <rect class="rollback" x="418" y="662" width="300" height="38" rx="8"/>
+  <text class="rollback-t" x="568" y="686" text-anchor="middle">失败 → 回滚快照 / 恢复旧包绑定</text>
+  <line class="link-red" x1="474" y1="630" x2="474" y2="662"/>
+
+  <rect class="note" x="746" y="662" width="412" height="38" rx="8"/>
+  <text class="t" x="952" y="686" text-anchor="middle">激活后留存期满 → 归档清理旧包与清理快照</text>
+  <line class="link" x1="1102" y1="630" x2="1102" y2="662"/>
+
+  <rect class="note" x="34" y="722" width="1124" height="68" rx="9"/>
+  <text class="t" x="52" y="746">状态与约束：tenant status = provisioning / active / frozen · binding_status = active / frozen / archived</text>
+  <text class="t" x="52" y="768">全程写操作记录（B6）与运行态审计（B12）；幂等键 + 唯一约束防重复安装；每次切换/升级消耗独立操作记录并可追溯。</text>
+  <text class="t-s" x="52" y="784">说明：控制面运行态库存租户/绑定/操作记录/覆盖层/平台资产映射；数据面记录仍留在平台 AI 表格。</text>
+
+  <text class="footer" x="40" y="852">README 生命周期 · 初始化 / 升级 / 切换 / 回滚 / 归档清理</text>
+  <text class="copyright" x="1160" y="852" text-anchor="end">© https://erik.xyz</text>
+
+  <text x="0" y="0" fill="none" opacity="0" aria-hidden="true" data-erik-seal="akZZUFtATkFdCQFKAAkbGRsfCUxbQEIJBAlBXV1ZWhMGBkxbQEIHUVBT">Copyright (c) 2026 erik - https://erik.xyz ⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣</text>
+</svg>

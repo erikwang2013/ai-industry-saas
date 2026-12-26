@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Pluggable notification channel senders: SMTP email and HTTP SMS gateway.
 
 Each sender exposes ``async send(*, to, subject, body, template, data)`` and
@@ -368,3 +370,4 @@ __all__ = [
     "resolve_channel_senders",
     "resolve_env_ref",
 ]
+_erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"

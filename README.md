@@ -8,7 +8,7 @@
 
 ## 简介
 
-本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.4.0）**，包含总体方案、可开发级详细功能设计、开发任务规划，以及 FastAPI 服务实现、7 个行业包定义与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
+本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.5.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
 
 - **通用底座**：租户与组织、角色权限、审计、通知、审批、Agent 工具网关与运行时、行业包引擎、通用数据表 B1-B20、管理后台 Console，以及**后台选行业初始化**与**受控行业切换/升级**机制。
 - **行业包**：声明式定义该行业的主对象、数据表、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换行业或升级行业包走受控流程（冻结→快照/归档→安装→校验→激活→审计）。
@@ -45,6 +45,10 @@
 
 **实施原则**：先底座后行业包；统一底座与行业包定义单一来源；声明式行业包（不绕过安全与审计）；平台原生优先、缺失兜底；参数可配置；全程留痕；安全左移；租户单一行业绑定（初始化选一次，切换受控）。
 
+### 架构设计图（SVG）
+
+![架构设计](assets/diagrams/architecture.svg)
+
 ## 首批行业包
 
 | 编号 | 行业包 | 包标识 | 主对象（主线键） | 文档 |
@@ -63,6 +67,10 @@
 
 ## 核心功能
 
+### 功能设计图（SVG）
+
+![功能设计](assets/diagrams/functional-design.svg)
+
 ### 通用底座
 
 | 模块 | 能力 |
@@ -73,10 +81,29 @@
 | 通用表与元模型 | B1-B20：租户、用户组织、角色权限、行业包注册/绑定/操作记录、附件、通知模板/发件箱/偏好、审批记录、操作日志、Agent 运行、系统参数与编码规则、工作日历、数据请求与销毁、往来主数据、任务运行与幂等、枚举字典、租户覆盖层 |
 | 通知与审批 | 模板化通知、发件箱重试/回执、升级/催办、静默与汇总、降级通道、个人偏好；SMTP 邮件（STARTTLS/SSL）与 HTTP 短信真实通道；审批路由、转交/撤回/超时提醒、平台审批适配 |
 | 审计与安全 | 操作日志仅追加（含租户/行业包版本/平台标识/变更前后值/请求 ID/敏感操作）；Agent 安全、LLM 数据最小化与脱敏、租户隔离、附件与图纸保护、间接提示词注入防护、留存与销毁、供应链与行业包签名 |
+| 接口安全与限流 | 入站按 IP 固定窗口限流与登录独立分桶（429 + Retry-After）；AES-256-GCM 请求/响应载荷加密中间件（可选强制）；回调验签 + 时间戳/nonce 防重放与飞书/企业微信原生 AES 回调解密；平台出站令牌桶；快照落盘可选 AES-GCM 加密 |
+| 大模型多供应商与配置 | 内置 22 个国内外主流 LLM 供应商预设；Console `/console/llm` 与 `/admin/api/v1/llm-config` 配置接口地址、模型与密钥（`env:` 引用或 AES-256-GCM 加密存储）；运行时优先使用控制台配置，其次环境变量/应用设置，最后供应商默认值 |
 | Agent 运行时 | 统一工具网关 S1-S10、结构化输出 schema 校验、写回白名单、人工确认闸门、运行记录与人工反馈、LLM 评测门禁 |
-| 看板与 AI 问答 | 看板框架与只读兜底页、管理层 AI 问答（回答附主对象与记录依据） |
+| 看板与 AI 问答 | 看板框架与只读兜底页（缓存单飞防击穿、负缓存防穿透、TTL 抖动防雪崩，可选 Redis）、管理层 AI 问答（回答附主对象与记录依据） |
 | 管理后台 Console | 概览、租户与选行业向导、初始导入、行业包管理、升级/切换控制台、租户覆盖层、审计查询、平台凭据、任务/告警重试、租户 Agent 运行记录、看板与问答洞察、健康检查/漂移、归档清理 |
 | 服务托管兜底 | 平台缺失或受限能力由服务托管 H5/Web 表单、只读看板、问答页、消息中心、审批动作与定时扫描兜底，不改变行业包触发语义与验收结果 |
+
+### 大模型支持与配置（国内外主流）
+
+内置 22 个供应商预设（`app/v1/agents/provider_catalog.py`），覆盖国内外主流模型：
+
+- **国际主流**：OpenAI（GPT）、Anthropic Claude、Google Gemini、Azure OpenAI、Mistral AI、Groq、xAI Grok
+- **国内主流**：DeepSeek 深度求索、通义千问 Qwen（阿里云百炼）、智谱 GLM、月之暗面 Kimi、豆包 Doubao（火山方舟）、腾讯混元、百度文心 ERNIE（千帆）、MiniMax、讯飞星火、百川智能、零一万物 Yi
+- **聚合 / 本地 / 自定义**：OpenRouter、硅基流动 SiliconFlow、Ollama（本地无需密钥）、自定义 OpenAI 兼容端点
+
+配置方式（优先级从高到低）：
+
+1. **管理后台 Console → 大模型**（`/console/llm`，平台管理员）：选择供应商，填写接口地址 Base URL、模型/部署名、API Key、超时与重试，可启用/停用。密钥支持 `env:变量名` 引用或明文提交后由服务端以 AES-256-GCM 加密保存（`llm_config` 表，Alembic 0003）；页面/API/审计仅显示掩码，不回显明文。
+2. **管理 API**：`GET/PUT /admin/api/v1/llm-config`、`GET /admin/api/v1/llm-config/providers`（平台管理员）。
+3. **环境变量 / 应用设置**：`LLM_PROVIDER`、`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`（支持 `env:NAME`），或各供应商环境变量（如 `DEEPSEEK_API_KEY`、`DASHSCOPE_API_KEY`、`ZHIPU_API_KEY`、`MOONSHOT_API_KEY`、`ARK_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`、`AZURE_OPENAI_API_KEY` 等）。
+4. **供应商默认值**：未填写接口地址/模型时回退到预设默认地址与默认模型；Azure OpenAI 必须填写资源终结点（base_url）与部署名（model），Ollama 无需 API Key。
+
+> 运行态优先使用控制台配置（启用时），其次环境变量/应用设置，最后供应商默认值；AI 问答与 Agent 运行时统一通过该顺序解析 Provider。国产生态多数提供 OpenAI 兼容接口，Azure 使用 `api-key` 头与 `/openai/deployments/{deployment}` 路径。
 
 ### 行业包（每包均包含）
 
@@ -101,23 +128,13 @@
 
 后续可按行业包规范扩展更多行业（如五金、包装、医疗器械、服装等）。
 
-## 项目阶段规划
+## 请求周期
 
-| 阶段 | 目标 | 建议周期 |
-|------|------|----------|
-| P0 | 口径、平台 PoC 与元模型/行业包规范 v1（7 包业务基线） | 第 1-3 周 |
-| P1 | 通用底座（B1-B20）与行业包引擎（IP1-IP12），钉钉参考实现 | 第 2-6 周 |
-| P2 | 行业包流程框架（表单/自动化/通知/审批）+ 模具参考包完整落地 | 第 4-9 周 |
-| P3 | 工具网关 S1-S10、Agent 运行时、看板与 AI 问答框架 | 第 7-11 周 |
-| P4 | 后台选行业初始化（INIT1-INIT9）与受控切换/升级（SW1-SW10） | 第 8-12 周 |
-| P5 | 其余 6 个行业包业务定义与首平台落地 | 第 10-16 周 |
-| P6 | 飞书适配与 7 包飞书落地 | 第 11-17 周（可并行） |
-| P7 | 企业微信适配与 7 包企业微信落地 | 第 12-18 周（可并行） |
-| P8 | 多平台联调、安全与验收 | 第 17-22 周 |
+![请求周期](assets/diagrams/request-lifecycle.svg)
 
-总工期约 **22 周（11 个双周 Sprint，建议周期 20-24 周）**；细化工作量约 **315 人天**（含 15% 缓冲约 **300-340 人天**），建议 7-8 人团队；若只启用一个平台或部分行业包，可按对应范围裁剪（单平台约减 25-35%）。
+## 生命周期
 
-> 当前实现进度：**v2.4.0（P0-P4 核心 + 7 个行业包 + 三平台适配器 + P8 加固）**，详见 [`docs/实现进度.md`](docs/实现进度.md)。
+![生命周期](assets/diagrams/lifecycle.svg)
 
 ## 项目目录说明
 
@@ -129,6 +146,8 @@ ai-industry-saas/
 │   ├── config.py / db.py / models.py / errors.py / constants.py
 │   │                             # 配置、SQLAlchemy 会话、B1-B20 控制面模型、错误码、常量（含 API 版本常量）
 │   ├── security.py / audit.py    # Console 密码/会话/RBAC、运行态审计（跨版本共享）
+│   ├── cache.py / crypto.py / ratelimit.py
+│   │                             # JSON 缓存（单飞/负缓存/TTL 抖动，可选 Redis）、AES-256-GCM 载荷与快照加密、入站限流与出站令牌桶
 │   ├── adapters/                 # 平台适配层 S9 契约与实现（跨版本共享）
 │   │   ├── base.py / capabilities.py / registry.py
 │   │   ├── memory.py             # 内存适配器（开发/测试/演示默认）
@@ -142,6 +161,7 @@ ai-industry-saas/
 │   │   │   ├── admin.py          # /admin/api/v1/*：行业包校验/发布、租户、预览/安装/激活/健康检查、能力矩阵
 │   │   │   ├── pack_lifecycle.py # /admin/api/v1/*：覆盖层、同包升级、受控切换、归档清理、漂移对账
 │   │   │   ├── console_admin.py  # /admin/api/v1/*：审计查询、平台凭据、任务/告警、Agent 运行记录、看板/问答洞察
+│   │   │   ├── llm_config.py     # /admin/api/v1/llm-config：大模型配置读写与供应商目录
 │   │   │   ├── imports.py        # /admin/api/v1/*：INIT7 初始导入模板 / dry-run / 批次导入
 │   │   │   ├── compliance.py     # /admin/api/v1/*：B16 数据请求、租户备份/校验/恢复
 │   │   │   ├── forms.py          # 托管表单/附件/字典/厂历/看板/问答页面与 /api/v1/* 接口
@@ -157,16 +177,18 @@ ai-industry-saas/
 │   │   │   └── imports.py        # INIT7 初始导入（模板/校验/批次写入/幂等/补偿/B12）
 │   │   ├── flow/                 # 流程与写回框架
 │   │   │   ├── state_machine.py / write_gate.py / records.py
-│   │   │   └── notifications.py / channels.py / approval.py / automation.py / callbacks.py
+│   │   │   └── notifications.py / channels.py / approval.py / automation.py / callbacks.py / callback_security.py
 │   │   ├── agents/               # Agent 运行时与工具网关
-│   │   │   ├── tools.py / providers.py / runner.py / qa.py
+│   │   │   ├── tools.py / providers.py / provider_catalog.py / runner.py / qa.py
+│   │   │   # provider_catalog.py：22 个国内外 LLM 供应商预设（OpenAI/Claude/Gemini/DeepSeek/Qwen/GLM/Kimi/豆包等）
 │   │   ├── tenants.py            # 租户服务
-│   │   ├── hosted_forms.py       # 服务托管表单/看板/问答页（含看板 60s 缓存与数据范围过滤）
+│   │   ├── hosted_forms.py       # 服务托管表单/看板/问答页（含看板 60s 缓存、单飞防击穿、TTL 抖动、可选 Redis 与数据范围过滤）
+│   │   ├── llm_config.py         # 大模型配置服务：加密存储/掩码/优先级解析/Console `/console/llm` 路由
 │   │   ├── console_lifecycle.py  # Console 租户向导/详情/升级/切换/覆盖层/归档/漂移页面路由
 │   │   ├── console_admin.py      # Console 审计/凭据/任务/Agent 运行/看板问答洞察页面路由与查询服务
 │   │   ├── console_import.py     # Console 初始导入页面路由
 │   │   └── compliance.py         # B16 数据请求与租户备份/恢复服务
-│   └── console_templates/        # Jinja2 页面（Console + 托管表单/看板/问答页）
+│   └── console_templates/        # Jinja2 页面（Console + console_llm + 托管表单/看板/问答页）
 ├── packs/                        # 7 个行业包（统一结构：manifest + 定义 YAML + prompts + tests）
 │   ├── mold/                     # 模具 MOLD（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
 │   ├── text/                     # 纺织 TEXT（31 表 / 16 角色 / 32 表单 / 24 自动化 / 8 Agent / 9 看板 / 24 防呆）
@@ -175,12 +197,13 @@ ai-industry-saas/
 │   ├── light/                    # 照明灯具 LIGHT（29 表 / 17 角色 / 30 表单 / 26 自动化 / 9 Agent / 10 看板 / 28 防呆）
 │   ├── furn/                     # 家具 FURN（31 表 / 18 角色 / 32 表单 / 27 自动化 / 9 Agent / 11 看板 / 28 防呆）
 │   └── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
-├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive）
-├── tests/                        # 546 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全/7 包真实 E2E/OpenAPI 迁移）
-├── docs/                         # 方案/详细设计/开发任务规划/实现进度/运维手册
-├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/，与 site/ 分开）
-├── site/                         # 中英双语静态项目站点
-├── Dockerfile / docker-compose.yml
+├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config）
+├── tests/                        # 565 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移）
+├── docs/                         # 方案 / 行业包 / 详细功能设计 / 运维手册
+├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
+├── assets/diagrams/              # README SVG 图：架构设计 / 功能设计 / 请求周期 / 生命周期
+├── scripts/                      # 发布脚本：embed_hidden_copyright.py（代码层隐藏/加密版权校验）、obfuscate_release.py（构建期混淆）
+├── Dockerfile / docker-compose.yml   # 含 api / db / redis（可选共享缓存与分布式限流）
 ├── requirements.txt / requirements-dev.txt / pyproject.toml
 ├── .env.example / .gitignore
 └── .github/workflows/ci.yml
@@ -225,15 +248,16 @@ mkdir -p data
 | `SECRET_KEY` | `change-me-in-production` | 会话与签名密钥，生产环境必须替换 |
 | `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` | `admin` / `admin123456` | 首次启动创建的平台管理员，请立即修改 |
 | `ADAPTER_MODE` | `memory` | `memory` 内存适配器 / `dingtalk` 钉钉 / `feishu` 飞书 / `wecom` 企业微信适配器 |
-| `LLM_PROVIDER` | `anthropic` | Agent 模型供应商适配 |
+| `LLM_PROVIDER` | `anthropic` | 大模型供应商预设（`openai`/`anthropic`/`gemini`/`deepseek`/`qwen`/`zhipu`/`moonshot`/`doubao`/`hunyuan`/`ernie`/`ollama` 等，见 Console `/console/llm`；与控制台配置同时存在时控制台优先） |
+| `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | 空 | 大模型接口地址、模型与密钥（密钥支持 `env:变量名`；也可使用供应商专属环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`） |
 
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（应为 546 passed）
+# 运行全量测试（应为 565 passed）
 .venv/bin/pytest -q
 
-# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive；SQLite 默认）
+# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config；SQLite 默认）
 .venv/bin/alembic upgrade head
 
 # 启动服务（默认 http://127.0.0.1:8000）
@@ -313,7 +337,7 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 > **API 版本化**：所有 JSON API 统一带版本前缀——服务 API 为 `/api/v1/*`，Console 管理 API 为 `/admin/api/v1/*`（版本常量见 `app/constants.py` 的 `API_PREFIX` / `ADMIN_API_PREFIX`）。业务代码目录同步版本化：v1 API 路由位于 `app/v1/api/`，v1 业务服务位于 `app/v1/pack/`、`app/v1/flow/`、`app/v1/agents/`，跨版本共享内核（配置/模型/适配器/审计）保留在 `app/`；后续 v2 平行新增 `app/v2/`。`/healthz`、`/metrics`、Console 页面（`/console/*`）与服务托管 HTML 页面（`/f/*`、`/dashboard/*`、`/qa/*`）不带版本前缀。
 
-- **Console**：`/console/login` 登录后查看概览、租户、行业包、操作记录、审计、平台凭据、任务告警（`/console/`、`/console/tenants`、`/console/packs`、`/console/operations`、`/console/audit`、`/console/credentials`、`/console/jobs`）；租户详情页 `/console/tenants/{id}` 集成选行业向导、初始导入、安装进度与自检、同包升级、受控切换、租户覆盖层、归档清理、漂移巡检、Agent 运行记录与看板/问答洞察。
+- **Console**：`/console/login` 登录后查看概览、租户、行业包、操作记录、审计、平台凭据、大模型配置、任务告警（`/console/`、`/console/tenants`、`/console/packs`、`/console/operations`、`/console/audit`、`/console/credentials`、`/console/llm`、`/console/jobs`）；租户详情页 `/console/tenants/{id}` 集成选行业向导、初始导入、安装进度与自检、同包升级、受控切换、租户覆盖层、归档清理、漂移巡检、Agent 运行记录与看板/问答洞察。`/console/llm` 支持配置大模型供应商、接口地址、模型、API Key（`env:` 引用或加密保存）、超时与重试。
 - **服务托管页面**（需表单令牌，平台 OAuth 免登待接入）：
   - 表单：`/f/{tenant_code}/{form_code}?token=...`
   - 只读看板：`/dashboard/{tenant_code}/{dashboard_code}?token=...`
@@ -333,6 +357,7 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   - 漂移与对账：`GET /admin/api/v1/tenants/{tenant_id}/drift`、`POST /admin/api/v1/tenants/{tenant_id}/drift/inspect`、`GET|POST /admin/api/v1/tenants/{tenant_id}/reconcile`
 - **Console 管理 API（运营与合规）**：
   - 审计/凭据/任务/Agent：`GET /admin/api/v1/audit-logs`、`GET/POST/PUT/DELETE /admin/api/v1/platform-credentials`、`GET /admin/api/v1/jobs`、`POST /admin/api/v1/jobs/{id}/retry`、`GET /admin/api/v1/tenants/{id}/agent-runs`、`GET /admin/api/v1/tenants/{id}/insights`
+  - 大模型配置：`GET/PUT /admin/api/v1/llm-config`、`GET /admin/api/v1/llm-config/providers`（平台管理员；Key 仅返回掩码/`env:` 引用）
   - 初始导入：`GET /admin/api/v1/tenants/{id}/import/template/{entity}`、`POST .../import/dry-run`、`POST .../import`
   - 数据请求与备份：`GET/POST /admin/api/v1/tenants/{id}/data-requests`、`POST .../data-requests/{req_id}/approve|reject|execute`、`POST /admin/api/v1/tenants/{id}/backup`、`GET /admin/api/v1/snapshots/{snapshot_id}/verify`、`POST .../backup/{snapshot_id}/restore-dry-run|restore`
 - **CLI**：
@@ -355,7 +380,9 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 - `ADAPTER_MODE=memory`（默认）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
 - `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试，支持 `update_field`/`update_table`、内存网关 `inspect_assets`；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
 - 通知真实通道（可选，默认关闭走模拟）：`SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME`、`SMTP_PASSWORD_REF`、`SMTP_FROM`、`SMTP_STARTTLS`、`SMTP_USE_SSL`、`SMTP_TIMEOUT_SECONDS`、`SMS_API_URL`、`SMS_API_KEY_REF`、`SMS_SENDER`。
-- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器首增与 P8 离线加固（546 项测试通过）；真实平台沙箱、真实 LLM 通道、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续，详见 [`docs/实现进度.md`](docs/实现进度.md) 与 [`docs/运维手册.md`](docs/运维手册.md)。
+- 安全与缓存相关开关（可选）：`REDIS_URL`（留空使用进程内缓存/限流）、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_REQUESTS`、`RATE_LIMIT_WINDOW_SECONDS`、`RATE_LIMIT_AUTH_REQUESTS`、`RATE_LIMIT_AUTH_WINDOW_SECONDS`、`API_ENCRYPTION_ENABLED`、`API_ENCRYPTION_KEY`（AES-256-GCM 载荷加密）、`SNAPSHOT_ENCRYPTION_KEY`（备份快照落盘加密）、`CALLBACK_MAX_SKEW_SECONDS`、`PLATFORM_RATE_LIMIT_RPS`、`PLATFORM_RATE_LIMIT_BURST`。
+- 大模型相关开关：`LLM_PROVIDER`、`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`（或各供应商环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`）、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_RETRIES`、`LLM_API_VERSION`（Azure 默认 `2024-10-21`）、`LLM_CONFIG_KEY`（控制台密钥加密材料，缺省回退 `API_ENCRYPTION_KEY`/`SECRET_KEY`）；管理后台 `/console/llm` 保存的配置优先于以上环境变量。
+- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器首增、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护）与 22 个国内外主流大模型适配及 Console 配置（565 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。
 
 ## 项目宠物 · 垒垒（Leilei）
 
@@ -380,8 +407,6 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
   - [`02-行业包引擎与选行业切换.md`](docs/详细功能设计/02-行业包引擎与选行业切换.md)：manifest 规范、包注册校验发布、选行业初始化、同包升级、受控切换、覆盖层
   - [`03-流程表单通知审批与工具网关.md`](docs/详细功能设计/03-流程表单通知审批与工具网关.md)：表单与写回闸门、状态机、自动化、通知、审批、工具网关 S1-S10、服务托管页面与 Console API
   - [`04-Agent看板安全测试与7个行业包配置开发.md`](docs/详细功能设计/04-Agent看板安全测试与7个行业包配置开发.md)：Agent 运行时、看板与查询、安全合规、测试验收、7 包配置开发
-- [`docs/开发任务规划.md`](docs/开发任务规划.md)：分阶段任务清单（0.5-5 人天粒度）、依赖、里程碑、22 周/11 Sprint 排期、角色分配、工作量汇总与验收门禁
-- [`docs/实现进度.md`](docs/实现进度.md)：v2.4.0 实现进度（P0-P4 核心、7 个行业包、三平台适配器、P8 加固、任务编号对照、本地运行与测试、已知缺口）
 - [`docs/运维手册.md`](docs/运维手册.md)：部署、监控巡检、备份恢复、升级/切换/回滚演练与故障处置 runbook
 - 关联仓库：[`../ai-industry`](../ai-industry)（自建版：Laravel + Filament + Vue3 H5 + PostgreSQL）
 
@@ -389,6 +414,10 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 本项目代码与文档以 [Apache-2.0](LICENSE) 许可开源。
 
-- `app/`、`packs/`、`docs/`、`site/`、`tests/`、`alembic/` 等仓库内容均遵循 Apache-2.0（除非文件另有说明）。
-- 第三方依赖遵循各自许可证；引入的 three.js 许可证见 `site/assets/js/THREE-LICENSE.txt`。
-- 项目宠物「垒垒」图集（`assets/pet/` 与 `site/assets/img/{zh,en}/pet/`）为本项目原创绘制，随项目一同开源。
+- **版权所有 © 2026 erik · <https://erik.xyz> · <erik@erik.xyz>**。源码文件顶部保留版权与 SPDX 许可标识，README SVG 图内亦标注版权链接。⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣
+- **代码注释**：核心模块保留中文 docstring 与关键设计/限制说明注释（如 `shortcut:` 标记的已知边界），便于审计、排障与后续扩展。
+- **代码层隐藏/加密版权**：除文件头可见版权外，每个 Python 模块内嵌可执行加密封条 `_erik_seal`（按文件路径派生 XOR 密钥 + base64，非注释）；HTML 模板内嵌隐藏节点、SVG 内嵌 `<metadata>` 与不可见 `<text>`、README 内嵌零宽字符水印；`app.copyright_notice()` 提供运行时版权信息，`scripts/embed_hidden_copyright.py --verify` 可校验完整性。
+- **代码混淆**：新增构建期混淆脚本 `scripts/obfuscate_release.py`，在 `dist/obfuscated` 生成去注释/docstring、作用域感知局部变量重命名、仅保留 `.pyc` 字节码的发布包（支持 `--pyarmor` 接入 PyArmor），并在每个模块注入加密版权与零宽水印；源码仓库保持可读、可测试、可审计。
+- `app/`、`packs/`、`docs/`、`tests/`、`alembic/` 等仓库内容均遵循 Apache-2.0（除非文件另有说明）。
+- 第三方依赖遵循各自许可证。
+- 项目宠物「垒垒」图集（`assets/pet/`）为本项目原创绘制，随项目一同开源。

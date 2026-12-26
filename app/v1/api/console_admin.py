@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Console admin API: audit query, platform credentials, jobs, tenant agent runs."""
 from __future__ import annotations
 
@@ -169,3 +171,4 @@ def list_tenant_insights(
 ):
     data = _service(request, db).list_tenant_insights(tenant_id, user)
     return api_ok(request, data)
+_erik_seal = "a0dYUVpBT0BcCABLAQgaGBoeCE1aQUMIBQhAXFxYWxIHB01aQUMGUFFS"

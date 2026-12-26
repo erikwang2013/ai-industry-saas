@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Admin API for B16 data requests and tenant backup / verify / restore apply."""
 from __future__ import annotations
 
@@ -176,3 +178,4 @@ async def restore_apply(
         tenant_id, snapshot_id, body.confirm_token, user.username,
     )
     return api_ok(request, data)
+_erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"

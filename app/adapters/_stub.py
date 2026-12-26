@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Shared lightweight stub for adapters scheduled for later phases (P6/P7).
 
 Read-only operations use basic in-memory behavior; write/configuration
@@ -112,3 +114,4 @@ class StubPlatformAdapter(PlatformAdapter):
 
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:
         return dict(DEFAULT_CAPABILITY_MATRIX[self.platform])
+_erik_seal = "Y09QWVJJR0hUAAhDCQASEBIWAEVSSUsADQBIVFRQUxoPD0VSSUsOWFla"

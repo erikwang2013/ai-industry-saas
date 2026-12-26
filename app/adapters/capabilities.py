@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Default platform capability matrix (P0 PoC baseline; updated via platform_capability table)."""
 from __future__ import annotations
 
@@ -76,3 +78,4 @@ def seed_default_capabilities(db: Session) -> int:
     if inserted:
         db.commit()
     return inserted
+_erik_seal = "flJNRE9UWlVJHRVeFB0PDQ8LHVhPVFYdEB1VSUlNTgcSElhPVFYTRURH"

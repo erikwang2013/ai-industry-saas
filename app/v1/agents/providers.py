@@ -1,6 +1,11 @@
-"""LLM provider abstraction: Anthropic, OpenAI-compatible, Mock/Fake.
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
+"""LLM provider abstraction: Anthropic, OpenAI-compatible presets, Azure, Mock/Fake.
 
-Canonical message format used by the runner:
+Provider presets (OpenAI/Claude/Gemini/Azure/Mistral/Groq/xAI, DeepSeek/Qwen/
+Zhipu/Kimi/Doubao/Hunyuan/ERNIE/MiniMax/Spark/Baichuan/Yi, OpenRouter/
+SiliconFlow/Ollama/custom) live in ``provider_catalog.py``; most use the shared
+OpenAI-compatible transport. Canonical message format used by the runner:
 - {"role": "system", "content": str}
 - {"role": "user", "content": str}
 - {"role": "assistant", "content": str, "tool_calls": [{"id", "name", "arguments": dict}]}
@@ -22,6 +27,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
+
+from app.v1.agents.provider_catalog import (
+    PROVIDER_PRESETS, canonical_provider_name, get_provider_preset,
+    list_provider_presets, serialize_preset,
+)
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_RETRIES = 2
@@ -172,6 +182,7 @@ class _HTTPLLMProvider(LLMProvider):
     default_model = ""
     default_price_input = 0.0
     default_price_output = 0.0
+    requires_key = True
 
     def __init__(
         self,
@@ -188,8 +199,13 @@ class _HTTPLLMProvider(LLMProvider):
         price_output_per_mtok: float | None = None,
         extra_headers: dict[str, str] | None = None,
         sleep: Callable[[float], Awaitable[Any]] | None = None,
+        requires_key: bool | None = None,
+        api_version: str | None = None,
     ) -> None:
         self.api_key = resolve_secret_ref(api_key)
+        if requires_key is not None:
+            self.requires_key = bool(requires_key)
+        self.api_version = api_version
         self.base_url = (base_url or self.default_base_url).rstrip("/")
         self.model = model or self.default_model
         self.timeout_seconds = float(timeout_seconds if timeout_seconds is not None else DEFAULT_TIMEOUT_SECONDS)
@@ -300,8 +316,10 @@ class _HTTPLLMProvider(LLMProvider):
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None,
         response_format: Any = None, **kwargs: Any,
     ) -> LLMResponse:
-        if not self.api_key:
+        if self.requires_key and not self.api_key:
             raise LLMError("LLM_NOT_CONFIGURED", f"{self.name} api key is not configured")
+        if not self.base_url:
+            raise LLMError("LLM_NOT_CONFIGURED", f"{self.name} base url is not configured")
         body = self._payload(messages, tools, response_format, kwargs)
         data = await self._post(self._path(), body)
         return self._parse(data)
@@ -446,10 +464,9 @@ class OpenAICompatibleProvider(_HTTPLLMProvider):
         return "/chat/completions"
 
     def _headers(self) -> dict[str, str]:
-        headers = {
-            "Authorization": f"Bearer {self.api_key or ''}",
-            "content-type": "application/json",
-        }
+        headers = {"content-type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
         headers.update(self.extra_headers)
         return headers
 
@@ -572,6 +589,35 @@ class OpenAICompatibleProvider(_HTTPLLMProvider):
         )
 
 
+class AzureOpenAIProvider(OpenAICompatibleProvider):
+    """Azure OpenAI chat completions (deployment path + ``api-key`` header)."""
+
+    name = "azure_openai"
+    default_base_url = ""
+    default_model = ""
+    default_price_input = 0.15
+    default_price_output = 0.6
+    default_api_version = "2024-10-21"
+
+    def __init__(self, *args: Any, api_version: str | None = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.api_version = (
+            api_version or os.environ.get("AZURE_OPENAI_API_VERSION")
+            or self.default_api_version
+        )
+
+    def _path(self) -> str:
+        return (
+            f"/openai/deployments/{self.model}/chat/completions"
+            f"?api-version={self.api_version}"
+        )
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"api-key": self.api_key or "", "content-type": "application/json"}
+        headers.update(self.extra_headers)
+        return headers
+
+
 class MockProvider(LLMProvider):
     """Scriptable provider for tests: queue of LLMResponse/str/dict/Exception or callback.
 
@@ -680,7 +726,38 @@ def _provider_config(settings: Any, prefix: str) -> dict[str, Any]:
         "retry_base_delay": _setting(settings, "llm_retry_base_delay", default=0.2),
         "price_input_per_mtok": _setting(settings, "llm_price_input_per_mtok"),
         "price_output_per_mtok": _setting(settings, "llm_price_output_per_mtok"),
+        "api_version": _setting(settings, "llm_api_version"),
     }
+
+
+def _env_first(keys: tuple[str, ...]) -> str | None:
+    for key in keys:
+        value = os.environ.get(key)
+        if value:
+            return value
+    return None
+
+
+def _resolve_provider_config(settings: Any, canonical: str, preset: Any,
+                             kwargs: dict[str, Any]) -> dict[str, Any]:
+    cfg = _provider_config(settings, canonical)
+    cfg.update({k: v for k, v in kwargs.items() if v is not None})
+    prefix = canonical.upper()
+    base_env = ("LLM_BASE_URL", f"{prefix}_BASE_URL", *preset.base_url_env)
+    model_env = ("LLM_MODEL", f"{prefix}_MODEL", *preset.model_env)
+    key_env = (*preset.env_keys, "LLM_API_KEY")
+    if cfg.get("base_url") is None:
+        cfg["base_url"] = _env_first(base_env) or preset.default_base_url or None
+    if cfg.get("model") is None:
+        cfg["model"] = _env_first(model_env) or preset.default_model or None
+    if cfg.get("api_key") is None:
+        cfg["api_key"] = _env_first(key_env)
+    if cfg.get("price_input_per_mtok") is None:
+        cfg["price_input_per_mtok"] = preset.default_price_input
+    if cfg.get("price_output_per_mtok") is None:
+        cfg["price_output_per_mtok"] = preset.default_price_output
+    cfg["requires_key"] = preset.requires_key
+    return cfg
 
 
 def get_llm_provider(settings: Any = None, provider: Any = None, **kwargs: Any) -> LLMProvider:
@@ -693,29 +770,20 @@ def get_llm_provider(settings: Any = None, provider: Any = None, **kwargs: Any) 
         if issubclass(provider, LLMProvider):
             return provider(**kwargs)
         raise ValueError(f"unsupported llm provider class: {provider!r}")
-    name = provider if provider is not None else _setting(settings, "llm_provider", default="anthropic")
-    name = str(name or "anthropic").strip().lower().replace("-", "_")
+    raw_name = provider if provider is not None else _setting(settings, "llm_provider", default="anthropic")
+    name = str(raw_name or "anthropic").strip().lower().replace("-", "_")
     if name in ("mock", "fake"):
         allowed = {k: v for k, v in kwargs.items() if k in ("responses", "handler", "model", "usage", "name", "default_exception")}
         return MockProvider(**allowed)
-    if name == "anthropic":
-        cfg = _provider_config(settings, "anthropic")
-        cfg.update({k: v for k, v in kwargs.items() if v is not None})
-        if cfg.get("api_key") is None:
-            cfg["api_key"] = os.environ.get("ANTHROPIC_API_KEY")
-        if cfg.get("base_url") is None:
-            cfg["base_url"] = os.environ.get("ANTHROPIC_BASE_URL") or AnthropicProvider.default_base_url
-        if cfg.get("model") is None:
-            cfg["model"] = os.environ.get("LLM_MODEL") or AnthropicProvider.default_model
-        return AnthropicProvider(**{k: v for k, v in cfg.items() if v is not None})
-    if name in ("openai", "openai_compatible", "openai_compat", "compatible"):
-        cfg = _provider_config(settings, "openai")
-        cfg.update({k: v for k, v in kwargs.items() if v is not None})
-        if cfg.get("api_key") is None:
-            cfg["api_key"] = os.environ.get("OPENAI_API_KEY")
-        if cfg.get("base_url") is None:
-            cfg["base_url"] = os.environ.get("OPENAI_BASE_URL") or OpenAICompatibleProvider.default_base_url
-        if cfg.get("model") is None:
-            cfg["model"] = os.environ.get("LLM_MODEL") or OpenAICompatibleProvider.default_model
-        return OpenAICompatibleProvider(**{k: v for k, v in cfg.items() if v is not None})
-    raise ValueError(f"unsupported llm provider: {name}")
+    canonical = canonical_provider_name(name)
+    preset = PROVIDER_PRESETS.get(canonical) if canonical else None
+    if preset is None:
+        raise ValueError(f"unsupported llm provider: {name}")
+    cfg = _resolve_provider_config(settings, canonical, preset, kwargs)
+    params = {k: v for k, v in cfg.items() if v is not None}
+    if preset.api_style == "anthropic":
+        return AnthropicProvider(**params)
+    if preset.api_style == "azure_openai":
+        return AzureOpenAIProvider(**params)
+    return OpenAICompatibleProvider(**params)
+_erik_seal = "ZUlWX1RPQU5SBg5FDwYUFhQQBkNUT00GCwZOUlJWVRwJCUNUT00IXl9c"

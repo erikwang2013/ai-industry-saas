@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Application configuration (environment-driven)."""
 from __future__ import annotations
 
@@ -25,6 +27,16 @@ class Settings(BaseSettings):
     scheduler_mode: str = "apscheduler"
     scheduler_scan_interval_minutes: int = 10
     llm_provider: str = "anthropic"
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_timeout_seconds: float = 30.0
+    llm_max_retries: int = 2
+    llm_retry_base_delay: float = 0.2
+    llm_api_version: str = "2024-10-21"
+    llm_config_key: str = ""
+    llm_price_input_per_mtok: float | None = None
+    llm_price_output_per_mtok: float | None = None
 
     # Platform app credentials are stored as secret references, never plaintext in logs.
     dingtalk_app_key_ref: str = "env:DINGTALK_APP_KEY"
@@ -57,7 +69,36 @@ class Settings(BaseSettings):
     pack_signature_required: bool = False
     pack_signature_key: str = ""
 
+    # Inbound API rate limiting (per client IP, fixed window; SEC2).
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = 600
+    rate_limit_window_seconds: int = 60
+    rate_limit_auth_requests: int = 60
+    rate_limit_auth_window_seconds: int = 60
+    rate_limit_trust_forwarded_for: bool = False
+
+    # Shared cache / rate-limit backend. Empty = in-process memory backend.
+    redis_url: str = ""
+    cache_ttl_jitter: float = 0.2
+
+    # Callback replay protection window (SEC2).
+    callback_max_skew_seconds: int = 300
+
+    # API payload envelope encryption (AES-256-GCM). Opt-in via
+    # X-Payload-Encryption: aes-256-gcm; require it on protected API routes
+    # when api_encryption_enabled is true.
+    api_encryption_enabled: bool = False
+    api_encryption_key: str = ""
+
+    # Snapshot JSON encryption at rest (SEC13). Empty = plaintext JSON.
+    snapshot_encryption_key: str = ""
+
+    # Outbound platform API token bucket (per gateway instance; 0 disables).
+    platform_rate_limit_rps: float = 0.0
+    platform_rate_limit_burst: int = 10
+
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+_erik_seal = "a0dYUVpBT0BcCABLAQgaGBoeCE1aQUMIBQhAXFxYWxIHB01aQUMGUFFS"

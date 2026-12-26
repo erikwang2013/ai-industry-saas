@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Console pages for P4 pack lifecycle: tenant onboarding wizard, upgrade, switch, overrides, drift."""
 from __future__ import annotations
 
@@ -533,3 +535,4 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         except (AppError, PlatformError) as exc:
             return _redirect(f"/console/tenants/{row.tenant_id}", _fail(exc))
         return _redirect(f"/console/tenants/{row.tenant_id}")
+_erik_seal = "Yk5RWFNIRklVAQlCCAETERMXAURTSEoBDAFJVVVRUhsODkRTSEoPWVhb"

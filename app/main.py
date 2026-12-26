@@ -1,3 +1,5 @@
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """FastAPI application factory, middleware, error handlers and console pages."""
 from __future__ import annotations
 
@@ -19,15 +21,19 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
-from app.v1.api import admin, auth, console_admin as console_admin_api, pack_lifecycle
+from app.v1.api import admin, auth, console_admin as console_admin_api, llm_config as llm_config_api, pack_lifecycle
 from app.v1.api.admin import serialize_pack
 from app.v1.api.auth import authenticate, clear_session_cookie, set_session_cookie
 from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
 from app.v1.api.utils import error_envelope, get_request_id
 from app.config import Settings, get_settings
+from app.crypto import PayloadCryptoMiddleware
+from app.ratelimit import RateLimiter
+from app.v1.hosted_forms import HostedFormService
 from app.v1.console_lifecycle import register_console_lifecycle_routes
 from app.v1.console_import import register_console_import_routes
 from app.v1.console_admin import register_console_admin_routes
+from app.v1.llm_config import register_console_llm_routes
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
 from app.models import ConsoleSession, ConsoleUser, PackOperationRecord, PackRegistry, Tenant
@@ -84,12 +90,44 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.state.adapter_factory = adapter_factory
     app.state.validated_pack_dirs = {}
     app.state.metrics = {"http_requests_total": 0, "http_errors_total": 0}
+    app.state.rate_limiter = RateLimiter(settings.redis_url)
+    HostedFormService.configure_dashboard_cache(
+        redis_url=settings.redis_url,
+        ttl_jitter=settings.cache_ttl_jitter,
+    )
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
+        # 链路标识贯穿日志/审计/错误封包；沿用上游 X-Request-ID，缺失时生成新值。
         rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         request.state.request_id = rid
+        # 入站防刷：普通 API 与登录接口使用独立固定窗口桶；探针/指标端点不参与限流。
+        if settings.rate_limit_enabled and request.url.path not in ("/healthz", "/metrics"):
+            client = request.client.host if request.client else "unknown"
+            if settings.rate_limit_trust_forwarded_for:
+                forwarded = request.headers.get("x-forwarded-for", "")
+                if forwarded.strip():
+                    client = forwarded.split(",")[0].strip()
+            path = request.url.path
+            if path.endswith("/auth/login") or path == "/console/login":
+                result = app.state.rate_limiter.check(
+                    f"auth:{client}", settings.rate_limit_auth_requests,
+                    settings.rate_limit_auth_window_seconds,
+                )
+            else:
+                result = app.state.rate_limiter.check(
+                    f"api:{client}", settings.rate_limit_requests,
+                    settings.rate_limit_window_seconds,
+                )
+            if not result.allowed:
+                app.state.metrics["http_requests_total"] += 1
+                app.state.metrics["http_errors_total"] += 1
+                return JSONResponse(
+                    status_code=429,
+                    content=error_envelope(ErrorCode.RATE_LIMITED, "请求过于频繁，请稍后再试", rid),
+                    headers={"Retry-After": str(result.retry_after), "X-Request-ID": rid},
+                )
         try:
             response = await call_next(request)
         except Exception:
@@ -183,6 +221,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.include_router(admin.router)
     app.include_router(pack_lifecycle.router)
     app.include_router(console_admin_api.router)
+    app.include_router(llm_config_api.router)
     app.include_router(compliance_router)
     app.include_router(imports_router)
     app.include_router(forms_router)
@@ -426,8 +465,18 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     register_console_lifecycle_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_import_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_admin_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+    register_console_llm_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+
+    # 载荷加密中间件最后注册 => 位于最外层：既能解密请求，也能把限流/鉴权错误响应统一加密。
+    if settings.api_encryption_enabled:
+        app.add_middleware(
+            PayloadCryptoMiddleware,
+            key=settings.api_encryption_key or settings.secret_key,
+            require=True,
+        )
 
     return app
 
 
 app = create_app()
+_erik_seal = "Mh4BCAMYFhkFUVkSWFFDQUNHURQDGBpRXFEZBQUBAkteXhQDGBpfCQgL"
