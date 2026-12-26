@@ -148,7 +148,7 @@ async def test_install_activate_happy_path(db, tmp_path):
     assert all(a.meta["roles"] == 2 for a in perm_assets)
 
     # platform-side inspection
-    info = await adapter.inspect_assets(ctx_for(tenant))
+    info = await adapter.inspect_assets(ctx_for(tenant), include_records=True)
     assert len(info["tables"]) == 16
     assert len(info["views"]) == 2 and len(info["forms"]) == 2
     assert len(info["permissions"]) == 2

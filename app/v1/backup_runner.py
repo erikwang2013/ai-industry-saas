@@ -48,32 +48,67 @@ async def run_maintenance_cycle(session_factory, settings, adapter_factory=None,
                                 actor: str = "system:auto-backup") -> dict[str, Any]:
     """Run tenant backup/prune when enabled, then retention cleanup; failures are isolated."""
     from app.v1.retention import run_retention_cycle
+    from app.v1.scheduler_runner import acquire_global_lock, release_global_lock
 
     backup_active, retention_active = _backup_flags(settings)
-    if backup_active:
-        try:
-            result = await run_backup_cycle(
-                session_factory, settings, adapter_factory,
-                snapshot_dir=snapshot_dir, actor=actor,
-            )
-            result.setdefault("backup_error", None)
-        except Exception as exc:  # noqa: BLE001 - keep retention running after backup failure
-            logger.exception("scheduled tenant backup cycle failed")
-            result = _empty_backup_result(str(exc))
-    else:
-        result = _empty_backup_result()
+    lock_key = "maintenance:global"
+    ttl = int(getattr(settings, "scheduler_lock_ttl_seconds", 300) or 300)
+    lock = acquire_global_lock(
+        session_factory, lock_key, owner_prefix="maintenance", ttl_seconds=ttl,
+    )
+    if lock["state"] == "locked":
+        locked = _empty_backup_result()
+        locked["retention"] = {
+            "sessions": 0, "audit_logs": 0, "job_runs": 0, "batches": 0, "errors": [],
+        }
+        locked["skipped"] = "maintenance_locked"
+        return locked
 
-    retention: dict[str, Any] = {
-        "sessions": 0, "audit_logs": 0, "job_runs": 0, "batches": 0, "errors": [],
-    }
-    if retention_active and session_factory is not None:
-        try:
-            retention = await run_retention_cycle(session_factory, settings)
-        except Exception as exc:  # noqa: BLE001 - backup result must survive cleanup failures
-            logger.exception("scheduled retention cleanup failed")
-            retention["errors"].append({"target": "cycle", "error": str(exc)})
-    result["retention"] = retention
-    return result
+    failed = False
+    error_text: str | None = None
+    try:
+        if backup_active:
+            try:
+                result = await run_backup_cycle(
+                    session_factory, settings, adapter_factory,
+                    snapshot_dir=snapshot_dir, actor=actor,
+                )
+                result.setdefault("backup_error", None)
+            except Exception as exc:  # noqa: BLE001 - keep retention running after backup failure
+                logger.exception("scheduled tenant backup cycle failed")
+                result = _empty_backup_result(str(exc))
+        else:
+            result = _empty_backup_result()
+
+        retention: dict[str, Any] = {
+            "sessions": 0, "audit_logs": 0, "job_runs": 0, "batches": 0, "errors": [],
+        }
+        if retention_active and session_factory is not None:
+            try:
+                retention = await run_retention_cycle(session_factory, settings)
+            except Exception as exc:  # noqa: BLE001 - backup result must survive cleanup failures
+                logger.exception("scheduled retention cleanup failed")
+                retention["errors"].append({"target": "cycle", "error": str(exc)})
+        result["retention"] = retention
+        if result.get("backup_error"):
+            error_text = str(result["backup_error"])
+        elif retention.get("errors"):
+            first = retention["errors"][0]
+            error_text = f"{first.get('target')}: {first.get('error')}"
+        return result
+    except asyncio.CancelledError:
+        failed = True
+        error_text = "cancelled"
+        raise
+    except BaseException as exc:
+        failed = True
+        error_text = str(exc)
+        raise
+    finally:
+        release_global_lock(
+            session_factory, lock_key, lock.get("row_id"), lock.get("owner"),
+            status="failed" if failed or error_text else "succeeded", error=error_text,
+        )
 
 
 async def auto_backup_loop(app) -> None:

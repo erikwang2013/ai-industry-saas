@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     request_timeout_seconds: int = 10
     scheduler_mode: str = "apscheduler"
     scheduler_scan_interval_minutes: int = 10
+    scheduler_enabled: bool = True
+    # Explicit loop interval in seconds; <= 0 derives from scheduler_scan_interval_minutes.
+    scheduler_interval_seconds: float = 0.0
+    scheduler_lock_ttl_seconds: int = 1800
     llm_provider: str = "anthropic"
     llm_base_url: str = ""
     llm_api_key: str = ""

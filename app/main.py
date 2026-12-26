@@ -10,6 +10,7 @@ import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.encoders import jsonable_encoder
@@ -51,6 +52,41 @@ ROLE_LABELS = {
     "tenant_owner": "租户负责人",
     "tenant_admin": "租户管理员",
 }
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+}
+
+
+def _security_headers(production: bool) -> dict[str, str]:
+    headers = dict(SECURITY_HEADERS)
+    if production:
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return headers
+
+
+def _with_security_headers(headers: dict[str, str] | None, *, production: bool) -> dict[str, str]:
+    merged = dict(headers or {})
+    for key, value in _security_headers(production).items():
+        merged.setdefault(key, value)
+    return merged
+
+
+def _same_origin_request(request: Request) -> bool:
+    origin = request.headers.get("origin")
+    referer = request.headers.get("referer")
+    source = origin or referer
+    if not source:
+        return True  # non-browser clients / older clients rely on SameSite=Lax cookie
+    expected = (request.headers.get("host") or request.url.netloc or "").strip().lower()
+    parsed = urlsplit(source)
+    if not parsed.netloc:
+        return False
+    return parsed.netloc.lower() == expected
 
 
 def _iso(dt: datetime | None) -> str | None:
@@ -89,11 +125,19 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         if backup_active or bool(settings.retention_enabled):
             from app.v1.backup_runner import auto_backup_loop
             backup_task = asyncio.create_task(auto_backup_loop(_app))
+        scheduler_task = None
+        if settings.scheduler_enabled:
+            from app.v1.scheduler_runner import auto_scheduler_loop
+            scheduler_task = asyncio.create_task(auto_scheduler_loop(_app))
         if settings.app_env == "production" and not settings.snapshot_encryption_key:
             logger.warning("SNAPSHOT_ENCRYPTION_KEY is empty; backup snapshots are stored as plaintext JSON")
         try:
             yield
         finally:
+            if scheduler_task is not None:
+                scheduler_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await scheduler_task
             if backup_task is not None:
                 backup_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -107,6 +151,15 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.state.snapshot_dir = settings.snapshot_dir or None
     app.state.validated_pack_dirs = {}
     app.state.metrics = {"http_requests_total": 0, "http_errors_total": 0}
+    app.state.scheduler_status = {
+        "running": False,
+        "loops": 0,
+        "last_run_at": None,
+        "last_finished_at": None,
+        "last_error": None,
+        "last_result": None,
+        "interval_seconds": None,
+    }
     app.state.rate_limiter = RateLimiter(settings.redis_url)
     HostedFormService.configure_dashboard_cache(
         redis_url=settings.redis_url,
@@ -119,14 +172,36 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         # 链路标识贯穿日志/审计/错误封包；沿用上游 X-Request-ID，缺失时生成新值。
         rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         request.state.request_id = rid
+        production = settings.app_env == "production"
+        path = request.url.path
+        # Console / Admin API 使用 Cookie 会话：拒绝跨站 Origin/Referer 的写请求（配合 SameSite=Lax）。
+        if request.method.upper() in ("POST", "PUT", "PATCH", "DELETE") and path.startswith(
+            ("/console", "/admin/api")
+        ) and not _same_origin_request(request):
+            app.state.metrics["http_requests_total"] += 1
+            app.state.metrics["http_errors_total"] += 1
+            headers = _with_security_headers({"X-Request-ID": rid}, production=production)
+            if path.startswith("/admin/api"):
+                return JSONResponse(
+                    status_code=403,
+                    content=error_envelope(ErrorCode.CSRF_FAILED, "跨站请求被拒绝", rid),
+                    headers=headers,
+                )
+            body = (
+                "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+                "<title>403 · 跨站请求被拒绝</title></head>"
+                "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+                "<h1>403</h1><p>跨站请求被拒绝（CSRF_FAILED）。</p>"
+                "<p><a href='/console/'>返回管理后台</a></p></body></html>"
+            )
+            return HTMLResponse(body, status_code=403, headers=headers)
         # 入站防刷：普通 API 与登录接口使用独立固定窗口桶；探针/指标端点不参与限流。
-        if settings.rate_limit_enabled and request.url.path not in ("/healthz", "/metrics"):
+        if settings.rate_limit_enabled and path not in ("/healthz", "/metrics"):
             client = request.client.host if request.client else "unknown"
             if settings.rate_limit_trust_forwarded_for:
                 forwarded = request.headers.get("x-forwarded-for", "")
                 if forwarded.strip():
                     client = forwarded.split(",")[0].strip()
-            path = request.url.path
             if path.endswith("/auth/login") or path == "/console/login":
                 result = app.state.rate_limiter.check(
                     f"auth:{client}", settings.rate_limit_auth_requests,
@@ -143,14 +218,19 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                 return JSONResponse(
                     status_code=429,
                     content=error_envelope(ErrorCode.RATE_LIMITED, "请求过于频繁，请稍后再试", rid),
-                    headers={"Retry-After": str(result.retry_after), "X-Request-ID": rid},
+                    headers=_with_security_headers(
+                        {"Retry-After": str(result.retry_after), "X-Request-ID": rid},
+                        production=production,
+                    ),
                 )
-        feature = disabled_feature_for_request(settings, request.method, request.url.path)
+        feature = disabled_feature_for_request(settings, request.method, path)
         if feature is not None:
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
-            headers = {"X-Request-ID": rid, "Retry-After": "60"}
-            if request.url.path.startswith(("/api/", "/admin/api/")):
+            headers = _with_security_headers(
+                {"X-Request-ID": rid, "Retry-After": "60"}, production=production,
+            )
+            if path.startswith(("/api/", "/admin/api/")):
                 return JSONResponse(
                     status_code=503,
                     content=error_envelope(
@@ -179,6 +259,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         if response.status_code >= 400:
             app.state.metrics["http_errors_total"] += 1
         response.headers["X-Request-ID"] = rid
+        for key, value in _security_headers(production).items():
+            if key not in response.headers:
+                response.headers[key] = value
         return response
 
     # ------------------------------------------------------------ error handlers
@@ -310,6 +393,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     # ------------------------------------------------------------ health / metrics
     @app.get("/healthz")
     def healthz(request: Request, db: Session = Depends(get_db)):
+        from app.v1.scheduler_runner import get_scheduler_status
+
         s = get_settings_from_app(request)
         db_ok = True
         try:
@@ -317,10 +402,15 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         except Exception:
             db_ok = False
         rid = get_request_id(request)
+        scheduler = get_scheduler_status(request.app)
         payload = {
             "status": "ok" if db_ok else "degraded",
             "db": "ok" if db_ok else "error",
-            "scheduler": {"mode": s.scheduler_mode, "status": "placeholder"},
+            "scheduler": {
+                "mode": s.scheduler_mode,
+                "status": "running" if scheduler.get("running") else "stopped",
+                **scheduler,
+            },
             "adapters": {
                 "mode": s.adapter_mode,
                 "factory": request.app.state.adapter_factory is not None,
@@ -362,6 +452,23 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             ]
         except Exception:
             logger.warning("metrics db query failed", exc_info=True)
+        lines += [
+            "# HELP aiis_feature_enabled Business feature switch state (1 enabled, 0 disabled)",
+            "# TYPE aiis_feature_enabled gauge",
+        ]
+        for name, enabled in feature_status(get_settings_from_app(request)).items():
+            lines.append(f'aiis_feature_enabled{{feature="{name}"}} {1 if enabled else 0}')
+        from app.v1.scheduler_runner import get_scheduler_status
+
+        scheduler = get_scheduler_status(request.app)
+        lines += [
+            "# HELP aiis_scheduler_running Scheduler loop running indicator",
+            "# TYPE aiis_scheduler_running gauge",
+            f"aiis_scheduler_running {1 if scheduler.get('running') else 0}",
+            "# HELP aiis_scheduler_loops_total Scheduler cycles executed",
+            "# TYPE aiis_scheduler_loops_total counter",
+            f"aiis_scheduler_loops_total {int(scheduler.get('loops') or 0)}",
+        ]
         return PlainTextResponse(
             "\n".join(lines) + "\n",
             media_type="text/plain; version=0.0.4; charset=utf-8",

@@ -25,8 +25,10 @@ coverage is limited; see capability matrix). Smartsheet actions live under
 
 List endpoints accept ``table_id`` where needed plus ``limit`` + ``cursor``
 and return snake_case ``next_cursor``; ``inspect_assets`` walks pages with a
-bounded page count and propagates ``PlatformError`` so drift/health report
-``ADAPTER_INSPECTION_FAILED`` instead of inspecting a partial snapshot.
+bounded page count. Core sections (tables, per-table fields, opt-in records)
+propagate ``PlatformError`` so drift/health report ``ADAPTER_INSPECTION_FAILED``;
+optional sections record failures in ``snapshot["errors"]`` and keep the rest
+of the snapshot intact.
 """
 from __future__ import annotations
 
@@ -36,7 +38,7 @@ import os
 import re
 import time
 from contextvars import ContextVar
-from typing import Any, Optional, Protocol, runtime_checkable
+from typing import Any, Iterable, Optional, Protocol, runtime_checkable
 
 import httpx
 
@@ -244,10 +246,19 @@ class InMemoryWeComGateway:
         table_id = str(ident or "")
         return TableRef(table_id, "", table_id)
 
-    async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict:
+    async def inspect_assets(
+        self,
+        ctx: Optional[AdapterContext] = None,
+        include_records: bool = False,
+        *,
+        record_table_keys: Optional[Iterable[str]] = None,
+    ) -> dict:
         tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
         return await self.memory.inspect_assets(
-            AdapterContext(tenant_id=tenant_id, platform="wecom"))
+            AdapterContext(tenant_id=tenant_id, platform="wecom"),
+            include_records=include_records,
+            record_table_keys=record_table_keys,
+        )
 
     async def request(self, method: str, path: str, json: dict | None = None,
                       params: dict | None = None) -> dict:
@@ -510,6 +521,16 @@ class InMemoryWeComGateway:
         return {}
 
 
+async def _inspect_optional(errors: list[dict[str, Any]], section: str,
+                            table_id: Optional[str], loader: Any) -> Any:
+    try:
+        return await loader()
+    except PlatformError as exc:
+        errors.append({"section": section, "table_id": table_id,
+                       "code": exc.code, "message": exc.message})
+        return None
+
+
 class HttpWeComGateway:
     """HTTP transport for WeCom API (token cache + retry/backoff + errcode map).
 
@@ -518,9 +539,9 @@ class HttpWeComGateway:
     via ``transport=``. Access tokens are fetched from ``POST /cgi-bin/gettoken``
     with ``corpid``/``corpsecret`` params and sent as the ``access_token`` query
     param. Secrets and tokens are never logged.
-    ``inspect_assets`` walks the list endpoints with bounded pagination; any
-    ``PlatformError`` propagates so DriftService/health report
-    ``ADAPTER_INSPECTION_FAILED`` instead of checking a partial snapshot.
+    ``inspect_assets`` walks list endpoints with bounded pagination; failing
+    core sections raise ``PlatformError`` while optional section failures are
+    recorded in ``snapshot["errors"]`` (see ``inspect_assets`` docstring).
     """
 
     TOKEN_PATH = "/cgi-bin/gettoken"
@@ -695,15 +716,37 @@ class HttpWeComGateway:
                                params: dict[str, Any] | None = None) -> dict[str, Any]:
         return await self.request("GET", path, params=params)
 
-    async def inspect_assets(self, ctx: Optional[AdapterContext] = None) -> dict[str, Any]:
+    async def inspect_assets(
+        self,
+        ctx: Optional[AdapterContext] = None,
+        include_records: bool = False,
+        *,
+        record_table_keys: Optional[Iterable[str]] = None,
+    ) -> dict[str, Any]:
+        """Snapshot platform assets for drift/health and rollback checks.
+
+        Core sections raise ``PlatformError`` on auth/platform/bad-JSON errors:
+        the tables list, each table's fields, and each table's records when
+        records are requested. Optional sections are best-effort and failures
+        are appended to ``snapshot["errors"]`` as
+        ``{"section", "table_id", "code", "message"}`` (``table_id`` is None
+        for global sections): per-table views/forms/permissions and global
+        users/departments/automations/dashboards/approvals.
+
+        Records are opt-in to avoid paginating every table on each inspection:
+        ``include_records=True`` fetches all tables; ``record_table_keys``
+        limits fetching to tables with matching keys (e.g. reconcile outbox).
+        Skipped tables keep an empty ``records`` list.
+        """
         tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
         platform = (ctx.platform if ctx and ctx.platform else None) or "wecom"
         snapshot: dict[str, Any] = {
             "namespace": [platform, tenant_id],
             "tables": {}, "views": {}, "forms": {}, "permissions": {},
             "messages": [], "approvals": {}, "users": {}, "departments": [],
-            "automations": {}, "dashboards": {}, "callback_url": None,
+            "automations": {}, "dashboards": {}, "callback_url": None, "errors": [],
         }
+        record_keys = None if record_table_keys is None else {str(k) for k in record_table_keys}
         for item in await self._inspect_pages(
                 "/cgi-bin/wedoc/smartsheet/sheets", None, "sheets", "tables", "items"):
             table_id = str(_first_value(item, "table_id", "tableId", "id", "key", default="") or "")
@@ -718,45 +761,70 @@ class HttpWeComGateway:
                 parsed = _field_snapshot(raw)
                 if parsed is not None:
                     fields[parsed[0]] = parsed[1]
-            records = [
-                _record_snapshot(raw) for raw in await self._inspect_pages(
-                    "/cgi-bin/wedoc/smartsheet/records", {"table_id": table_id},
-                    "records", "items")
-            ]
+            fetch_records = (key in record_keys) if record_keys is not None else include_records
+            records: list[dict[str, Any]] = []
+            if fetch_records:
+                records = [
+                    _record_snapshot(raw) for raw in await self._inspect_pages(
+                        "/cgi-bin/wedoc/smartsheet/records", {"table_id": table_id},
+                        "records", "items")
+                ]
             snapshot["tables"][table_id] = {"key": key, "name": name, "label": label,
                                             "fields": fields, "records": records}
-            for raw in await self._inspect_pages(
-                    "/cgi-bin/wedoc/smartsheet/views", {"table_id": table_id}, "views", "items"):
+            views = await _inspect_optional(
+                snapshot["errors"], "views", table_id,
+                lambda tid=table_id: self._inspect_pages(
+                    "/cgi-bin/wedoc/smartsheet/views", {"table_id": tid}, "views", "items"))
+            for raw in views or []:
                 _put_link_asset(snapshot["views"], raw,
                                 id_keys=("view_id", "viewId", "id", "key"),
                                 prefix="view", table_id=table_id, table_key=key)
-            for raw in await self._inspect_pages(
-                    "/cgi-bin/wedoc/smartsheet/forms", {"table_id": table_id}, "forms", "items"):
+            forms = await _inspect_optional(
+                snapshot["errors"], "forms", table_id,
+                lambda tid=table_id: self._inspect_pages(
+                    "/cgi-bin/wedoc/smartsheet/forms", {"table_id": tid}, "forms", "items"))
+            for raw in forms or []:
                 _put_link_asset(snapshot["forms"], raw,
                                 id_keys=("form_id", "formId", "id", "key"),
                                 prefix="form", table_id=table_id, table_key=key)
-            payload = await self._inspect_payload(
-                f"/cgi-bin/wedoc/smartsheet/resources/{table_id}/permissions")
-            roles = _roles_snapshot(payload)
+            payload = await _inspect_optional(
+                snapshot["errors"], "permissions", table_id,
+                lambda tid=table_id: self._inspect_payload(
+                    f"/cgi-bin/wedoc/smartsheet/resources/{tid}/permissions"))
+            roles = _roles_snapshot(payload or {})
             if roles:
                 snapshot["permissions"][table_id] = roles
-        for raw in await self._inspect_pages("/cgi-bin/user/list", None, "users", "items"):
+        users = await _inspect_optional(
+            snapshot["errors"], "users", None,
+            lambda: self._inspect_pages("/cgi-bin/user/list", None, "users", "items"))
+        for raw in users or []:
             user_id = str(_first_value(raw, "user_id", "userId", "id", "open_id", "name",
                                        default="") or "")
             if user_id:
                 snapshot["users"][user_id] = dict(raw)
-        snapshot["departments"] = await self._inspect_pages(
-            "/cgi-bin/department/list", None, "departments", "items")
-        for raw in await self._inspect_pages(
-                "/cgi-bin/automation/flows", None, "automations", "flows", "items"):
+        departments = await _inspect_optional(
+            snapshot["errors"], "departments", None,
+            lambda: self._inspect_pages("/cgi-bin/department/list", None, "departments", "items"))
+        snapshot["departments"] = departments or []
+        automations = await _inspect_optional(
+            snapshot["errors"], "automations", None,
+            lambda: self._inspect_pages(
+                "/cgi-bin/automation/flows", None, "automations", "flows", "items"))
+        for raw in automations or []:
             _put_indexed(snapshot["automations"], raw,
                          ("automation_id", "automationId", "id", "key"), "automation_id")
-        for raw in await self._inspect_pages(
-                "/cgi-bin/dashboard/dashboards", None, "dashboards", "items"):
+        dashboards = await _inspect_optional(
+            snapshot["errors"], "dashboards", None,
+            lambda: self._inspect_pages(
+                "/cgi-bin/dashboard/dashboards", None, "dashboards", "items"))
+        for raw in dashboards or []:
             _put_indexed(snapshot["dashboards"], raw,
                          ("dashboard_id", "dashboardId", "id", "key"), "dashboard_id")
-        for raw in await self._inspect_pages(
-                "/cgi-bin/oa/applyevent", None, "approvals", "instances", "items"):
+        approvals = await _inspect_optional(
+            snapshot["errors"], "approvals", None,
+            lambda: self._inspect_pages(
+                "/cgi-bin/oa/applyevent", None, "approvals", "instances", "items"))
+        for raw in approvals or []:
             _put_indexed(snapshot["approvals"], raw,
                          ("approval_id", "approvalId", "id", "key"), "approval_id")
         return snapshot

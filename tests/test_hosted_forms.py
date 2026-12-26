@@ -185,7 +185,7 @@ def _adapter_ctx(tenant: dict) -> AdapterContext:
 
 async def _inspect(tenant: dict) -> dict:
     adapter = get_adapter(tenant["platform"])
-    return await adapter.inspect_assets(_adapter_ctx(tenant))
+    return await adapter.inspect_assets(_adapter_ctx(tenant), include_records=True)
 
 
 def _table_for(assets: dict, key: str) -> TableRef:

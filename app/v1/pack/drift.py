@@ -19,7 +19,10 @@ from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import (JobRunState, PackInstalledAsset, PackInstalledDefinition, PackOperationRecord,
                         PackSnapshot, PlatformCapability, Tenant, TenantPackBinding)
-from app.v1.pack.installer import PackEngine, _as_utc, _sha
+from app.v1.pack.installer import (
+    PackEngine, _as_utc, _sha, inspect_adapter_assets, inspection_partial_issue,
+    inspection_snapshot_errors,
+)
 from app.v1.pack.manifest import json_safe
 
 _BINDING_TENANT_STATUS = {
@@ -27,6 +30,7 @@ _BINDING_TENANT_STATUS = {
     "frozen": ("frozen",), "switching": ("frozen", "active"),
 }
 _RECREATE_TYPES = ("table", "view", "form", "automation", "dashboard")
+_OUTBOX_TABLE_KEYS = ("base_notification_outbox", "notification_outbox", "outbox")
 _EXTRA_STORES = {"table": "tables", "view": "views", "form": "forms",
                  "automation": "automations", "dashboard": "dashboards"}
 _CRED_HINT = "verify platform credentials and inspection permissions, then re-run drift inspection"
@@ -202,13 +206,19 @@ class DriftService:
                        "check_platform_credentials", _CRED_HINT)
         else:
             try:
-                snapshot = await inspector(ctx)
+                snapshot = await inspect_adapter_assets(adapter, ctx)
             except Exception as exc:  # noqa: BLE001 - reported as drift issue
                 self._flag(issues, "ADAPTER_INSPECTION_FAILED", "error", f"asset inspection failed: {exc}",
                            "check_platform_credentials", _CRED_HINT)
             else:
                 if isinstance(snapshot, dict):
                     inspect = snapshot
+                    partial_errors = inspection_snapshot_errors(snapshot)
+                    if partial_errors:
+                        partial = inspection_partial_issue(partial_errors)
+                        self._flag(issues, partial["code"], partial["severity"], partial["message"],
+                                   "check_platform_credentials", _CRED_HINT,
+                                   sections=partial["sections"], errors=partial["errors"])
                 else:
                     self._flag(issues, "ADAPTER_INSPECTION_FAILED", "error",
                                "asset inspection returned no snapshot", "check_platform_credentials", _CRED_HINT)
@@ -333,12 +343,13 @@ class DriftService:
             if not callable(inspector):
                 return {}
             ctx = AdapterContext(tenant_id=tenant.id, platform=tenant.platform, request_id=f"reconcile:{tenant.id}")
-            inspect = await inspector(ctx)
+            inspect = await inspect_adapter_assets(
+                adapter, ctx, include_records=True, record_table_keys=_OUTBOX_TABLE_KEYS)
             tables = inspect.get("tables") if isinstance(inspect, dict) else None
             if not isinstance(tables, dict):
                 return {}
             outbox = next((t for t in tables.values() if isinstance(t, dict)
-                           and t.get("key") in ("base_notification_outbox", "notification_outbox", "outbox")), None)
+                           and t.get("key") in _OUTBOX_TABLE_KEYS), None)
             if not isinstance(outbox, dict):
                 return {}
             pending = failed = 0
