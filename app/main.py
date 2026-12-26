@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import time
 import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
@@ -21,6 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import __version__ as app_version
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
 from app.v1.api import admin, auth, console_admin as console_admin_api, llm_config as llm_config_api, pack_lifecycle, wecom_template as wecom_template_api
@@ -39,6 +41,7 @@ from app.v1.console_wecom import register_console_wecom_routes
 from app.v1.llm_config import register_console_llm_routes
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
+from app.observability import configure_logging
 from app.feature_switches import disabled_feature_for_request, feature_status
 from app.models import ConsoleSession, ConsoleUser, PackOperationRecord, PackRegistry, Tenant
 from app.security import ensure_bootstrap_admin, hash_token
@@ -111,6 +114,8 @@ def _serialize_operation(op: PackOperationRecord) -> dict:
 
 def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAPI:
     settings = settings or get_settings()
+    settings.validate_production()
+    configure_logging(settings.log_level, str(settings.log_format).lower() == "json")
     engine = build_engine(settings.database_url)
     session_factory = make_session_factory(engine)
 
@@ -122,7 +127,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             ensure_bootstrap_admin(db, settings)
         backup_task = None
         backup_active = bool(settings.backup_enabled and settings.backup_interval_seconds > 0)
-        if backup_active or bool(settings.retention_enabled):
+        if backup_active or bool(settings.retention_enabled) or bool(settings.control_plane_backup_enabled):
             from app.v1.backup_runner import auto_backup_loop
             backup_task = asyncio.create_task(auto_backup_loop(_app))
         scheduler_task = None
@@ -143,14 +148,17 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                 with suppress(asyncio.CancelledError):
                     await backup_task
 
-    app = FastAPI(title=settings.app_name, version=settings.core_version, lifespan=lifespan)
+    app = FastAPI(title=settings.app_name, version=app_version, lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.adapter_factory = adapter_factory
     app.state.snapshot_dir = settings.snapshot_dir or None
     app.state.validated_pack_dirs = {}
-    app.state.metrics = {"http_requests_total": 0, "http_errors_total": 0}
+    app.state.metrics = {
+        "http_requests_total": 0, "http_errors_total": 0,
+        "http_request_duration_seconds_sum": 0.0, "http_request_duration_seconds_count": 0,
+    }
     app.state.scheduler_status = {
         "running": False,
         "loops": 0,
@@ -169,6 +177,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
+        started = time.perf_counter()
         # 链路标识贯穿日志/审计/错误封包；沿用上游 X-Request-ID，缺失时生成新值。
         rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         request.state.request_id = rid
@@ -255,9 +264,20 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
             raise
+        duration = time.perf_counter() - started
         app.state.metrics["http_requests_total"] += 1
+        app.state.metrics["http_request_duration_seconds_sum"] += duration
+        app.state.metrics["http_request_duration_seconds_count"] += 1
         if response.status_code >= 400:
             app.state.metrics["http_errors_total"] += 1
+        if settings.log_requests:
+            logger.info(
+                "http_request method=%s path=%s status=%s duration_ms=%.2f",
+                request.method, path, response.status_code, duration * 1000.0,
+                extra={"event": "http_request", "request_id": rid, "method": request.method,
+                       "path": path, "status": response.status_code,
+                       "duration_ms": round(duration * 1000.0, 2)},
+            )
         response.headers["X-Request-ID"] = rid
         for key, value in _security_headers(production).items():
             if key not in response.headers:
@@ -286,6 +306,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             headers["Retry-After"] = "5"
         elif exc.code == "PLATFORM_AUTH_FAILED":
             status = 401
+        elif exc.code == "PLATFORM_CIRCUIT_OPEN":
+            status = 503
+            headers["Retry-After"] = "5"
         return JSONResponse(
             status_code=status,
             content=error_envelope(code, exc.message or exc.code, rid, {"raw_status": exc.raw_status}),
@@ -419,7 +442,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                 "mode": s.adapter_mode,
                 "factory": request.app.state.adapter_factory is not None,
             },
-            "version": s.core_version,
+            "version": app_version,
+            "core_version": s.core_version,
             "features": feature_status(s),
             "request_id": rid,
         }
@@ -441,6 +465,12 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             "# HELP aiis_http_errors_total Total HTTP responses with status >= 400",
             "# TYPE aiis_http_errors_total counter",
             f"aiis_http_errors_total {m.get('http_errors_total', 0)}",
+            "# HELP aiis_http_request_duration_seconds_sum Total HTTP request duration in seconds",
+            "# TYPE aiis_http_request_duration_seconds_sum counter",
+            f"aiis_http_request_duration_seconds_sum {m.get('http_request_duration_seconds_sum', 0.0):.6f}",
+            "# HELP aiis_http_request_duration_seconds_count Total timed HTTP requests",
+            "# TYPE aiis_http_request_duration_seconds_count counter",
+            f"aiis_http_request_duration_seconds_count {m.get('http_request_duration_seconds_count', 0)}",
         ]
         try:
             lines += [

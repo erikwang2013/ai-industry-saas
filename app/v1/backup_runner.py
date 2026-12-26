@@ -40,6 +40,7 @@ def _empty_backup_result(backup_error: str | None = None) -> dict[str, Any]:
         "exported": {"exported": 0, "failed": 0, "items": []},
         "pruned": {"removed": 0, "removed_ids": [], "errors": []},
         "backup_error": backup_error,
+        "control_plane_backup": None,
     }
 
 
@@ -83,6 +84,26 @@ async def run_maintenance_cycle(session_factory, settings, adapter_factory=None,
         else:
             result = _empty_backup_result()
 
+        control_error: str | None = None
+        if bool(getattr(settings, "control_plane_backup_enabled", False)):
+            try:
+                from app.db_backup import backup_control_plane
+
+                backup_dir = (
+                    getattr(settings, "control_plane_backup_dir", "")
+                    or snapshot_dir or "data/control-plane-backups"
+                )
+                result["control_plane_backup"] = await asyncio.to_thread(
+                    backup_control_plane,
+                    settings.database_url,
+                    backup_dir,
+                    retention_days=int(getattr(settings, "control_plane_backup_retention_days", 30) or 0),
+                )
+            except Exception as exc:  # noqa: BLE001 - isolate control-plane backup failure
+                logger.exception("scheduled control-plane backup failed")
+                result["control_plane_backup"] = {"error": str(exc)}
+                control_error = f"control-plane backup: {exc}"
+
         retention: dict[str, Any] = {
             "sessions": 0, "audit_logs": 0, "job_runs": 0, "batches": 0, "errors": [],
         }
@@ -95,6 +116,8 @@ async def run_maintenance_cycle(session_factory, settings, adapter_factory=None,
         result["retention"] = retention
         if result.get("backup_error"):
             error_text = str(result["backup_error"])
+        elif control_error:
+            error_text = control_error
         elif retention.get("errors"):
             first = retention["errors"][0]
             error_text = f"{first.get('target')}: {first.get('error')}"

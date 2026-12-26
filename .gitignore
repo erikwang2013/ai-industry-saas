@@ -23,3 +23,9 @@ build/
 .codex/
 # Claude Flow runtime data
 # Environment variables
+
+# Coverage artifacts
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml

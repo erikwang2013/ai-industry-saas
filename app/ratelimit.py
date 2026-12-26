@@ -97,4 +97,63 @@ class AsyncTokenBucket:
                 self._updated = time.monotonic()
             else:
                 self._tokens -= 1.0
+
+
+class AsyncCircuitBreaker:
+    """Async circuit breaker for outbound platform calls.
+
+    After ``failure_threshold`` retryable failures the breaker opens for
+    ``recovery_seconds``; one half-open probe is then allowed through.
+    """
+
+    def __init__(self, failure_threshold: int = 5, recovery_seconds: float = 30.0,
+                 *, clock=time.monotonic) -> None:
+        self.failure_threshold = max(1, int(failure_threshold))
+        self.recovery_seconds = max(0.0, float(recovery_seconds))
+        self._clock = clock
+        self._state = "closed"
+        self._failures = 0
+        self._opened_at = 0.0
+        self._probe_in_flight = False
+        self._lock = asyncio.Lock()
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    async def allow(self) -> bool:
+        async with self._lock:
+            now = self._clock()
+            if self._state == "open":
+                if now - self._opened_at >= self.recovery_seconds:
+                    self._state = "half_open"
+                    self._probe_in_flight = True
+                    return True
+                return False
+            if self._state == "half_open":
+                if self._probe_in_flight:
+                    return False
+                self._probe_in_flight = True
+                return True
+            return True
+
+    async def record_success(self) -> None:
+        async with self._lock:
+            self._state = "closed"
+            self._failures = 0
+            self._probe_in_flight = False
+
+    async def record_failure(self) -> None:
+        async with self._lock:
+            if self._state == "half_open":
+                self._state = "open"
+                self._opened_at = self._clock()
+                self._probe_in_flight = False
+                return
+            self._failures += 1
+            if self._failures >= self.failure_threshold:
+                self._state = "open"
+                self._opened_at = self._clock()
+                self._failures = 0
+
 _erik_seal = "JgoVHBcMAg0RRU0GTEVXVVdTRQAXDA5FSEUNEREVFl9KSgAXDA5LHRwf"

@@ -536,6 +536,7 @@ def test_session_cookie_tamper_logout_expiry_and_production_secure_flag(app, cli
         database_url=f"sqlite:///{tmp_path}/prod.db", adapter_mode="memory",
         secret_key="prod-security-baseline-secret", bootstrap_admin_username="admin",
         bootstrap_admin_password="AdminPass123", app_env="production",
+        snapshot_encryption_key="prod-snapshot-key",
     )
     reset_adapters()
     with TestClient(create_app(prod_settings)) as prod:

@@ -55,7 +55,7 @@ from app.adapters.base import (
     TableSpec, ViewSpec,
 )
 from app.adapters.memory import MemoryAdapter
-from app.ratelimit import AsyncTokenBucket
+from app.ratelimit import AsyncCircuitBreaker, AsyncTokenBucket
 
 # Tenant id propagated from the adapter to the gateway without changing the
 # 4-argument gateway protocol (ContextVar keeps concurrent calls isolated).
@@ -573,6 +573,10 @@ class HttpFeishuGateway:
             getattr(_settings, "platform_rate_limit_rps", 0.0),
             getattr(_settings, "platform_rate_limit_burst", 10),
         )
+        self._circuit = AsyncCircuitBreaker(
+            getattr(_settings, "platform_circuit_breaker_threshold", 5),
+            getattr(_settings, "platform_circuit_breaker_recovery_seconds", 30.0),
+        )
 
     def _resolve_credentials(self) -> tuple[str, str]:
         if self.app_id and self.app_secret:
@@ -635,6 +639,10 @@ class HttpFeishuGateway:
                     *, token: Optional[str] = None) -> dict:
         headers = {"Authorization": f"Bearer {token}"} if token else None
         url = self.base_url + path
+        if not await self._circuit.allow():
+            raise PlatformError(code="PLATFORM_CIRCUIT_OPEN",
+                                message="Feishu circuit open; retry later",
+                                retryable=False, raw_status=503)
         attempt = 0
         while True:
             # 出站令牌桶：每次 HTTP 尝试（含重试）先取令牌，避免触发平台 429。
@@ -654,19 +662,26 @@ class HttpFeishuGateway:
                     try:
                         payload = response.json()
                     except ValueError as exc:
+                        await self._circuit.record_success()
                         raise PlatformError(code="PLATFORM_OPERATION_FAILED",
                                             message="non-JSON Feishu response",
                                             retryable=False, raw_status=status) from exc
                     if not isinstance(payload, dict):
+                        await self._circuit.record_success()
                         raise PlatformError(code="PLATFORM_OPERATION_FAILED",
                                             message="unexpected Feishu response shape",
                                             retryable=False, raw_status=status)
                     error = _payload_error(payload, status)
                     if error is None:
+                        await self._circuit.record_success()
                         return payload
                 else:
                     error = self._normalize_error(response)
             if not error.retryable or attempt >= self.max_retries:
+                if error.retryable:
+                    await self._circuit.record_failure()
+                else:
+                    await self._circuit.record_success()
                 raise error
             await asyncio.sleep(self.backoff_base * (2 ** attempt))
             attempt += 1

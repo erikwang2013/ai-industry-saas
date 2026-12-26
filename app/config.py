@@ -97,15 +97,27 @@ class Settings(BaseSettings):
     # Snapshot JSON encryption at rest (SEC13). Empty = plaintext JSON.
     snapshot_encryption_key: str = ""
 
-    # Outbound platform API token bucket (per gateway instance; 0 disables).
+    # Outbound platform API token bucket and circuit breaker (per gateway instance).
     platform_rate_limit_rps: float = 0.0
     platform_rate_limit_burst: int = 10
+    platform_circuit_breaker_threshold: int = 5
+    platform_circuit_breaker_recovery_seconds: float = 30.0
 
     # Automatic tenant backups (background loop; interval <= 0 disables).
     backup_enabled: bool = True
     backup_interval_seconds: float = 86400.0
     backup_retention_days: int = 30
     snapshot_dir: str = ""
+
+    # Automatic control-plane DB backups, executed inside the maintenance lock.
+    control_plane_backup_enabled: bool = False
+    control_plane_backup_dir: str = ""
+    control_plane_backup_retention_days: int = 30
+
+    # Structured logging / request telemetry.
+    log_level: str = "INFO"
+    log_format: str = "text"
+    log_requests: bool = True
 
     # Business feature shutdown switches (false returns 503 FEATURE_DISABLED).
     feature_forms_enabled: bool = True
@@ -124,6 +136,21 @@ class Settings(BaseSettings):
     job_run_retention_days: int = 90
     session_retention_days: int = 0
     retention_batch_size: int = 5000
+
+    def validate_production(self) -> None:
+        """Fail fast when production starts with dev defaults or unencrypted backups."""
+        if str(self.app_env or "").lower() != "production":
+            return
+        secret = str(self.secret_key or "")
+        if secret in {"", "dev-change-me-in-production", "change-me-in-production", "changeme"} or len(secret) < 16:
+            raise RuntimeError("production requires a strong SECRET_KEY (>=16 chars, not the default)")
+        password = str(self.bootstrap_admin_password or "")
+        if password == "admin123456" or len(password) < 8 or not password.strip() or password.isdigit():
+            raise RuntimeError("production requires a non-default BOOTSTRAP_ADMIN_PASSWORD (>=8 chars, not numeric)")
+        if self.backup_enabled and float(self.backup_interval_seconds or 0) > 0 and not self.snapshot_encryption_key:
+            raise RuntimeError("production with automatic backups requires SNAPSHOT_ENCRYPTION_KEY")
+        if self.api_encryption_enabled and not self.api_encryption_key:
+            raise RuntimeError("production with API_ENCRYPTION_ENABLED requires API_ENCRYPTION_KEY")
 
 
 @lru_cache

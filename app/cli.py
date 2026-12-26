@@ -1,6 +1,6 @@
 # Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
 # SPDX-License-Identifier: Apache-2.0
-"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, retention run, scheduler run|status, db backup, serve}."""
+"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, retention run, scheduler run|status, db backup|verify, serve}."""
 from __future__ import annotations
 
 import argparse
@@ -80,6 +80,8 @@ def build_parser() -> argparse.ArgumentParser:
     db_sub = db.add_subparsers(dest="db_command", required=True)
     p = db_sub.add_parser("backup", help="备份控制面运行态数据库（SQLite 在线备份 / PostgreSQL pg_dump）")
     p.add_argument("--output", required=True, help="备份文件输出路径")
+    p = db_sub.add_parser("verify", help="校验控制面数据库备份文件（SQLite integrity_check / pg_restore --list）")
+    p.add_argument("--input", required=True, help="备份文件路径")
 
     serve = sub.add_parser("serve", help="启动 HTTP 服务")
     serve.add_argument("--host", default="127.0.0.1")
@@ -100,9 +102,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "db":
-            from app.db_backup import backup_database
+            from app.db_backup import backup_database, verify_database_backup
 
-            _print(backup_database(settings.database_url, args.output))
+            if args.db_command == "verify":
+                _print(verify_database_backup(args.input))
+            else:
+                _print(backup_database(settings.database_url, args.output))
             return 0
 
         _engine, factory = _bootstrap(settings)

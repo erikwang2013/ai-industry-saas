@@ -455,6 +455,8 @@ async def test_auto_backup_loop_runs_retention_when_backup_disabled(
     ({"backup_enabled": True, "backup_interval_seconds": 0, "retention_enabled": True}, True),
     ({"backup_enabled": False, "retention_enabled": False}, False),
     ({"backup_enabled": True, "backup_interval_seconds": 0.01, "retention_enabled": False}, True),
+    ({"backup_enabled": False, "retention_enabled": False,
+      "control_plane_backup_enabled": True}, True),
 ])
 def test_lifespan_starts_maintenance_loop_matrix(tmp_path, monkeypatch, overrides, expected):
     from fastapi.testclient import TestClient
