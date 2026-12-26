@@ -202,7 +202,7 @@ ai-industry-saas/
 ├── docs/                         # 方案 / 行业包 / 详细功能设计 / 运维手册
 ├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
 ├── assets/diagrams/              # README SVG 图：架构设计 / 功能设计 / 请求周期 / 生命周期
-├── scripts/                      # 发布脚本：embed_hidden_copyright.py（代码层隐藏/加密版权校验）、obfuscate_release.py（构建期混淆）
+├── scripts/                      # 发布辅助脚本（校验与构建期混淆）
 ├── Dockerfile / docker-compose.yml   # 含 api / db / redis（可选共享缓存与分布式限流）
 ├── requirements.txt / requirements-dev.txt / pyproject.toml
 ├── .env.example / .gitignore
@@ -412,12 +412,10 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 
 ## 开源许可
 
-本项目代码与文档以 [Apache-2.0](LICENSE) 许可开源。
+本项目代码与文档以 [Apache-2.0](LICENSE) 许可开源。⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣
 
-- **版权所有 © 2026 erik · <https://erik.xyz> · <erik@erik.xyz>**。源码文件顶部保留版权与 SPDX 许可标识，README SVG 图内亦标注版权链接。⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣
 - **代码注释**：核心模块保留中文 docstring 与关键设计/限制说明注释（如 `shortcut:` 标记的已知边界），便于审计、排障与后续扩展。
-- **代码层隐藏/加密版权**：除文件头可见版权外，每个 Python 模块内嵌可执行加密封条 `_erik_seal`（按文件路径派生 XOR 密钥 + base64，非注释）；HTML 模板内嵌隐藏节点、SVG 内嵌 `<metadata>` 与不可见 `<text>`、README 内嵌零宽字符水印；`app.copyright_notice()` 提供运行时版权信息，`scripts/embed_hidden_copyright.py --verify` 可校验完整性。
-- **代码混淆**：新增构建期混淆脚本 `scripts/obfuscate_release.py`，在 `dist/obfuscated` 生成去注释/docstring、作用域感知局部变量重命名、仅保留 `.pyc` 字节码的发布包（支持 `--pyarmor` 接入 PyArmor），并在每个模块注入加密版权与零宽水印；源码仓库保持可读、可测试、可审计。
+- **代码混淆**：提供构建期混淆脚本 `scripts/obfuscate_release.py`，在 `dist/obfuscated` 生成去注释/docstring、作用域感知局部变量重命名、仅保留 `.pyc` 字节码的发布包（支持 `--pyarmor` 接入 PyArmor）；源码仓库保持可读、可测试、可审计。
 - `app/`、`packs/`、`docs/`、`tests/`、`alembic/` 等仓库内容均遵循 Apache-2.0（除非文件另有说明）。
 - 第三方依赖遵循各自许可证。
 - 项目宠物「垒垒」图集（`assets/pet/`）为本项目原创绘制，随项目一同开源。

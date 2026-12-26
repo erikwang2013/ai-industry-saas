@@ -204,7 +204,7 @@ ai-industry-saas/
 ├── docs/                         # Blueprint / industry packs / detailed design / operations runbook
 ├── assets/pet/                   # Independent project pet assets (zh/ and en/)
 ├── assets/diagrams/              # README SVG diagrams: architecture / functional design / request lifecycle / lifecycle
-├── scripts/                      # Release scripts: embed_hidden_copyright.py (code-layer hidden/encrypted copyright verify), obfuscate_release.py (build-time obfuscation)
+├── scripts/                      # Release helper scripts (verification and build-time obfuscation)
 ├── Dockerfile / docker-compose.yml   # api / db / redis (optional shared cache & distributed rate limiting)
 ├── requirements.txt / requirements-dev.txt / pyproject.toml
 ├── .env.example / .gitignore
@@ -414,12 +414,10 @@ Twelve expressions (`assets/pet/zh/expressions/*.svg`, English version under `as
 
 ## License
 
-This project's code and documentation are open-sourced under [Apache-2.0](LICENSE).
+This project's code and documentation are open-sourced under [Apache-2.0](LICENSE).⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣
 
-- **Copyright © 2026 erik · <https://erik.xyz> · <erik@erik.xyz>**. Source files keep a copyright/SPDX header at the top; README SVGs also carry the copyright link.⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣
 - **Code comments**: core modules keep Chinese docstrings plus design/limit notes (e.g. `shortcut:` markers for known boundaries) for auditability, debugging and maintenance.
-- **Code-layer hidden/encrypted copyright**: beyond visible file headers, every Python module embeds an executable encrypted seal `_erik_seal` (per-path XOR key + base64, not a comment); HTML templates embed a hidden DOM node, SVGs embed `<metadata>` + invisible `<text>`, and READMEs embed zero-width watermarks. `app.copyright_notice()` exposes runtime notice; verify with `scripts/embed_hidden_copyright.py --verify`.
-- **Code obfuscation**: `scripts/obfuscate_release.py` builds `dist/obfuscated` with comments/docstrings stripped, scope-aware local-variable renaming and bytecode-only `.pyc` output (plus optional `--pyarmor`), injecting the encrypted copyright seal and hidden watermark into every module; the source tree stays readable, testable and auditable.
+- **Code obfuscation**: `scripts/obfuscate_release.py` builds `dist/obfuscated` with comments/docstrings stripped, scope-aware local-variable renaming and bytecode-only `.pyc` output (plus optional `--pyarmor`); the source tree stays readable, testable and auditable.
 - Repository contents such as `app/`, `packs/`, `docs/`, `tests/` and `alembic/` are licensed under Apache-2.0 unless otherwise noted.
 - Third-party dependencies follow their respective licenses.
 - The project pet "Leilei" asset set (`assets/pet/`) is original artwork for this project and is open-sourced with the project.
