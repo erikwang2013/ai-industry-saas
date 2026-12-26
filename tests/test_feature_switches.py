@@ -49,6 +49,8 @@ def test_feature_switch_defaults_and_path_matching():
         ("POST", "/api/v1/notifications/rec_1/read"): "forms",
         ("GET", "/api/v1/me/notification-preferences"): "forms",
         ("PUT", "/api/v1/me/notification-preferences"): "forms",
+        ("GET", "/api/v1/approvals/order/1"): "forms",
+        ("POST", "/api/v1/approvals/order/1/approve"): "forms",
         ("GET", "/dashboard/demo/DB1"): "dashboards",
         ("GET", "/api/v1/dashboards/DB1/data"): "dashboards",
         ("POST", "/api/v1/qa/ask"): "ai",
