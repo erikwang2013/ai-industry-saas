@@ -120,12 +120,9 @@ def normalize_tool_calls(raw: Any) -> list[dict[str, Any]]:
 
 
 def resolve_secret_ref(value: Any) -> str | None:
-    if value is None:
-        return None
-    text = str(value)
-    if text.startswith("env:"):
-        return os.environ.get(text[4:])
-    return text
+    from app.secrets import resolve_secret_ref as _resolve
+
+    return _resolve(value)
 
 
 def _redact_secret(text: Any, secret: str | None) -> str:
