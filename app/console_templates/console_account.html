@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}我的账号{% endblock %}
+{% block content %}
+<h1>我的账号</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel" style="background:#dcfce7;border-color:#86efac;color:#15803d;">{{ message }}</div>{% endif %}
+
+{% if user.must_change_password %}
+<div class="panel" style="background:#fef3c7;border-color:#fde68a;color:var(--warn);">
+  当前账号仍需修改初始/重置密码，请尽快修改。
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2 style="margin-top:0;">账号信息</h2>
+  <div style="overflow-x:auto;">
+  <table>
+    <tbody>
+      <tr><th style="width:140px;">用户名</th><td>{{ user.username }}</td></tr>
+      <tr><th>姓名</th><td>{{ user.name }}</td></tr>
+      <tr><th>角色</th><td>{{ role_label }} <span class="muted">（{{ user.role }}）</span></td></tr>
+      <tr><th>租户</th><td>
+        {% if user.tenant_id %}{{ tenant_name or ('#' ~ user.tenant_id) }} <span class="muted">（#{{ user.tenant_id }}）</span>
+        {% else %}平台级（无租户）{% endif %}
+      </td></tr>
+      <tr><th>状态</th><td>
+        <span class="badge {{ 'ok' if user.status == 'active' else 'bad' }}">{{ user.status }}</span>
+        {% if user.must_change_password %}<span class="badge warn">需修改密码</span>{% endif %}
+      </td></tr>
+      <tr><th>最近登录</th><td class="muted">{{ last_login_at or '-' }}</td></tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">修改密码</h2>
+  <form class="inline" method="post" action="/console/account/password">
+    <label class="field">当前密码
+      <input name="current_password" type="password" autocomplete="current-password" required>
+    </label>
+    <label class="field">新密码
+      <input name="new_password" type="password" autocomplete="new-password" required placeholder="至少 8 位，不能为纯数字">
+    </label>
+    <label class="field">确认新密码
+      <input name="confirm_password" type="password" autocomplete="new-password" required>
+    </label>
+    <button class="primary" type="submit">修改密码</button>
+  </form>
+  <p class="muted" style="margin-top:8px;">修改成功后保留当前会话，并自动注销其他设备上的会话。</p>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">登录会话（{{ sessions|length }}）</h2>
+  {% if sessions %}
+  <div style="overflow-x:auto;">
+  <table>
+    <thead><tr><th>会话 ID</th><th>IP</th><th>创建时间</th><th>过期时间</th><th>状态</th></tr></thead>
+    <tbody>
+    {% for s in sessions %}
+      <tr>
+        <td>{{ s.id }}</td>
+        <td>{{ s.ip or '-' }}</td>
+        <td class="muted">{{ s.created_at or '-' }}</td>
+        <td class="muted">{{ s.expires_at or '-' }}</td>
+        <td>{% if s.current %}<span class="badge ok">当前会话</span>{% else %}<span class="badge">其他会话</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<div class="empty">暂无有效会话。</div>{% endif %}
+  <form method="post" action="/console/account/sessions/revoke" style="margin-top:12px;">
+    <button class="primary" type="submit">注销其他会话</button>
+  </form>
+</div>
+{% endblock %}

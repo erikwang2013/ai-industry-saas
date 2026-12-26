@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ai-industry-saas-config
+  namespace: ai-industry-saas
+  labels:
+    app.kubernetes.io/name: ai-industry-saas
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: ai-industry-saas
+data:
+  # 非敏感配置示例；密钥、数据库连接串、管理员密码等一律放在 Secret 中。
+  APP_ENV: "production"
+  ADAPTER_MODE: "memory" # 生产接入平台时改为 dingtalk / feishu / wecom，并在 Secret 中提供平台凭据环境变量
+  BOOTSTRAP_ADMIN_USERNAME: "admin"
+  PLATFORM_CALLBACK_BASE: "https://aiis.example.com"
+
+  # 结构化日志：JSON 行包含 request_id/method/path/status/duration_ms/event。
+  LOG_LEVEL: "INFO"
+  LOG_FORMAT: "json"
+  LOG_REQUESTS: "true"
+
+  # 后台调度 Worker（在 API 进程内运行；多副本通过数据库全局锁 scheduler:global 防重复）。
+  # SCHEDULER_INTERVAL_SECONDS=0 时回退到 SCHEDULER_SCAN_INTERVAL_MINUTES * 60。
+  SCHEDULER_ENABLED: "true"
+  SCHEDULER_INTERVAL_SECONDS: "600"
+  SCHEDULER_LOCK_TTL_SECONDS: "1800"
+
+  # 自动备份与保留期维护循环（/app/data 挂载持久卷；生产必须提供 SNAPSHOT_ENCRYPTION_KEY）。
+  BACKUP_ENABLED: "true"
+  BACKUP_INTERVAL_SECONDS: "86400"
+  BACKUP_RETENTION_DAYS: "30"
+  SNAPSHOT_DIR: "/app/data/snapshots"
+  CONTROL_PLANE_BACKUP_ENABLED: "true"
+  CONTROL_PLANE_BACKUP_DIR: "/app/data/control-plane-backups"
+  CONTROL_PLANE_BACKUP_RETENTION_DAYS: "30"
+  RETENTION_ENABLED: "true"
+  AUDIT_LOG_RETENTION_DAYS: "180"
+  JOB_RUN_RETENTION_DAYS: "90"
+  SESSION_RETENTION_DAYS: "0"
+
+  # 入站限流与安全开关（API_ENCRYPTION_ENABLED=true 时必须在 Secret 提供 API_ENCRYPTION_KEY）。
+  RATE_LIMIT_ENABLED: "true"
+  API_ENCRYPTION_ENABLED: "false"

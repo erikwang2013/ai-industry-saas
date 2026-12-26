@@ -1,0 +1,130 @@
+groups:
+  - name: aiis-service
+    rules:
+      - alert: AiisServiceDown
+        expr: aiis_up == 0 or absent(aiis_up)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AIIS service is down"
+          description: "aiis_up is 0 or the /metrics endpoint has been unreachable for 1 minute."
+      - alert: AiisTargetDown
+        expr: up{job="ai-industry-saas"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus target ai-industry-saas is down"
+          description: "Prometheus cannot scrape the ai-industry-saas target for 1 minute."
+      - alert: AiisDatabaseUnavailable
+        expr: absent(aiis_tenants_total) and on() (aiis_up == 1)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Database metrics unavailable"
+          description: "Service is up but DB-derived metrics are missing, indicating database query failures."
+
+  - name: aiis-http
+    rules:
+      - alert: AiisHighHttpErrorRate
+        expr: |
+          sum(rate(aiis_http_errors_total[5m]))
+          /
+          clamp_min(sum(rate(aiis_http_requests_total[5m])), 1e-9)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP error rate"
+          description: "More than 5% of HTTP responses have status >= 400 over 5 minutes."
+      - alert: AiisHighHttpLatency
+        expr: |
+          sum(rate(aiis_http_request_duration_seconds_sum[5m]))
+          /
+          clamp_min(sum(rate(aiis_http_request_duration_seconds_count[5m])), 1e-9)
+          > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP request latency"
+          description: "Average HTTP request duration exceeds 1 second over 5 minutes."
+
+  - name: aiis-scheduler
+    rules:
+      - alert: AiisSchedulerStopped
+        expr: aiis_scheduler_running == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Scheduler loop is stopped"
+          description: "aiis_scheduler_running has been 0 for 5 minutes."
+      - alert: AiisSchedulerLoopStalled
+        expr: aiis_scheduler_running == 1 and increase(aiis_scheduler_loops_total[30m]) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduler loop is not progressing"
+          description: "Scheduler is running but no loop cycle completed in the last 30 minutes."
+      - alert: AiisSchedulerStale
+        expr: |
+          aiis_scheduler_running == 1
+          and aiis_scheduler_last_run_timestamp_seconds > 0
+          and time() - aiis_scheduler_last_run_timestamp_seconds > 3600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduler last run is stale"
+          description: "Scheduler is running but its last cycle started more than 1 hour ago."
+
+  - name: aiis-jobs
+    rules:
+      - alert: AiisJobAlertActive
+        expr: aiis_job_alert_total > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Job runs flagged for alert"
+          description: "One or more JobRunState rows are flagged with alert_flag=true."
+      - alert: AiisJobRunFailed
+        expr: aiis_job_run_state_total{status="failed"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Failed job runs present"
+          description: "One or more JobRunState rows are in failed status for 5 minutes."
+
+  - name: aiis-features-backup
+    rules:
+      - alert: AiisFeatureSwitchDisabled
+        expr: aiis_feature_enabled == 0
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "Business feature switch {{ $labels.feature }} is disabled"
+          description: "aiis_feature_enabled for feature {{ $labels.feature }} has been 0 for 5 minutes."
+      - alert: AiisPackSnapshotMissing
+        expr: aiis_pack_snapshot_total == 0
+        for: 24h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No pack snapshots recorded"
+          description: "No PackSnapshot rows have been recorded for 24 hours."
+      - alert: AiisPackSnapshotBytesZero
+        expr: aiis_pack_snapshot_total > 0 and aiis_pack_snapshot_bytes == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pack snapshots report zero bytes"
+          description: "Snapshots exist but total recorded snapshot size is zero."

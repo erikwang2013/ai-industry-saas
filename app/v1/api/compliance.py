@@ -4,15 +4,19 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.constants import ADMIN_API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.models import PackSnapshot
-from app.v1.api.deps import ensure_tenant_access, get_current_user, get_db
-from app.v1.api.utils import api_ok
+from app.v1.api.deps import (
+    ensure_tenant_access, get_current_user, get_db, get_settings_from_app,
+)
+from app.v1.api.utils import api_ok, get_request_id
 from app.v1.compliance import BackupService, DataRequestService
+from app.v1.compliance_audit import build_audit_export, build_compliance_report
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["compliance"])
 
@@ -176,6 +180,51 @@ async def restore_apply(
         raise AppError(ErrorCode.FORBIDDEN, "snapshot does not belong to tenant", 403)
     data = await _backup_service(request, db).restore_apply(
         tenant_id, snapshot_id, body.confirm_token, user.username,
+    )
+    return api_ok(request, data)
+
+
+@router.get("/audit-logs/export")
+def export_audit_logs(
+    request: Request,
+    format: str = "json",
+    tenant_id: int | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    action: str | None = None,
+    result: str | None = None,
+    limit: int | None = None,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    outcome = build_audit_export(
+        db, user=user, fmt=format, tenant_id=tenant_id, date_from=date_from,
+        date_to=date_to, action=action, result=result, limit=limit,
+        request_id=get_request_id(request),
+    )
+    if outcome["format"] == "csv":
+        return Response(
+            content=outcome["csv_bytes"],
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": outcome["content_disposition"],
+                "X-Export-SHA256": outcome["export_sha256"],
+            },
+        )
+    return api_ok(request, outcome["data"])
+
+
+@router.get("/compliance/report")
+async def compliance_report(
+    request: Request,
+    tenant_id: int | None = None,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    data = await build_compliance_report(
+        db, user,
+        settings=get_settings_from_app(request),
+        tenant_id=tenant_id,
+        adapter_factory=_factory(request),
+        snapshot_dir=_snapshot_dir(request),
     )
     return api_ok(request, data)
 _erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"
