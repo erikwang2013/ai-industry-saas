@@ -420,6 +420,13 @@ class HostedFormService:
             user=user, roles=set(user["roles"]),
         )
 
+    async def resolve_context(self, tenant_code: str | None, user_ctx: Mapping[str, Any] | None, *,
+                              request_id: str | None = None,
+                              idempotency_key: str | None = None) -> _Ctx:
+        """Public read-only wrapper for sibling hosted APIs to reuse tenant/pack resolution."""
+        return await self._resolve(tenant_code, user_ctx, request_id=request_id,
+                                   idempotency_key=idempotency_key)
+
     async def _call(self, awaitable):
         try:
             return await awaitable

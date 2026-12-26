@@ -16,11 +16,12 @@ from app.constants import ADMIN_API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.models import ConsoleSession, ConsoleUser
 from app.security import (
-    generate_session_token, hash_token, is_locked, lock_remaining_seconds,
-    record_failed_login, reset_failed_login, verify_password,
+    as_utc, generate_session_token, hash_password, hash_token, is_locked,
+    lock_remaining_seconds, record_failed_login, reset_failed_login,
+    revoke_sessions, validate_password_strength, verify_password,
 )
 from app.v1.api.deps import get_current_user, get_db, get_settings_from_app
-from app.v1.api.utils import api_ok
+from app.v1.api.utils import api_ok, get_request_id
 
 router = APIRouter(prefix=f"{ADMIN_API_PREFIX}/auth", tags=["auth"])
 
@@ -147,4 +148,88 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(request: Request, user: ConsoleUser = Depends(get_current_user)):
     return api_ok(request, serialize_user(user))
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+@router.post("/change-password")
+def change_password(
+    body: ChangePasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: ConsoleUser = Depends(get_current_user),
+):
+    settings = get_settings_from_app(request)
+    current_token = request.cookies.get(settings.session_cookie_name)
+    if not verify_password(body.current_password, user.password_hash):
+        audit_action(
+            db, actor=user, action="auth.change_password", object_type="console_user",
+            object_id=str(user.id), tenant_id=user.tenant_id, result="failed",
+            reason="invalid_current_password", request_id=get_request_id(request),
+        )
+        raise AppError(ErrorCode.VALIDATION_ERROR, "当前密码错误", 400)
+    validate_password_strength(body.new_password, current_password=body.current_password)
+    user.password_hash = hash_password(body.new_password)
+    user.must_change_password = False
+    reset_failed_login(user)
+    revoked = revoke_sessions(db, user.id, keep_token=current_token)
+    db.commit()
+    db.refresh(user)
+    audit_action(
+        db, actor=user, action="auth.change_password", object_type="console_user",
+        object_id=str(user.id), tenant_id=user.tenant_id,
+        after={"password_changed": True, "revoked_sessions": revoked},
+        request_id=get_request_id(request),
+    )
+    return api_ok(request, serialize_user(user))
+
+
+@router.get("/sessions")
+def list_sessions(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: ConsoleUser = Depends(get_current_user),
+):
+    settings = get_settings_from_app(request)
+    current_hash = hash_token(request.cookies.get(settings.session_cookie_name) or "")
+    now = utcnow()
+    rows = (
+        db.query(ConsoleSession)
+        .filter(ConsoleSession.user_id == user.id)
+        .order_by(ConsoleSession.id.desc())
+        .all()
+    )
+    items = [
+        {
+            "id": row.id,
+            "ip": row.ip,
+            "created_at": row.created_at.isoformat() if isinstance(row.created_at, datetime) else None,
+            "expires_at": row.expires_at.isoformat() if isinstance(row.expires_at, datetime) else None,
+            "current": row.token_hash == current_hash,
+        }
+        for row in rows
+        if as_utc(row.expires_at) > now
+    ]
+    return api_ok(request, {"items": items, "total": len(items)})
+
+
+@router.post("/revoke-sessions")
+def revoke_other_sessions(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: ConsoleUser = Depends(get_current_user),
+):
+    settings = get_settings_from_app(request)
+    token = request.cookies.get(settings.session_cookie_name)
+    revoked = revoke_sessions(db, user.id, keep_token=token)
+    db.commit()
+    audit_action(
+        db, actor=user, action="auth.revoke_sessions", object_type="console_user",
+        object_id=str(user.id), tenant_id=user.tenant_id,
+        after={"revoked_sessions": revoked}, request_id=get_request_id(request),
+    )
+    return api_ok(request, {"revoked": revoked, "kept_current": True})
 _erik_seal = "JwsUHRYNAwwQREwHTURWVFZSRAEWDQ9ESUQMEBAUF15LSwEWDQ9KHB0e"

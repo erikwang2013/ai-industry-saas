@@ -8,7 +8,7 @@
 
 ## Introduction
 
-This project is a **collaborative management solution with a runnable service implementation (v2.6.1)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
+This project is a **collaborative management solution with a runnable service implementation (v2.6.2)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
 
 - **Universal Base**: tenants and organizations, roles and permissions, audit, notifications, approvals, Agent tool gateway and runtime, pack engine, universal tables B1-B20, admin Console, plus **admin industry onboarding** and **controlled industry switch/upgrade**.
 - **Industry Packs**: declaratively define the industry's main object, tables, state machine flows, roles, forms, automations, Agents, dashboards, dictionaries/coding and poka-yoke rules. A tenant chooses an industry once during onboarding; the system previews, validates and applies it automatically. Later industry switches or pack upgrades follow controlled flows (freeze → snapshot/archive → install → verify → activate → audit).
@@ -189,7 +189,9 @@ ai-industry-saas/
 │   │   ├── hosted_forms.py       # Service-hosted forms/dashboards/Q&A pages (60s dashboard cache, single-flight, TTL jitter, optional Redis, data-scope filtering)
 │   │   ├── llm_config.py         # LLM config service: encrypted storage/masking/priority resolution/Console `/console/llm` routes
 │   │   ├── backup_runner.py      # Automatic tenant backup/retention maintenance loop (multi-instance global lock + isolated backups + expired snapshot pruning)
-│   │   ├── scheduler_runner.py   # Production scheduler worker (notifications/automations/approval timeouts/drift + global lock + status/metrics)
+│   │   ├── scheduler_runner.py   # Production scheduler worker (notifications/automations/approval timeouts/drift + global lock/lease heartbeat + status/metrics)
+│   │   ├── platform_credentials.py # Runtime platform credential resolution (tenant overrides global, secret_ref resolution, per-tenant HTTP adapter)
+│   │   ├── db_backup.py          # Control-plane DB backup (SQLite online backup / PostgreSQL pg_dump)
 │   │   ├── console_lifecycle.py  # Console tenant wizard/detail/upgrade/switch/override/archive/drift routes
 │   │   ├── console_admin.py      # Console audit/credentials/jobs/agent-runs/insights routes and queries
 │   │   ├── console_import.py     # Console initial import page routes
@@ -197,8 +199,9 @@ ai-industry-saas/
 │   │   ├── compliance.py         # B16 data requests and tenant backup/restore service
 │   │   ├── feature_switches.py   # Nine business kill switches, path matching and service guards
 │   │   ├── retention.py          # Control-plane runtime retention cleanup (sessions/audit/terminal jobs)
-│   │   └── wecom_template*.py    # WeCom smart-sheet template generation/import validation/takeover services
-│   └── console_templates/        # Jinja2 pages (Console + console_llm + tenant_wecom_template + hosted form/dashboard/Q&A pages)
+│   │   ├── wecom_template*.py    # WeCom smart-sheet template generation/import validation/takeover services
+│   │   └── api/messages.py / api/approvals.py  # Hosted message center/notification preferences/read and approval query/action APIs
+│   └── console_templates/        # Jinja2 pages (Console + console_llm + tenant_wecom_template + hosted_messages + hosted form/dashboard/Q&A pages)
 ├── packs/                        # 7 industry packs (uniform layout: manifest + definition YAML + prompts + tests)
 │   ├── text/                     # TEXT textile pack (31 / 16 / 32 / 24 / 8 / 9 / 24)
 │   ├── cons/                     # CONS 3C pack (35 / 17 / 30 / 26 / 9 / 10 / 28)
@@ -208,7 +211,7 @@ ai-industry-saas/
 │   ├── dsgn/                     # DSGN design pack (26 / 14 / 29 / 25 / 9 / 10 / 26)
 │   └── mold/                     # MOLD mold pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke)
 ├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix)
-├── tests/                        # 687 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security hardening/LLM providers & config/obfuscated release/real-pack E2E/OpenAPI & migrations/retention cleanup/HTTP inspection/WeCom wizard/business kill switches/scheduler/production hardening)
+├── tests/                        # 709 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security hardening/LLM providers & config/obfuscated release/real-pack E2E/OpenAPI & migrations/retention cleanup/HTTP inspection/WeCom wizard/business kill switches/scheduler/production hardening/platform credentials runtime/account security/hosted messages & approvals)
 ├── docs/                         # Blueprint / industry packs / detailed design / operations runbook
 ├── assets/pet/                   # Independent project pet assets (zh/ and en/)
 ├── assets/diagrams/              # README SVG diagrams: architecture / functional design / request lifecycle / lifecycle
@@ -265,7 +268,7 @@ Key settings:
 ### 3. Start and Verify
 
 ```bash
-# Run the full test suite (expect 687 passed)
+# Run the full test suite (expect 709 passed)
 .venv/bin/pytest -q
 
 # Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix; SQLite by default)
@@ -351,6 +354,7 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 - **Console**: `/console/login`; after login view overview, tenants, packs, operations, audit, platform credentials, LLM configuration and jobs (`/console/`, `/console/tenants`, `/console/packs`, `/console/operations`, `/console/audit`, `/console/credentials`, `/console/llm`, `/console/jobs`). The tenant detail page `/console/tenants/{id}` integrates the onboarding wizard, initial import, install progress & self-check, same-pack upgrade, controlled switch, tenant overrides, archive cleanup, drift inspection, Agent run records and dashboard/Q&A insights; WeCom tenants additionally get `/console/tenants/{id}/wecom-template` for the template import wizard. `/console/llm` configures provider, base URL, model, API key (`env:` reference or encrypted storage), timeout and retries.
 - **Service-hosted pages** (form token required; platform OAuth SSO pending):
   - Form: `/f/{tenant_code}/{form_code}?token=...`
+  - Message center: `/messages/{tenant_code}?token=...`
   - Read-only dashboard: `/dashboard/{tenant_code}/{dashboard_code}?token=...`
   - AI Q&A: `/qa/{tenant_code}?token=...`
 - **Service APIs**:
@@ -366,8 +370,11 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
   - Controlled switch: `POST /admin/api/v1/tenants/{tenant_id}/pack-switch/requests`, `GET|POST /admin/api/v1/pack-switch/{op_id}/impact`, `POST /admin/api/v1/pack-switch/{op_id}/approve|reject|freeze|snapshot|archive|install|mapping-preview|migrate|activate|rollback`
   - Archives & cleanup: `GET /admin/api/v1/archives`, `POST /admin/api/v1/archives/{id}/cleanup-request|cleanup-approve|cleanup`
   - Drift & reconcile: `GET /admin/api/v1/tenants/{tenant_id}/drift`, `POST /admin/api/v1/tenants/{tenant_id}/drift/inspect`, `GET|POST /admin/api/v1/tenants/{tenant_id}/reconcile`
+  - Messages & preferences: `GET /api/v1/notifications`, `POST /api/v1/notifications/{id}/read`, `GET/PUT /api/v1/me/notification-preferences`
+  - Hosted approvals: `GET /api/v1/approvals/{business_type}/{business_id}`, `POST /api/v1/approvals/{business_type}/{business_id}/{action}` (approve/reject/transfer/withdraw)
 - **Console admin APIs (operations & compliance)**:
   - Audit/credentials/jobs/agents: `GET /admin/api/v1/audit-logs`, `GET/POST/PUT/DELETE /admin/api/v1/platform-credentials`, `GET /admin/api/v1/jobs`, `POST /admin/api/v1/jobs/{id}/retry`, `GET /admin/api/v1/tenants/{id}/agent-runs`, `GET /admin/api/v1/tenants/{id}/insights`
+  - Accounts & users: `POST /admin/api/v1/auth/change-password`, `GET /admin/api/v1/auth/sessions`, `POST /admin/api/v1/auth/revoke-sessions`, `GET/POST /admin/api/v1/console-users`, `PUT/DELETE /admin/api/v1/console-users/{id}` (platform admin only, last-admin/self-disable protection, audit)
   - LLM configuration: `GET/PUT /admin/api/v1/llm-config`, `GET /admin/api/v1/llm-config/providers` (platform admin; keys only return masked flags / `env:` references)
   - Initial import: `GET /admin/api/v1/tenants/{id}/import/template/{entity}`, `POST .../import/dry-run`, `POST .../import`
   - WeCom template import wizard: `GET /admin/api/v1/tenants/{id}/wecom-template`, `GET .../wecom-template/export`, `POST .../wecom-template/validate`, `POST .../wecom-template/takeover` (Console page `/console/tenants/{id}/wecom-template`)
@@ -380,6 +387,9 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
   .venv/bin/python -m app.cli pack drift <tenant_id>
   .venv/bin/python -m app.cli pack reconcile <tenant_id>
   .venv/bin/python -m app.cli retention run
+  .venv/bin/python -m app.cli scheduler run
+  .venv/bin/python -m app.cli scheduler status
+  .venv/bin/python -m app.cli db backup --output /backup/runtime.dump
   .venv/bin/python -m app.cli tenant list
   .venv/bin/python -m app.cli tenant backup <tenant_id>
   .venv/bin/python -m app.cli tenant verify-backup <snapshot_id>
@@ -392,15 +402,16 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 - Environment variables are listed in [`.env.example`](.env.example): `DATABASE_URL`, `SECRET_KEY`, `CONFIRM_TOKEN_TTL_SECONDS`, platform credential references, `ADAPTER_MODE`, `LLM_PROVIDER`, etc.
 - `ADAPTER_MODE=memory` (default): local in-memory adapter for development/testing/demo; tenant data is namespace-isolated.
 - `ADAPTER_MODE=dingtalk|feishu|wecom`: the corresponding platform adapter (all provide injectable InMemory/HTTP gateways and pass the same S9 contract suite, including `update_field`/`update_table`; all three HTTP gateways implement paginated `inspect_assets` inspection: core tables/fields/opt-in records failures surface as `ADAPTER_INSPECTION_FAILED`, optional views/forms/permissions/users/departments/automations/dashboards/approvals failures are recorded in `snapshot.errors` and reported as `ADAPTER_INSPECTION_PARTIAL` without false missing assets; records are fetched on demand and reconcile only fetches the outbox; real open-platform endpoints, signing/event encryption and credentials must be verified against the P0 capability matrix and live sandboxes).
-- Production scheduler & maintenance locks: `SCHEDULER_ENABLED` (default `true`), `SCHEDULER_INTERVAL_SECONDS` (default `0`, falls back to `SCHEDULER_SCAN_INTERVAL_MINUTES × 60`, default 600s), `SCHEDULER_LOCK_TTL_SECONDS` (default `1800`); the scheduler worker runs notification dispatch, automation scans, approval timeout checks and drift inspection per tenant; `/healthz` exposes `scheduler` status/loop counts and `/metrics` exposes `aiis_scheduler_running`/`aiis_scheduler_loops_total`/`aiis_feature_enabled`; backup/retention maintenance uses a `maintenance:global` lock to avoid duplicate multi-instance runs.
-- Security headers & secret references: Console/Admin API writes enforce Origin/Referer same-origin checks (cross-site 403 `CSRF_FAILED` with SameSite=Lax) and unified security headers (nosniff/X-Frame-Options/Referrer-Policy/Permissions-Policy/COOP/CSP, HSTS in production); `vault:/kms:/secret:` references fail closed with a warning when no resolver is configured (resolver integration tracked in P9-SEC-01).
+- Production scheduler & maintenance locks: `SCHEDULER_ENABLED` (default `true`), `SCHEDULER_INTERVAL_SECONDS` (default `0`, falls back to `SCHEDULER_SCAN_INTERVAL_MINUTES × 60`, default 600s), `SCHEDULER_LOCK_TTL_SECONDS` (default `1800`); the scheduler worker runs notification dispatch, automation scans, approval timeout checks and drift inspection per tenant with automatic lease heartbeat; `/healthz` exposes `scheduler` status/loop counts and `/metrics` exposes `aiis_scheduler_running`/`aiis_scheduler_loops_total`/`aiis_feature_enabled`; CLI `scheduler run`/`scheduler status`; backup/retention maintenance uses a `maintenance:global` lock with heartbeat.
+- Security headers & secret references: Console/Admin API writes enforce Origin/Referer same-origin checks (cross-site 403 `CSRF_FAILED` with SameSite=Lax) and unified security headers (nosniff/X-Frame-Options/Referrer-Policy/Permissions-Policy/COOP/CSP, HSTS in production); `vault:/kms:/secret:` references fail closed with a warning when no resolver is configured (resolver integration tracked in P9-SEC-01); platform credentials support tenant-over-global runtime resolution (key conventions: DingTalk `app_key/app_secret`; Feishu `app_id/app_secret/app_token`; WeCom `corp_id/secret/callback_token/encoding_aes_key`) and build tenant-specific HTTP adapters in non-memory mode.
+- Control-plane DB backup: `python -m app.cli db backup --output <path>` supports SQLite online backup and PostgreSQL `pg_dump --format=custom` (stable AppError on failure, no connection-string password printed); automatic backup/PITR/object storage remain P9-OPS-02.
 - Business kill switches (all default `true`): `FEATURE_FORMS_ENABLED` (hosted forms & attachments), `FEATURE_DASHBOARDS_ENABLED` (dashboards), `FEATURE_AI_ENABLED` (AI Q&A / Agent), `FEATURE_CALLBACKS_ENABLED` (platform callbacks), `FEATURE_IMPORTS_ENABLED` (initial import), `FEATURE_COMPLIANCE_ENABLED` (data requests / backup restore APIs), `FEATURE_PACK_LIFECYCLE_ENABLED` (pack lifecycle writes), `FEATURE_WECOM_TEMPLATE_ENABLED` (WeCom template wizard), `FEATURE_NOTIFICATIONS_ENABLED` (notification delivery). Disabled HTTP entries return 503 `FEATURE_DISABLED`; `/healthz` exposes current `features` status; the notification switch pauses outbox delivery while keeping pending rows for catch-up.
 - Retention cleanup: `RETENTION_ENABLED` (default `true`), `AUDIT_LOG_RETENTION_DAYS` (default `180`, 0 = keep), `JOB_RUN_RETENTION_DAYS` (default `90`, 0 = keep; removes terminal runs without alerts), `SESSION_RETENTION_DAYS` (default `0`, expired sessions only), `RETENTION_BATCH_SIZE` (default `5000`). The maintenance loop starts when backups or retention are enabled; backup failures do not block cleanup; `retention run` is also available manually (non-zero exit code on cleanup errors).
 - Optional real notification channels (disabled by default, keeps simulated path): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD_REF`, `SMTP_FROM`, `SMTP_STARTTLS`, `SMTP_USE_SSL`, `SMTP_TIMEOUT_SECONDS`, `SMS_API_URL`, `SMS_API_KEY_REF`, `SMS_SENDER`.
 - Security and cache switches (optional): `REDIS_URL` (empty = in-process cache/limiter), `RATE_LIMIT_ENABLED`, `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_AUTH_REQUESTS`, `RATE_LIMIT_AUTH_WINDOW_SECONDS`, `API_ENCRYPTION_ENABLED`, `API_ENCRYPTION_KEY` (AES-256-GCM payload encryption), `SNAPSHOT_ENCRYPTION_KEY` (snapshot encryption at rest), `CALLBACK_MAX_SKEW_SECONDS`, `PLATFORM_RATE_LIMIT_RPS`, `PLATFORM_RATE_LIMIT_BURST`.
 - Automatic backup & restore: `BACKUP_ENABLED` (default `true`), `BACKUP_INTERVAL_SECONDS` (default `86400`, <=0 disables), `BACKUP_RETENTION_DAYS` (default `30` for pruning expired automatic tenant backups; 0 keeps forever), `SNAPSHOT_DIR` (default `data/snapshots`; Docker Compose mounts `api_data:/app/data` for persistence). `restore` automatically creates a pre-restore snapshot of current state (returned as `pre_restore_snapshot_id`); `tenant backup-all` / `tenant prune-snapshots` are available for manual batch backup/pruning; production startup logs a warning when `SNAPSHOT_ENCRYPTION_KEY` is empty.
 - LLM switches: `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (or provider-specific env vars such as `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`), `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `LLM_API_VERSION` (Azure default `2024-10-21`), `LLM_CONFIG_KEY` (console key encryption material; falls back to `API_ENCRYPTION_KEY`/`SECRET_KEY`). Config saved in Console `/console/llm` takes precedence over these env vars.
-- Current implementation covers the P0-P4 core, all 7 industry pack definitions, three-platform adapters with real HTTP gateway inspection (core/optional section tolerance and on-demand records), P7-ADP-06 WeCom template import wizard, control-plane retention cleanup, business kill switches, production scheduler worker and global locks, offline P8 hardening, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections, CSRF origin checks/security headers/fail-closed secrets) and 22 mainstream international/Chinese LLM providers with Console configuration (687 tests passing); real platform sandboxes, real LLM integration, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending; see [`docs/运维手册.md`](docs/运维手册.md) for operations, backup restore and upgrade/switch drills. P9 production/commercial roadmap tasks (P9-A/B/C) are in section 11 of `docs/开发任务规划.md` on the dev branch.
+- Current implementation covers the P0-P4 core, all 7 industry pack definitions, three-platform adapters with real HTTP gateway inspection (core/optional section tolerance and on-demand records), P7-ADP-06 WeCom template import wizard, control-plane retention cleanup, business kill switches, production scheduler worker/lease heartbeat/CLI, runtime platform credential resolution, control-plane DB backup CLI, Console account security/user management APIs, hosted message center/notification preferences/hosted approval APIs, offline P8 hardening, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections, CSRF origin checks/security headers/fail-closed secrets) and 22 mainstream international/Chinese LLM providers with Console configuration (709 tests passing); real platform sandboxes, real LLM integration, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending; see [`docs/运维手册.md`](docs/运维手册.md) for operations, backup restore and upgrade/switch drills. P9 production/commercial roadmap tasks (P9-A/B/C) are in section 11 of `docs/开发任务规划.md` on the dev branch.
 
 ## Project Pet · Leilei
 
