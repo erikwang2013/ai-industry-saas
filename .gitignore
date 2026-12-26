@@ -29,3 +29,8 @@ build/
 .coverage.*
 htmlcov/
 coverage.xml
+
+# Local one-click installer runtime files
+data/server.log
+data/server.pid
+data/control-plane-backups/

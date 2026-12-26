@@ -93,6 +93,14 @@
 - **可观测性与部署**：`app/metrics.py`、traceparent/X-Trace-ID、`deploy/monitoring/` 告警/Grafana；`deploy/k8s/` 安全清单、`scripts/migration_guard.py`；CI Bandit/pip-audit/Trivy/CycloneDX SBOM 与 `release.yml`；`cryptography==51.0.1`；测试 `tests/test_observability_baseline.py`、`tests/test_deploy_manifests.py`、`tests/test_migration_guard.py`。
 - **验收结果**：全量测试 **780 passed, 2 skipped**（本地；PostgreSQL/Redis 集成测试在 CI 运行），覆盖率 **84.72%**（80% 门禁通过）；隐藏水印与 ruff 通过；迁移链 0001→0005 单链单 head。
 
+### 1.11 P9 生产化第二批与一键安装（v2.8.0）
+
+- **运行时开关（P9-CON-01/02）**：`erik_runtime_feature_switch` + Alembic 0006；API `GET/PUT/DELETE /admin/api/v1/feature-switches`、Console `/console/switches`、审计 `feature_switch.update`/`feature_switch.reset`；`/healthz.features`、`/metrics aiis_feature_enabled`、中间件 503 与服务守卫无需重启生效（2s 缓存 TTL）。
+- **运营闭环（P9-APP-01）**：Console `/console/channels`（渠道健康、失败 outbox、单条/批量重放）与 `/console/automations`（规则列表/启停）；API `/admin/api/v1/tenants/{id}/notification-channels/health`、`/notification-outbox*`、`/automations*`；自动化禁用后 `scan_due`/`handle_event` 跳过；租户隔离、角色校验与审计。
+- **恢复自动化（P9-OPS-02）**：`list_backups`、`restore_database`、CLI `db backups`/`db restore`；SQLite 原子恢复/完整性校验，PostgreSQL `pg_restore` + `PGPASSWORD`、覆盖保护与稳定错误。
+- **LLM 成本可观测性（P9-OBS-01/P9-AI-02）**：`app/llm_usage.py`、`/metrics` LLM token/cost/monthly/budget 指标、`LLM_MONTHLY_TOKEN_BUDGET`/`LLM_MONTHLY_COST_BUDGET_USD` 与 `LLM_BUDGET_EXCEEDED`、告警与 Grafana 面板；进程级内存限制已注明。
+- **一键安装与 CI 手动触发**：根目录 `install.sh` 支持本地（uv/Python 3.12 + SQLite）与 `--docker`（PostgreSQL 16 + Redis）一键安装，自动生成安全 `.env`、校验迁移并启动/等待 `/healthz`；`ci.yml`/`release.yml` 改为仅 `workflow_dispatch` 手动触发；全量 **820 passed, 2 skipped**（本地；CI PG/Redis 822 passed），覆盖率 **84.92%**。
+
 ## 2. 看板与查询服务
 
 - 行业包 `dashboards.yaml` 定义（同自建版 DSL：widgets/type/query group_by/aggregates/filters/order/limit/drilldown）。
