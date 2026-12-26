@@ -161,8 +161,8 @@ class PackEngine:
             if isinstance(adapter, type):
                 adapter = adapter(platform=tenant.platform)
             return adapter
-        from app.adapters.registry import get_adapter
-        return get_adapter(tenant.platform)
+        from app.v1.platform_credentials import resolve_adapter
+        return resolve_adapter(self.db, tenant)
 
     def _load_tenant(self, tenant_id: int) -> Tenant:
         tenant = self.db.get(Tenant, tenant_id)
