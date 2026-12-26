@@ -103,6 +103,17 @@ class Settings(BaseSettings):
     backup_retention_days: int = 30
     snapshot_dir: str = ""
 
+    # Business feature shutdown switches (false returns 503 FEATURE_DISABLED).
+    feature_forms_enabled: bool = True
+    feature_dashboards_enabled: bool = True
+    feature_ai_enabled: bool = True
+    feature_callbacks_enabled: bool = True
+    feature_imports_enabled: bool = True
+    feature_compliance_enabled: bool = True
+    feature_pack_lifecycle_enabled: bool = True
+    feature_wecom_template_enabled: bool = True
+    feature_notifications_enabled: bool = True
+
     # Control-plane runtime retention cleanup (audit/job/session tables).
     retention_enabled: bool = True
     audit_log_retention_days: int = 180

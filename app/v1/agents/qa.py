@@ -22,7 +22,9 @@ from app.v1.agents.runner import AgentRunner
 from app.v1.agents.tools import (
     ToolGateway, sanitize_output, write_b12_audit,
 )
+from app.config import get_settings
 from app.errors import AppError, ErrorCode
+from app.feature_switches import ensure_feature_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -220,6 +222,7 @@ class QAService:
         run_id: str | None = None,
         trigger_source: str | None = None,
     ) -> dict[str, Any]:
+        ensure_feature_enabled(getattr(self.runner, "settings", None) or get_settings(), "ai")
         context = dict(input_context) if isinstance(input_context, Mapping) else {}
         agent_code = self.resolve_qa_agent_code()
         qa_roles = self._qa_roles(agent_code)
@@ -340,5 +343,6 @@ class QAService:
     async def feedback(
         self, run_id: str, feedback_type: str, note: str = "", actor: Any = None,
     ) -> dict[str, Any]:
+        ensure_feature_enabled(getattr(self.runner, "settings", None) or get_settings(), "ai")
         return await self.runner.feedback(run_id, feedback_type, note=note, actor=actor)
 _erik_seal = "NBgHDgUeEB8DV18UXldFR0VBVxIFHhxXWlcfAwMHBE1YWBIFHhxZDw4N"

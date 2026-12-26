@@ -8,7 +8,7 @@
 
 ## Introduction
 
-This project is a **collaborative management solution with a runnable service implementation (v2.5.0)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
+This project is a **collaborative management solution with a runnable service implementation (v2.6.0)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
 
 - **Universal Base**: tenants and organizations, roles and permissions, audit, notifications, approvals, Agent tool gateway and runtime, pack engine, universal tables B1-B20, admin Console, plus **admin industry onboarding** and **controlled industry switch/upgrade**.
 - **Industry Packs**: declaratively define the industry's main object, tables, state machine flows, roles, forms, automations, Agents, dashboards, dictionaries/coding and poka-yoke rules. A tenant chooses an industry once during onboarding; the system previews, validates and applies it automatically. Later industry switches or pack upgrades follow controlled flows (freeze → snapshot/archive → install → verify → activate → audit).
@@ -29,8 +29,8 @@ Universal Base (platform-agnostic, single source)
   └─ Tool gateway S1-S10 / notification & approval framework / dashboard & AI Q&A framework / technical baseline T1-T18 / security & compliance SEC1-SEC19
         │ Loads industry packs (manifest / version / checksum / signature)
 Industry Packs (plug-in, 7 initial packs)
-  ├─ 01 Mold MOLD     ├─ 02 Textile TEXT   ├─ 03 3C CONS
-  ├─ 04 Charger CHGR  ├─ 05 Lighting LIGHT ├─ 06 Furniture FURN  └─ 07 Design DSGN
+  ├─ 01 Textile TEXT   ├─ 02 3C CONS        ├─ 03 Charger CHGR
+  ├─ 04 Lighting LIGHT ├─ 05 Furniture FURN ├─ 06 Design DSGN     └─ 07 Mold MOLD
   └─ Each pack: entity dictionary D / state machine / roles R / forms F / automations A / Agents G / dashboards DB / poka-yoke PY
         │ Same adapter contract S9
 Platform Adapter Layer
@@ -65,7 +65,7 @@ Platform Adapter Layer
 
 Every industry pack follows the same detailed template: positioning, end-to-end flow and state machine, entity dictionary (D series, universal support mapped to B tables), roles and entry points (R series), forms and cards (F series), automation triggers (A series), AI Agents (G series), dashboards and AI Q&A (DB series), coding rules/dictionaries/sample data, poka-yoke rules (PY series), onboarding & acceptance checklist, industry default parameters and decisions, phase-two extensions and repository rollout differences.
 
-All 7 pack definitions have landed under `packs/{mold,text,cons,chgr,light,furn,dsgn}/` (manifest + definition YAML + prompts + seed + tests) and pass validation, MemoryAdapter capability profiles and real-pack E2E (Feishu profile installs, MOLD→TEXT switch/rollback, DSGN upgrade/rollback, three-adapter in-memory gateway installs and drift).
+All 7 pack definitions have landed under `packs/{text,cons,chgr,light,furn,dsgn,mold}/` (manifest + definition YAML + prompts + seed + tests) and pass validation, MemoryAdapter capability profiles and real-pack E2E (Feishu profile installs, MOLD→TEXT switch/rollback, DSGN upgrade/rollback, three-adapter in-memory gateway installs and drift).
 
 ## Core Capabilities
 
@@ -87,8 +87,10 @@ All 7 pack definitions have landed under `packs/{mold,text,cons,chgr,light,furn,
 | Multi-provider LLM & config | 22 built-in international/Chinese LLM presets; Console `/console/llm` and `/admin/api/v1/llm-config` configure base URL, model and API key (`env:` reference or AES-256-GCM encrypted storage); runtime priority: console config > env/settings > preset defaults |
 | Agent runtime | Unified tool gateway S1-S10, structured output schema validation, write allowlist, human confirmation gates, run records & human feedback, LLM evaluation gates |
 | Dashboards & AI Q&A | Dashboard framework and read-only fallback page (single-flight anti-breakdown, negative caching anti-penetration, TTL jitter anti-avalanche, optional Redis), management AI Q&A (answers cite main object and record evidence) |
-| Admin Console | Overview, tenants & onboarding wizard, initial import, pack catalog, upgrade/switch console, tenant overrides, audit query, platform credentials, jobs/alerts retry, tenant Agent run records, dashboard/Q&A insights, health/drift, archive cleanup |
-| Service-hosted fallback | Capabilities missing or restricted on a platform fall back to hosted H5/Web forms, read-only dashboards, Q&A pages, message center, approval actions and scheduled scans without changing pack trigger semantics or acceptance criteria |
+| Business kill switches | Nine runtime switches (`FEATURE_*_ENABLED`): forms & attachments, dashboards, AI Q&A/Agent, platform callbacks, initial import, compliance backup/restore, pack lifecycle writes, WeCom template wizard, notification delivery; disabled HTTP entries return 503 `FEATURE_DISABLED` and `/healthz` exposes status; notification delivery pauses while outbox rows stay pending for catch-up |
+| Retention cleanup & real inspection | Automatic cleanup of expired sessions, audit logs and terminal job runs without alerts (activity-time cutoff, bounded batches with criteria re-check, per-target isolation), independently scheduled from backups; DingTalk/Feishu/WeCom HTTP gateways implement real `inspect_assets` inspection and surface `ADAPTER_INSPECTION_FAILED` instead of false missing-asset reports |
+| Admin Console | Overview, tenants & onboarding wizard, initial import, pack catalog, upgrade/switch console, tenant overrides, audit query, platform credentials, jobs/alerts retry, tenant Agent run records, dashboard/Q&A insights, health/drift, archive cleanup, WeCom template import wizard |
+| Service-hosted fallback | Capabilities missing or restricted on a platform fall back to hosted H5/Web forms, read-only dashboards, Q&A pages, message center, approval actions and scheduled scans without changing pack trigger semantics or acceptance criteria; WeCom smart-sheet creation restrictions are covered by template generation / import validation / takeover wizard |
 
 ### LLM Providers & Console Configuration (International + Chinese)
 
@@ -186,22 +188,26 @@ ai-industry-saas/
 │   │   ├── tenants.py            # Tenant service
 │   │   ├── hosted_forms.py       # Service-hosted forms/dashboards/Q&A pages (60s dashboard cache, single-flight, TTL jitter, optional Redis, data-scope filtering)
 │   │   ├── llm_config.py         # LLM config service: encrypted storage/masking/priority resolution/Console `/console/llm` routes
-│   │   ├── backup_runner.py      # Automatic tenant backup loop (scheduled export of all tenants + expired snapshot pruning)
+│   │   ├── backup_runner.py      # Automatic tenant backup/retention maintenance loop (isolated backups + expired snapshot pruning)
 │   │   ├── console_lifecycle.py  # Console tenant wizard/detail/upgrade/switch/override/archive/drift routes
 │   │   ├── console_admin.py      # Console audit/credentials/jobs/agent-runs/insights routes and queries
 │   │   ├── console_import.py     # Console initial import page routes
-│   │   └── compliance.py         # B16 data requests and tenant backup/restore service
-│   └── console_templates/        # Jinja2 pages (Console + console_llm + hosted form/dashboard/Q&A pages)
+│   │   ├── console_wecom.py      # Console WeCom template import wizard page routes
+│   │   ├── compliance.py         # B16 data requests and tenant backup/restore service
+│   │   ├── feature_switches.py   # Nine business kill switches, path matching and service guards
+│   │   ├── retention.py          # Control-plane runtime retention cleanup (sessions/audit/terminal jobs)
+│   │   └── wecom_template*.py    # WeCom smart-sheet template generation/import validation/takeover services
+│   └── console_templates/        # Jinja2 pages (Console + console_llm + tenant_wecom_template + hosted form/dashboard/Q&A pages)
 ├── packs/                        # 7 industry packs (uniform layout: manifest + definition YAML + prompts + tests)
-│   ├── mold/                     # MOLD mold pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke)
 │   ├── text/                     # TEXT textile pack (31 / 16 / 32 / 24 / 8 / 9 / 24)
 │   ├── cons/                     # CONS 3C pack (35 / 17 / 30 / 26 / 9 / 10 / 28)
 │   ├── chgr/                     # CHGR charger pack (32 / 18 / 32 / 27 / 9 / 11 / 26)
 │   ├── light/                    # LIGHT lighting pack (29 / 17 / 30 / 26 / 9 / 10 / 28)
 │   ├── furn/                     # FURN furniture pack (31 / 18 / 32 / 27 / 9 / 11 / 28)
-│   └── dsgn/                     # DSGN design pack (26 / 14 / 29 / 25 / 9 / 10 / 26)
+│   ├── dsgn/                     # DSGN design pack (26 / 14 / 29 / 25 / 9 / 10 / 26)
+│   └── mold/                     # MOLD mold pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke)
 ├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix)
-├── tests/                        # 569 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security hardening/LLM providers & config/obfuscated release/real-pack E2E/OpenAPI & migrations)
+├── tests/                        # 644 tests (contract/engine/P4 lifecycle/INIT7 import/Console/notifications/compliance-backup/performance/security hardening/LLM providers & config/obfuscated release/real-pack E2E/OpenAPI & migrations/retention cleanup/HTTP inspection/WeCom wizard/business kill switches)
 ├── docs/                         # Blueprint / industry packs / detailed design / operations runbook
 ├── assets/pet/                   # Independent project pet assets (zh/ and en/)
 ├── assets/diagrams/              # README SVG diagrams: architecture / functional design / request lifecycle / lifecycle
@@ -253,11 +259,12 @@ Key settings:
 | `ADAPTER_MODE` | `memory` | `memory` in-memory adapter / `dingtalk` DingTalk / `feishu` Feishu / `wecom` WeCom adapter |
 | `LLM_PROVIDER` | `anthropic` | LLM provider preset (`openai`/`anthropic`/`gemini`/`deepseek`/`qwen`/`zhipu`/`moonshot`/`doubao`/`hunyuan`/`ernie`/`ollama` etc.; see Console `/console/llm`; console config wins when enabled) |
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | empty | LLM endpoint base URL, model and API key (`env:NAME` supported; provider-specific env vars such as `DEEPSEEK_API_KEY` / `DASHSCOPE_API_KEY` also work) |
+| `FEATURE_*_ENABLED` / `RETENTION_ENABLED` | `true` | Nine business kill switches and retention cleanup settings (see configuration notes below) |
 
 ### 3. Start and Verify
 
 ```bash
-# Run the full test suite (expect 569 passed)
+# Run the full test suite (expect 644 passed)
 .venv/bin/pytest -q
 
 # Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix; SQLite by default)
@@ -302,10 +309,10 @@ Note: mount `/app/data` when using SQLite inside the container; set `DATABASE_UR
 
 Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP API:
 
-1. **Validate and publish an industry pack** (MOLD as example):
+1. **Validate and publish an industry pack** (CONS / 3C as example):
    ```bash
-   .venv/bin/python -m app.cli pack validate packs/mold
-   .venv/bin/python -m app.cli pack publish packs/mold
+   .venv/bin/python -m app.cli pack validate packs/cons
+   .venv/bin/python -m app.cli pack publish packs/cons
    ```
 2. **Create a tenant** (platform can be `dingtalk` / `wecom` / `feishu`; `data.id` in the response is the `<TENANT_ID>` below):
    ```bash
@@ -319,13 +326,13 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 3. **Install preview** (returns `confirm_token`, resource plan, fallback items and rollback plan; no platform writes):
    ```bash
    curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/pack-preview \
-     -H 'Content-Type: application/json' -d '{"pack_id":"MOLD","version":"1.0.0"}'
+     -H 'Content-Type: application/json' -d '{"pack_id":"CONS","version":"1.0.0"}'
    ```
 4. **Confirm install** (replace `<CONFIRM_TOKEN>`; requires an idempotency key):
    ```bash
    curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/pack-install \
      -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-install-1' \
-     -d '{"pack_id":"MOLD","version":"1.0.0","params":{},"confirm_token":"<CONFIRM_TOKEN>","idempotency_key":"demo-install-1"}'
+     -d '{"pack_id":"CONS","version":"1.0.0","params":{},"confirm_token":"<CONFIRM_TOKEN>","idempotency_key":"demo-install-1"}'
    ```
 5. **Self-check and activate** (`<OPERATION_ID>` is `operation_id` from the install response):
    ```bash
@@ -333,14 +340,14 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
    curl -s -b /tmp/aiis.cookie -X POST http://127.0.0.1:8000/admin/api/v1/tenants/<TENANT_ID>/activate \
      -H 'Content-Type: application/json' -d '{"operation_id": <OPERATION_ID>}'
    ```
-   After activation the tenant becomes `active`, bound to `MOLD@1.0.0`; inspect health via
+   After activation the tenant becomes `active`, bound to `CONS@1.0.0`; inspect health via
    `GET /admin/api/v1/tenants/<TENANT_ID>/health`.
 
 ### 6. Entry Points and APIs
 
 > **API versioning**: all JSON APIs carry a version prefix — service APIs are `/api/v1/*`, Console admin APIs are `/admin/api/v1/*` (constants `API_PREFIX` / `ADMIN_API_PREFIX` in `app/constants.py`). Business directories are versioned in lockstep: v1 API routers live in `app/v1/api/`, v1 business services in `app/v1/pack/`, `app/v1/flow/` and `app/v1/agents/`, while the shared kernel (config/models/adapters/audit) stays in `app/`; a future v2 adds `app/v2/` in parallel. `/healthz`, `/metrics`, Console pages (`/console/*`) and hosted HTML pages (`/f/*`, `/dashboard/*`, `/qa/*`) are unversioned.
 
-- **Console**: `/console/login`; after login view overview, tenants, packs, operations, audit, platform credentials, LLM configuration and jobs (`/console/`, `/console/tenants`, `/console/packs`, `/console/operations`, `/console/audit`, `/console/credentials`, `/console/llm`, `/console/jobs`). The tenant detail page `/console/tenants/{id}` integrates the onboarding wizard, initial import, install progress & self-check, same-pack upgrade, controlled switch, tenant overrides, archive cleanup, drift inspection, Agent run records and dashboard/Q&A insights. `/console/llm` configures provider, base URL, model, API key (`env:` reference or encrypted storage), timeout and retries.
+- **Console**: `/console/login`; after login view overview, tenants, packs, operations, audit, platform credentials, LLM configuration and jobs (`/console/`, `/console/tenants`, `/console/packs`, `/console/operations`, `/console/audit`, `/console/credentials`, `/console/llm`, `/console/jobs`). The tenant detail page `/console/tenants/{id}` integrates the onboarding wizard, initial import, install progress & self-check, same-pack upgrade, controlled switch, tenant overrides, archive cleanup, drift inspection, Agent run records and dashboard/Q&A insights; WeCom tenants additionally get `/console/tenants/{id}/wecom-template` for the template import wizard. `/console/llm` configures provider, base URL, model, API key (`env:` reference or encrypted storage), timeout and retries.
 - **Service-hosted pages** (form token required; platform OAuth SSO pending):
   - Form: `/f/{tenant_code}/{form_code}?token=...`
   - Read-only dashboard: `/dashboard/{tenant_code}/{dashboard_code}?token=...`
@@ -362,14 +369,16 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
   - Audit/credentials/jobs/agents: `GET /admin/api/v1/audit-logs`, `GET/POST/PUT/DELETE /admin/api/v1/platform-credentials`, `GET /admin/api/v1/jobs`, `POST /admin/api/v1/jobs/{id}/retry`, `GET /admin/api/v1/tenants/{id}/agent-runs`, `GET /admin/api/v1/tenants/{id}/insights`
   - LLM configuration: `GET/PUT /admin/api/v1/llm-config`, `GET /admin/api/v1/llm-config/providers` (platform admin; keys only return masked flags / `env:` references)
   - Initial import: `GET /admin/api/v1/tenants/{id}/import/template/{entity}`, `POST .../import/dry-run`, `POST .../import`
+  - WeCom template import wizard: `GET /admin/api/v1/tenants/{id}/wecom-template`, `GET .../wecom-template/export`, `POST .../wecom-template/validate`, `POST .../wecom-template/takeover` (Console page `/console/tenants/{id}/wecom-template`)
   - Data requests & backup: `GET/POST /admin/api/v1/tenants/{id}/data-requests`, `POST .../data-requests/{req_id}/approve|reject|execute`, `POST /admin/api/v1/tenants/{id}/backup`, `GET /admin/api/v1/snapshots/{snapshot_id}/verify`, `POST .../backup/{snapshot_id}/restore-dry-run|restore`
 - **CLI**:
   ```bash
-  .venv/bin/python -m app.cli pack validate packs/mold
-  .venv/bin/python -m app.cli pack publish packs/mold
+  .venv/bin/python -m app.cli pack validate packs/cons
+  .venv/bin/python -m app.cli pack publish packs/cons
   .venv/bin/python -m app.cli pack health <tenant_id>
   .venv/bin/python -m app.cli pack drift <tenant_id>
   .venv/bin/python -m app.cli pack reconcile <tenant_id>
+  .venv/bin/python -m app.cli retention run
   .venv/bin/python -m app.cli tenant list
   .venv/bin/python -m app.cli tenant backup <tenant_id>
   .venv/bin/python -m app.cli tenant verify-backup <snapshot_id>
@@ -381,12 +390,14 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 
 - Environment variables are listed in [`.env.example`](.env.example): `DATABASE_URL`, `SECRET_KEY`, `CONFIRM_TOKEN_TTL_SECONDS`, platform credential references, `ADAPTER_MODE`, `LLM_PROVIDER`, etc.
 - `ADAPTER_MODE=memory` (default): local in-memory adapter for development/testing/demo; tenant data is namespace-isolated.
-- `ADAPTER_MODE=dingtalk|feishu|wecom`: the corresponding platform adapter (all provide injectable InMemory/HTTP gateways and pass the same S9 contract suite, including `update_field`/`update_table` and in-memory gateway `inspect_assets`; real open-platform endpoints, signing/event encryption and credentials must be verified against the P0 capability matrix and live sandboxes).
+- `ADAPTER_MODE=dingtalk|feishu|wecom`: the corresponding platform adapter (all provide injectable InMemory/HTTP gateways and pass the same S9 contract suite, including `update_field`/`update_table`; all three HTTP gateways implement real `inspect_assets` inspection with paginated tables/fields/records/views/forms and surface platform errors as `ADAPTER_INSPECTION_FAILED` instead of false missing assets; real open-platform endpoints, signing/event encryption and credentials must be verified against the P0 capability matrix and live sandboxes).
+- Business kill switches (all default `true`): `FEATURE_FORMS_ENABLED` (hosted forms & attachments), `FEATURE_DASHBOARDS_ENABLED` (dashboards), `FEATURE_AI_ENABLED` (AI Q&A / Agent), `FEATURE_CALLBACKS_ENABLED` (platform callbacks), `FEATURE_IMPORTS_ENABLED` (initial import), `FEATURE_COMPLIANCE_ENABLED` (data requests / backup restore APIs), `FEATURE_PACK_LIFECYCLE_ENABLED` (pack lifecycle writes), `FEATURE_WECOM_TEMPLATE_ENABLED` (WeCom template wizard), `FEATURE_NOTIFICATIONS_ENABLED` (notification delivery). Disabled HTTP entries return 503 `FEATURE_DISABLED`; `/healthz` exposes current `features` status; the notification switch pauses outbox delivery while keeping pending rows for catch-up.
+- Retention cleanup: `RETENTION_ENABLED` (default `true`), `AUDIT_LOG_RETENTION_DAYS` (default `180`, 0 = keep), `JOB_RUN_RETENTION_DAYS` (default `90`, 0 = keep; removes terminal runs without alerts), `SESSION_RETENTION_DAYS` (default `0`, expired sessions only), `RETENTION_BATCH_SIZE` (default `5000`). The maintenance loop starts when backups or retention are enabled; backup failures do not block cleanup; `retention run` is also available manually (non-zero exit code on cleanup errors).
 - Optional real notification channels (disabled by default, keeps simulated path): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD_REF`, `SMTP_FROM`, `SMTP_STARTTLS`, `SMTP_USE_SSL`, `SMTP_TIMEOUT_SECONDS`, `SMS_API_URL`, `SMS_API_KEY_REF`, `SMS_SENDER`.
 - Security and cache switches (optional): `REDIS_URL` (empty = in-process cache/limiter), `RATE_LIMIT_ENABLED`, `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_AUTH_REQUESTS`, `RATE_LIMIT_AUTH_WINDOW_SECONDS`, `API_ENCRYPTION_ENABLED`, `API_ENCRYPTION_KEY` (AES-256-GCM payload encryption), `SNAPSHOT_ENCRYPTION_KEY` (snapshot encryption at rest), `CALLBACK_MAX_SKEW_SECONDS`, `PLATFORM_RATE_LIMIT_RPS`, `PLATFORM_RATE_LIMIT_BURST`.
 - Automatic backup & restore: `BACKUP_ENABLED` (default `true`), `BACKUP_INTERVAL_SECONDS` (default `86400`, <=0 disables), `BACKUP_RETENTION_DAYS` (default `30` for pruning expired automatic tenant backups; 0 keeps forever), `SNAPSHOT_DIR` (default `data/snapshots`; Docker Compose mounts `api_data:/app/data` for persistence). `restore` automatically creates a pre-restore snapshot of current state (returned as `pre_restore_snapshot_id`); `tenant backup-all` / `tenant prune-snapshots` are available for manual batch backup/pruning; production startup logs a warning when `SNAPSHOT_ENCRYPTION_KEY` is empty.
 - LLM switches: `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (or provider-specific env vars such as `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`), `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `LLM_API_VERSION` (Azure default `2024-10-21`), `LLM_CONFIG_KEY` (console key encryption material; falls back to `API_ENCRYPTION_KEY`/`SECRET_KEY`). Config saved in Console `/console/llm` takes precedence over these env vars.
-- Current implementation covers the P0-P4 core, all 7 industry pack definitions, first increments of the three platform adapters, offline P8 hardening, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections) and 22 mainstream international/Chinese LLM providers with Console configuration (569 tests passing); real platform sandboxes, real LLM integration, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending; see [`docs/运维手册.md`](docs/运维手册.md) for operations, backup restore and upgrade/switch drills.
+- Current implementation covers the P0-P4 core, all 7 industry pack definitions, three-platform adapters with real HTTP gateway inspection, P7-ADP-06 WeCom template import wizard, control-plane retention cleanup, business kill switches, offline P8 hardening, security hardening (inbound rate limiting, payload encryption, callback replay protection, snapshot encryption, cache-stampede protections) and 22 mainstream international/Chinese LLM providers with Console configuration (644 tests passing); real platform sandboxes, real LLM integration, P6/P7 per-pack acceptance, penetration/live performance and production deployment/training remain pending; see [`docs/运维手册.md`](docs/运维手册.md) for operations, backup restore and upgrade/switch drills.
 
 ## Project Pet · Leilei
 
@@ -404,7 +415,7 @@ Twelve expressions (`assets/pet/zh/expressions/*.svg`, English version under `as
 ## Documentation
 
 - [`docs/通用底座-项目规划与功能拆分.md`](docs/通用底座-项目规划与功能拆分.md): complete universal base plan (meta-model, B1-B20, pack spec & mechanisms, admin onboarding, controlled switch & upgrade, multi-platform adaptation, tool gateway S1-S10, acceptance checklist, phase-two extensions, poka-yoke GP1-GP15)
-- `docs/行业包/01-模具行业包.md` ~ `docs/行业包/07-设计行业包.md`: full configuration for the 7 initial industry packs
+- `docs/行业包/02-纺织行业包.md`, `03-3C行业包.md`, `04-充电器行业包.md`, `05-照明灯具行业包.md`, `06-家具行业包.md`, `07-设计行业包.md`, `01-模具行业包.md`: full configuration for the 7 initial industry packs (mold listed last)
 - [`docs/详细功能设计/`](docs/详细功能设计/): development-grade detailed design in 5 documents:
   - [`00-总体架构与平台适配.md`](docs/详细功能设计/00-总体架构与平台适配.md): service architecture, control/data plane boundary, adapter contracts, three-platform capability matrix & fallbacks, field mapping, request and event chains
   - [`01-数据模型与运行态存储.md`](docs/详细功能设计/01-数据模型与运行态存储.md): control-plane runtime table schema, data-plane table conventions, platform resource mapping, consistency and reconciliation
