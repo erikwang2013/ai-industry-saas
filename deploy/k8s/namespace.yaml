@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-industry-saas
+  labels:
+    app.kubernetes.io/name: ai-industry-saas
+    app.kubernetes.io/part-of: ai-industry-saas
+    # Enforce Kubernetes Pod Security Standards "restricted" profile.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

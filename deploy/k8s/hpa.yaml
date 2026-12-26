@@ -1,0 +1,37 @@
+# HPA 依赖集群已部署 metrics-server 与 HPA 控制器；若未安装 metrics-server，
+# 可从 kustomization.yaml 暂时移除本文件，Deployment 的 replicas 仍会生效。
+# 注意：调度 Worker 运行在 API 进程内并通过数据库全局锁防重复，多副本扩容是安全的。
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ai-industry-saas
+  namespace: ai-industry-saas
+  labels:
+    app.kubernetes.io/name: ai-industry-saas
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: ai-industry-saas
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ai-industry-saas
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300

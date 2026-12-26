@@ -1,0 +1,69 @@
+# 限制应用 Pod 的入站/出站流量：仅允许 Ingress 控制器与监控抓取入站，
+# 出站仅允许 DNS、同命名空间 PostgreSQL/Redis 与外部 HTTPS（平台 API / LLM）。
+# 按实际集群调整 namespaceSelector / podSelector 标签与外联端口。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ai-industry-saas
+  namespace: ai-industry-saas
+  labels:
+    app.kubernetes.io/name: ai-industry-saas
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: ai-industry-saas
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ai-industry-saas
+      app.kubernetes.io/component: api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8000
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443

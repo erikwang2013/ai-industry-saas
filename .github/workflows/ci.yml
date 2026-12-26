@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -14,13 +17,44 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: pip install -r requirements-dev.txt ruff
       - name: Compile check
         run: python -m compileall -q app tests scripts alembic
       - name: Lint (syntax and undefined names)
         run: ruff check app tests scripts
       - name: Dependency consistency
         run: python -m pip check
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install security tooling
+        run: pip install bandit pip-audit cyclonedx-bom
+      - name: Static security scan (Bandit)
+        # -q -r app -ll: fail on MEDIUM+ severity findings under app/.
+        # Narrow, justified skips only (verified against current app/ tree):
+        # - B314: ElementTree parses WeCom callback XML bodies (parsed only for
+        #   platform callbacks; replace with defusedxml when adding direct parsing).
+        # - B324: SHA-1 is mandated by the WeCom callback signature protocol
+        #   (not password storage or integrity protection).
+        run: bandit -q -r app -ll -s B314,B324
+      - name: Dependency vulnerability audit (pip-audit)
+        run: pip-audit -r requirements.txt --desc on
+      - name: Generate CycloneDX SBOM
+        run: |
+          mkdir -p sbom
+          cyclonedx-py requirements requirements.txt -o sbom/requirements.cdx.json
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom/requirements.cdx.json
+          if-no-files-found: error
 
   test:
     runs-on: ubuntu-latest
@@ -57,7 +91,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: pip install -r requirements-dev.txt pytest-cov
       - name: Run test suite with coverage
         run: pytest -q --cov=app --cov-report=term-missing --cov-fail-under=80
 
@@ -69,3 +103,21 @@ jobs:
         run: docker build -t aiis:ci .
       - name: Smoke check image
         run: docker run --rm --entrypoint python aiis:ci -c "import app; print(app.__version__)"
+      - name: Trivy image vulnerability scan (HIGH/CRITICAL, fixed only)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: image
+          image-ref: aiis:ci
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          vuln-type: os,library
+          exit-code: "1"
+      - name: Upload Trivy scan results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-results
+          path: trivy-results.sarif
+          if-no-files-found: ignore
