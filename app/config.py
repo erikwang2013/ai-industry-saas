@@ -113,6 +113,19 @@ class Settings(BaseSettings):
     platform_circuit_breaker_threshold: int = 5
     platform_circuit_breaker_recovery_seconds: float = 30.0
 
+    # Per-tenant/platform API quotas (0 disables). Tenant buckets are in-process;
+    # the platform global quota uses the shared Redis/memory RateLimiter.
+    platform_tenant_rate_limit_rps: float = 0.0
+    platform_tenant_rate_limit_burst: int = 10
+    platform_global_quota_per_minute: int = 0
+    platform_quota_window_seconds: int = 60
+    # Optional JSON override map: {"dingtalk": {...}, "dingtalk:12": {...}, "*": {...}}
+    platform_quota_overrides: str = ""
+
+    # Bounded platform inspection pagination / records fetching caps.
+    platform_max_page_size: int = 100
+    platform_max_inspect_pages: int = 20
+
     # Automatic tenant backups (background loop; interval <= 0 disables).
     backup_enabled: bool = True
     backup_interval_seconds: float = 86400.0

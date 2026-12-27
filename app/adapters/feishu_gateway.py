@@ -51,11 +51,14 @@ import httpx
 
 from app.adapters.base import (
     AdapterContext, ApprovalRef, ApprovalSpec, AutomationSpec, DashboardSpec,
-    FieldSpec, FormSpec, PlatformError, QuerySpec, Record, RoleSpec, TableRef,
-    TableSpec, ViewSpec,
+    FieldSpec, FormSpec, INSPECT_CURSOR_PARAMS, InspectPageList, PlatformError,
+    PlatformRateLimitError, QuerySpec, Record, RoleSpec, TableRef, TableSpec,
+    ViewSpec, append_truncation_error, call_inspect_assets, inspect_limits,
 )
 from app.adapters.memory import MemoryAdapter
-from app.ratelimit import AsyncCircuitBreaker, AsyncTokenBucket
+from app.ratelimit import (
+    AsyncTokenBucket, build_platform_circuit_breaker, get_platform_quota_limiter,
+)
 
 # Tenant id propagated from the adapter to the gateway without changing the
 # 4-argument gateway protocol (ContextVar keeps concurrent calls isolated).
@@ -528,11 +531,13 @@ class InMemoryFeishuGateway:
 async def _inspect_optional(errors: list[dict[str, Any]], section: str,
                             table_id: Optional[str], loader: Any) -> Any:
     try:
-        return await loader()
+        result = await loader()
     except PlatformError as exc:
         errors.append({"section": section, "table_id": table_id,
                        "code": exc.code, "message": exc.message})
         return None
+    append_truncation_error(errors, section, table_id, result)
+    return result
 
 
 class HttpFeishuGateway:
@@ -549,6 +554,7 @@ class HttpFeishuGateway:
     """
 
     TOKEN_PATH = "/open-apis/auth/v3/tenant_access_token/internal"
+    PLATFORM = "feishu"
     INSPECT_PAGE_SIZE = 100
     INSPECT_MAX_PAGES = 20
 
@@ -556,27 +562,44 @@ class HttpFeishuGateway:
                  app_token: str = DEFAULT_APP_TOKEN, base_url: str = "https://open.feishu.cn",
                  timeout: float = 10.0, max_retries: int = 3, backoff_base: float = 0.5,
                  transport: Optional[httpx.AsyncBaseTransport] = None,
-                 client: Optional[httpx.AsyncClient] = None, settings: Any = None) -> None:
+                 client: Optional[httpx.AsyncClient] = None, settings: Any = None,
+                 rate_limiter: Any = None, circuit_store: Any = None,
+                 redis_client: Any = None) -> None:
         self.app_id, self.app_secret, self.app_token = app_id, app_secret, app_token
         self.base_url, self.timeout = base_url.rstrip("/"), timeout
         self.max_retries, self.backoff_base = max_retries, backoff_base
-        self._transport, self._client, self._settings = transport, client, settings
+        self._transport, self._client = transport, client
         self._owns_client = client is None
-        self._token: Optional[str] = None
-        self._token_expires_at = 0.0
-        self._token_lock = asyncio.Lock()
         _settings = settings
         if _settings is None:
             from app.config import get_settings
             _settings = get_settings()
+        self._settings = _settings
+        self._token: Optional[str] = None
+        self._token_expires_at = 0.0
+        self._token_lock = asyncio.Lock()
+        self.INSPECT_PAGE_SIZE, self.INSPECT_MAX_PAGES = inspect_limits(
+            _settings, default_page_size=self.INSPECT_PAGE_SIZE,
+            default_max_pages=self.INSPECT_MAX_PAGES)
         self._rate_bucket = AsyncTokenBucket(
             getattr(_settings, "platform_rate_limit_rps", 0.0),
             getattr(_settings, "platform_rate_limit_burst", 10),
         )
-        self._circuit = AsyncCircuitBreaker(
-            getattr(_settings, "platform_circuit_breaker_threshold", 5),
-            getattr(_settings, "platform_circuit_breaker_recovery_seconds", 30.0),
-        )
+        self._quota_limiter = (rate_limiter if rate_limiter is not None
+                               else get_platform_quota_limiter(_settings))
+        self._circuit = build_platform_circuit_breaker(
+            _settings, self.PLATFORM, store=circuit_store, redis_client=redis_client)
+
+    def _check_quota(self, tenant_id: Optional[int]) -> None:
+        limiter = self._quota_limiter
+        if limiter is None:
+            return
+        result = limiter.check(self.PLATFORM, tenant_id)
+        if not result.allowed:
+            retry_after = max(1, int(result.retry_after or 1))
+            raise PlatformRateLimitError(
+                f"Feishu API quota exceeded; retry after {retry_after}s",
+                retry_after=retry_after)
 
     def _resolve_credentials(self) -> tuple[str, str]:
         if self.app_id and self.app_secret:
@@ -600,7 +623,8 @@ class HttpFeishuGateway:
             self._client = httpx.AsyncClient(**kwargs)
         return self._client
 
-    async def _get_token(self, client: httpx.AsyncClient) -> str:
+    async def _get_token(self, client: httpx.AsyncClient, *,
+                         tenant_id: Optional[int] = None) -> str:
         if self._token and time.monotonic() < self._token_expires_at:
             return self._token
         async with self._token_lock:
@@ -609,7 +633,8 @@ class HttpFeishuGateway:
             app_id, app_secret = self._resolve_credentials()
             try:
                 data = await self._send(client, "POST", self.TOKEN_PATH,
-                                        {"app_id": app_id, "app_secret": app_secret})
+                                        {"app_id": app_id, "app_secret": app_secret},
+                                        tenant_id=tenant_id, check_quota=False)
             except PlatformError as exc:
                 if exc.code == "PLATFORM_AUTH_FAILED" or (
                         not exc.retryable and exc.raw_status in (200, 400, 401, 403)):
@@ -629,20 +654,25 @@ class HttpFeishuGateway:
             return self._token
 
     async def request(self, method: str, path: str, json: dict | None = None,
-                      params: dict | None = None) -> dict:
+                      params: dict | None = None, *,
+                      tenant_id: Optional[int] = None) -> dict:
         client = self._get_client()
-        token = await self._get_token(client)
-        return await self._send(client, method, path, json, params, token=token)
+        token = await self._get_token(client, tenant_id=tenant_id)
+        return await self._send(client, method, path, json, params, token=token,
+                                tenant_id=tenant_id)
 
     async def _send(self, client: httpx.AsyncClient, method: str, path: str,
                     body: dict | None = None, params: dict | None = None,
-                    *, token: Optional[str] = None) -> dict:
+                    *, token: Optional[str] = None,
+                    tenant_id: Optional[int] = None, check_quota: bool = True) -> dict:
         headers = {"Authorization": f"Bearer {token}"} if token else None
         url = self.base_url + path
         if not await self._circuit.allow():
             raise PlatformError(code="PLATFORM_CIRCUIT_OPEN",
                                 message="Feishu circuit open; retry later",
                                 retryable=False, raw_status=503)
+        if check_quota:
+            self._check_quota(tenant_id if tenant_id is not None else _CURRENT_TENANT.get())
         attempt = 0
         while True:
             # 出站令牌桶：每次 HTTP 尝试（含重试）先取令牌，避免触发平台 429。
@@ -706,13 +736,21 @@ class HttpFeishuGateway:
                              message=detail or f"Feishu request failed ({status})")
 
     async def _inspect_pages(self, path: str, params: dict[str, Any] | None,
-                             *keys: str) -> list[dict[str, Any]]:
-        items: list[dict[str, Any]] = []
+                             *keys: str) -> InspectPageList:
+        items = InspectPageList()
         query = dict(params or {})
+        hints = INSPECT_CURSOR_PARAMS.get() or {}
+        for name in ("since", "last_modified"):
+            if hints.get(name) is not None:
+                query.setdefault(name, str(hints[name]))
+        if hints.get("page_token"):
+            token = str(hints["page_token"])
+            query.setdefault("cursor", token)
+            query.setdefault("page_token", token)
         query.setdefault("limit", str(self.INSPECT_PAGE_SIZE))
         query.setdefault("page_size", str(self.INSPECT_PAGE_SIZE))
         seen: set[str] = set()
-        for _ in range(self.INSPECT_MAX_PAGES):
+        for page_index in range(self.INSPECT_MAX_PAGES):
             res = _unwrap_data(await self.request("GET", path, params=dict(query)))
             items.extend(_list_items(res, *keys))
             cursor = _first_value(res, "nextCursor", "next_cursor", "nextPageToken",
@@ -721,6 +759,12 @@ class HttpFeishuGateway:
             if has_more is False or not cursor or str(cursor) in seen:
                 break
             seen.add(str(cursor))
+            if page_index >= self.INSPECT_MAX_PAGES - 1:
+                items.truncated_cursor = str(cursor)
+                items.truncation_message = (
+                    f"{self.PLATFORM} inspection stopped at page limit {self.INSPECT_MAX_PAGES} "
+                    f"(page_size={self.INSPECT_PAGE_SIZE}) for {path}; results truncated")
+                break
             query["cursor"] = str(cursor)
             query["page_token"] = str(cursor)
         return items
@@ -729,6 +773,29 @@ class HttpFeishuGateway:
         return _unwrap_data(await self.request("GET", path))
 
     async def inspect_assets(
+        self,
+        ctx: Optional[AdapterContext] = None,
+        include_records: bool = False,
+        *,
+        record_table_keys: Optional[Iterable[str]] = None,
+        since: Any = None,
+        last_modified: Any = None,
+        page_token: Any = None,
+    ) -> dict[str, Any]:
+        """Bounded snapshot; optional cursor hints resume incremental scans."""
+        tenant_id = ctx.tenant_id if ctx is not None else _CURRENT_TENANT.get()
+        tenant_token = _CURRENT_TENANT.set(tenant_id)
+        hints_token = INSPECT_CURSOR_PARAMS.set({
+            "since": since, "last_modified": last_modified, "page_token": page_token})
+        try:
+            return await self._inspect_assets(
+                ctx, include_records=include_records,
+                record_table_keys=record_table_keys)
+        finally:
+            INSPECT_CURSOR_PARAMS.reset(hints_token)
+            _CURRENT_TENANT.reset(tenant_token)
+
+    async def _inspect_assets(
         self,
         ctx: Optional[AdapterContext] = None,
         include_records: bool = False,
@@ -760,7 +827,9 @@ class HttpFeishuGateway:
         }
         base = f"/open-apis/bitable/v1/apps/{self.app_token}"
         record_keys = None if record_table_keys is None else {str(k) for k in record_table_keys}
-        for item in await self._inspect_pages(f"{base}/tables", None, "tables", "items"):
+        table_pages = await self._inspect_pages(f"{base}/tables", None, "tables", "items")
+        append_truncation_error(snapshot["errors"], "tables", None, table_pages)
+        for item in table_pages:
             table_id = str(_first_value(item, "tableId", "table_id", "id", "key", default="") or "")
             if not table_id:
                 continue
@@ -768,18 +837,20 @@ class HttpFeishuGateway:
             name = str(_first_value(item, "name", "tableName", default=key) or key)
             label = str(_first_value(item, "label", default=name) or name)
             fields: dict[str, Any] = {}
-            for raw in await self._inspect_pages(
-                    f"{base}/tables/{table_id}/fields", None, "fields", "items"):
+            field_pages = await self._inspect_pages(
+                f"{base}/tables/{table_id}/fields", None, "fields", "items")
+            append_truncation_error(snapshot["errors"], "fields", table_id, field_pages)
+            for raw in field_pages:
                 parsed = _field_snapshot(raw)
                 if parsed is not None:
                     fields[parsed[0]] = parsed[1]
             fetch_records = (key in record_keys) if record_keys is not None else include_records
             records: list[dict[str, Any]] = []
             if fetch_records:
-                records = [
-                    _record_snapshot(raw) for raw in await self._inspect_pages(
-                        f"{base}/tables/{table_id}/records", None, "records", "items")
-                ]
+                record_pages = await self._inspect_pages(
+                    f"{base}/tables/{table_id}/records", None, "records", "items")
+                append_truncation_error(snapshot["errors"], "records", table_id, record_pages)
+                records = [_record_snapshot(raw) for raw in record_pages]
             snapshot["tables"][table_id] = {"key": key, "name": name, "label": label,
                                             "fields": fields, "records": records}
             views = await _inspect_optional(

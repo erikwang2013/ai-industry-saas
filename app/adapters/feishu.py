@@ -383,6 +383,9 @@ class FeishuAdapter(PlatformAdapter):
         include_records: bool = False,
         *,
         record_table_keys: Optional[Iterable[str]] = None,
+        since: Any = None,
+        last_modified: Any = None,
+        page_token: Any = None,
     ) -> dict[str, Any]:
         """Snapshot platform assets via the gateway.
 
@@ -398,8 +401,11 @@ class FeishuAdapter(PlatformAdapter):
             raise PlatformError(code="PLATFORM_OPERATION_FAILED",
                                 message="inspect_assets not supported by this gateway",
                                 retryable=False)
-        return await inspector(ctx, include_records=include_records,
-                               record_table_keys=record_table_keys)
+        from app.adapters.base import call_inspect_assets
+        return await call_inspect_assets(
+            inspector, ctx, include_records=include_records,
+            record_table_keys=record_table_keys, since=since,
+            last_modified=last_modified, page_token=page_token)
 
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:

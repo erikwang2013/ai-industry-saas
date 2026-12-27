@@ -3,10 +3,14 @@
 """Platform adapter contract S9 (detailed design 00 §4)."""
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Optional
+
+from app.errors import AppError, ErrorCode
 
 
 @dataclass
@@ -28,6 +32,90 @@ class PlatformError(Exception):
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.code}: {self.message}"
+
+
+class PlatformRateLimitError(PlatformError, AppError):
+    """Outbound tenant/platform quota exhausted: stable 429 + Retry-After.
+
+    Subclasses both contracts so adapter callers can keep catching
+    ``PlatformError`` while HTTP/API callers can treat it as an ``AppError``.
+    """
+
+    def __init__(self, message: str = "", *, retry_after: int = 1,
+                 details: dict[str, Any] | None = None) -> None:
+        retry = max(1, int(retry_after or 1))
+        PlatformError.__init__(self, code=ErrorCode.PLATFORM_RATE_LIMITED, message=message,
+                               retryable=True, raw_status=429)
+        AppError.__init__(self, ErrorCode.PLATFORM_RATE_LIMITED, message or "platform rate limited",
+                          status_code=429, details=details or {"retry_after": retry},
+                          headers={"Retry-After": str(retry)})
+        self.retry_after = retry
+
+
+class InspectPageList(list):
+    """Page items list carrying truncation info when a page cap was hit."""
+
+    truncated_cursor: str | None = None
+    truncation_message: str = ""
+
+
+# Incremental inspection query hints propagated to gateway pagination calls.
+INSPECT_CURSOR_PARAMS: ContextVar[dict[str, Any] | None] = ContextVar(
+    "inspect_cursor_params", default=None)
+
+
+def inspect_limits(settings: Any, *, default_page_size: int = 100,
+                   default_max_pages: int = 20) -> tuple[int, int]:
+    """Resolve bounded page size / page count from settings with safe clamps."""
+    page_size = getattr(settings, "platform_max_page_size", default_page_size)
+    max_pages = getattr(settings, "platform_max_inspect_pages", default_max_pages)
+    try:
+        page_size = int(page_size)
+    except (TypeError, ValueError):
+        page_size = default_page_size
+    try:
+        max_pages = int(max_pages)
+    except (TypeError, ValueError):
+        max_pages = default_max_pages
+    return max(1, min(1000, page_size)), max(1, max_pages)
+
+
+def append_truncation_error(errors: list[dict[str, Any]], section: str,
+                            table_id: Optional[str], pages: Any) -> None:
+    """Record partial pagination info when an inspection page cap is reached."""
+    cursor = getattr(pages, "truncated_cursor", None)
+    if not cursor:
+        return
+    errors.append({
+        "section": section,
+        "table_id": table_id,
+        "code": "PLATFORM_PAGE_LIMIT_REACHED",
+        "message": getattr(pages, "truncation_message", "") or "inspection page limit reached",
+        "next_cursor": str(cursor),
+    })
+
+
+async def call_inspect_assets(inspector: Any, ctx: "AdapterContext", *,
+                              include_records: bool = False,
+                              record_table_keys: Any = None,
+                              since: Any = None, last_modified: Any = None,
+                              page_token: Any = None) -> Any:
+    """Call an inspect_assets callable with only the optional args it accepts."""
+    try:
+        params = inspect.signature(inspector).parameters
+    except (TypeError, ValueError):
+        params = {}
+    var_kw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+    kwargs: dict[str, Any] = {}
+    if var_kw or "include_records" in params:
+        kwargs["include_records"] = include_records
+        if var_kw or "record_table_keys" in params:
+            kwargs["record_table_keys"] = record_table_keys
+    for name, value in (("since", since), ("last_modified", last_modified),
+                        ("page_token", page_token)):
+        if value is not None and (var_kw or name in params):
+            kwargs[name] = value
+    return await inspector(ctx, **kwargs)
 
 
 @dataclass

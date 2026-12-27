@@ -314,7 +314,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         headers = {"X-Request-ID": rid or ""}
         if exc.code == "PLATFORM_RATE_LIMITED":
             status = 429
-            headers["Retry-After"] = "5"
+            retry_after = getattr(exc, "retry_after", None)
+            headers["Retry-After"] = str(max(1, int(retry_after))) if retry_after else "5"
         elif exc.code == "PLATFORM_AUTH_FAILED":
             status = 401
         elif exc.code == "PLATFORM_CIRCUIT_OPEN":
