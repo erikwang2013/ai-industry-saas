@@ -176,7 +176,12 @@ class Settings(BaseSettings):
     audit_log_retention_days: int = 180
     job_run_retention_days: int = 90
     session_retention_days: int = 0
+    snapshot_retention_days: int = 0
     retention_batch_size: int = 5000
+
+    # External audit archive directory and rotation (P9-SEC-04).
+    audit_archive_dir: str = ""
+    audit_archive_retention_days: int = 0
 
     @field_validator(
         "client_api_base_url", "dingtalk_api_base_url",
