@@ -62,6 +62,7 @@ async def _build_service(request: Request, db: Session) -> tuple[QAService, dict
     hosted = HostedFormService(
         db, adapter_factory=getattr(state, "adapter_factory", None),
         secret=settings.secret_key,
+        public_base_url=settings.client_api_base_url,
     )
     ctx = await hosted._resolve(str(tenant_code), user, request_id=get_request_id(request))
     provider = getattr(state, "llm_provider", None)

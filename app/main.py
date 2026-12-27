@@ -182,7 +182,11 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                 with suppress(asyncio.CancelledError):
                     await backup_task
 
-    app = FastAPI(title=settings.app_name, version=app_version, lifespan=lifespan)
+    api_servers = [{"url": settings.client_api_base_url}] if settings.client_api_base_url else None
+    app = FastAPI(
+        title=settings.app_name, version=app_version, lifespan=lifespan,
+        servers=api_servers,
+    )
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = session_factory

@@ -39,6 +39,7 @@
 </main>
 {% if access %}
 <script>
+var API_BASE = {{ (api_base_url or '')|tojson }};
 (function () {
   var token = {{ token|tojson }};
   var btn = document.getElementById('ask');
@@ -72,7 +73,7 @@
     var q = input.value.trim();
     if (!q) return;
     btn.disabled = true; out.textContent = '思考中…';
-    fetch('/api/v1/qa/ask', {
+    fetch(API_BASE + '/api/v1/qa/ask', {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-Form-Token': token},
       body: JSON.stringify({question: q, tenant_code: {{ tenant_code|tojson }}})

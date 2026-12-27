@@ -5,7 +5,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.client_urls import normalize_base_url
 
 
 class Settings(BaseSettings):
@@ -29,6 +32,13 @@ class Settings(BaseSettings):
     lock_timeout_seconds: int = 30
 
     platform_callback_base: str = "https://localhost"
+    # Client-facing interface domain (hosted H5/Web pages, generated links, OpenAPI servers).
+    # Empty = call APIs relative to the current origin.
+    client_api_base_url: str = ""
+    # Outbound platform API domains (can point to sandbox/proxy/custom endpoints).
+    dingtalk_api_base_url: str = "https://api.dingtalk.com"
+    feishu_api_base_url: str = "https://open.feishu.cn"
+    wecom_api_base_url: str = "https://qyapi.weixin.qq.com"
     request_timeout_seconds: int = 10
     scheduler_mode: str = "apscheduler"
     scheduler_scan_interval_minutes: int = 10
@@ -165,6 +175,14 @@ class Settings(BaseSettings):
     job_run_retention_days: int = 90
     session_retention_days: int = 0
     retention_batch_size: int = 5000
+
+    @field_validator(
+        "client_api_base_url", "dingtalk_api_base_url",
+        "feishu_api_base_url", "wecom_api_base_url", mode="before",
+    )
+    @classmethod
+    def _normalize_api_base_urls(cls, value):
+        return normalize_base_url(value)
 
     def validate_production(self) -> None:
         """Fail fast when production starts with dev defaults or unencrypted backups."""

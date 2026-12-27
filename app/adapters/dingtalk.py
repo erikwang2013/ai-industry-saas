@@ -649,7 +649,7 @@ class HttpDingTalkGateway:
         app_key: Optional[str] = None,
         app_secret: Optional[str] = None,
         *,
-        base_url: str = "https://api.dingtalk.com",
+        base_url: Optional[str] = None,
         timeout: float = 10.0,
         max_retries: int = 3,
         backoff_base: float = 0.5,
@@ -662,7 +662,6 @@ class HttpDingTalkGateway:
     ) -> None:
         self.app_key = app_key
         self.app_secret = app_secret
-        self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.max_retries = max_retries
         self.backoff_base = backoff_base
@@ -674,6 +673,9 @@ class HttpDingTalkGateway:
             from app.config import get_settings
             _settings = get_settings()
         self._settings = _settings
+        self.base_url = (base_url or getattr(
+            _settings, "dingtalk_api_base_url", "https://api.dingtalk.com"
+        ) or "https://api.dingtalk.com").rstrip("/")
         self._token: Optional[str] = None
         self._token_expires_at = 0.0
         self._token_lock = asyncio.Lock()

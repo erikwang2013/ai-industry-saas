@@ -108,7 +108,7 @@
 - **平台适配韧性（P9-ADP-02）**：按租户/平台配额与共享熔断、Redis/内存回退、`JobRunState` 增量巡检游标、分页/页数上限与 `PLATFORM_PAGE_LIMIT_REACHED`；records 保持按需。
 - **Console 运营（P9-CON-01）**：`/console/tasks` 告警/任务中心、`/console/diagnostics` 诊断、基础中英 i18n、移动端响应式、失败 outbox 勾选重放；旧页面正文英文翻译与告警确认/静默/升级流待后续。
 - **可观测性（P9-OBS-01）**：适配器/通知/备份/调度/错误指标、结构化脱敏错误日志、告警规则与 25 面板 Grafana；指标为进程内计数，OTel 导出与跨 worker 聚合待后续。
-- **PostgreSQL 16（P9-DATA-01）**：`DB_POOL_*` 连接池参数；真实 PostgreSQL 16 集成测试（Alembic 升降级、并发锁/租约、JSON/时区、retention SQL、QueuePool）；测试基线 **869 项**（本地 862 passed + 7 skipped；PostgreSQL 16 定向集成 8 passed + 1 skipped Redis），Alembic 链 `0001→0008`，`migration_guard`/隐藏标记/compileall 通过。
+- **PostgreSQL 16（P9-DATA-01）**：`DB_POOL_*` 连接池参数；真实 PostgreSQL 16 集成测试（Alembic 升降级、并发锁/租约、JSON/时区、retention SQL、QueuePool）；测试基线 **873 项**（本地 866 passed + 7 skipped；PostgreSQL 16 定向集成 8 passed + 1 skipped Redis），Alembic 链 `0001→0008`，`migration_guard`/隐藏标记/compileall 通过。
 
 ## 2. 看板与查询服务
 

@@ -560,14 +560,14 @@ class HttpFeishuGateway:
     INSPECT_MAX_PAGES = 20
 
     def __init__(self, app_id: Optional[str] = None, app_secret: Optional[str] = None, *,
-                 app_token: str = DEFAULT_APP_TOKEN, base_url: str = "https://open.feishu.cn",
+                 app_token: str = DEFAULT_APP_TOKEN, base_url: Optional[str] = None,
                  timeout: float = 10.0, max_retries: int = 3, backoff_base: float = 0.5,
                  transport: Optional[httpx.AsyncBaseTransport] = None,
                  client: Optional[httpx.AsyncClient] = None, settings: Any = None,
                  rate_limiter: Any = None, circuit_store: Any = None,
                  redis_client: Any = None) -> None:
         self.app_id, self.app_secret, self.app_token = app_id, app_secret, app_token
-        self.base_url, self.timeout = base_url.rstrip("/"), timeout
+        self.timeout = timeout
         self.max_retries, self.backoff_base = max_retries, backoff_base
         self._transport, self._client = transport, client
         self._owns_client = client is None
@@ -576,6 +576,9 @@ class HttpFeishuGateway:
             from app.config import get_settings
             _settings = get_settings()
         self._settings = _settings
+        self.base_url = (base_url or getattr(
+            _settings, "feishu_api_base_url", "https://open.feishu.cn"
+        ) or "https://open.feishu.cn").rstrip("/")
         self._token: Optional[str] = None
         self._token_expires_at = 0.0
         self._token_lock = asyncio.Lock()

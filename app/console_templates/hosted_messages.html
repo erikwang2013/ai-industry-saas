@@ -61,6 +61,7 @@
 </main>
 {% if user %}
 <script>
+var API_BASE = {{ (api_base_url or '')|tojson }};
 (function () {
   var token = {{ token|tojson }};
   var notice = document.getElementById('notice');
@@ -73,7 +74,7 @@
     btn.addEventListener('click', function () {
       var id = btn.getAttribute('data-id');
       btn.disabled = true;
-      fetch('/api/v1/notifications/' + encodeURIComponent(id) + '/read', {
+      fetch(API_BASE + '/api/v1/notifications/' + encodeURIComponent(id) + '/read', {
         method: 'POST',
         headers: {'X-Form-Token': token}
       }).then(function (r) { return r.json(); }).then(function (resp) {

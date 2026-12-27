@@ -561,7 +561,7 @@ class HttpWeComGateway:
         corp_id: Optional[str] = None,
         secret: Optional[str] = None,
         *,
-        base_url: str = "https://qyapi.weixin.qq.com",
+        base_url: Optional[str] = None,
         timeout: float = 10.0,
         max_retries: int = 3,
         backoff_base: float = 0.5,
@@ -574,7 +574,6 @@ class HttpWeComGateway:
     ) -> None:
         self.corp_id = corp_id
         self.secret = secret
-        self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.max_retries = max_retries
         self.backoff_base = backoff_base
@@ -589,6 +588,9 @@ class HttpWeComGateway:
             from app.config import get_settings
             _settings = get_settings()
         self._settings = _settings
+        self.base_url = (base_url or getattr(
+            _settings, "wecom_api_base_url", "https://qyapi.weixin.qq.com"
+        ) or "https://qyapi.weixin.qq.com").rstrip("/")
         self.INSPECT_PAGE_SIZE, self.INSPECT_MAX_PAGES = inspect_limits(
             _settings, default_page_size=self.INSPECT_PAGE_SIZE,
             default_max_pages=self.INSPECT_MAX_PAGES)
