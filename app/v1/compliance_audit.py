@@ -13,7 +13,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.adapters.base import PlatformError
-from app.audit import write_runtime_audit
+from app.audit import audit_cross_tenant_denial, write_runtime_audit
 from app.config import Settings
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
@@ -39,24 +39,37 @@ def _iso(value) -> str | None:
     return value.isoformat() if value else None
 
 
-def resolve_export_tenant(user: ConsoleUser, tenant_id: int | None) -> int | None:
+def resolve_export_tenant(user: ConsoleUser, tenant_id: int | None, *,
+                          db: Session | None = None,
+                          request_id: str | None = None) -> int | None:
     if is_platform_admin(user):
         return tenant_id
     if tenant_id is not None:
-        ensure_tenant_access(user, tenant_id)
+        ensure_tenant_access(user, tenant_id, db=db, request_id=request_id)
         return user.tenant_id
     if user.role not in TENANT_ROLES or user.tenant_id is None:
         raise AppError(ErrorCode.FORBIDDEN, "当前角色无权导出审计日志", 403)
     return user.tenant_id
 
 
-def resolve_report_tenant(user: ConsoleUser, tenant_id: int | None) -> int | None:
+def resolve_report_tenant(user: ConsoleUser, tenant_id: int | None, *,
+                          db: Session | None = None,
+                          request_id: str | None = None) -> int | None:
     if is_platform_admin(user):
         return tenant_id
     if user.role != "tenant_owner" or user.tenant_id is None:
+        if db is not None and tenant_id is not None and tenant_id != user.tenant_id:
+            audit_cross_tenant_denial(
+                db, actor_id=user.username, tenant_id=tenant_id, target_tenant_id=tenant_id,
+                action="tenant.access_denied", object_type="tenant", object_id=str(tenant_id),
+                request_id=request_id, reason="cross_tenant_forbidden",
+                after={"user_id": user.id, "username": user.username,
+                       "user_tenant_id": user.tenant_id, "user_role": user.role,
+                       "target_tenant_id": tenant_id},
+            )
         raise AppError(ErrorCode.FORBIDDEN, "仅平台管理员或租户负责人可查看合规报告", 403)
     if tenant_id is not None:
-        ensure_tenant_access(user, tenant_id)
+        ensure_tenant_access(user, tenant_id, db=db, request_id=request_id)
     return user.tenant_id
 
 
@@ -203,7 +216,7 @@ def build_audit_export(
     action: str | None = None, result: str | None = None, limit: int | None = None,
     request_id: str | None = None,
 ) -> dict[str, Any]:
-    effective_tenant = resolve_export_tenant(user, tenant_id)
+    effective_tenant = resolve_export_tenant(user, tenant_id, db=db, request_id=request_id)
     fmt = validate_format(fmt)
     resolved_limit = validate_limit(limit)
     rows = [
@@ -325,8 +338,9 @@ async def _tenant_report(
 async def build_compliance_report(
     db: Session, user: ConsoleUser, *, settings: Settings,
     tenant_id: int | None = None, adapter_factory=None, snapshot_dir=None,
+    request_id: str | None = None,
 ) -> dict[str, Any]:
-    scoped_tenant_id = resolve_report_tenant(user, tenant_id)
+    scoped_tenant_id = resolve_report_tenant(user, tenant_id, db=db, request_id=request_id)
     if scoped_tenant_id is None:
         tenants = db.query(Tenant).order_by(Tenant.id.asc()).all()
     else:

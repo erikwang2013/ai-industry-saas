@@ -94,6 +94,17 @@ def audit_action(
         resolved_id = actor.username
         if tenant_id is None:
             tenant_id = actor.tenant_id
+        meta = getattr(actor, "_impersonation", None)
+        if isinstance(meta, dict):
+            merged = dict(after or {})
+            merged["impersonation"] = {
+                "grant_id": meta.get("grant_id"),
+                "operator_id": meta.get("operator_id"),
+                "operator_username": meta.get("operator_username"),
+                "target_user_id": meta.get("target_user_id"),
+                "target_username": meta.get("target_username"),
+            }
+            after = merged
     elif actor is not None:
         resolved_type = actor_type or "human"
         resolved_id = str(actor)
@@ -116,4 +127,41 @@ def audit_action(
         result=result,
         reason=reason,
     )
+def audit_cross_tenant_denial(
+    db: Session,
+    *,
+    actor_id: str | None,
+    tenant_id: int | None,
+    target_tenant_id: int | None = None,
+    target_tenant_code: str | None = None,
+    action: str = "tenant.access_denied",
+    object_type: str = "tenant",
+    object_id: str | None = None,
+    actor_type: str = "human",
+    request_id: str | None = None,
+    reason: str = "cross_tenant_forbidden",
+    after: dict | None = None,
+) -> RuntimeAuditLog:
+    payload = dict(after or {})
+    if target_tenant_id is not None:
+        payload.setdefault("target_tenant_id", target_tenant_id)
+    if target_tenant_code is not None:
+        payload.setdefault("target_tenant_code", target_tenant_code)
+    if object_id is None and target_tenant_id is not None:
+        object_id = str(target_tenant_id)
+    return write_runtime_audit(
+        db,
+        action=action,
+        object_type=object_type,
+        tenant_id=tenant_id,
+        actor_type=actor_type,
+        actor_id=actor_id,
+        object_id=object_id,
+        after=payload or None,
+        request_id=request_id,
+        result="denied",
+        reason=reason,
+    )
+
+
 _erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"

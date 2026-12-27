@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
-from app.v1.api.forms import _api_user, _idempotency_key, _service, _tenant_code
+from app.v1.api.forms import _api_user, _hosted_audit, _idempotency_key, _service, _tenant_code
 from app.v1.api.utils import api_ok, get_request_id
 from app.v1.flow.approval import ApprovalService
 from app.v1.flow.notifications import NotificationService
@@ -106,7 +106,7 @@ async def approval_detail(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request, query_token=token)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     ctx = await service.resolve_context(code, user, request_id=get_request_id(request))
     approval = _approval_service(ctx)
     state = await approval.get_state(business_type, business_id)
@@ -116,6 +116,14 @@ async def approval_detail(
                        {"business_type": business_type, "business_id": business_id})
     user_id = ctx.user["user_id"]
     if not _can_view(ctx, state, user_id):
+        _hosted_audit(
+            request, action="approval.access_denied", object_type="approval",
+            object_id=f"{business_type}/{business_id}", tenant_id=ctx.tenant.id,
+            actor_id=user_id, reason="not_participant",
+            after={"business_type": business_type, "business_id": business_id,
+                   "user_id": user_id},
+            db=service.db,
+        )
         raise AppError(ErrorCode.FORBIDDEN, "当前用户无权查看该审批", 403,
                        {"business_type": business_type, "business_id": business_id})
     history = await approval.get_history(business_type, business_id)
@@ -138,7 +146,7 @@ async def approval_action(
 ):
     data = body or ApprovalActionBody()
     user = _api_user(request, body_token=data.token, query_token=token)
-    code = _tenant_code(user, _body_tenant(data, tenant_code))
+    code = _tenant_code(user, _body_tenant(data, tenant_code), request=request)
     ctx = await service.resolve_context(code, user, request_id=get_request_id(request))
 
     act = _HTTP_ACTIONS.get(str(action or "").strip().lower())
@@ -188,6 +196,20 @@ async def approval_action(
             related_ids=data.related_ids,
             transfer_to=target if act == "transfer" else None,
         )
+    except AppError as exc:
+        if scoped:
+            guard.release(scoped)
+        if exc.status_code in (403, 404):
+            _hosted_audit(
+                request, action="approval.action_denied", object_type="approval",
+                object_id=f"{business_type}/{business_id}", tenant_id=ctx.tenant.id,
+                actor_id=ctx.user["user_id"],
+                reason="not_allowed" if exc.status_code == 403 else "not_found",
+                after={"approval_action": act,
+                       "business_type": business_type, "business_id": business_id},
+                db=service.db,
+            )
+        raise
     except BaseException:
         if scoped:
             guard.release(scoped)

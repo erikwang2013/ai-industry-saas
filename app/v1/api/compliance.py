@@ -8,6 +8,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.audit import audit_cross_tenant_denial
 from app.constants import ADMIN_API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.models import PackSnapshot
@@ -69,7 +70,7 @@ async def create_data_request(
     tenant_id: int, body: DataRequestCreateRequest, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = await _data_request_service(request, db).create_request(
         tenant_id, body.request_type, body.subject_ref, user.username, body.description,
     )
@@ -81,7 +82,7 @@ async def list_data_requests(
     tenant_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = await _data_request_service(request, db).list_requests(tenant_id)
     return api_ok(request, data)
 
@@ -91,7 +92,7 @@ async def approve_data_request(
     tenant_id: int, request_id: str, body: DataRequestDecisionRequest, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     _ensure_role(user, APPROVER_ROLES, "仅租户负责人或平台管理员可审批数据请求")
     data = await _data_request_service(request, db).approve_request(
         tenant_id, request_id, user.username, approve=body.approve, comment=body.comment or "",
@@ -105,7 +106,7 @@ async def reject_data_request(
     body: DataRequestRejectRequest | None = None,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     _ensure_role(user, APPROVER_ROLES, "仅租户负责人或平台管理员可审批数据请求")
     data = await _data_request_service(request, db).approve_request(
         tenant_id, request_id, user.username, approve=False,
@@ -119,7 +120,7 @@ async def execute_data_request(
     tenant_id: int, request_id: str, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     _ensure_role(user, APPROVER_ROLES, "仅租户负责人或平台管理员可执行数据请求")
     data = await _data_request_service(request, db).execute_request(
         tenant_id, request_id, user.username,
@@ -132,7 +133,7 @@ async def create_tenant_backup(
     tenant_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     _ensure_role(user, APPROVER_ROLES, "仅租户负责人或平台管理员可执行租户备份")
     data = await _backup_service(request, db).export_tenant(tenant_id, actor=user.username)
     return api_ok(request, data)
@@ -146,7 +147,7 @@ def verify_snapshot(
     row = db.get(PackSnapshot, snapshot_id)
     if row is None:
         raise AppError(ErrorCode.NOT_FOUND, f"snapshot {snapshot_id} not found", 404)
-    ensure_tenant_access(user, row.tenant_id)
+    ensure_tenant_access(user, row.tenant_id, db=db, request=request)
     data = _backup_service(request, db).verify_backup(snapshot_id)
     return api_ok(request, data)
 
@@ -156,11 +157,21 @@ async def restore_dry_run(
     tenant_id: int, snapshot_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     row = db.get(PackSnapshot, snapshot_id)
     if row is None:
         raise AppError(ErrorCode.NOT_FOUND, f"snapshot {snapshot_id} not found", 404)
     if row.tenant_id != tenant_id:
+        audit_cross_tenant_denial(
+            db, actor_id=user.username, tenant_id=row.tenant_id,
+            target_tenant_id=row.tenant_id, action="backup.snapshot_denied",
+            object_type="pack_snapshot", object_id=str(snapshot_id),
+            request_id=get_request_id(request), reason="snapshot_tenant_mismatch",
+            after={"user_id": user.id, "username": user.username,
+                   "user_tenant_id": user.tenant_id, "user_role": user.role,
+                   "requested_tenant_id": tenant_id, "snapshot_tenant_id": row.tenant_id,
+                   "path": request.url.path, "method": request.method},
+        )
         raise AppError(ErrorCode.FORBIDDEN, "snapshot does not belong to tenant", 403)
     data = await _backup_service(request, db).restore_dry_run(tenant_id, snapshot_id)
     return api_ok(request, data)
@@ -171,12 +182,22 @@ async def restore_apply(
     tenant_id: int, snapshot_id: int, body: RestoreConfirmRequest, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     _ensure_role(user, APPROVER_ROLES, "仅租户负责人或平台管理员可执行租户恢复")
     row = db.get(PackSnapshot, snapshot_id)
     if row is None:
         raise AppError(ErrorCode.NOT_FOUND, f"snapshot {snapshot_id} not found", 404)
     if row.tenant_id != tenant_id:
+        audit_cross_tenant_denial(
+            db, actor_id=user.username, tenant_id=row.tenant_id,
+            target_tenant_id=row.tenant_id, action="backup.snapshot_denied",
+            object_type="pack_snapshot", object_id=str(snapshot_id),
+            request_id=get_request_id(request), reason="snapshot_tenant_mismatch",
+            after={"user_id": user.id, "username": user.username,
+                   "user_tenant_id": user.tenant_id, "user_role": user.role,
+                   "requested_tenant_id": tenant_id, "snapshot_tenant_id": row.tenant_id,
+                   "path": request.url.path, "method": request.method},
+        )
         raise AppError(ErrorCode.FORBIDDEN, "snapshot does not belong to tenant", 403)
     data = await _backup_service(request, db).restore_apply(
         tenant_id, snapshot_id, body.confirm_token, user.username,
@@ -225,6 +246,7 @@ async def compliance_report(
         tenant_id=tenant_id,
         adapter_factory=_factory(request),
         snapshot_dir=_snapshot_dir(request),
+        request_id=get_request_id(request),
     )
     return api_ok(request, data)
 _erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"

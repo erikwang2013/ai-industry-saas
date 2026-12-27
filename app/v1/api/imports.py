@@ -39,7 +39,7 @@ def download_import_template(
     tenant_id: int, entity: str, request: Request, format: str = "json",
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = _service(request, db).template(tenant_id, entity, format)
     if format.strip().lower() == "csv":
         return PlainTextResponse(
@@ -54,7 +54,7 @@ async def dry_run_import(
     tenant_id: int, body: ImportDryRunRequest, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     report = await _service(request, db).dry_run(
         tenant_id, body.entity, body.rows, actor=user.username, persist_audit=False,
     )
@@ -78,7 +78,7 @@ async def import_tenant(
     idempotency_key_header: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     idem_key = body.idempotency_key or idempotency_key_header
     if not idem_key:
         raise AppError(ErrorCode.VALIDATION_ERROR, "缺少幂等键（idempotency_key 或 Idempotency-Key）", 422)

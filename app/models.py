@@ -364,4 +364,72 @@ class PackArchive(TimestampMixin, Base):
     second_approver: Mapped[Optional[str]] = mapped_column(String(128))
     cleaned_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     proof_json: Mapped[Optional[dict]] = mapped_column(JSON)
+class ImpersonationGrant(TimestampMixin, Base):
+    """Time-limited diagnostic impersonation grant; opaque token stored hashed only."""
+
+    __tablename__ = "erik_impersonation_grant"
+    __table_args__ = (
+        UniqueConstraint("grant_id", name="uq_impersonation_grant_id"),
+        UniqueConstraint("token_hash", name="uq_impersonation_grant_token"),
+        Index("idx_impersonation_operator", "operator_id", "status"),
+        Index("idx_impersonation_target", "target_user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    grant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    operator_id: Mapped[int] = mapped_column(ForeignKey("erik_console_user.id", ondelete="CASCADE"), nullable=False)
+    operator_username: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_user_id: Mapped[int] = mapped_column(ForeignKey("erik_console_user.id", ondelete="CASCADE"), nullable=False)
+    target_username: Mapped[str] = mapped_column(String(64), nullable=False)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    stopped_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class HostedTokenRevocation(TimestampMixin, Base):
+    """Revoked hosted form token jti/token-hash plus original expiry for cleanup."""
+
+    __tablename__ = "erik_hosted_token_revocation"
+    __table_args__ = (
+        UniqueConstraint("jti", name="uq_hosted_token_revocation_jti"),
+        UniqueConstraint("token_hash", name="uq_hosted_token_revocation_hash"),
+        Index("idx_hosted_token_revocation_tenant", "tenant_id"),
+        Index("idx_hosted_token_revocation_expires", "expires_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    jti: Mapped[Optional[str]] = mapped_column(String(64))
+    token_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
+    tenant_code: Mapped[Optional[str]] = mapped_column(String(64))
+    user_id: Mapped[Optional[str]] = mapped_column(String(128))
+    reason: Mapped[Optional[str]] = mapped_column(Text)
+    revoked_by: Mapped[Optional[str]] = mapped_column(String(128))
+    revoked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class HostedFormNonce(TimestampMixin, Base):
+    """One-time submission nonce (optional replay guard) scoped to tenant+user."""
+
+    __tablename__ = "erik_hosted_form_nonce"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "nonce", name="uq_hosted_form_nonce_scope"),
+        Index("idx_hosted_form_nonce_expires", "expires_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
+    tenant_code: Mapped[Optional[str]] = mapped_column(String(64))
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    nonce: Mapped[str] = mapped_column(String(128), nullable=False)
+    jti: Mapped[Optional[str]] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 _erik_seal = "IQ0SGxALBQoWQkoBS0JQUlBUQgcQCwlCT0IKFhYSEVhNTQcQCwlMGhsY"

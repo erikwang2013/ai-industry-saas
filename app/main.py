@@ -25,7 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import __version__ as app_version
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
-from app.v1.api import admin, auth, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, wecom_template as wecom_template_api
+from app.v1.api import admin, auth, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, security as security_api, wecom_template as wecom_template_api
 from app.v1.api.admin import serialize_pack
 from app.v1.api.auth import authenticate, clear_session_cookie, set_session_cookie
 from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
@@ -34,6 +34,7 @@ from app.config import Settings, get_settings
 from app.crypto import PayloadCryptoMiddleware
 from app.ratelimit import RateLimiter
 from app.v1.hosted_forms import HostedFormService
+from app.v1.impersonation import IMPERSONATION_COOKIE, resolve_impersonation
 from app.v1.console_lifecycle import register_console_lifecycle_routes
 from app.v1.console_import import register_console_import_routes
 from app.v1.console_admin import register_console_admin_routes
@@ -387,6 +388,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.include_router(admin.router)
     app.include_router(pack_lifecycle.router)
     app.include_router(console_admin_api.router)
+    app.include_router(security_api.router)
     app.include_router(console_ops_api.router)
     app.include_router(llm_config_api.router)
     app.include_router(wecom_template_api.router)
@@ -401,6 +403,17 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     # ------------------------------------------------------------ console helpers
     def _console_user(request: Request, db: Session) -> ConsoleUser | None:
         s = get_settings_from_app(request)
+        imp_token = request.cookies.get(IMPERSONATION_COOKIE)
+        if imp_token:
+            try:
+                user, meta = resolve_impersonation(
+                    db, imp_token, request_id=get_request_id(request),
+                )
+            except AppError:
+                return None
+            request.state.user_id = user.id
+            request.state.impersonation = meta
+            return user
         return resolve_session_user(db, s, request.cookies.get(s.session_cookie_name))
 
     def _ctx(request: Request, user: ConsoleUser, **extra) -> dict:

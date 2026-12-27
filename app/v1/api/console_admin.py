@@ -78,6 +78,7 @@ def list_audit_logs(
         user, tenant_id=tenant_id, action=action, object_type=object_type,
         object_id=object_id, result=result, actor_id=actor_id,
         date_from=date_from, date_to=date_to, limit=limit, offset=offset,
+        request_id=get_request_id(request),
     )
     return api_ok(request, data)
 
@@ -188,7 +189,7 @@ def list_jobs(
 ):
     data = _service(request, db).list_jobs(
         user, status=status, alert_flag=alert_flag, job_key=job_key,
-        tenant_id=tenant_id, limit=limit,
+        tenant_id=tenant_id, limit=limit, request_id=get_request_id(request),
     )
     return api_ok(request, data)
 
@@ -270,7 +271,8 @@ def list_tenant_insights(
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    data = _service(request, db).list_tenant_insights(tenant_id, user)
+    data = _service(request, db).list_tenant_insights(
+        tenant_id, user, request_id=get_request_id(request))
     return api_ok(request, data)
 
 

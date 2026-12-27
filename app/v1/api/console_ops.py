@@ -93,7 +93,8 @@ def list_automations(
     db: Session = Depends(get_db),
     user=Depends(require_roles(*CONSOLE_OPS_ROLES)),
 ):
-    data = _service(request, db).list_automations(tenant_id, user)
+    data = _service(request, db).list_automations(
+        tenant_id, user, request_id=get_request_id(request))
     return api_ok(request, data)
 
 

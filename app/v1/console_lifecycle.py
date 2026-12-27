@@ -11,7 +11,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.adapters.base import PlatformError
+from app.audit import audit_cross_tenant_denial
 from app.v1.api.deps import get_db, is_platform_admin
+from app.v1.api.utils import get_request_id
 from app.constants import ACTIVE_BINDING_STATUSES
 from app.errors import AppError, ErrorCode
 from app.models import PackOperationRecord, PackRegistry, TenantPackBinding, TenantPackOverride
@@ -67,17 +69,30 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
             path = f"{path}{sep}error={quote(error)}"
         return RedirectResponse(path, status_code=303)
 
-    def _access_tenant(db: Session, user, tenant_id: int):
+    def _access_tenant(db: Session, user, tenant_id: int, *, request: Request | None = None):
         tenant = tenant_service.get_tenant(db, tenant_id)
         if not is_platform_admin(user) and user.tenant_id != tenant_id:
+            after = {"user_id": user.id, "username": user.username,
+                     "user_tenant_id": user.tenant_id, "user_role": user.role,
+                     "target_tenant_id": tenant_id}
+            if request is not None:
+                after.update({"path": request.url.path, "method": request.method})
+            audit_cross_tenant_denial(
+                db, actor_id=user.username, tenant_id=tenant_id,
+                target_tenant_id=tenant_id, action="tenant.access_denied",
+                object_type="tenant", object_id=str(tenant_id),
+                request_id=get_request_id(request) if request is not None else None,
+                reason="cross_tenant_forbidden", after=after,
+            )
             raise AppError(ErrorCode.FORBIDDEN, "无权访问该租户", 403)
         return tenant
 
-    def _access_op(db: Session, user, op_id: int) -> PackOperationRecord:
+    def _access_op(db: Session, user, op_id: int, *,
+                   request: Request | None = None) -> PackOperationRecord:
         op = db.get(PackOperationRecord, op_id)
         if op is None:
             raise AppError(ErrorCode.NOT_FOUND, "操作记录不存在", 404)
-        _access_tenant(db, user, op.tenant_id)
+        _access_tenant(db, user, op.tenant_id, request=request)
         return op
 
     def _fail(exc: Exception) -> str:
@@ -93,7 +108,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            tenant = _access_tenant(db, user, tenant_id)
+            tenant = _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
 
@@ -210,7 +225,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         from app.v1.pack.installer import PackEngine
@@ -233,7 +248,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         from app.v1.pack.installer import PackEngine
@@ -261,7 +276,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         from app.v1.pack.installer import PackEngine
@@ -282,7 +297,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         from app.v1.pack.upgrade import UpgradeService
@@ -305,7 +320,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         from app.v1.pack.upgrade import UpgradeService
@@ -329,7 +344,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         from app.v1.pack.upgrade import UpgradeService
@@ -352,7 +367,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         if user.role != "tenant_owner":
@@ -392,7 +407,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            op = _access_op(db, user, op_id)
+            op = _access_op(db, user, op_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         tenant_id = op.tenant_id
@@ -423,7 +438,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            tenant = _access_tenant(db, user, tenant_id)
+            tenant = _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         binding = (
@@ -460,7 +475,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if row is None:
             return _redirect("/console/tenants", "定制记录不存在")
         try:
-            _access_tenant(db, user, row.tenant_id)
+            _access_tenant(db, user, row.tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         if user.role not in ("tenant_owner", "platform_admin"):
@@ -491,7 +506,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         from app.v1.pack.drift import DriftService
@@ -517,7 +532,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
         if row is None:
             return _redirect("/console/tenants", "归档记录不存在")
         try:
-            _access_tenant(db, user, row.tenant_id)
+            _access_tenant(db, user, row.tenant_id, request=request)
         except AppError as exc:
             return _redirect("/console/tenants", exc.message)
         from app.v1.pack.switch import SwitchService
