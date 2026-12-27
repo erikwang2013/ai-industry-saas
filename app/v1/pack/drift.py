@@ -23,6 +23,9 @@ from app.v1.pack.installer import (
     PackEngine, _as_utc, _sha, inspect_adapter_assets, inspection_partial_issue,
     inspection_snapshot_errors,
 )
+from app.v1.pack.inspection_cursor import (
+    advance_inspection_cursor, incremental_query, load_inspection_cursor,
+)
 from app.v1.pack.manifest import json_safe
 
 _BINDING_TENANT_STATUS = {
@@ -107,7 +110,8 @@ class DriftService:
         return binding, issues
 
     def _upsert_job_state(self, *, tenant_id: int, job_key: str, status: str, alert_flag: bool,
-                          payload: dict[str, Any], error: str | None, now: datetime) -> JobRunState:
+                          payload: dict[str, Any], error: str | None, now: datetime,
+                          cursor: dict[str, Any] | None = None) -> JobRunState:
         row = (self.db.query(JobRunState).filter(JobRunState.job_key == job_key)
                .order_by(JobRunState.id.desc()).first())
         if row is None:
@@ -118,6 +122,8 @@ class DriftService:
         row.tenant_id, row.status, row.alert_flag = tenant_id, status, bool(alert_flag)
         row.payload_summary, row.error, row.last_run_at = json_safe(payload), error, now
         row.lock_owner = row.lock_expires_at = None
+        if cursor is not None:
+            row.cursor = json_safe(cursor)
         self.db.commit()
         return row
 
@@ -190,7 +196,8 @@ class DriftService:
                            db_level=row.level, platform_level=live_level)
         return issues
 
-    async def _inspect_platform(self, tenant: Tenant, issues: list[dict[str, Any]]):
+    async def _inspect_platform(self, tenant: Tenant, issues: list[dict[str, Any]],
+                                query: dict[str, Any] | None = None):
         ctx = AdapterContext(tenant_id=tenant.id, platform=tenant.platform, request_id=f"drift:{tenant.id}")
         try:
             adapter = self._get_adapter(tenant)
@@ -205,8 +212,12 @@ class DriftService:
                        f"adapter for {tenant.platform} does not support asset inspection",
                        "check_platform_credentials", _CRED_HINT)
         else:
+            hints = query or {}
             try:
-                snapshot = await inspect_adapter_assets(adapter, ctx)
+                snapshot = await inspect_adapter_assets(
+                    adapter, ctx, since=hints.get("since"),
+                    last_modified=hints.get("last_modified"),
+                    page_token=hints.get("page_token"))
             except Exception as exc:  # noqa: BLE001 - reported as drift issue
                 self._flag(issues, "ADAPTER_INSPECTION_FAILED", "error", f"asset inspection failed: {exc}",
                            "check_platform_credentials", _CRED_HINT)
@@ -300,7 +311,10 @@ class DriftService:
         defs = defs_query.order_by(PackInstalledDefinition.id).all()
         issues.extend(self._definition_issues(defs))
         issues.extend(self._trigger_owner_issues(defs, all_active))
-        inspect, _ = await self._inspect_platform(tenant, issues)
+        previous_cursor = (load_inspection_cursor(self.db, tenant.id, tenant.platform)
+                           if persist else {})
+        inspect_query = incremental_query(previous_cursor) if persist else None
+        inspect, _ = await self._inspect_platform(tenant, issues, query=inspect_query)
         if isinstance(inspect, dict):
             raw: list[dict[str, Any]] = []
             PackEngine._check_assets_against_inspection(checked_assets, inspect, raw)
@@ -328,30 +342,59 @@ class DriftService:
                     result="failed" if any(i["severity"] == "error" for i in issues) else "warning",
                     after={"issues": json_safe(issues), "checked_assets": len(checked_assets)},
                     reason=",".join(codes))
+            next_cursor = None
+            if isinstance(inspect, dict):
+                next_cursor = self._advance_cursor(tenant, previous_cursor, inspect, finished)
             self._upsert_job_state(
                 tenant_id=tenant.id, job_key=f"drift:{tenant.id}", status="failed" if issues else "succeeded",
                 alert_flag=bool(issues), error=",".join(codes) if issues else None, now=finished,
-                payload={"issues": len(issues), "codes": codes, "checked_assets": len(checked_assets)})
+                payload={"issues": len(issues), "codes": codes, "checked_assets": len(checked_assets)},
+                cursor=next_cursor)
         return result
 
+    @staticmethod
+    def _truncated_cursor(snapshot: dict[str, Any]) -> str | None:
+        for error in inspection_snapshot_errors(snapshot):
+            token = error.get("next_cursor")
+            if token:
+                return str(token)
+        return None
+
+    @classmethod
+    def _advance_cursor(cls, tenant: Tenant, previous: dict[str, Any],
+                        snapshot: dict[str, Any], finished: datetime) -> dict[str, Any] | None:
+        token = cls._truncated_cursor(snapshot)
+        if inspection_snapshot_errors(snapshot) and not token:
+            return None  # partial inspection: keep the last committed cursor
+        return advance_inspection_cursor(
+            previous, finished_at=finished, page_token=token,
+            complete=token is None, platform=tenant.platform)
+
     # --- runtime reconcile (no platform writes) ---------------------------
-    async def _outbox_counts(self, tenant: Tenant) -> dict[str, int]:
+    async def _outbox_counts(self, tenant: Tenant, *, query: dict[str, Any] | None = None
+                             ) -> tuple[dict[str, int], bool, dict[str, Any] | None]:
         """Optional best-effort pending/failed outbox count from adapter inspection."""
         try:
             adapter = self._get_adapter(tenant)
             inspector = getattr(adapter, "inspect_assets", None)
             if not callable(inspector):
-                return {}
+                return {}, False, None
             ctx = AdapterContext(tenant_id=tenant.id, platform=tenant.platform, request_id=f"reconcile:{tenant.id}")
+            hints = query or {}
             inspect = await inspect_adapter_assets(
-                adapter, ctx, include_records=True, record_table_keys=_OUTBOX_TABLE_KEYS)
-            tables = inspect.get("tables") if isinstance(inspect, dict) else None
+                adapter, ctx, include_records=True, record_table_keys=_OUTBOX_TABLE_KEYS,
+                since=hints.get("since"), last_modified=hints.get("last_modified"),
+                page_token=hints.get("page_token"))
+            if not isinstance(inspect, dict):
+                return {}, False, None
+            snapshot = inspect
+            tables = inspect.get("tables")
             if not isinstance(tables, dict):
-                return {}
+                return {}, True, snapshot
             outbox = next((t for t in tables.values() if isinstance(t, dict)
                            and t.get("key") in _OUTBOX_TABLE_KEYS), None)
             if not isinstance(outbox, dict):
-                return {}
+                return {}, True, snapshot
             pending = failed = 0
             for rec in outbox.get("records") or []:
                 fields = getattr(rec, "fields", None)
@@ -360,9 +403,9 @@ class DriftService:
                 status = str((fields or {}).get("status") or "").lower()
                 pending += status == "pending"
                 failed += status in ("failed", "dead")
-            return {"pending_notifications": pending, "failed_notifications": failed}
+            return {"pending_notifications": pending, "failed_notifications": failed}, True, snapshot
         except Exception:  # noqa: BLE001 - optional check must never break reconcile
-            return {}
+            return {}, False, None
 
     async def reconcile(self, tenant_id: int, persist: bool = True) -> dict[str, Any]:
         tenant = self._load_tenant(tenant_id)
@@ -456,7 +499,11 @@ class DriftService:
             "stuck_operations": len(stuck), "expired_previews": len(expired_previews),
             "stale_locks": len(stale_locks), "expired_snapshots": len(expired_snapshots),
         }
-        counts.update(await self._outbox_counts(tenant))
+        previous_cursor = (load_inspection_cursor(self.db, tenant.id, tenant.platform, scope="reconcile")
+                           if persist else {})
+        outbox_query = incremental_query(previous_cursor) if persist else None
+        outbox_counts, outbox_ok, outbox_snapshot = await self._outbox_counts(tenant, query=outbox_query)
+        counts.update(outbox_counts)
         finished = utcnow()
         result = {"ok": len(issues) == 0, "tenant_id": tenant.id, "issues": issues,
                   "checked_at": finished.isoformat(), "counts": counts}
@@ -470,11 +517,14 @@ class DriftService:
                 result="ok" if not issues else "failed",
                 after={"issues": json_safe(issues), "counts": counts},
                 reason=",".join(codes) if codes else None)
+            next_cursor = None
+            if outbox_ok and isinstance(outbox_snapshot, dict):
+                next_cursor = self._advance_cursor(tenant, previous_cursor, outbox_snapshot, finished)
             self._upsert_job_state(
                 tenant_id=tenant.id, job_key=f"reconcile:{tenant.id}",
                 status="succeeded" if not issues else "failed", alert_flag=bool(issues),
                 payload={"issues": len(issues), "codes": codes, **counts},
-                error=",".join(codes) if codes else None, now=finished)
+                error=",".join(codes) if codes else None, now=finished, cursor=next_cursor)
         return result
 
     # --- repair suggestions (never auto-applied) --------------------------
