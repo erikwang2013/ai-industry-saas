@@ -19,6 +19,7 @@ from app.v1.api.auth import serialize_user
 from app.v1.api.deps import get_current_user, get_db, get_settings_from_app, require_roles
 from app.v1.api.utils import api_ok, get_request_id
 from app.v1.console_admin import ConsoleAdminService
+from app.v1.console_tasks import ConsoleTasksService
 from app.v1.runtime_switches import RuntimeSwitchService
 from app.v1.tenants import USERNAME_RE
 
@@ -206,6 +207,17 @@ def retry_job(
     return api_ok(request, data)
 
 
+class SchedulerTaskBatchRetryRequest(BaseModel):
+    task_ids: list[int]
+
+
+def _tasks_service(request: Request, db: Session) -> ConsoleTasksService:
+    return ConsoleTasksService(
+        db, adapter_factory=getattr(request.app.state, "adapter_factory", None),
+        settings=get_settings_from_app(request),
+    )
+
+
 @router.get("/scheduler-tasks")
 def list_scheduler_tasks(
     request: Request,
@@ -213,17 +225,30 @@ def list_scheduler_tasks(
     task_type: str | None = None,
     tenant_id: int | None = None,
     alert_flag: bool | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
     user=Depends(require_roles("platform_admin")),
 ):
-    from app.v1.scheduler_queue import list_tasks
-
-    data = list_tasks(
-        db, status=status, task_type=task_type, tenant_id=tenant_id,
-        alert_flag=alert_flag, limit=limit, offset=offset,
+    data = _tasks_service(request, db).list_tasks(
+        status=status, task_type=task_type, tenant_id=tenant_id,
+        alert_flag=alert_flag, date_from=date_from, date_to=date_to,
+        limit=limit, offset=offset,
     )
+    return api_ok(request, data)
+
+
+@router.post("/scheduler-tasks/retry-batch")
+def retry_scheduler_tasks_batch(
+    request: Request,
+    body: SchedulerTaskBatchRetryRequest,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    data = _tasks_service(request, db).retry_batch(
+        body.task_ids, user, request_id=get_request_id(request))
     return api_ok(request, data)
 
 
@@ -234,16 +259,9 @@ def retry_scheduler_task(
     db: Session = Depends(get_db),
     user=Depends(require_roles("platform_admin")),
 ):
-    from app.v1.scheduler_queue import retry_task, serialize_scheduler_task
-
-    before, row = retry_task(db, task_id)
-    after = serialize_scheduler_task(row)
-    audit_action(
-        db, actor=user, action="scheduler_task.retry", object_type="scheduler_task",
-        object_id=str(row.id), tenant_id=row.tenant_id, before=before, after=after,
-        reason=row.task_type, request_id=get_request_id(request),
-    )
-    return api_ok(request, after)
+    data = _tasks_service(request, db).retry_task(
+        task_id, user, request_id=get_request_id(request))
+    return api_ok(request, data)
 
 
 @router.get("/tenants/{tenant_id}/agent-runs")

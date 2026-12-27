@@ -11,6 +11,7 @@ from app.constants import ADMIN_API_PREFIX
 from app.v1.api.deps import get_db, get_settings_from_app, require_roles
 from app.v1.api.utils import api_ok, get_request_id
 from app.v1.console_ops import CONSOLE_OPS_ROLES, ConsoleOpsService
+from app.v1.console_diagnostics import collect_diagnostics
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["console-ops"])
 
@@ -24,6 +25,7 @@ def _service(request: Request, db: Session) -> ConsoleOpsService:
 
 class ReplayFailedRequest(BaseModel):
     limit: int | None = None
+    record_ids: list[str] | None = None
 
 
 class AutomationRuleUpdateRequest(BaseModel):
@@ -68,8 +70,10 @@ async def replay_failed_notifications(
     user=Depends(require_roles(*CONSOLE_OPS_ROLES)),
 ):
     limit = body.limit if body is not None else None
+    record_ids = body.record_ids if body is not None else None
     data = await _service(request, db).replay_failed_notifications(
-        tenant_id, user, limit=limit, request_id=get_request_id(request))
+        tenant_id, user, limit=limit, record_ids=record_ids,
+        request_id=get_request_id(request))
     return api_ok(request, data)
 
 
@@ -83,6 +87,17 @@ async def replay_notification(
 ):
     data = await _service(request, db).replay_notification(
         tenant_id, record_id, user, request_id=get_request_id(request))
+    return api_ok(request, data)
+
+
+@router.get("/ops/diagnostics")
+async def get_ops_diagnostics(
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    data = await collect_diagnostics(
+        request, db, user=user, request_id=get_request_id(request))
     return api_ok(request, data)
 
 

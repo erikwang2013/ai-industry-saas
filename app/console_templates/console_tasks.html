@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ t('tasks.title') }}{% endblock %}
+{% block content %}
+<h1>{{ t('tasks.heading') }}</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel">{{ message }}</div>{% endif %}
+{% if summary %}
+<div class="cards">
+  <div class="card"><div class="label">{{ t('tasks.summary.failed_tasks') }}</div><div class="value">{{ summary.failed_tasks }}</div></div>
+  <div class="card"><div class="label">{{ t('tasks.summary.dead_tasks') }}</div><div class="value">{{ summary.dead_tasks }}</div></div>
+  <div class="card"><div class="label">{{ t('tasks.summary.alert_tasks') }}</div><div class="value">{{ summary.alert_tasks }}</div></div>
+  <div class="card"><div class="label">{{ t('tasks.summary.failed_outbox') }}</div><div class="value">{{ summary.failed_outbox }}</div></div>
+  <div class="card"><div class="label">{{ t('tasks.summary.failed_jobs') }}</div><div class="value">{{ summary.failed_jobs }}</div></div>
+</div>
+<div class="panel">
+  <h2>{{ t('tasks.summary.title') }}</h2>
+  <p class="muted" style="margin-top:0;">
+    {{ t('tasks.summary.outbox_scope', checked=summary.outbox_tenants_checked) }}
+    {% if summary.outbox_truncated %} · {{ t('tasks.summary.outbox_truncated', limit=summary.outbox_tenant_limit) }}{% endif %}
+  </p>
+  {% if summary.outbox_errors %}
+  <p class="muted">{{ t('tasks.summary.outbox_errors', errors=summary.outbox_errors|join('; ')) }}</p>
+  {% endif %}
+  <a href="/console/jobs{{ lang_query(lang) }}">{{ t('tasks.summary.jobs_link') }}</a>
+  &nbsp;·&nbsp;
+  <a href="/console/channels{{ lang_query(lang) }}">{{ t('tasks.summary.channels_link') }}</a>
+</div>
+{% elif summary_error %}
+<div class="error">{{ t('tasks.summary.error', error=summary_error) }}</div>
+{% endif %}
+<div class="panel">
+  <form class="inline" method="get" action="/console/tasks">
+    {% if lang == 'en' %}<input type="hidden" name="lang" value="en">{% endif %}
+    <label class="field">{{ t('tasks.filter.status') }}
+      <select name="status">
+        <option value="">{{ t('tasks.filter.all') }}</option>
+        {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if filters.status == s else '' }}>{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">{{ t('tasks.filter.type') }}
+      <select name="task_type">
+        <option value="">{{ t('tasks.filter.all') }}</option>
+        {% for tt in task_types %}<option value="{{ tt }}" {{ 'selected' if filters.task_type == tt else '' }}>{{ tr('tasks.type.' ~ tt, lang, default=tt) }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">{{ t('tasks.filter.tenant') }}
+      <select name="tenant_id">
+        <option value="">{{ t('tasks.filter.tenant_all') }}</option>
+        {% for tn in tenants %}<option value="{{ tn.id }}" {{ 'selected' if tenant_id == tn.id else '' }}>{{ tn.name }} (#{{ tn.id }})</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">{{ t('tasks.filter.alert') }}
+      <select name="alert_flag">
+        <option value="">{{ t('tasks.filter.all') }}</option>
+        <option value="true" {{ 'selected' if filters.alert_flag == 'true' else '' }}>{{ t('tasks.filter.alert_true') }}</option>
+        <option value="false" {{ 'selected' if filters.alert_flag == 'false' else '' }}>{{ t('tasks.filter.alert_false') }}</option>
+      </select>
+    </label>
+    <label class="field">{{ t('tasks.filter.date_from') }}
+      <input type="date" name="date_from" value="{{ filters.date_from }}">
+    </label>
+    <label class="field">{{ t('tasks.filter.date_to') }}
+      <input type="date" name="date_to" value="{{ filters.date_to }}">
+    </label>
+    <button class="primary" type="submit">{{ t('tasks.filter.submit') }}</button>
+    <a href="/console/tasks{{ lang_query(lang) }}">{{ t('tasks.filter.reset') }}</a>
+  </form>
+</div>
+<div class="panel">
+  <form id="tasks-batch-form" method="post" action="/console/tasks/retry-batch{{ '?lang=en' if lang == 'en' else '' }}" class="inline" style="margin-bottom:10px;">
+    <button class="primary" type="submit">{{ t('tasks.batch.button') }}</button>
+    <span class="muted">{{ t('tasks.batch.hint', max=max_batch) }}</span>
+  </form>
+  {% if items %}
+  <table>
+    <thead>
+      <tr>
+        <th>{{ t('tasks.table.select') }}</th>
+        <th>{{ t('tasks.table.id') }}</th>
+        <th>{{ t('tasks.table.tenant') }}</th>
+        <th>{{ t('tasks.table.type') }}</th>
+        <th>{{ t('tasks.table.status') }}</th>
+        <th>{{ t('tasks.table.attempts') }}</th>
+        <th>{{ t('tasks.table.alert') }}</th>
+        <th>{{ t('tasks.table.dedupe_key') }}</th>
+        <th>{{ t('tasks.table.available_at') }}</th>
+        <th>{{ t('tasks.table.updated_at') }}</th>
+        <th>{{ t('tasks.table.created_at') }}</th>
+        <th>{{ t('tasks.table.error') }}</th>
+        <th>{{ t('tasks.table.actions') }}</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for task in items %}
+      <tr>
+        <td>
+          {% if task.status in editable_statuses %}
+          <input type="checkbox" name="task_ids" value="{{ task.id }}" form="tasks-batch-form" aria-label="{{ t('tasks.table.select') }} #{{ task.id }}">
+          {% else %}-{% endif %}
+        </td>
+        <td>#{{ task.id }}</td>
+        <td>{% if task.tenant_id %}{{ tenant_names.get(task.tenant_id, '#' ~ task.tenant_id) }} (#{{ task.tenant_id }}){% else %}{{ t('tasks.table.global_tenant') }}{% endif %}</td>
+        <td>{{ tr('tasks.type.' ~ task.task_type, lang, default=task.task_type) }}</td>
+        <td>
+          <span class="badge {{ 'ok' if task.status == 'succeeded' else ('bad' if task.status in ['failed', 'dead'] else 'warn') }}">{{ task.status }}</span>
+          {% if task.stale %}<span class="badge bad">{{ t('tasks.table.stale') }}</span>{% endif %}
+        </td>
+        <td>{{ task.attempts }}/{{ task.max_attempts }}</td>
+        <td>{% if task.alert_flag %}<span class="badge bad">{{ t('tasks.table.alert_badge') }}</span>{% else %}-{% endif %}</td>
+        <td class="muted" style="word-break:break-all;">{{ task.dedupe_key or '-' }}</td>
+        <td class="muted">{{ task.available_at or '-' }}</td>
+        <td class="muted">{{ task.updated_at or '-' }}</td>
+        <td class="muted">{{ task.created_at or '-' }}</td>
+        <td class="muted" style="word-break:break-all;">{{ task.last_error or '-' }}</td>
+        <td>
+          {% if task.status in editable_statuses %}
+          <form method="post" action="/console/tasks/{{ task.id }}/retry{{ '?lang=en' if lang == 'en' else '' }}"><button class="primary" type="submit">{{ t('tasks.retry') }}</button></form>
+          {% else %}-{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="inline" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px;">
+    <span class="muted">{{ t('tasks.pagination.total', total=total) }} · {{ t('tasks.pagination.page', page=page, pages=pages) }}</span>
+    {% if prev_url %}<a href="{{ prev_url }}">{{ t('tasks.pagination.prev') }}</a>{% endif %}
+    {% if next_url %}<a href="{{ next_url }}">{{ t('tasks.pagination.next') }}</a>{% endif %}
+  </div>
+  {% else %}
+  <div class="empty">{{ t('tasks.empty') }}</div>
+  {% endif %}
+</div>
+{% endblock %}

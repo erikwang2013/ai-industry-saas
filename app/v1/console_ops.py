@@ -55,6 +55,25 @@ def _validate_offset(value) -> int:
     return offset
 
 
+def _normalize_record_ids(values) -> list[str] | None:
+    if values is None:
+        return None
+    if isinstance(values, str):
+        values = [values]
+    cleaned: list[str] = []
+    for value in values:
+        item = str(value).strip()
+        if item and item not in cleaned:
+            cleaned.append(item)
+    if not cleaned:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "record_ids 不能为空", 422)
+    if len(cleaned) > BATCH_REPLAY_MAX:
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR, f"record_ids 最多 {BATCH_REPLAY_MAX} 条", 422,
+        )
+    return cleaned
+
+
 def _active_binding(db: Session, tenant_id: int) -> TenantPackBinding | None:
     return (
         db.query(TenantPackBinding)
@@ -203,22 +222,27 @@ class ConsoleOpsService:
         return result
 
     async def replay_failed_notifications(self, tenant_id: int, user, *, limit=None,
+                                          record_ids=None,
                                           request_id: str | None = None) -> dict:
         ensure_tenant_access(user, tenant_id)
         self._ensure_notifications_enabled()
         limit_val = _validate_limit(limit, BATCH_REPLAY_DEFAULT, BATCH_REPLAY_MAX)
+        selected = _normalize_record_ids(record_ids)
         _, _, svc = self._notification_target(tenant_id, user, request_id, True)
         if svc.outbox is None:
             raise AppError(ErrorCode.NOT_FOUND, "通知 outbox 表未配置", 404)
-        try:
-            listing = await svc.list_outbox(status="failed", limit=limit_val, offset=0)
-        except PlatformError as exc:
-            self._raise_platform(exc)
+        if selected is not None:
+            target_ids = selected
+        else:
+            try:
+                listing = await svc.list_outbox(status="failed", limit=limit_val, offset=0)
+            except PlatformError as exc:
+                self._raise_platform(exc)
+            target_ids = [item.get("record_id") for item in listing.get("items", [])]
         results: list[dict] = []
         succeeded = 0
         failed = 0
-        for item in listing.get("items", []):
-            rid = item.get("record_id")
+        for rid in target_ids:
             try:
                 replayed = await svc.replay_outbox_record(rid)
             except AppError as exc:
@@ -250,7 +274,8 @@ class ConsoleOpsService:
         return {
             "tenant_id": tenant_id, "available": True, "attempted": len(results),
             "succeeded": succeeded, "failed": failed, "replayed": succeeded,
-            "limit": limit_val, "results": results,
+            "limit": limit_val, "selected": selected is not None and len(selected),
+            "results": results,
         }
 
     def list_automations(self, tenant_id: int, user) -> dict:
@@ -386,7 +411,6 @@ def register_console_ops_routes(app, *, templates, console_user, ctx) -> None:
 
     @app.post("/console/channels/{tenant_id}/outbox/replay-failed", include_in_schema=False)
     async def console_channel_replay_failed(tenant_id: int, request: Request,
-                                            limit: str = Form(""),
                                             db: Session = Depends(get_db)):
         user = console_user(request, db)
         if user is None:
@@ -394,15 +418,19 @@ def register_console_ops_routes(app, *, templates, console_user, ctx) -> None:
         if user.role not in CONSOLE_OPS_ROLES:
             return _redirect("/console/account", error="当前角色无权访问通知渠道")
         target = f"/console/channels?tenant_id={tenant_id}&status=failed"
+        form = await request.form()
+        limit_raw = str(form.get("limit") or "").strip()
         limit_val = None
-        if limit.strip():
+        if limit_raw:
             try:
-                limit_val = int(limit.strip())
+                limit_val = int(limit_raw)
             except ValueError:
                 return _redirect(target, error="limit 必须是整数")
+        record_ids = list(form.getlist("record_ids")) if "record_ids" in form else None
         try:
             data = await _service(request, db).replay_failed_notifications(
-                tenant_id, user, limit=limit_val, request_id=get_request_id(request))
+                tenant_id, user, limit=limit_val, record_ids=record_ids,
+                request_id=get_request_id(request))
         except (AppError, PlatformError) as exc:
             return _redirect(target, error=_fail(exc))
         if data.get("failed"):
