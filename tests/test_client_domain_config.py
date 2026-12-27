@@ -120,3 +120,30 @@ def test_openapi_servers_expose_configured_client_domain(tmp_path):
     default_app = create_app(_settings(default_dir))
     with TestClient(default_app) as client:
         assert "servers" not in client.get("/openapi.json").json()
+
+
+def test_client_cors_origins_configurable_for_cross_domain_clients(tmp_path):
+    settings = _settings(
+        tmp_path,
+        client_api_base_url="https://api.example.test",
+        client_cors_origins="https://app.example.test/, https://admin.example.test",
+    )
+    assert settings.client_cors_origins == "https://app.example.test,https://admin.example.test"
+    with pytest.raises(ValidationError):
+        Settings(client_cors_origins="https://app.example.test/path")
+    app = create_app(settings)
+    with TestClient(app) as client:
+        allowed = client.get("/healthz", headers={"Origin": "https://app.example.test"})
+        assert allowed.headers.get("access-control-allow-origin") == "https://app.example.test"
+        denied = client.get("/healthz", headers={"Origin": "https://evil.example.test"})
+        assert "access-control-allow-origin" not in denied.headers
+        preflight = client.options(
+            "/api/v1/forms/F1/submit",
+            headers={
+                "Origin": "https://app.example.test",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "X-Form-Token,Content-Type",
+            },
+        )
+        assert preflight.status_code in (200, 204)
+        assert preflight.headers.get("access-control-allow-origin") == "https://app.example.test"

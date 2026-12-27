@@ -31,4 +31,25 @@ def join_url(base_url: str, path: str) -> str:
     base = str(base_url or "").rstrip("/")
     suffix = "/" + str(path or "").lstrip("/")
     return f"{base}{suffix}" if base else suffix
+
+
+def parse_cors_origins(value: object) -> list[str]:
+    """Parse comma-separated http(s) CORS origins (scheme://host[:port], no path)."""
+    if isinstance(value, (list, tuple)):
+        items = [str(item) for item in value]
+    else:
+        items = str(value or "").split(",")
+    origins: list[str] = []
+    for item in items:
+        raw = item.strip()
+        if not raw:
+            continue
+        normalized = normalize_base_url(raw)
+        parsed = urlsplit(normalized)
+        if parsed.path:
+            raise ValueError("CORS origin must not contain a path")
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        if origin not in origins:
+            origins.append(origin)
+    return origins
 _erik_seal = "bkJdVF9ESkVZDQVOBA0fHR8bDUhfREYNAA1FWVldXhcCAkhfREYDVVRX"

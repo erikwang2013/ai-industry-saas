@@ -8,7 +8,7 @@ from functools import lru_cache
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.client_urls import normalize_base_url
+from app.client_urls import normalize_base_url, parse_cors_origins
 
 
 class Settings(BaseSettings):
@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     # Client-facing interface domain (hosted H5/Web pages, generated links, OpenAPI servers).
     # Empty = call APIs relative to the current origin.
     client_api_base_url: str = ""
+    # Comma-separated origins allowed to call the API cross-origin (e.g. https://app.example.com).
+    client_cors_origins: str = ""
     # Outbound platform API domains (can point to sandbox/proxy/custom endpoints).
     dingtalk_api_base_url: str = "https://api.dingtalk.com"
     feishu_api_base_url: str = "https://open.feishu.cn"
@@ -183,6 +185,11 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_api_base_urls(cls, value):
         return normalize_base_url(value)
+
+    @field_validator("client_cors_origins", mode="before")
+    @classmethod
+    def _normalize_cors_origins(cls, value):
+        return ",".join(parse_cors_origins(value))
 
     def validate_production(self) -> None:
         """Fail fast when production starts with dev defaults or unencrypted backups."""

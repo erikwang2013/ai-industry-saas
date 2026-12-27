@@ -87,7 +87,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>默认 <code>ADAPTER_MODE=memory</code>，无需任何平台账号即可跑通 7 个行业包的预览、安装、自检与激活；873 项测试（本地 866 passed + 7 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）覆盖适配器契约、引擎、流程、P4 生命周期、INIT7 导入、Console 管理、真实通知通道、合规备份恢复、性能、安全基线、计费配额、安全隔离、平台韧性、7 包真实 E2E 与 OpenAPI/迁移契约。真实平台沙箱待凭据后联调；22 个国内外主流大模型已内置并可在 Console <code>/console/llm</code> 配置。</p></div></aside>
+<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>默认 <code>ADAPTER_MODE=memory</code>，无需任何平台账号即可跑通 7 个行业包的预览、安装、自检与激活；874 项测试（本地 867 passed + 7 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）覆盖适配器契约、引擎、流程、P4 生命周期、INIT7 导入、Console 管理、真实通知通道、合规备份恢复、性能、安全基线、计费配额、安全隔离、平台韧性、7 包真实 E2E 与 OpenAPI/迁移契约。真实平台沙箱待凭据后联调；22 个国内外主流大模型已内置并可在 Console <code>/console/llm</code> 配置。</p></div></aside>
 <article class="doc">
 
 <h2 id="oneclick">1. 一键安装（推荐）</h2>
@@ -179,6 +179,7 @@ mkdir -p data
 <tr><td><code>PLATFORM_TENANT_RATE_LIMIT_RPS</code> / <code>PLATFORM_TENANT_RATE_LIMIT_BURST</code> / <code>PLATFORM_GLOBAL_QUOTA_PER_MINUTE</code> / <code>PLATFORM_QUOTA_OVERRIDES</code></td><td><code>0</code> / <code>10</code> / <code>0</code> / 空</td><td>按租户/平台配额限流与 JSON 覆盖（<code>*</code>/平台/<code>platform:tenant</code>）；超限 429 <code>PLATFORM_RATE_LIMITED</code> + Retry-After</td></tr>
 <tr><td><code>PLATFORM_MAX_PAGE_SIZE</code> / <code>PLATFORM_MAX_INSPECT_PAGES</code></td><td><code>100</code> / <code>20</code></td><td>平台巡检分页与页数上限；截断记录 <code>PLATFORM_PAGE_LIMIT_REACHED</code></td></tr>
 <tr><td><code>CLIENT_API_BASE_URL</code></td><td>空（同源相对路径）</td><td>客户端/托管 H5/Web 页面调用 API、附件下载链接与 OpenAPI servers 使用的外部域名或路径前缀；仅允许 http(s)，不含凭据/查询/片段</td></tr>
+<tr><td><code>CLIENT_CORS_ORIGINS</code></td><td>空（不启用）</td><td>逗号分隔的跨域客户端来源（如 <code>https://app.example.com</code>）；客户端页面与 API 分域部署时启用带凭据的 CORS，来源不允许带路径</td></tr>
 <tr><td><code>DINGTALK_API_BASE_URL</code> / <code>FEISHU_API_BASE_URL</code> / <code>WECOM_API_BASE_URL</code></td><td>官方域名</td><td>三平台 HTTP 网关接口域名，可指向沙箱或代理；构造参数 <code>base_url</code> 优先级更高</td></tr>
 <tr><td><code>RETENTION_*</code> / <code>BACKUP_*</code></td><td>见 README/运维手册</td><td>控制面保留期清理、自动租户备份、控制面自动备份与过期清理</td></tr>
 </tbody>

@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
@@ -698,6 +699,19 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             PayloadCryptoMiddleware,
             key=settings.api_encryption_key or settings.secret_key,
             require=True,
+        )
+    cors_origins = [item for item in str(settings.client_cors_origins or "").split(",") if item]
+    if cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=cors_origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=[
+                "Authorization", "Content-Type", "X-Form-Token", "X-Request-ID",
+                "X-Trace-ID", "traceparent", "X-Payload-Encryption",
+            ],
+            expose_headers=["X-Request-ID", "X-Trace-ID"],
         )
 
     return app
