@@ -1,0 +1,50 @@
+{{- $secretName := include "ai-industry-saas.secretName" . -}}
+ai-industry-saas {{ .Chart.AppVersion }} installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+{{- if not .Values.secret.create }}
+Secret "{{ $secretName }}" is NOT created by this chart. Create or update it before the pods can start:
+  kubectl -n {{ .Release.Namespace }} create secret generic {{ $secretName }} \
+    --from-literal=SECRET_KEY="$(openssl rand -hex 32)" \
+    --from-literal=BOOTSTRAP_ADMIN_PASSWORD='<strong-password>' \
+    --from-literal=DATABASE_URL='postgresql+psycopg://aiis:<password>@<host>:5432/aiis' \
+    --from-literal=SNAPSHOT_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+    --dry-run=client -o yaml | kubectl apply -f -
+{{- if .Values.database.builtin.enabled }}
+Add key POSTGRES_PASSWORD to the Secret for the bundled PostgreSQL StatefulSet.
+{{- end }}
+{{- if .Values.redis.builtin.enabled }}
+Add key REDIS_PASSWORD to the Secret for the bundled Redis StatefulSet.
+{{- end }}
+{{- if eq (toString .Values.config.API_ENCRYPTION_ENABLED) "true" }}
+When API_ENCRYPTION_ENABLED=true, also provide API_ENCRYPTION_KEY.
+{{- end }}
+{{- else }}
+The chart rendered Secret "{{ $secretName }}" from values.secret.stringData.
+Every REPLACE_ME_* placeholder must be replaced before production use; prefer secret.create=false with an external Secret manager.
+{{- end }}
+
+Access:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  https://{{ .host }}
+{{- end }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ai-industry-saas.fullname" . }} 8000:{{ .Values.service.port }}
+{{- end }}
+
+Health check: /healthz    Metrics: /metrics
+
+Operations:
+  Upgrade:    helm upgrade {{ .Release.Name }} <chart> -n {{ .Release.Namespace }} -f values-prod.yaml
+  Status:     kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "ai-industry-saas.fullname" . }}
+  Rollback:   helm rollback {{ .Release.Name }} -n {{ .Release.Namespace }}
+  Migrations (backup control-plane DB first):
+    python scripts/migration_guard.py check
+    kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "ai-industry-saas.fullname" . }} -- alembic upgrade head
+  Blue-green:  python scripts/deploy_blue_green.py --help
+  Secrets:     python scripts/rotate_secrets.py validate|plan --help
+{{- if .Values.networkPolicy.enabled }}
+
+NetworkPolicy is enabled. Verify ingress/monitoring namespace names; external managed databases on private
+networks or non-443 ports require networkPolicy.extraEgress.
+{{- end }}
