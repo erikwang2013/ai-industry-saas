@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>版本日志 · ai-industry-saas — 从方案到可运行服务</title>
-<meta name="description" content="ai-industry-saas 版本日志：v2.8.0 一键安装、运行时功能开关、通知渠道与自动化运营、控制面恢复自动化、LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。">
-<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.8.0, v2.7.0, v2.6.3, v2.6.2, v2.6.1, v2.6.0, v2.5.0, v2.4.0, v2.3.0, 大模型, DeepSeek, 通义千问, 智谱, Kimi, 豆包, Console, INIT7, 备份恢复, 行业包, 飞书, 企业微信">
+<meta name="description" content="ai-industry-saas 版本日志：v2.9.0 计费订阅与配额、安全隔离与受控 impersonation、Console 任务中心/诊断、平台适配韧性、扩展可观测性与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营、恢复自动化与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。">
+<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.9.0, v2.8.0, v2.7.0, v2.6.3, v2.6.2, v2.6.1, v2.6.0, v2.5.0, v2.4.0, v2.3.0, 计费配额, 安全隔离, impersonation, Console, PostgreSQL 16, 大模型, DeepSeek, 通义千问, 智谱, Kimi, 豆包, INIT7, 备份恢复, 行业包, 飞书, 企业微信">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
-<meta property="og:description" content="ai-industry-saas 版本日志：v2.8.0 一键安装、运行时功能开关、通知渠道与自动化运营、控制面恢复自动化、LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。">
+<meta property="og:description" content="ai-industry-saas 版本日志：v2.9.0 计费订阅与配额、安全隔离与受控 impersonation、Console 任务中心/诊断、平台适配韧性、扩展可观测性与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营、恢复自动化与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/releases.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
-<meta name="twitter:description" content="ai-industry-saas 版本日志：v2.8.0 一键安装、运行时功能开关、通知渠道与自动化运营、控制面恢复自动化、LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。">
+<meta name="twitter:description" content="ai-industry-saas 版本日志：v2.9.0 计费订阅与配额、安全隔离与受控 impersonation、Console 任务中心/诊断、平台适配韧性、扩展可观测性与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营、恢复自动化与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "版本日志 · ai-industry-saas — 从方案到可运行服务",
-  "description": "ai-industry-saas 版本日志：v2.8.0 一键安装、运行时功能开关、通知渠道与自动化运营、控制面恢复自动化、LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。",
+  "description": "ai-industry-saas 版本日志：v2.9.0 计费订阅与配额、安全隔离与受控 impersonation、Console 任务中心/诊断、平台适配韧性、扩展可观测性与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营、恢复自动化与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。",
   "url": "https://package.erik.xyz/ai-industry-saas/releases.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -78,19 +78,25 @@
   <div class="container">
     <p class="eyebrow">版本日志</p>
     <h1>从方案与设计，到可运行的服务实现</h1>
-    <p class="lead">记录项目从方案到可运行服务的版本演进。当前最新版本 v2.8.0（2026-12-27）：一键安装脚本 install.sh（本地/Docker）、运行时功能开关管理、通知渠道健康/失败重放与自动化规则管理、控制面 DB 恢复自动化、LLM token/成本指标与月度预算保护。</p>
+    <p class="lead">记录项目从方案到可运行服务的版本演进。当前最新版本 v2.9.0（2026-12-27）：SaaS 计费订阅与配额（Alembic 0007、Console /console/billing）、受控 impersonation 与托管 token 撤销/表单 nonce（Alembic 0008）、平台适配配额/共享熔断/增量巡检游标、Console 告警任务中心与系统诊断、适配器/通知/备份/调度/错误指标与 25 面板 Grafana、PostgreSQL 16 连接池与真实集成验证。</p>
     <div class="release-meta">
-      <span class="badge badge--honey">最新 v2.8.0 · 一键安装 + 运行时开关 + 渠道自动化 + 恢复自动化 + LLM 成本治理</span>
-      <span class="badge badge--cyan">822 项测试通过</span>
-      <span class="badge">当前版本 v2.8.0</span>
+      <span class="badge badge--honey">最新 v2.9.0 · 计费配额 + 安全隔离 + Console 运营 + 平台韧性 + PostgreSQL 16</span>
+      <span class="badge badge--cyan">869 项测试覆盖（本地 862 passed + 7 skipped）</span>
+      <span class="badge">当前版本 v2.9.0</span>
     </div>
-    <span class="section-cameo"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒值守形态" width="48" height="48" loading="lazy"><span>垒垒：底座、7 个行业包、三平台适配与一键安装都已就位。</span></span>
+    <span class="section-cameo"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒值守形态" width="48" height="48" loading="lazy"><span>垒垒：计费、安全、Console 运营、平台韧性与 PostgreSQL 16 验证都已就位。</span></span>
   </div>
 </section>
 <div class="container">
   <div class="release-list">
     <article class="release-item reveal">
-      <div class="release-head"><span class="ver">v2.8.0</span><span class="date">2026-12-27</span><span class="latest">最新</span></div>
+      <div class="release-head"><span class="ver">v2.9.0</span><span class="date">2026-12-27</span><span class="latest">最新</span></div>
+      <h2 class="rel-title">计费订阅与配额 + 安全隔离与受控运维 + Console 任务中心/诊断 + 平台韧性 + PostgreSQL 16</h2>
+      <p class="rel-summary">新增 SaaS 计费订阅与配额底座（Alembic 0007 套餐/订阅/用量表、默认套餐、幂等用量计量、配额检查 QUOTA_EXCEEDED 429、JSON/CSV 账单导出、Console /console/billing）；受控 impersonation（TTL/原因/审计/撤销/停止）与托管表单 token jti 撤销/表单 nonce 防重放、跨租户拒绝审计（Alembic 0008）；平台适配按租户/平台配额限流、共享熔断、增量巡检游标与分页上限；Console /console/tasks 告警/任务中心、/console/diagnostics 系统诊断、基础中英 i18n 与移动端适配；适配器/通知/备份/调度/错误指标、结构化脱敏错误日志与 25 面板 Grafana；PostgreSQL 16 连接池参数与真实集成验证；869 项测试（本地 862 passed + 7 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.8.0</span><span class="date">2026-12-27</span></div>
       <h2 class="rel-title">一键安装 + 运行时开关 + 渠道/自动化运营 + 恢复自动化 + LLM 成本治理</h2>
       <p class="rel-summary">新增一键安装脚本 install.sh（本地 SQLite/venv 与 --docker PostgreSQL 16 + Redis 模式，自动生成安全 .env、校验迁移并启动）；运行时功能开关（Alembic 0006 erik_runtime_feature_switch、API /admin/api/v1/feature-switches、Console /console/switches、审计，无需重启生效）；Console 通知渠道健康/失败重放与自动化规则管理页面及 API；控制面 db backups 与 db restore 安全恢复（确认/覆盖保护、SQLite 原子恢复、PostgreSQL pg_restore + PGPASSWORD）；LLM token/成本/月度指标与月度预算保护（LLM_BUDGET_EXCEEDED）及 Grafana 面板；数据备份/恢复与监控资产更新。</p>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
@@ -188,7 +194,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.8.0（持久调度任务队列 0005 + Console 账号/用户页面 + 审计导出/PII 脱敏/合规报告 + traceparent/Prometheus/Grafana + K8s 安全清单/迁移守卫/CI 安全扫描/SBOM/发布流水线 + 生产配置 fail-fast/网关熔断/自动备份 + 凭据运行时 + 托管消息审批 + 业务关停开关 + 企微模板向导 + 22 个国内外主流大模型与 Console 配置）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.9.0（计费订阅与配额 0007 + 受控 impersonation/托管 token 安全 0008 + Console 任务中心/诊断/计费 + 平台配额/共享熔断/增量巡检游标 + 扩展可观测性指标与 25 面板 Grafana + PostgreSQL 16 连接池/集成验证 + 运行时开关 + 一键安装 + 22 个国内外主流大模型与 Console 配置）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -219,7 +225,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.8.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.9.0 · 实现阶段</span>
       <span>商业授权联系：<a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Features · ai-industry-saas — Feature map, W1-W14, pack engine and platform adaptation</title>
-<meta name="description" content="ai-industry-saas features: 14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, industry onboarding INIT1-INIT9, controlled switch SW1-SW10, forms/notifications/approvals/tool gateway S1-S10, Agents/dashboards/security and three-platform adapters, scheduler queue, runtime switches and one-click installer.">
+<meta name="description" content="ai-industry-saas features: 14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, industry onboarding INIT1-INIT9, controlled switch SW1-SW10, forms/notifications/approvals/tool gateway S1-S10, Agents/dashboards/security and three-platform adapters, scheduler queue, runtime switches, one-click installer, billing quotas, security isolation, Console ops and PostgreSQL 16 integration.">
 <meta name="keywords" content="ai-industry-saas features, universal base, pack engine, IP1-IP12, INIT1-INIT9, SW1-SW10, S1-S10, tool gateway, Agent runtime, ">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:title" content="Features · ai-industry-saas — Feature map, W1-W14, pack engine and platform adaptation">
-<meta property="og:description" content="ai-industry-saas features: 14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, industry onboarding INIT1-INIT9, controlled switch SW1-SW10, forms/notifications/approvals/tool gateway S1-S10, Agents/dashboards/security and three-platform adapters, scheduler queue, runtime switches and one-click installer.">
+<meta property="og:description" content="ai-industry-saas features: 14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, industry onboarding INIT1-INIT9, controlled switch SW1-SW10, forms/notifications/approvals/tool gateway S1-S10, Agents/dashboards/security and three-platform adapters, scheduler queue, runtime switches, one-click installer, billing quotas, security isolation, Console ops and PostgreSQL 16 integration.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/features.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Features · ai-industry-saas — Feature map, W1-W14, pack engine and platform adaptation">
-<meta name="twitter:description" content="ai-industry-saas features: 14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, industry onboarding INIT1-INIT9, controlled switch SW1-SW10, forms/notifications/approvals/tool gateway S1-S10, Agents/dashboards/security and three-platform adapters, scheduler queue, runtime switches and one-click installer.">
+<meta name="twitter:description" content="ai-industry-saas features: 14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, industry onboarding INIT1-INIT9, controlled switch SW1-SW10, forms/notifications/approvals/tool gateway S1-S10, Agents/dashboards/security and three-platform adapters, scheduler queue, runtime switches, one-click installer, billing quotas, security isolation, Console ops and PostgreSQL 16 integration.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Features · ai-industry-saas — Feature map, W1-W14, pack engine and platform adaptation",
-  "description": "ai-industry-saas features: 14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, industry onboarding INIT1-INIT9, controlled switch SW1-SW10, forms/notifications/approvals/tool gateway S1-S10, Agents/dashboards/security and three-platform adapters, scheduler queue, runtime switches and one-click installer.",
+  "description": "ai-industry-saas features: 14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, industry onboarding INIT1-INIT9, controlled switch SW1-SW10, forms/notifications/approvals/tool gateway S1-S10, Agents/dashboards/security and three-platform adapters, scheduler queue, runtime switches, one-click installer, billing quotas, security isolation, Console ops and PostgreSQL 16 integration.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/features.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -78,7 +78,7 @@
   <div class="container">
     <p class="eyebrow">FEATURES</p>
     <h1>From base to packs,<br>from capabilities to delivery</h1>
-    <p class="lead">14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, 9 onboarding steps INIT1-INIT9, 10 controlled switch steps SW1-SW10, 10 tool gateway items S1-S10, plus 7-pack configuration capabilities. Current implementation v2.8.0: 7 industry packs, three-platform adapters, runtime feature switches, scheduler task queue, observability and one-click installation.</p>
+    <p class="lead">14 universal base modules W1-W14, 12 pack mechanisms IP1-IP12, 9 onboarding steps INIT1-INIT9, 10 controlled switch steps SW1-SW10, 10 tool gateway items S1-S10, plus 7-pack configuration capabilities. Current implementation v2.9.0: 7 industry packs, three-platform adapters, runtime feature switches, billing/subscriptions/quotas, security isolation and controlled operations, Console task center/diagnostics, scheduler task queue, observability and one-click installation.</p>
     <div class="doc-actions">
       <a class="btn" href="releases.html">View releases</a>
       <a class="btn btn--ghost" href="intro.html">Introduction</a>
@@ -86,7 +86,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-switch.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · Switching form</b><p>Same-pack upgrade uses IP7 (preview → snapshot → migrate → verify → rollback); cross-pack switch uses SW1-SW10 (request → impact report → approval → freeze → snapshot/export → read-only archive → install new pack → data mapping → verify/activate → audit & cleanup). Every step is idempotent and retryable; failures restore from the rollback point; v2.8.0 implements override layer B20 (including real platform field/table label updates), same-pack upgrade IP7 (field metadata update and resource rollback resurrection), controlled switch SW1-SW10, archive cleanup, initial import, backup restore, real notification channels and the security baseline, with 822 tests passing.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-switch.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · Switching form</b><p>Same-pack upgrade uses IP7 (preview → snapshot → migrate → verify → rollback); cross-pack switch uses SW1-SW10 (request → impact report → approval → freeze → snapshot/export → read-only archive → install new pack → data mapping → verify/activate → audit & cleanup). Every step is idempotent and retryable; failures restore from the rollback point; v2.9.0 implements override layer B20 (including real platform field/table label updates), same-pack upgrade IP7 (field metadata update and resource rollback resurrection), controlled switch SW1-SW10, archive cleanup, initial import, backup restore, real notification channels and the security baseline, plus billing/subscriptions/quotas, controlled impersonation and hosted token revocation, Console task center/diagnostics, expanded observability and PostgreSQL 16 integration, with 869 tests (local 862 passed + 7 skipped; real PostgreSQL 16 integration 8 passed + 1 skipped Redis).</p></div></aside>
 <article class="doc">
 
 <h2 id="map">1. Feature map</h2>
@@ -180,6 +180,14 @@
   <li><strong>LLM cost governance</strong>: <code>/metrics</code> adds LLM request/token/cost/monthly/budget metrics; <code>LLM_MONTHLY_TOKEN_BUDGET</code>/<code>LLM_MONTHLY_COST_BUDGET_USD</code> budget guard (<code>LLM_BUDGET_EXCEEDED</code>) and Grafana panels; process-local memory counters reset on restart and are not shared across replicas.</li>
   <li><strong>One-click installer</strong>: <code>install.sh</code> supports local (uv/Python 3.12 + SQLite) and <code>--docker</code> (PostgreSQL 16 + Redis) one-click installation, generating secure <code>.env</code>, validating migrations and starting the service; full tutorial in README and installation page.</li>
 </ul>
+<h2 id="v290">5.8 Billing quotas, security isolation, Console ops and PostgreSQL (v2.9.0)</h2>
+<ul>
+  <li><strong>SaaS billing and quotas</strong>: Alembic 0007 adds <code>erik_billing_plan</code>, <code>erik_tenant_subscription</code> and <code>erik_usage_event</code>; default trial/starter/pro/enterprise plans, Console <code>/console/billing</code> and <code>/admin/api/v1/billing/*</code> provide plan/subscription management, idempotent usage metering, monthly aggregation, <code>QUOTA_EXCEEDED</code> 429 quota checks (wired into initial import writes), JSON/CSV billing export (SHA-256) and audit.</li>
+  <li><strong>Multi-tenant security and controlled operations</strong>: Alembic 0008 adds <code>erik_impersonation_grant</code>, <code>erik_hosted_token_revocation</code> and <code>erik_hosted_form_nonce</code>; admin-controlled impersonation (TTL ≤3600s, reason required, no platform-admin impersonation, immediate revoke/stop, full audit); hosted form token <code>jti</code> revocation and form nonce replay protection; cross-tenant denials audited as <code>tenant.access_denied</code> with Admin/hosted message/approval/form/Console IDOR regression matrix.</li>
+  <li><strong>Platform resilience</strong>: per-platform/tenant token-bucket and global window quotas (<code>PLATFORM_RATE_LIMITED</code> 429 + Retry-After, <code>PLATFORM_QUOTA_OVERRIDES</code> JSON overrides); shared circuit breaker state with Redis/memory fallback; <code>JobRunState</code> incremental drift/reconcile cursor; page size/count caps (<code>PLATFORM_PAGE_LIMIT_REACHED</code>) with opt-in records.</li>
+  <li><strong>Console operations</strong>: <code>/console/tasks</code> alert/task center (filters/pagination, failed/dead/alert summary, single/batch retry max 50, audit); <code>/console/diagnostics</code> and <code>/admin/api/v1/ops/diagnostics</code>; basic Console zh/en i18n (<code>?lang=en</code>) and mobile layout; failed outbox checkbox replay.</li>
+  <li><strong>Observability and PostgreSQL 16</strong>: adapter latency/errors/rate-limit/circuit, notification sent/replay/inflight/failed, backup, scheduler queue/dead/lag and error counters; structured redacted error logs; alert rules and 25-panel Grafana; PostgreSQL pool settings <code>DB_POOL_*</code> and real PostgreSQL 16 integration tests (Alembic upgrade/downgrade, concurrent locks/leases, JSON/timezone, retention SQL, QueuePool); migration head <code>0008</code>.</li>
+</ul>
 <h2 id="platforms">6. Platform adaptation capabilities and fallbacks</h2>
 <p>Current implementation: the DingTalk reference adapter plus the Feishu and WeCom adapters all implement the S9 contract (including <code>update_field</code>/<code>update_table</code>); both in-memory and HTTP gateways implement <code>inspect_assets</code> and pass the same contract suite and offline real-pack E2E; platform errors surface as <code>ADAPTER_INSPECTION_FAILED</code>; Feishu <code>X-Lark-Signature</code>+AES and WeCom <code>msg_signature</code>+AES-CBC callbacks are implemented; real open-platform endpoints and capabilities are verified against the platform sandbox after configuring credentials.</p>
 <p>One manifest generates isomorphic resources on all three platforms; every difference is contained in adapter layer S9. The capability matrix records native / workaround / service-fallback plus verification date for each capability. Write-path consistency: if a platform form cannot enforce state-machine, numeric or attachment validation, that role's entry moves to a hosted form/card callback and platform write permissions are tightened. Each pack trigger point allows only one owner (native platform or service Scheduler).</p>
@@ -204,7 +212,7 @@
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.8.0 (universal base + 7 industry packs + three-platform adapters + scheduler queue + runtime switches + one-click installer).</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.9.0 (universal base + 7 industry packs + three-platform adapters + billing/subscriptions/quotas + tenant security isolation + Console task center/diagnostics + one-click installer).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -235,7 +243,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.8.0 · implementation stage</span>
+      <span>© <span data-year>2026</span> erik · v2.9.0 · implementation stage</span>
       <span>Commercial licensing: <a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Releases · ai-industry-saas — From blueprint to a runnable service</title>
-<meta name="description" content="ai-industry-saas release log: v2.8.0 one-click installer, runtime feature switches, channel/automation operations, control-plane restore automation and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export, observability and release assets; v2.6.x production baseline and features.">
-<meta name="keywords" content="ai-industry-saas releases, changelog, v2.8.0, v2.7.0, v2.6.3, v2.6.2, v2.6.1, v2.6.0, v2.5.0, v2.4.0, v2.3.0, LLM providers, DeepSeek, Qwen, Zhipu, Kimi, Doubao, Console, INIT7, backup restore, industry packs, Feishu, WeCom">
+<meta name="description" content="ai-industry-saas release log: v2.9.0 billing/subscriptions/quotas, security isolation and controlled impersonation, Console task center/diagnostics, platform adapter resilience, expanded observability and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations, restore automation and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export, observability and release assets; v2.6.x production baseline and features.">
+<meta name="keywords" content="ai-industry-saas releases, changelog, v2.9.0, v2.8.0, v2.7.0, v2.6.3, v2.6.2, v2.6.1, v2.6.0, v2.5.0, v2.4.0, v2.3.0, billing, quotas, security, impersonation, Console, PostgreSQL 16, LLM providers, DeepSeek, Qwen, Zhipu, Kimi, Doubao, INIT7, backup restore, industry packs, Feishu, WeCom">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:title" content="Releases · ai-industry-saas — From blueprint to a runnable service">
-<meta property="og:description" content="ai-industry-saas release log: v2.8.0 one-click installer, runtime feature switches, channel/automation operations, control-plane restore automation and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export, observability and release assets; v2.6.x production baseline and features.">
+<meta property="og:description" content="ai-industry-saas release log: v2.9.0 billing/subscriptions/quotas, security isolation and controlled impersonation, Console task center/diagnostics, platform adapter resilience, expanded observability and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations, restore automation and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export, observability and release assets; v2.6.x production baseline and features.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/releases.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Releases · ai-industry-saas — From blueprint to a runnable service">
-<meta name="twitter:description" content="ai-industry-saas release log: v2.8.0 one-click installer, runtime feature switches, channel/automation operations, control-plane restore automation and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export, observability and release assets; v2.6.x production baseline and features.">
+<meta name="twitter:description" content="ai-industry-saas release log: v2.9.0 billing/subscriptions/quotas, security isolation and controlled impersonation, Console task center/diagnostics, platform adapter resilience, expanded observability and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations, restore automation and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export, observability and release assets; v2.6.x production baseline and features.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Releases · ai-industry-saas — From blueprint to a runnable service",
-  "description": "ai-industry-saas release log: v2.8.0 one-click installer, runtime feature switches, channel/automation operations, control-plane restore automation and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export, observability and release assets; v2.6.x production baseline and features.",
+  "description": "ai-industry-saas release log: v2.9.0 billing/subscriptions/quotas, security isolation and controlled impersonation, Console task center/diagnostics, platform adapter resilience, expanded observability and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations, restore automation and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export, observability and release assets; v2.6.x production baseline and features.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/releases.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -78,19 +78,25 @@
   <div class="container">
     <p class="eyebrow">RELEASES</p>
     <h1>From blueprint to a runnable service</h1>
-    <p class="lead">Tracks the project from blueprint to runnable service. Latest release v2.8.0 (2026-12-27): one-click installer install.sh (local/Docker), runtime feature switch management, notification channel health/replay and automation rule management, control-plane DB restore automation, LLM token/cost metrics and monthly budget guard.</p>
+    <p class="lead">Tracks the project from blueprint to runnable service. Latest release v2.9.0 (2026-12-27): SaaS billing/subscriptions/quotas (Alembic 0007, Console /console/billing), controlled impersonation and hosted token revocation/form nonces (Alembic 0008), platform quotas/shared circuit breaker/incremental inspection cursor, Console alert/task center and diagnostics, adapter/notification/backup/scheduler/error metrics with 25-panel Grafana, and PostgreSQL 16 pooling/integration validation.</p>
     <div class="release-meta">
-      <span class="badge badge--honey">Latest v2.8.0 · one-click install + runtime switches + channel automation + restore automation + LLM cost governance</span>
-      <span class="badge badge--cyan">822 tests passing</span>
-      <span class="badge">Current release v2.8.0</span>
+      <span class="badge badge--honey">Latest v2.9.0 · billing quotas + security isolation + Console ops + platform resilience + PostgreSQL 16</span>
+      <span class="badge badge--cyan">869 tests (local 862 passed + 7 skipped)</span>
+      <span class="badge">Current release v2.9.0</span>
     </div>
-    <span class="section-cameo"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei on-duty form" width="48" height="48" loading="lazy"><span>Leilei: base, 7 industry packs, three-platform adapters and one-click installation are ready.</span></span>
+    <span class="section-cameo"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei on-duty form" width="48" height="48" loading="lazy"><span>Leilei: billing, security, Console operations, platform resilience and PostgreSQL 16 validation are ready.</span></span>
   </div>
 </section>
 <div class="container">
   <div class="release-list">
     <article class="release-item reveal">
-      <div class="release-head"><span class="ver">v2.8.0</span><span class="date">2026-12-27</span><span class="latest">Latest</span></div>
+      <div class="release-head"><span class="ver">v2.9.0</span><span class="date">2026-12-27</span><span class="latest">Latest</span></div>
+      <h2 class="rel-title">Billing quotas + security isolation + Console task center/diagnostics + platform resilience + PostgreSQL 16</h2>
+      <p class="rel-summary">New SaaS billing/subscriptions/quotas foundation (Alembic 0007 plans/subscriptions/usage tables, default plans, idempotent usage metering, QUOTA_EXCEEDED 429 quota checks, JSON/CSV billing export, Console /console/billing); controlled impersonation (TTL/reason/audit/revoke/stop), hosted form token jti revocation and form nonce replay protection, cross-tenant denial audit (Alembic 0008); per-tenant/platform platform quotas, shared circuit breaker, incremental inspection cursor and pagination caps; Console /console/tasks alert/task center, /console/diagnostics, basic zh/en i18n and mobile layout; adapter/notification/backup/scheduler/error metrics, redacted structured error logs and 25-panel Grafana; PostgreSQL 16 pool settings and real integration validation; 869 tests (local 862 passed + 7 skipped; real PostgreSQL 16 integration 8 passed + 1 skipped Redis).</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.8.0</span><span class="date">2026-12-27</span></div>
       <h2 class="rel-title">One-click installer + runtime switches + channel/automation operations + restore automation + LLM cost governance</h2>
       <p class="rel-summary">New one-click installer install.sh (local SQLite/venv and --docker PostgreSQL 16 + Redis modes; generates secure .env, checks migrations and starts); runtime feature switches (Alembic 0006 erik_runtime_feature_switch, API /admin/api/v1/feature-switches, Console /console/switches, audit, effective without restart); Console notification channel health/failed replay and automation rule pages + APIs; control-plane db backups and safe db restore (confirmation/overwrite protection, SQLite atomic restore, PostgreSQL pg_restore + PGPASSWORD); LLM token/cost/monthly metrics and monthly budget guard (LLM_BUDGET_EXCEEDED) with Grafana panels.</p>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
@@ -188,7 +194,7 @@
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.8.0 (persistent scheduler task queue 0005 + Console account/user pages + audit export/PII masking/compliance report + traceparent/Prometheus/Grafana + hardened K8s manifests/migration guard/CI security scans/SBOM/release pipeline + production config fail-fast/gateway circuit breakers/scheduled backup + credentials runtime + hosted messages/approvals + business kill switches + WeCom template wizard + 22 LLM providers + Console LLM config).</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.9.0 (billing subscriptions/quotas 0007 + controlled impersonation/hosted token security 0008 + Console task center/diagnostics/billing + platform quotas/shared circuit breaker/incremental inspection cursor + expanded observability metrics and 25-panel Grafana + PostgreSQL 16 pooling/integration validation + runtime switches + one-click installer + 22 LLM providers + Console LLM config).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -219,7 +225,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.8.0 · implementation stage</span>
+      <span>© <span data-year>2026</span> erik · v2.9.0 · implementation stage</span>
       <span>Commercial licensing: <a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>

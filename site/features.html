@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>功能 · ai-industry-saas — 功能地图、W1-W14、行业包引擎与平台适配</title>
-<meta name="description" content="ai-industry-saas 功能：14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、选行业初始化 INIT1-INIT9、受控切换 SW1-SW10、流程表单/通知/审批/工具网关 S1-S10、Agent/看板/安全与三平台适配、调度队列、运行时开关与一键安装。">
+<meta name="description" content="ai-industry-saas 功能：14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、选行业初始化 INIT1-INIT9、受控切换 SW1-SW10、流程表单/通知/审批/工具网关 S1-S10、Agent/看板/安全与三平台适配、调度队列、运行时开关、一键安装、计费配额、安全隔离、Console 运营与 PostgreSQL 16 集成。">
 <meta name="keywords" content="ai-industry-saas 功能迭代, 通用底座, 行业包引擎, IP1-IP12, INIT1-INIT9, SW1-SW10, S1-S10, 工具网关, Agent 运行时, ">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="功能 · ai-industry-saas — 功能地图、W1-W14、行业包引擎与平台适配">
-<meta property="og:description" content="ai-industry-saas 功能：14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、选行业初始化 INIT1-INIT9、受控切换 SW1-SW10、流程表单/通知/审批/工具网关 S1-S10、Agent/看板/安全与三平台适配、调度队列、运行时开关与一键安装。">
+<meta property="og:description" content="ai-industry-saas 功能：14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、选行业初始化 INIT1-INIT9、受控切换 SW1-SW10、流程表单/通知/审批/工具网关 S1-S10、Agent/看板/安全与三平台适配、调度队列、运行时开关、一键安装、计费配额、安全隔离、Console 运营与 PostgreSQL 16 集成。">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/features.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="功能 · ai-industry-saas — 功能地图、W1-W14、行业包引擎与平台适配">
-<meta name="twitter:description" content="ai-industry-saas 功能：14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、选行业初始化 INIT1-INIT9、受控切换 SW1-SW10、流程表单/通知/审批/工具网关 S1-S10、Agent/看板/安全与三平台适配、调度队列、运行时开关与一键安装。">
+<meta name="twitter:description" content="ai-industry-saas 功能：14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、选行业初始化 INIT1-INIT9、受控切换 SW1-SW10、流程表单/通知/审批/工具网关 S1-S10、Agent/看板/安全与三平台适配、调度队列、运行时开关、一键安装、计费配额、安全隔离、Console 运营与 PostgreSQL 16 集成。">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "功能 · ai-industry-saas — 功能地图、W1-W14、行业包引擎与平台适配",
-  "description": "ai-industry-saas 功能：14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、选行业初始化 INIT1-INIT9、受控切换 SW1-SW10、流程表单/通知/审批/工具网关 S1-S10、Agent/看板/安全与三平台适配、调度队列、运行时开关与一键安装。",
+  "description": "ai-industry-saas 功能：14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、选行业初始化 INIT1-INIT9、受控切换 SW1-SW10、流程表单/通知/审批/工具网关 S1-S10、Agent/看板/安全与三平台适配、调度队列、运行时开关、一键安装、计费配额、安全隔离、Console 运营与 PostgreSQL 16 集成。",
   "url": "https://package.erik.xyz/ai-industry-saas/features.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -78,7 +78,7 @@
   <div class="container">
     <p class="eyebrow">功能迭代</p>
     <h1>从底座到行业包，<br>从能力到落地</h1>
-    <p class="lead">14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、9 步选行业初始化 INIT1-INIT9、10 步受控切换 SW1-SW10、10 项工具网关 S1-S10，以及 7 个行业包配置规模。当前实现 v2.8.0：7 个行业包、三平台适配器、运行时功能开关、调度任务队列、可观测性与一键安装。</p>
+    <p class="lead">14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、9 步选行业初始化 INIT1-INIT9、10 步受控切换 SW1-SW10、10 项工具网关 S1-S10，以及 7 个行业包配置规模。当前实现 v2.9.0：7 个行业包、三平台适配器、运行时功能开关、计费订阅与配额、安全隔离与受控运维、Console 任务中心/诊断、调度任务队列、可观测性与一键安装。</p>
     <div class="doc-actions">
       <a class="btn" href="releases.html">看版本日志</a>
       <a class="btn btn--ghost" href="intro.html">看项目介绍</a>
@@ -86,7 +86,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-switch.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 切换形态</b><p>同包升级走 IP7（预览 → 快照 → 迁移 → 校验 → 回滚），跨包切换走 SW1-SW10（申请 → 影响报告 → 审批 → 冻结 → 快照/导出 → 归档只读 → 安装新包 → 数据映射 → 校验激活 → 审计与清理）；每一步都幂等可重试，失败按回滚点恢复；v2.8.0 已实现覆盖层 B20（含平台字段/表标签真实更新）、同包升级 IP7（含字段元数据更新与资源回滚复活）、受控切换 SW1-SW10、归档清理、初始导入、备份恢复、真实通知通道与安全基线，共 822 项测试通过。</p></div></aside>
+<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-switch.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 切换形态</b><p>同包升级走 IP7（预览 → 快照 → 迁移 → 校验 → 回滚），跨包切换走 SW1-SW10（申请 → 影响报告 → 审批 → 冻结 → 快照/导出 → 归档只读 → 安装新包 → 数据映射 → 校验激活 → 审计与清理）；每一步都幂等可重试，失败按回滚点恢复；v2.9.0 已实现覆盖层 B20（含平台字段/表标签真实更新）、同包升级 IP7（含字段元数据更新与资源回滚复活）、受控切换 SW1-SW10、归档清理、初始导入、备份恢复、真实通知通道与安全基线，并新增计费订阅与配额、受控 impersonation 与托管 token 撤销、Console 任务中心/诊断、扩展可观测性与 PostgreSQL 16 集成；共 869 项测试覆盖（本地 862 passed + 7 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）。</p></div></aside>
 <article class="doc">
 
 <h2 id="map">1. 功能地图</h2>
@@ -180,6 +180,14 @@
   <li><strong>LLM 成本治理</strong>：<code>/metrics</code> 新增 LLM 请求/token/成本/月度/预算指标；<code>LLM_MONTHLY_TOKEN_BUDGET</code>/<code>LLM_MONTHLY_COST_BUDGET_USD</code> 预算保护（<code>LLM_BUDGET_EXCEEDED</code>）与 Grafana 面板；当前为进程级内存统计，重启归零/多副本不共享。</li>
   <li><strong>一键安装</strong>：<code>install.sh</code> 支持本地（uv/Python 3.12 + SQLite）与 <code>--docker</code>（PostgreSQL 16 + Redis）一键安装，自动生成安全 <code>.env</code>、校验迁移并启动；README 与安装文档提供完整教程。</li>
 </ul>
+<h2 id="v290">5.8 计费配额、安全隔离、Console 运营与 PostgreSQL（v2.9.0）</h2>
+<ul>
+  <li><strong>SaaS 计费与配额</strong>：Alembic 0007 新增 <code>erik_billing_plan</code>、<code>erik_tenant_subscription</code>、<code>erik_usage_event</code>；默认套餐 trial/starter/pro/enterprise，Console <code>/console/billing</code> 与 <code>/admin/api/v1/billing/*</code> 提供套餐/订阅、幂等用量计量、月度聚合、<code>QUOTA_EXCEEDED</code> 429 配额检查（已接入初始导入写路径）、JSON/CSV 账单导出（SHA-256）与审计。</li>
+  <li><strong>多租户安全与受控运维</strong>：Alembic 0008 新增 <code>erik_impersonation_grant</code>、<code>erik_hosted_token_revocation</code>、<code>erik_hosted_form_nonce</code>；平台管理员受控 impersonation（TTL ≤3600s、原因必填、禁止模拟平台管理员、撤销/停止立即生效、全程审计）；托管表单 token <code>jti</code> 撤销与表单 nonce 重放防护；跨租户拒绝写 <code>tenant.access_denied</code> 审计并覆盖 Admin/托管消息/审批/表单/Console 越权回归矩阵。</li>
+  <li><strong>平台适配韧性</strong>：按平台/租户令牌桶与全局窗口配额（<code>PLATFORM_RATE_LIMITED</code> 429 + Retry-After，<code>PLATFORM_QUOTA_OVERRIDES</code> JSON 覆盖）；跨实例共享熔断状态（Redis/内存回退）；<code>JobRunState</code> 增量巡检/对账游标；分页/页数上限（<code>PLATFORM_PAGE_LIMIT_REACHED</code>），records 保持按需拉取。</li>
+  <li><strong>Console 运营体验</strong>：<code>/console/tasks</code> 告警/任务中心（筛选/分页、失败/死信/告警摘要、单条/批量重试上限 50、审计）；<code>/console/diagnostics</code> 系统诊断与 <code>/admin/api/v1/ops/diagnostics</code>；Console 基础中英 i18n（<code>?lang=en</code>）与移动端响应式；通知失败 outbox 勾选重放。</li>
+  <li><strong>可观测性与 PostgreSQL 16</strong>：适配器耗时/错误/限流/熔断、通知送达/重放/积压、备份、调度队列/死信/延迟、错误计数与结构化脱敏错误日志；告警规则与 25 面板 Grafana；PostgreSQL 连接池参数 <code>DB_POOL_*</code> 与真实 PostgreSQL 16 集成测试（Alembic 升降级、并发锁/租约、JSON/时区、retention SQL、QueuePool）；migration head <code>0008</code>。</li>
+</ul>
 <h2 id="platforms">6. 平台适配能力与兜底</h2>
 <p>当前实现：钉钉参考适配器、飞书与企业微信适配器均实现 S9 契约（含 <code>update_field</code>/<code>update_table</code>），内存/HTTP 网关均实现 <code>inspect_assets</code> 巡检并通过同一契约测试套件与离线真实包 E2E；平台错误上报 <code>ADAPTER_INSPECTION_FAILED</code>；飞书 <code>X-Lark-Signature</code>+AES 与企微 <code>msg_signature</code>+AES-CBC 回调已实现；真实开放平台端点与能力需配置平台凭据后按沙箱核实。</p>
 <p>同一 manifest 在三平台生成同构资源，差异全部收口在平台适配层 S9；能力矩阵记录每项能力的「原生 / 变通 / 服务层兜底」与核实日期。写路径一致性要求：状态机/数值/附件强校验的写操作若平台表单无法拦截，则面向该角色的入口改为服务托管表单/卡片回调并在平台收紧写权限；同一行业包触发点只允许一个 owner（平台原生或服务 Scheduler）。</p>
@@ -204,7 +212,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.8.0（通用底座 + 7 个行业包 + 三平台适配 + 调度队列 + 运行时开关 + 一键安装）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.9.0（通用底座 + 7 个行业包 + 三平台适配 + 计费订阅与配额 + 租户安全隔离 + Console 任务中心/诊断 + 一键安装）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -235,7 +243,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.8.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.9.0 · 实现阶段</span>
       <span>商业授权联系：<a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>

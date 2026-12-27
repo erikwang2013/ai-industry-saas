@@ -21,7 +21,7 @@
 <rect x="74" y="470" width="89" height="40" rx="20" fill="rgba(255,255,255,0.08)" stroke="#5B7AB5" stroke-width="1.5"/>
 <text x="118.5" y="496" font-size="15.5" font-weight="700" class="t" style="fill:#EAF1FF" text-anchor="middle">三平台同构</text>
 <rect x="374" y="470" width="190" height="40" rx="20" fill="rgba(255,255,255,0.08)" stroke="#5B7AB5" stroke-width="1.5"/>
-<text x="468.9" y="496" font-size="15.5" font-weight="700" class="t" style="fill:#EAF1FF" text-anchor="middle">v2.8.0 一键安装</text>
+<text x="468.9" y="496" font-size="15.5" font-weight="700" class="t" style="fill:#EAF1FF" text-anchor="middle">v2.9.0 计费与配额</text>
 <text x="74" y="586" font-size="17" font-weight="600" class="m" style="fill:#8FA6CE">github.com/erikwang2013/ai-industry-saas</text>
 <text x="1206" y="586" font-size="17" font-weight="600" class="m" style="fill:#8FA6CE" text-anchor="end">© erik.xyz</text>
 </svg>

@@ -101,6 +101,15 @@
 - **LLM 成本可观测性（P9-OBS-01/P9-AI-02）**：`app/llm_usage.py`、`/metrics` LLM token/cost/monthly/budget 指标、`LLM_MONTHLY_TOKEN_BUDGET`/`LLM_MONTHLY_COST_BUDGET_USD` 与 `LLM_BUDGET_EXCEEDED`、告警与 Grafana 面板；进程级内存限制已注明。
 - **一键安装与 CI 手动触发**：根目录 `install.sh` 支持本地（uv/Python 3.12 + SQLite）与 `--docker`（PostgreSQL 16 + Redis）一键安装，自动生成安全 `.env`、校验迁移并启动/等待 `/healthz`；`ci.yml`/`release.yml` 改为仅 `workflow_dispatch` 手动触发；全量 **820 passed, 2 skipped**（本地；CI PG/Redis 822 passed），覆盖率 **84.92%**。
 
+### 1.12 P9 生产化第三批：计费、安全、Console、平台韧性、可观测性与 PostgreSQL（v2.9.0）
+
+- **计费与配额（P9-BILL-01）**：Alembic 0007；套餐/订阅/幂等用量/月度聚合/配额检查 `QUOTA_EXCEEDED` 429/JSON·CSV 导出（SHA-256）/审计/Console `/console/billing`；未订阅存量租户 fail-open，配额 check-then-insert。
+- **多租户安全（P9-ARCH-01）**：Alembic 0008；受控 impersonation（TTL ≤3600s、原因必填、禁止平台管理员目标、撤销/停止立即生效、全程审计）、托管 token `jti` 撤销、表单 nonce 重放防护、`tenant.access_denied` 跨租户拒绝审计与多路径 IDOR 回归矩阵；DB 级 RLS 方案评估待后续。
+- **平台适配韧性（P9-ADP-02）**：按租户/平台配额与共享熔断、Redis/内存回退、`JobRunState` 增量巡检游标、分页/页数上限与 `PLATFORM_PAGE_LIMIT_REACHED`；records 保持按需。
+- **Console 运营（P9-CON-01）**：`/console/tasks` 告警/任务中心、`/console/diagnostics` 诊断、基础中英 i18n、移动端响应式、失败 outbox 勾选重放；旧页面正文英文翻译与告警确认/静默/升级流待后续。
+- **可观测性（P9-OBS-01）**：适配器/通知/备份/调度/错误指标、结构化脱敏错误日志、告警规则与 25 面板 Grafana；指标为进程内计数，OTel 导出与跨 worker 聚合待后续。
+- **PostgreSQL 16（P9-DATA-01）**：`DB_POOL_*` 连接池参数；真实 PostgreSQL 16 集成测试（Alembic 升降级、并发锁/租约、JSON/时区、retention SQL、QueuePool）；测试基线 **869 项**（本地 862 passed + 7 skipped；PostgreSQL 16 定向集成 8 passed + 1 skipped Redis），Alembic 链 `0001→0008`，`migration_guard`/隐藏标记/compileall 通过。
+
 ## 2. 看板与查询服务
 
 - 行业包 `dashboards.yaml` 定义（同自建版 DSL：widgets/type/query group_by/aggregates/filters/order/limit/drilldown）。
