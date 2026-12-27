@@ -31,11 +31,11 @@ def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[s
     )
 
 
-def test_alembic_single_head_is_0006():
+def test_alembic_single_head_is_0007():
     proc = _run_alembic("heads", database_url="sqlite:///:memory:")
     assert proc.returncode == 0, proc.stderr
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    assert lines == ["0006 (head)"], proc.stdout
+    assert lines == ["0007 (head)"], proc.stdout
 
 
 def test_sqlite_upgrade_head_creates_schema(tmp_path):
@@ -53,10 +53,15 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         con.close()
     assert EXPECTED_TABLES | {
         "alembic_version", "erik_scheduler_task", "erik_runtime_feature_switch",
+        "erik_billing_plan", "erik_tenant_subscription", "erik_usage_event",
     } <= tables
     assert "idx_archive_tenant_status" in indexes
     assert {"idx_scheduler_task_due", "idx_scheduler_task_tenant_type"} <= indexes
-    assert version == ("0006",)
+    assert {
+        "idx_billing_plan_status", "idx_subscription_status",
+        "idx_usage_event_tenant_month", "idx_usage_event_occurred",
+    } <= indexes
+    assert version == ("0007",)
 
 
 def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
@@ -88,9 +93,17 @@ def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
     assert "CREATE INDEX idx_scheduler_task_due ON erik_scheduler_task" in sql
     assert "CREATE TABLE erik_runtime_feature_switch" in sql
     assert "uq_runtime_feature_switch_key" in sql
+    assert "CREATE TABLE erik_billing_plan" in sql
+    assert "CREATE TABLE erik_tenant_subscription" in sql
+    assert "CREATE TABLE erik_usage_event" in sql
+    assert "uq_billing_plan_code" in sql
+    assert "uq_subscription_tenant" in sql
+    assert "uq_usage_event_idempotency" in sql
+    assert "CREATE INDEX idx_usage_event_tenant_month ON erik_usage_event" in sql
     assert "UPDATE alembic_version SET version_num='0004'" in sql
     assert "UPDATE alembic_version SET version_num='0005'" in sql
     assert "UPDATE alembic_version SET version_num='0006'" in sql
+    assert "UPDATE alembic_version SET version_num='0007'" in sql
     assert "BIGSERIAL" in sql
     lowered = sql.lower()
     assert "autoincrement" not in lowered

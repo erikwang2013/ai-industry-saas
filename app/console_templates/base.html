@@ -55,6 +55,7 @@
     {% if user.role in ['platform_admin', 'tenant_owner', 'tenant_admin'] %}
     <a href="/console/channels" class="{{ 'active' if active == 'channels' else '' }}">通知渠道</a>
     <a href="/console/automations" class="{{ 'active' if active == 'automations' else '' }}">自动化</a>
+    <a href="/console/billing" class="{{ 'active' if active == 'billing' else '' }}">计费</a>
     {% endif %}
     <a href="/console/operations" class="{{ 'active' if active == 'operations' else '' }}">操作记录</a>
     <a href="/console/audit" class="{{ 'active' if active == 'audit' else '' }}">审计</a>

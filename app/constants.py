@@ -35,4 +35,9 @@ PACK_DISPLAY_ORDER = ("TEXT", "CONS", "CHGR", "LIGHT", "FURN", "DSGN", "MOLD")
 API_VERSION = "v1"
 API_PREFIX = f"/api/{API_VERSION}"
 ADMIN_API_PREFIX = f"/admin/api/{API_VERSION}"
+
+# SaaS billing (P9-BILL-01)
+PLAN_STATUSES = ("active", "disabled")
+SUBSCRIPTION_STATUSES = ("trial", "active", "grace", "suspended", "terminated")
+BILLING_METRICS = ("api_requests", "platform_writes", "snapshot_bytes", "llm_tokens", "members")
 _erik_seal = "NBgHDgUeEB8DV18UXldFR0VBVxIFHhxXWlcfAwMHBE1YWBIFHhxZDw4N"

@@ -25,7 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import __version__ as app_version
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
-from app.v1.api import admin, auth, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, wecom_template as wecom_template_api
+from app.v1.api import admin, auth, billing as billing_api, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, wecom_template as wecom_template_api
 from app.v1.api.admin import serialize_pack
 from app.v1.api.auth import authenticate, clear_session_cookie, set_session_cookie
 from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
@@ -37,9 +37,11 @@ from app.v1.hosted_forms import HostedFormService
 from app.v1.console_lifecycle import register_console_lifecycle_routes
 from app.v1.console_import import register_console_import_routes
 from app.v1.console_admin import register_console_admin_routes
+from app.v1.console_billing import register_console_billing_routes
 from app.v1.console_ops import register_console_ops_routes
 from app.v1.console_wecom import register_console_wecom_routes
 from app.v1.llm_config import register_console_llm_routes
+from app.v1.billing import seed_default_plans
 from app.v1.runtime_switches import bind_runtime_switches
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
@@ -127,6 +129,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         init_db(engine)
         with session_factory() as db:
             seed_default_capabilities(db)
+            seed_default_plans(db)
             ensure_bootstrap_admin(db, settings)
         bind_runtime_switches(settings, session_factory)
         backup_task = None
@@ -390,6 +393,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.include_router(console_ops_api.router)
     app.include_router(llm_config_api.router)
     app.include_router(wecom_template_api.router)
+    app.include_router(billing_api.router)
     app.include_router(compliance_router)
     app.include_router(imports_router)
     app.include_router(forms_router)
@@ -621,6 +625,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     register_console_ops_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_llm_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_wecom_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+    register_console_billing_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
 
     # 载荷加密中间件最后注册 => 位于最外层：既能解密请求，也能把限流/鉴权错误响应统一加密。
     if settings.api_encryption_enabled:
