@@ -30,7 +30,7 @@ _DUMMY_HASH = "pbkdf2_sha256$260000$" + "00" * 16 + "$" + "00" * 32
 
 
 def serialize_user(user: ConsoleUser) -> dict:
-    return {
+    data = {
         "id": user.id,
         "tenant_id": user.tenant_id,
         "username": user.username,
@@ -40,6 +40,17 @@ def serialize_user(user: ConsoleUser) -> dict:
         "status": user.status,
         "last_login_at": user.last_login_at.isoformat() if isinstance(user.last_login_at, datetime) else None,
     }
+    meta = getattr(user, "_impersonation", None)
+    if isinstance(meta, dict):
+        data["impersonated"] = True
+        data["impersonation"] = {
+            "grant_id": meta.get("grant_id"),
+            "operator_id": meta.get("operator_id"),
+            "operator_username": meta.get("operator_username"),
+            "target_user_id": meta.get("target_user_id"),
+            "target_username": meta.get("target_username"),
+        }
+    return data
 
 
 def set_session_cookie(response: Response, settings: Settings, token: str) -> None:

@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}计费中心{% endblock %}
+{% block content %}
+<h1>计费中心</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel" style="border-color:#86efac;background:#f0fdf4;color:#166534;">{{ message }}</div>{% endif %}
+
+<div class="panel">
+  <form class="inline" method="get" action="/console/billing">
+    <label class="field">月份 <input type="month" name="month" value="{{ month }}"></label>
+    {% if can_select_tenant %}
+    <label class="field">租户
+      <select name="tenant_id">
+        <option value="">全部租户（平台汇总）</option>
+        {% for t in tenants %}
+        <option value="{{ t.id }}" {{ 'selected' if tenant_id == t.id else '' }}>{{ t.name }}（{{ t.tenant_code }}）</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <button class="primary" type="submit">查询</button>
+  </form>
+</div>
+
+{% if usage %}
+{% if usage.scope == 'tenant' %}
+<div class="cards">
+  <div class="card"><div class="label">租户 / 方案</div><div class="value" style="font-size:18px;">{{ usage.tenant_name }}<br><span class="muted">{{ usage.subscription.plan_code if usage.subscription else '未配置订阅' }} · {{ usage.subscription.status if usage.subscription else '-' }}</span></div></div>
+  <div class="card"><div class="label">月度估算成本（USD）</div><div class="value">{{ '%.6f'|format(usage.estimated_cost_usd) }}</div></div>
+  <div class="card"><div class="label">用量成本（USD）</div><div class="value">{{ '%.6f'|format(usage.usage_cost_usd) }}</div></div>
+  <div class="card"><div class="label">超额指标数</div><div class="value">{{ usage.metrics.values()|selectattr('over_quota')|list|length }}</div></div>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">订阅与导出 · {{ usage.month }}</h2>
+  <table>
+    <tbody>
+      <tr><th style="width:180px;">租户</th><td>{{ usage.tenant_name }}（{{ usage.tenant_code }}）</td></tr>
+      <tr><th>订阅方案</th><td>{% if usage.subscription %}<code>{{ usage.subscription.plan_code }}</code> · {{ usage.subscription.status }}{% else %}<span class="badge warn">未配置订阅</span>{% endif %}</td></tr>
+      <tr><th>计费周期</th><td>{{ usage.subscription.period_start if usage.subscription and usage.subscription.period_start else '-' }} ~ {{ usage.subscription.period_end if usage.subscription and usage.subscription.period_end else '-' }}</td></tr>
+      <tr><th>月费 / 估算成本</th><td>{{ '%.6f'|format(usage.monthly_price_usd) }} / {{ '%.6f'|format(usage.estimated_cost_usd) }} USD</td></tr>
+      <tr><th>导出</th><td>
+        <a href="/admin/api/v1/billing/export?format=json&month={{ usage.month }}&tenant_id={{ tenant_id }}">JSON</a> ·
+        <a href="/admin/api/v1/billing/export?format=csv&month={{ usage.month }}&tenant_id={{ tenant_id }}">CSV</a>
+        <span class="muted">（导出操作会写入审计日志）</span>
+      </td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">用量明细</h2>
+  <table>
+    <thead><tr><th>指标</th><th>单位</th><th>已用</th><th>配额</th><th>剩余</th><th>超额</th><th>成本（USD）</th><th>事件数</th></tr></thead>
+    <tbody>
+    {% for m in usage.metrics.values() %}
+      <tr>
+        <td><code>{{ m.metric }}</code></td>
+        <td>{{ m.unit }}</td>
+        <td>{{ m.used }}</td>
+        <td>{{ m.quota if m.quota is not none else '不限' }}</td>
+        <td>{{ m.remaining if m.remaining is not none else '不限' }}</td>
+        <td>{% if m.over_quota %}<span class="badge bad">{{ m.overage }}</span>{% else %}0{% endif %}</td>
+        <td>{{ '%.6f'|format(m.cost_usd) }}</td>
+        <td>{{ m.events }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="panel">
+  <h2 style="margin-top:0;">平台用量汇总 · {{ usage.month }}（{{ usage.tenant_count }} 个租户）</h2>
+  <p>导出：
+    <a href="/admin/api/v1/billing/export?format=json&month={{ usage.month }}">JSON</a> ·
+    <a href="/admin/api/v1/billing/export?format=csv&month={{ usage.month }}">CSV</a>
+    <span class="muted">（导出操作会写入审计日志）</span>
+  </p>
+  <table>
+    <thead><tr><th>租户</th><th>方案</th><th>订阅状态</th><th>用量成本（USD）</th><th>月费（USD）</th><th>估算成本（USD）</th><th>超额指标</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for t in usage.tenants %}
+      <tr>
+        <td>{{ t.tenant_name }}（{{ t.tenant_code }}）</td>
+        <td>{{ t.subscription.plan_code if t.subscription else '-' }}</td>
+        <td>{% if t.subscription %}<span class="badge {{ 'ok' if t.subscription.status == 'active' else 'warn' }}">{{ t.subscription.status }}</span>{% else %}<span class="badge warn">未配置</span>{% endif %}</td>
+        <td>{{ '%.6f'|format(t.usage_cost_usd) }}</td>
+        <td>{{ '%.6f'|format(t.monthly_price_usd) }}</td>
+        <td>{{ '%.6f'|format(t.estimated_cost_usd) }}</td>
+        <td>{{ t.metrics.values()|selectattr('over_quota')|list|length }}</td>
+        <td><a href="/console/billing?month={{ usage.month }}&tenant_id={{ t.tenant_id }}">查看 / 配置</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="empty">暂无租户</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endif %}
+
+{% if can_select_tenant and tenant_id %}
+{% set sub = usage.subscription if usage and usage.scope == 'tenant' else none %}
+<div class="panel">
+  <h2 style="margin-top:0;">订阅配置</h2>
+  <form class="inline" method="post" action="/console/billing/tenants/{{ tenant_id }}/subscription?month={{ month }}">
+    <label class="field">方案
+      <select name="plan_code" required>
+        {% for p in plans %}
+        <option value="{{ p.code }}" {{ 'selected' if (sub and sub.plan_code == p.code) or (not sub and p.code == 'trial') else '' }}>{{ p.name }}（{{ p.code }} · ${{ p.monthly_price_usd }}）{% if p.status == 'disabled' %}（已停用）{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">状态
+      <select name="status">
+        {% for s in subscription_statuses %}
+        <option value="{{ s }}" {{ 'selected' if (sub and sub.status == s) or (not sub and s == 'trial') else '' }}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">周期开始 <input name="period_start" value="{{ sub.period_start if sub and sub.period_start else '' }}" placeholder="YYYY-MM-DD"></label>
+    <label class="field">周期结束 <input name="period_end" value="{{ sub.period_end if sub and sub.period_end else '' }}" placeholder="YYYY-MM-DD"></label>
+    <label class="field">配额覆盖 JSON
+      <textarea name="quota_overrides" rows="2" style="min-width:260px;">{{ sub.quota_overrides|tojson if sub and sub.quota_overrides else '' }}</textarea>
+    </label>
+    <button class="primary" type="submit">{{ '更新订阅' if sub else '创建订阅' }}</button>
+  </form>
+  <p class="muted">周期留空表示使用默认周期或保持原值；配额覆盖示例：{"platform_writes": 5000, "llm_tokens": null}（null 表示不限）。</p>
+</div>
+{% endif %}
+
+{% if can_select_tenant and plans %}
+<div class="panel">
+  <h2 style="margin-top:0;">方案目录（{{ plans|length }}）</h2>
+  <table>
+    <thead><tr><th>编码</th><th>名称</th><th>月费（USD）</th><th>状态</th><th>配额</th></tr></thead>
+    <tbody>
+    {% for p in plans %}
+      <tr>
+        <td><code>{{ p.code }}</code></td>
+        <td>{{ p.name }}</td>
+        <td>{{ p.monthly_price_usd }}</td>
+        <td><span class="badge {{ 'ok' if p.status == 'active' else 'warn' }}">{{ p.status }}</span></td>
+        <td>{% for k, v in p.limits.items() %}<span class="badge">{{ k }}={{ v if v is not none else '不限' }}</span> {% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

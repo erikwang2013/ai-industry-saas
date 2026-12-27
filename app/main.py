@@ -23,9 +23,10 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__ as app_version
+from app import obs_metrics
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
-from app.v1.api import admin, auth, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, wecom_template as wecom_template_api
+from app.v1.api import admin, auth, billing as billing_api, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, security as security_api, wecom_template as wecom_template_api
 from app.v1.api.admin import serialize_pack
 from app.v1.api.auth import authenticate, clear_session_cookie, set_session_cookie
 from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
@@ -34,12 +35,19 @@ from app.config import Settings, get_settings
 from app.crypto import PayloadCryptoMiddleware
 from app.ratelimit import RateLimiter
 from app.v1.hosted_forms import HostedFormService
+from app.v1.impersonation import IMPERSONATION_COOKIE, resolve_impersonation
 from app.v1.console_lifecycle import register_console_lifecycle_routes
 from app.v1.console_import import register_console_import_routes
 from app.v1.console_admin import register_console_admin_routes
+from app.v1.console_billing import register_console_billing_routes
 from app.v1.console_ops import register_console_ops_routes
+from app.v1.console_tasks import register_console_tasks_routes
+from app.v1.console_diagnostics import register_console_diagnostics_routes
+from app.console_i18n import (lang_query, lang_switch_url, make_translator, normalize_lang,
+                              translate)
 from app.v1.console_wecom import register_console_wecom_routes
 from app.v1.llm_config import register_console_llm_routes
+from app.v1.billing import seed_default_plans
 from app.v1.runtime_switches import bind_runtime_switches
 from app.db import build_engine, init_db, make_session_factory
 from app.errors import AppError, ErrorCode
@@ -51,6 +59,27 @@ from app.security import ensure_bootstrap_admin, hash_token
 from app.v1 import tenants as tenant_service
 
 logger = logging.getLogger("ai-industry-saas")
+
+
+def _record_http_error(request: Request, error_type: str, status: int, *,
+                       unhandled: bool = False) -> None:
+    """Count and log a structured error without bodies, headers or exception text."""
+    request.state.error_recorded = True
+    obs_metrics.record_error(error_type, status, unhandled=unhandled)
+    rid = getattr(request.state, "request_id", None)
+    trace_id = getattr(request.state, "trace_id", None)
+    path = request.url.path
+    logger.log(
+        logging.ERROR if status >= 500 else logging.WARNING,
+        "http_error method=%s path=%s status=%s error_type=%s request_id=%s trace_id=%s",
+        request.method, path, status, error_type, rid, trace_id,
+        extra={
+            "event": "unhandled_error" if unhandled else "http_error",
+            "request_id": rid, "trace_id": trace_id, "method": request.method,
+            "path": path, "status": status, "error_type": str(error_type),
+        },
+    )
+
 
 TEMPLATES_DIR = Path(__file__).parent / "console_templates"
 ROLE_LABELS = {
@@ -119,7 +148,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     settings = settings or get_settings()
     settings.validate_production()
     configure_logging(settings.log_level, str(settings.log_format).lower() == "json")
-    engine = build_engine(settings.database_url)
+    engine = build_engine(settings.database_url, settings=settings)
     session_factory = make_session_factory(engine)
 
     @asynccontextmanager
@@ -127,6 +156,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         init_db(engine)
         with session_factory() as db:
             seed_default_capabilities(db)
+            seed_default_plans(db)
             ensure_bootstrap_admin(db, settings)
         bind_runtime_switches(settings, session_factory)
         backup_task = None
@@ -178,6 +208,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         ttl_jitter=settings.cache_ttl_jitter,
     )
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+    templates.env.globals["tr"] = translate
+    templates.env.globals["lang_switch_url"] = lang_switch_url
+    templates.env.globals["lang_query"] = lang_query
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
@@ -195,6 +228,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         ) and not _same_origin_request(request):
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
+            _record_http_error(request, ErrorCode.CSRF_FAILED, 403)
             headers = _with_security_headers(
                 {"X-Request-ID": rid, "X-Trace-ID": trace_id}, production=production,
             )
@@ -232,6 +266,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             if not result.allowed:
                 app.state.metrics["http_requests_total"] += 1
                 app.state.metrics["http_errors_total"] += 1
+                _record_http_error(request, ErrorCode.RATE_LIMITED, 429)
                 return JSONResponse(
                     status_code=429,
                     content=error_envelope(ErrorCode.RATE_LIMITED, "请求过于频繁，请稍后再试", rid),
@@ -245,6 +280,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         if feature is not None:
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
+            _record_http_error(request, ErrorCode.FEATURE_DISABLED, 503)
             headers = _with_security_headers(
                 {"X-Request-ID": rid, "X-Trace-ID": trace_id, "Retry-After": "60"},
                 production=production,
@@ -280,6 +316,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         app.state.metrics["http_request_duration_seconds_count"] += 1
         if response.status_code >= 400:
             app.state.metrics["http_errors_total"] += 1
+            if not getattr(request.state, "error_recorded", False):
+                _record_http_error(request, "http_status", response.status_code)
         if settings.log_requests:
             logger.info(
                 "http_request method=%s path=%s status=%s duration_ms=%.2f trace_id=%s",
@@ -299,6 +337,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     @app.exception_handler(AppError)
     async def app_error_handler(request: Request, exc: AppError):
         rid = get_request_id(request)
+        _record_http_error(request, exc.code, exc.status_code)
         headers = {**exc.headers, "X-Request-ID": rid or ""}
         return JSONResponse(
             status_code=exc.status_code,
@@ -314,12 +353,14 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         headers = {"X-Request-ID": rid or ""}
         if exc.code == "PLATFORM_RATE_LIMITED":
             status = 429
-            headers["Retry-After"] = "5"
+            retry_after = getattr(exc, "retry_after", None)
+            headers["Retry-After"] = str(max(1, int(retry_after))) if retry_after else "5"
         elif exc.code == "PLATFORM_AUTH_FAILED":
             status = 401
         elif exc.code == "PLATFORM_CIRCUIT_OPEN":
             status = 503
             headers["Retry-After"] = "5"
+        _record_http_error(request, code, status)
         return JSONResponse(
             status_code=status,
             content=error_envelope(code, exc.message or exc.code, rid, {"raw_status": exc.raw_status}),
@@ -329,6 +370,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):
         rid = get_request_id(request)
+        _record_http_error(request, "RequestValidationError", 422)
         return JSONResponse(
             status_code=422,
             content=error_envelope(
@@ -341,6 +383,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(request: Request, exc: StarletteHTTPException):
         rid = get_request_id(request)
+        _record_http_error(request, "HTTPException", exc.status_code)
         headers = {**(exc.headers or {}), "X-Request-ID": rid or ""}
         path = request.url.path
         if path.startswith("/admin/api") or path.startswith("/api/"):
@@ -363,9 +406,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     async def unhandled_exception_handler(request: Request, exc: Exception):
         rid = get_request_id(request)
         trace_id = getattr(request.state, "trace_id", None)
-        logger.exception(
-            "unhandled error request_id=%s trace_id=%s path=%s", rid, trace_id, request.url.path,
-        )
+        _record_http_error(request, type(exc).__name__, 500, unhandled=True)
         headers = {"X-Request-ID": rid or ""}
         if trace_id:
             headers["X-Trace-ID"] = trace_id
@@ -387,9 +428,11 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.include_router(admin.router)
     app.include_router(pack_lifecycle.router)
     app.include_router(console_admin_api.router)
+    app.include_router(security_api.router)
     app.include_router(console_ops_api.router)
     app.include_router(llm_config_api.router)
     app.include_router(wecom_template_api.router)
+    app.include_router(billing_api.router)
     app.include_router(compliance_router)
     app.include_router(imports_router)
     app.include_router(forms_router)
@@ -401,13 +444,28 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     # ------------------------------------------------------------ console helpers
     def _console_user(request: Request, db: Session) -> ConsoleUser | None:
         s = get_settings_from_app(request)
+        imp_token = request.cookies.get(IMPERSONATION_COOKIE)
+        if imp_token:
+            try:
+                user, meta = resolve_impersonation(
+                    db, imp_token, request_id=get_request_id(request),
+                )
+            except AppError:
+                return None
+            request.state.user_id = user.id
+            request.state.impersonation = meta
+            return user
         return resolve_session_user(db, s, request.cookies.get(s.session_cookie_name))
 
     def _ctx(request: Request, user: ConsoleUser, **extra) -> dict:
+        lang = normalize_lang(extra.pop("lang", request.query_params.get("lang")))
         return {
             "request": request,
             "user": user,
-            "role_label": ROLE_LABELS.get(user.role, user.role),
+            "lang": lang,
+            "t": make_translator(lang),
+            "role_label": translate(
+                f"role.{user.role}", lang, default=ROLE_LABELS.get(user.role, user.role)),
             **extra,
         }
 
@@ -486,8 +544,10 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     def console_login_page(request: Request, db: Session = Depends(get_db)):
         if _console_user(request, db) is not None:
             return RedirectResponse("/console/", status_code=303)
+        lang = normalize_lang(request.query_params.get("lang"))
         return templates.TemplateResponse(
-            request=request, name="login.html", context={"request": request, "error": None},
+            request=request, name="login.html",
+            context={"request": request, "error": None, "lang": lang, "t": make_translator(lang)},
         )
 
     @app.post("/console/login", response_class=HTMLResponse, include_in_schema=False)
@@ -501,11 +561,14 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             _user, token = authenticate(db, s, username, password, ip=ip)
         except AppError as exc:
             status = exc.status_code if exc.status_code in (401, 423) else 400
+            lang = normalize_lang(request.query_params.get("lang"))
             return templates.TemplateResponse(
                 request=request, name="login.html",
-                context={"request": request, "error": exc.message}, status_code=status,
+                context={"request": request, "error": exc.message, "lang": lang,
+                         "t": make_translator(lang)}, status_code=status,
             )
-        response = RedirectResponse("/console/", status_code=303)
+        target = "/console/?lang=en" if normalize_lang(request.query_params.get("lang")) == "en" else "/console/"
+        response = RedirectResponse(target, status_code=303)
         set_session_cookie(response, s, token)
         return response
 
@@ -619,8 +682,11 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     register_console_import_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_admin_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_ops_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+    register_console_tasks_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+    register_console_diagnostics_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_llm_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_wecom_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+    register_console_billing_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
 
     # 载荷加密中间件最后注册 => 位于最外层：既能解密请求，也能把限流/鉴权错误响应统一加密。
     if settings.api_encryption_enabled:

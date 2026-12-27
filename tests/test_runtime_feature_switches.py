@@ -378,7 +378,7 @@ def test_migration_0006_upgrade_downgrade_chain(tmp_path):
             "created_at", "updated_at"} <= columns
     assert "uq_runtime_feature_switch_key" in table_sql
     assert any(name.startswith("sqlite_autoindex_erik_runtime_feature_switch") for name in indexes)
-    assert version == ("0006",)
+    assert version == ("0008",)
 
     alembic("downgrade", "0005")
     con = sqlite3.connect(db_path)

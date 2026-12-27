@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import hashlib
-import inspect as _inspect
 import json
 import secrets
 import uuid
@@ -88,28 +87,24 @@ def inspection_partial_issue(errors: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-async def inspect_adapter_assets(adapter: Any, ctx: AdapterContext, *,
+async def inspect_adapter_assets(adapter: Any, ctx: Any, *,
                                  include_records: bool = False,
-                                 record_table_keys: Any = None) -> Any:
-    """Call adapter.inspect_assets with record options it supports.
+                                 record_table_keys: Any = None,
+                                 since: Any = None, last_modified: Any = None,
+                                 page_token: Any = None) -> Any:
+    """Call adapter.inspect_assets with only the optional args it supports.
 
     Legacy adapters defining ``inspect_assets(ctx)`` only receive ctx; built-in
-    and updated adapters receive the optional record-selection arguments.
+    and updated adapters receive record-selection and incremental cursor args.
     """
     inspector = getattr(adapter, "inspect_assets", None)
     if not callable(inspector):
         return None
-    try:
-        params = _inspect.signature(inspector).parameters
-    except (TypeError, ValueError):
-        params = {}
-    var_kw = any(p.kind is _inspect.Parameter.VAR_KEYWORD for p in params.values())
-    kwargs: dict[str, Any] = {}
-    if var_kw or "include_records" in params:
-        kwargs["include_records"] = include_records
-        if var_kw or "record_table_keys" in params:
-            kwargs["record_table_keys"] = record_table_keys
-    return await inspector(ctx, **kwargs)
+    from app.adapters.base import call_inspect_assets
+    return await call_inspect_assets(
+        inspector, ctx, include_records=include_records,
+        record_table_keys=record_table_keys, since=since,
+        last_modified=last_modified, page_token=page_token)
 
 
 def _list(doc: Any, key: str) -> list:

@@ -9,8 +9,9 @@ from datetime import datetime, timezone
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import QueuePool
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 
 
 def utcnow() -> datetime:
@@ -21,12 +22,23 @@ class Base(DeclarativeBase):
     pass
 
 
-def build_engine(database_url: str | None = None) -> Engine:
-    url = database_url or get_settings().database_url
+def build_engine(database_url: str | None = None, *, settings: Settings | None = None) -> Engine:
+    cfg = settings or get_settings()
+    url = database_url or cfg.database_url
     connect_args: dict = {}
+    engine_kwargs: dict = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
-    engine = create_engine(url, connect_args=connect_args, future=True)
+    elif url.startswith(("postgresql", "postgres")):
+        engine_kwargs = {
+            "poolclass": QueuePool,
+            "pool_size": cfg.db_pool_size,
+            "max_overflow": cfg.db_max_overflow,
+            "pool_timeout": cfg.db_pool_timeout,
+            "pool_recycle": cfg.db_pool_recycle,
+            "pool_pre_ping": cfg.db_pool_pre_ping,
+        }
+    engine = create_engine(url, connect_args=connect_args, future=True, **engine_kwargs)
     if url.startswith("sqlite"):
         @event.listens_for(engine, "connect")
         def _enable_sqlite_fk(dbapi_connection, _connection_record):

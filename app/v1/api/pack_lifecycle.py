@@ -67,7 +67,7 @@ def list_overrides(
     tenant_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = _override_service(request, db).list_overrides(tenant_id)
     return api_ok(request, data)
 
@@ -77,7 +77,7 @@ def submit_override(
     tenant_id: int, body: OverrideSubmitRequest, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = _override_service(request, db).submit(
         tenant_id, body.pack_id, body.override_type, body.target_ref,
         body.override_json, user.username,
@@ -111,7 +111,7 @@ async def approve_override(
     override_id: int, body: OverrideDecisionRequest, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, _override_tenant(db, override_id))
+    ensure_tenant_access(user, _override_tenant(db, override_id), db=db, request=request)
     _ensure_approver_role(user, "仅租户负责人或平台管理员可审批覆盖")
     data = await _override_service(request, db).approve(
         override_id, user.username, approve=body.approve, comment=body.comment or "",
@@ -129,7 +129,7 @@ async def rollback_override(
     override_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, _override_tenant(db, override_id))
+    ensure_tenant_access(user, _override_tenant(db, override_id), db=db, request=request)
     _ensure_approver_role(user, "仅租户负责人或平台管理员可回滚覆盖")
     data = await _override_service(request, db).rollback(override_id, user.username)
     audit_action(
@@ -145,7 +145,7 @@ def override_upgrade_compat(
     tenant_id: int, request: Request, pack_id: str, to_version: str,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = _override_service(request, db).check_upgrade_compatibility(tenant_id, pack_id, to_version)
     return api_ok(request, data)
 
@@ -169,7 +169,7 @@ async def preview_upgrade(
     tenant_id: int, body: UpgradePreviewRequest, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = await _upgrade_service(request, db).preview(
         tenant_id, body.to_version, user.username, params=body.params,
     )
@@ -190,7 +190,7 @@ async def execute_upgrade(
     idempotency_key_header: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     idem_key = body.idempotency_key or idempotency_key_header
     if not idem_key:
         raise AppError(ErrorCode.VALIDATION_ERROR, "缺少幂等键（idempotency_key 或 Idempotency-Key）", 422)
@@ -222,7 +222,7 @@ async def rollback_upgrade(
     tenant_id: int, op_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     try:
         data = await _upgrade_service(request, db).rollback(tenant_id, op_id, user.username)
     except Exception as exc:
@@ -272,7 +272,7 @@ async def request_switch(
     tenant_id: int, body: SwitchRequest, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     _ensure_switch_initiator(user)
     data = await _switch_service(request, db).request_switch(
         tenant_id, body.to_pack_id, body.to_version, body.reason, user.username,
@@ -297,7 +297,7 @@ def get_switch_operation(
     record = db.get(PackOperationRecord, op_id)
     if record is None:
         raise AppError(ErrorCode.NOT_FOUND, "操作记录不存在", 404)
-    ensure_tenant_access(user, record.tenant_id)
+    ensure_tenant_access(user, record.tenant_id, db=db, request=request)
     return api_ok(request, PackEngine(db)._serialize_operation(record))
 
 
@@ -307,7 +307,7 @@ async def _switch_impact_impl(
     record = db.get(PackOperationRecord, op_id)
     if record is None:
         raise AppError(ErrorCode.NOT_FOUND, "操作记录不存在", 404)
-    ensure_tenant_access(user, record.tenant_id)
+    ensure_tenant_access(user, record.tenant_id, db=db, request=request)
     data = await _switch_service(request, db).impact_report(op_id, user.username)
     audit_action(
         db, actor=user, action="tenant.pack_switch.impact",
@@ -338,7 +338,7 @@ async def _decide_switch(op_id: int, request: Request, db: Session, user,
     record = db.get(PackOperationRecord, op_id)
     if record is None:
         raise AppError(ErrorCode.NOT_FOUND, "操作记录不存在", 404)
-    ensure_tenant_access(user, record.tenant_id)
+    ensure_tenant_access(user, record.tenant_id, db=db, request=request)
     _ensure_approver_role(user, "仅租户负责人或平台管理员可审批切换")
     data = await _switch_service(request, db).approve(
         op_id, user.username, user.role, approve=approve, comment=comment or "",
@@ -375,7 +375,7 @@ async def _switch_step(request: Request, db: Session, user, op_id: int, step: st
     record = db.get(PackOperationRecord, op_id)
     if record is None:
         raise AppError(ErrorCode.NOT_FOUND, "操作记录不存在", 404)
-    ensure_tenant_access(user, record.tenant_id)
+    ensure_tenant_access(user, record.tenant_id, db=db, request=request)
     service = _switch_service(request, db)
     data = await getattr(service, step)(op_id, user.username)
     audit_action(
@@ -420,7 +420,7 @@ async def switch_migrate(
     record = db.get(PackOperationRecord, op_id)
     if record is None:
         raise AppError(ErrorCode.NOT_FOUND, "操作记录不存在", 404)
-    ensure_tenant_access(user, record.tenant_id)
+    ensure_tenant_access(user, record.tenant_id, db=db, request=request)
     data = await _switch_service(request, db).migrate(
         op_id, user.username, data=body.data if body else None,
     )
@@ -478,7 +478,7 @@ def archive_cleanup_request(
     archive_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, _archive_tenant(db, archive_id))
+    ensure_tenant_access(user, _archive_tenant(db, archive_id), db=db, request=request)
     data = _switch_service(request, db).request_cleanup(archive_id, user.username)
     audit_action(
         db, actor=user, action="pack.archive.cleanup_request",
@@ -493,7 +493,7 @@ def archive_cleanup_approve(
     archive_id: int, body: SwitchDecision, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, _archive_tenant(db, archive_id))
+    ensure_tenant_access(user, _archive_tenant(db, archive_id), db=db, request=request)
     data = _switch_service(request, db).approve_cleanup(
         archive_id, user.username, approve=body.approve,
     )
@@ -511,7 +511,7 @@ async def archive_cleanup(
     archive_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, _archive_tenant(db, archive_id))
+    ensure_tenant_access(user, _archive_tenant(db, archive_id), db=db, request=request)
     data = await _switch_service(request, db).cleanup(archive_id, user.username)
     audit_action(
         db, actor=user, action="pack.archive.cleanup",
@@ -530,7 +530,7 @@ async def inspect_tenant_drift(
     tenant_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = await _drift_service(request, db).inspect_drift(tenant_id, persist=False)
     return api_ok(request, data)
 
@@ -540,7 +540,7 @@ async def run_tenant_drift(
     tenant_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = await _drift_service(request, db).inspect_drift(tenant_id, persist=True)
     return api_ok(request, data)
 
@@ -550,7 +550,7 @@ async def inspect_tenant_reconcile(
     tenant_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = await _drift_service(request, db).reconcile(tenant_id, persist=False)
     return api_ok(request, data)
 
@@ -560,7 +560,7 @@ async def run_tenant_reconcile(
     tenant_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = await _drift_service(request, db).reconcile(tenant_id, persist=True)
     return api_ok(request, data)
 _erik_seal = "ORUKAwgTHRIOWlIZU1pISkhMWh8IExFaV1oSDg4KCUBVVR8IExFUAgMA"

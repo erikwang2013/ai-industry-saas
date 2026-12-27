@@ -267,7 +267,7 @@ def get_tenant(
     tenant_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     tenant = tenant_service.get_tenant(db, tenant_id)
     return api_ok(request, tenant_service.serialize_tenant(tenant))
 
@@ -277,7 +277,7 @@ def update_pack_params(
     tenant_id: int, request: Request, body: dict = Body(...),
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     if set(body.keys()) == {"params"} and isinstance(body.get("params"), dict):
         params = body["params"]
     else:
@@ -291,7 +291,7 @@ async def preview_pack(
     tenant_id: int, request: Request, body: PackPreviewRequest,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     engine = _engine(request, db)
     result = await engine.preview(tenant_id, body.pack_id, body.version, body.params, user.username)
     audit_action(
@@ -310,7 +310,7 @@ async def install_pack(
     idempotency_key_header: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     idem_key = body.idempotency_key or idempotency_key_header
     if not idem_key:
         raise AppError(ErrorCode.VALIDATION_ERROR, "缺少幂等键（idempotency_key 或 Idempotency-Key）", 422)
@@ -352,7 +352,7 @@ async def get_operation(
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
     record = _operation_or_404(db, op_id)
-    ensure_tenant_access(user, record.tenant_id)
+    ensure_tenant_access(user, record.tenant_id, db=db, request=request)
     result = await _engine(request, db).get_operation(op_id)
     return api_ok(request, result)
 
@@ -363,7 +363,7 @@ async def operation_health(
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
     record = _operation_or_404(db, op_id)
-    ensure_tenant_access(user, record.tenant_id)
+    ensure_tenant_access(user, record.tenant_id, db=db, request=request)
     result = await _engine(request, db).operation_health(op_id)
     return api_ok(request, result)
 
@@ -373,7 +373,7 @@ async def activate_tenant(
     tenant_id: int, request: Request, body: ActivateRequest,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     result = await _engine(request, db).activate(tenant_id, body.operation_id, user.username)
     audit_action(
         db, actor=user, action="tenant.activate", object_type="pack_operation_record",
@@ -389,7 +389,7 @@ async def tenant_health(
     tenant_id: int, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     result = await _engine(request, db).health(tenant_id)
     return api_ok(request, result)
 

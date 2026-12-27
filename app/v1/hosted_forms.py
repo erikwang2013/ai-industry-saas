@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.base import AdapterContext, PlatformAdapter, PlatformError, QuerySpec, Record, TableRef
 from app.adapters.registry import get_adapter
+from app.audit import audit_cross_tenant_denial
 from app.cache import JsonCache
 from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
@@ -82,8 +83,9 @@ def issue_form_token(secret: str, payload: Mapping[str, Any], ttl_seconds: int =
         if required not in payload:
             raise ValueError(f"token payload missing required field: {required}")
     now = int(time.time())
-    body = {key: value for key, value in payload.items() if key not in ("exp", "iat")}
+    body = {key: value for key, value in payload.items() if key not in ("exp", "iat", "jti")}
     body["roles"] = sorted(get_actor_roles(payload))
+    body["jti"] = str(payload.get("jti") or uuid.uuid4().hex)
     body["iat"] = now
     body["exp"] = now + int(ttl_seconds)
     encoded = _b64encode(json.dumps(body, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8"))
@@ -91,8 +93,8 @@ def issue_form_token(secret: str, payload: Mapping[str, Any], ttl_seconds: int =
     return f"{encoded}.{signature}"
 
 
-def verify_form_token(secret: str, token: str | None) -> dict[str, Any]:
-    """Verify signature + expiry; raises AppError 401 on any failure."""
+def decode_form_token(secret: str, token: str | None, *, check_expiry: bool = True) -> dict[str, Any]:
+    """Verify signature and claims; expiry is optional for admin revocation lookups."""
     if not token or not isinstance(token, str):
         raise AppError(ErrorCode.UNAUTHORIZED, "缺少表单令牌", 401)
     if not secret:
@@ -101,8 +103,13 @@ def verify_form_token(secret: str, token: str | None) -> dict[str, Any]:
     if len(parts) != 2 or not parts[0] or not parts[1]:
         raise AppError(ErrorCode.UNAUTHORIZED, "表单令牌格式无效", 401)
     encoded, signature = parts
-    expected = _b64encode(hmac.new(secret.encode("utf-8"), encoded.encode("ascii"), hashlib.sha256).digest())
-    if not hmac.compare_digest(signature, expected):
+    try:
+        encoded_ascii = encoded.encode("ascii")
+        signature_ascii = signature.encode("ascii")
+    except UnicodeEncodeError as exc:
+        raise AppError(ErrorCode.UNAUTHORIZED, "表单令牌格式无效", 401) from exc
+    expected = _b64encode(hmac.new(secret.encode("utf-8"), encoded_ascii, hashlib.sha256).digest())
+    if not hmac.compare_digest(signature_ascii, expected.encode("ascii")):
         raise AppError(ErrorCode.UNAUTHORIZED, "表单令牌签名无效", 401)
     try:
         payload = json.loads(_b64decode(encoded).decode("utf-8"))
@@ -111,13 +118,31 @@ def verify_form_token(secret: str, token: str | None) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise AppError(ErrorCode.UNAUTHORIZED, "表单令牌内容无效", 401)
     exp = payload.get("exp")
-    if not isinstance(exp, (int, float)) or int(exp) < int(time.time()):
+    if check_expiry and (not isinstance(exp, (int, float)) or int(exp) <= int(time.time())):
         raise AppError(ErrorCode.UNAUTHORIZED, "表单令牌已过期", 401)
     for required in ("tenant_id", "tenant_code", "user_id"):
         if payload.get(required) in (None, ""):
             raise AppError(ErrorCode.UNAUTHORIZED, "表单令牌缺少必要声明", 401)
     payload["user_id"] = str(payload["user_id"])
+    if payload.get("jti") is not None:
+        payload["jti"] = str(payload["jti"])
     payload["roles"] = sorted(get_actor_roles(payload))
+    return payload
+
+
+def verify_form_token(secret: str, token: str | None, *, db: Session | None = None,
+                      request_id: str | None = None) -> dict[str, Any]:
+    """Verify signature/expiry (and DB revocation when db is supplied); raises AppError 401."""
+    payload = decode_form_token(secret, token, check_expiry=False)
+    exp = payload.get("exp")
+    if not isinstance(exp, (int, float)) or int(exp) <= int(time.time()):
+        if db is not None:
+            from app.v1.hosted_security import audit_token_rejected
+            audit_token_rejected(db, payload, reason="expired", request_id=request_id)
+        raise AppError(ErrorCode.UNAUTHORIZED, "表单令牌已过期", 401)
+    if db is not None:
+        from app.v1.hosted_security import enforce_form_token_revocation
+        enforce_form_token_revocation(db, payload, token.strip(), request_id=request_id)
     return payload
 
 
@@ -384,6 +409,18 @@ class HostedFormService:
         if not code:
             raise AppError(ErrorCode.VALIDATION_ERROR, "缺少租户编码 tenant_code", 422)
         if user.get("tenant_code") is not None and str(user["tenant_code"]) != str(code):
+            try:
+                token_tid = int(user.get("tenant_id"))
+            except (TypeError, ValueError):
+                token_tid = None
+            audit_cross_tenant_denial(
+                self.db, actor_id=str(user.get("user_id") or "unknown"), actor_type="hosted_user",
+                tenant_id=token_tid, target_tenant_code=str(code), action="tenant.access_denied",
+                object_type="tenant", object_id=str(code), reason="tenant_mismatch",
+                request_id=request_id,
+                after={"token_tenant_code": str(user["tenant_code"]),
+                       "requested_tenant_code": str(code), "user_id": user.get("user_id")},
+            )
             raise AppError(ErrorCode.FORBIDDEN, "表单令牌与租户不匹配", 403)
         if user.get("tenant_id") is None and user.get("tenant_code") is None:
             raise AppError(ErrorCode.FORBIDDEN, "用户上下文缺少租户", 403)
@@ -396,6 +433,14 @@ class HostedFormService:
             except (TypeError, ValueError):
                 token_tid = None
             if token_tid != tenant.id:
+                audit_cross_tenant_denial(
+                    self.db, actor_id=str(user.get("user_id") or "unknown"), actor_type="hosted_user",
+                    tenant_id=tenant.id, target_tenant_id=tenant.id, target_tenant_code=tenant.tenant_code,
+                    action="tenant.access_denied", object_type="tenant", object_id=str(tenant.id),
+                    reason="token_tenant_mismatch", request_id=request_id,
+                    after={"token_tenant_id": token_tid, "token_tenant_code": user.get("tenant_code"),
+                           "user_id": user.get("user_id")},
+                )
                 raise AppError(ErrorCode.FORBIDDEN, "表单令牌与租户不匹配", 403)
         binding = (self.db.query(TenantPackBinding)
                    .filter(TenantPackBinding.tenant_id == tenant.id)

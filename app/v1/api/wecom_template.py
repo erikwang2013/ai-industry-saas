@@ -43,7 +43,7 @@ def get_wecom_template(
     tenant_id: int, request: Request, pack_id: str | None = None, version: str | None = None,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = _service(db).template(tenant_id, pack_id=pack_id, version=version)
     return api_ok(request, data)
 
@@ -54,7 +54,7 @@ def export_wecom_template(
     pack_id: str | None = None, version: str | None = None,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     template = _service(db).template(tenant_id, pack_id=pack_id, version=version)
     fmt = (format or "json").strip().lower()
     pack = template.get("pack") or {}
@@ -77,7 +77,7 @@ def validate_wecom_template(
     tenant_id: int, body: TemplateValidateRequest, request: Request,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     data = _service(db).validate(
         tenant_id, body.mapping, pack_id=body.pack_id, version=body.version,
         actor=user.username, request_id=get_request_id(request),
@@ -91,7 +91,7 @@ def takeover_wecom_template(
     idempotency_key_header: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    ensure_tenant_access(user, tenant_id)
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
     if user.role not in TAKEOVER_ROLES:
         raise AppError(ErrorCode.FORBIDDEN, "仅租户负责人或平台管理员可确认接管", 403)
     idem_key = body.idempotency_key or idempotency_key_header

@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="zh-CN">
+{% set ui_lang = lang|default('zh') %}
+<html lang="{{ 'en' if ui_lang == 'en' else 'zh-CN' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -41,35 +42,63 @@
   label.field { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
   input, select { border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; font-size:14px; background:#fff; }
   button.primary { background:var(--brand); color:#fff; border:none; border-radius:6px; padding:7px 14px; cursor:pointer; }
+  .lang-switch { display:flex; align-items:center; gap:6px; font-size:12px; }
+  .lang-switch a.active { color:#fff; font-weight:600; }
+  @media (max-width: 760px) {
+    .topbar { gap:10px; padding:10px 12px; }
+    .brand { width:100%; }
+    .topbar nav { gap:8px 12px; overflow-x:auto; flex-wrap:nowrap; width:100%; padding-bottom:4px; -webkit-overflow-scrolling:touch; }
+    .topbar nav a { white-space:nowrap; padding:4px 0; }
+    .who { width:100%; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+    main { margin:14px auto; padding:0 12px; }
+    h1 { font-size:18px; }
+    .cards { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+    .card { padding:12px; }
+    .panel { padding:12px; overflow-x:auto; }
+    table { min-width:560px; }
+    th, td { padding:8px; white-space:normal; }
+    form.inline { flex-direction:column; align-items:stretch; }
+    form.inline label.field, form.inline input, form.inline select, form.inline button { width:100%; }
+    input, select, button.primary, .who button { min-height:40px; font-size:16px; }
+    .who button { min-height:34px; font-size:14px; }
+    input[type="checkbox"] { min-height:auto; width:auto; }
+  }
 </style>
 </head>
 <body>
 {% block body %}
 <header class="topbar">
-  <div class="brand">ai-industry-saas 管理后台</div>
+  <div class="brand">{{ tr('base.brand', ui_lang) }}</div>
   {% if user %}
   <nav>
-    <a href="/console/" class="{{ 'active' if active == 'dashboard' else '' }}">概览</a>
-    <a href="/console/tenants" class="{{ 'active' if active == 'tenants' else '' }}">租户</a>
-    <a href="/console/packs" class="{{ 'active' if active == 'packs' else '' }}">行业包</a>
+    <a href="/console/{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'dashboard' else '' }}">{{ tr('nav.dashboard', ui_lang) }}</a>
+    <a href="/console/tenants{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'tenants' else '' }}">{{ tr('nav.tenants', ui_lang) }}</a>
+    <a href="/console/packs{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'packs' else '' }}">{{ tr('nav.packs', ui_lang) }}</a>
     {% if user.role in ['platform_admin', 'tenant_owner', 'tenant_admin'] %}
-    <a href="/console/channels" class="{{ 'active' if active == 'channels' else '' }}">通知渠道</a>
-    <a href="/console/automations" class="{{ 'active' if active == 'automations' else '' }}">自动化</a>
+    <a href="/console/channels{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'channels' else '' }}">{{ tr('nav.channels', ui_lang) }}</a>
+    <a href="/console/automations{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'automations' else '' }}">{{ tr('nav.automations', ui_lang) }}</a>
+    <a href="/console/billing{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'billing' else '' }}">{{ tr('nav.billing', ui_lang) }}</a>
     {% endif %}
-    <a href="/console/operations" class="{{ 'active' if active == 'operations' else '' }}">操作记录</a>
-    <a href="/console/audit" class="{{ 'active' if active == 'audit' else '' }}">审计</a>
-    <a href="/console/account" class="{{ 'active' if active == 'account' else '' }}">我的账号</a>
+    <a href="/console/operations{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'operations' else '' }}">{{ tr('nav.operations', ui_lang) }}</a>
+    <a href="/console/audit{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'audit' else '' }}">{{ tr('nav.audit', ui_lang) }}</a>
+    <a href="/console/account{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'account' else '' }}">{{ tr('nav.account', ui_lang) }}</a>
     {% if user.role == 'platform_admin' %}
-    <a href="/console/users" class="{{ 'active' if active == 'users' else '' }}">用户管理</a>
-    <a href="/console/credentials" class="{{ 'active' if active == 'credentials' else '' }}">凭据</a>
-    <a href="/console/llm" class="{{ 'active' if active == 'llm' else '' }}">大模型</a>
-    <a href="/console/switches" class="{{ 'active' if active == 'switches' else '' }}">功能开关</a>
-    <a href="/console/jobs" class="{{ 'active' if active == 'jobs' else '' }}">任务</a>
+    <a href="/console/users{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'users' else '' }}">{{ tr('nav.users', ui_lang) }}</a>
+    <a href="/console/credentials{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'credentials' else '' }}">{{ tr('nav.credentials', ui_lang) }}</a>
+    <a href="/console/llm{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'llm' else '' }}">{{ tr('nav.llm', ui_lang) }}</a>
+    <a href="/console/switches{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'switches' else '' }}">{{ tr('nav.switches', ui_lang) }}</a>
+    <a href="/console/jobs{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'jobs' else '' }}">{{ tr('nav.jobs', ui_lang) }}</a>
+    <a href="/console/tasks{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'tasks' else '' }}">{{ tr('nav.tasks', ui_lang) }}</a>
+    <a href="/console/diagnostics{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'diagnostics' else '' }}">{{ tr('nav.diagnostics', ui_lang) }}</a>
     {% endif %}
   </nav>
   <div class="who">
     <span>{{ user.name }}（{{ role_label }}）</span>
-    <form method="post" action="/console/logout"><button type="submit">退出</button></form>
+    <span class="lang-switch">
+      <a href="{{ lang_switch_url(request, 'zh') }}" class="{{ 'active' if ui_lang != 'en' else '' }}">中文</a>
+      <a href="{{ lang_switch_url(request, 'en') }}" class="{{ 'active' if ui_lang == 'en' else '' }}">English</a>
+    </span>
+    <form method="post" action="/console/logout"><button type="submit">{{ tr('nav.logout', ui_lang) }}</button></form>
   </div>
   {% endif %}
 </header>

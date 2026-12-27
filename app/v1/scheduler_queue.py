@@ -8,7 +8,7 @@ import logging
 import uuid
 from collections.abc import Mapping
 from contextlib import suppress
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import and_, or_
@@ -520,8 +520,37 @@ def _parse_bool(value: Any) -> bool | None:
     raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的布尔值: {value}", 422)
 
 
+def _parse_time_bound(value: Any, *, is_end: bool) -> tuple[datetime | None, bool]:
+    """Parse ISO date/datetime to aware UTC; date-only end is exclusive next midnight."""
+    if value is None:
+        return None, False
+    text = str(value).strip()
+    if not text:
+        return None, False
+    if isinstance(value, datetime):
+        dt = value
+    elif len(text) == 10:
+        try:
+            day = date.fromisoformat(text)
+        except ValueError:
+            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的日期格式: {value}", 422) from None
+        dt = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+        if is_end:
+            return dt + timedelta(days=1), True
+        return dt, False
+    else:
+        try:
+            dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的时间格式: {value}", 422) from None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc), False
+
+
 def list_tasks(db, *, status: str | None = None, tenant_id: int | None = None,
                task_type: str | None = None, alert_flag: Any = None,
+               date_from: Any = None, date_to: Any = None,
                limit: Any = None, offset: Any = None) -> dict[str, Any]:
     if status in ("", None):
         status = None
@@ -550,6 +579,8 @@ def list_tasks(db, *, status: str | None = None, tenant_id: int | None = None,
     if offset < 0:
         raise AppError(ErrorCode.VALIDATION_ERROR, "offset 不能小于 0", 422)
     alert = _parse_bool(alert_flag)
+    gte, _ = _parse_time_bound(date_from, is_end=False)
+    lte, lte_exclusive = _parse_time_bound(date_to, is_end=True)
     query = db.query(SchedulerTask)
     if status:
         query = query.filter(SchedulerTask.status == status)
@@ -559,6 +590,13 @@ def list_tasks(db, *, status: str | None = None, tenant_id: int | None = None,
         query = query.filter(SchedulerTask.tenant_id == tenant_id)
     if alert is not None:
         query = query.filter(SchedulerTask.alert_flag.is_(alert))
+    if gte is not None:
+        query = query.filter(SchedulerTask.created_at >= gte)
+    if lte is not None:
+        query = query.filter(
+            SchedulerTask.created_at < lte if lte_exclusive
+            else SchedulerTask.created_at <= lte
+        )
     total = query.count()
     rows = (
         query.order_by(SchedulerTask.updated_at.desc(), SchedulerTask.id.desc())

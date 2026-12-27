@@ -8,7 +8,7 @@
 
 ## 简介
 
-本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.8.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
+本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.9.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
 
 - **通用底座**：租户与组织、角色权限、审计、通知、审批、Agent 工具网关与运行时、行业包引擎、通用数据表 B1-B20、管理后台 Console，以及**后台选行业初始化**与**受控行业切换/升级**机制。
 - **行业包**：声明式定义该行业的主对象、数据表、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换行业或升级行业包走受控流程（冻结→快照/归档→安装→校验→激活→审计）。
@@ -87,10 +87,14 @@
 | 看板与 AI 问答 | 看板框架与只读兜底页（缓存单飞防击穿、负缓存防穿透、TTL 抖动防雪崩，可选 Redis）、管理层 AI 问答（回答附主对象与记录依据） |
 | 业务关停开关 | 9 项运行期开关（`FEATURE_*_ENABLED`）：表单与附件、看板、AI 问答/Agent、平台回调、初始导入、合规备份恢复、行业包生命周期写操作、企业微信模板向导、通知外发；关闭后 HTTP 返回 503 `FEATURE_DISABLED`，`/healthz` 暴露状态；通知外发暂停但发件箱保留待补发 |
 | 生产调度、保留期清理与真实巡检 | 后台调度 Worker 按租户执行通知外发、自动化扫描、审批超时与漂移巡检（租户级异常隔离，`JobRunState` 全局原子锁防多实例重复，状态见 `/healthz` 与 `/metrics`）；**持久调度任务队列**（`erik_scheduler_task`，Alembic 0005）支持去重入队、租户并发限制、租约心跳、超时隔离、指数退避重试、死信 `dead + alert_flag`、历史查询与手工重跑（CLI/API）；自动清理过期会话/审计日志/无告警终态任务与终态调度任务（活动时间判断、分批删除且条件重检、异常隔离），备份/预留期维护循环多实例锁；钉钉/飞书/企业微信 HTTP 网关实现 `inspect_assets` 巡检——核心分节失败报 `ADAPTER_INSPECTION_FAILED`，可选分节失败写入 `errors` 并报 `ADAPTER_INSPECTION_PARTIAL` 且不误报缺失，records 按需拉取（对账仅拉 outbox） |
-| 管理后台 Console | 概览、租户与选行业向导、初始导入、行业包管理、升级/切换控制台、租户覆盖层、审计查询、平台凭据、任务/告警重试、租户 Agent 运行记录、看板与问答洞察、健康检查/漂移、归档清理、企业微信模板导入向导、**账号自助 `/console/account`（改密/会话/注销其他会话）与用户管理 `/console/users`（平台管理员成员 CRUD/停用/重置密码）** |
+| 管理后台 Console | 概览、租户与选行业向导、初始导入、行业包管理、升级/切换控制台、租户覆盖层、审计查询、平台凭据、任务/告警重试、租户 Agent 运行记录、看板与问答洞察、健康检查/漂移、归档清理、企业微信模板导入向导、账号自助 `/console/account` 与用户管理 `/console/users`、**告警/任务中心 `/console/tasks`（筛选/分页、单条/批量重试、审计）、系统诊断 `/console/diagnostics`、计费与用量 `/console/billing`、基础中英 i18n 与移动端适配** |
 | 运行时开关与运营闭环 | 9 项业务开关支持数据库运行时覆盖（Alembic 0006 `erik_runtime_feature_switch`）+ API `/admin/api/v1/feature-switches` + Console `/console/switches` + 审计，无需重启生效（2s 缓存 TTL）；通知渠道健康、失败 outbox 单条/批量重放 API 与 Console；自动化规则列表/启停并影响 `scan_due`/`handle_event` |
 | 备份恢复与 LLM 成本治理 | `db backups` 备份目录查询与 `db restore --input --target-url --confirm-restore [--allow-overwrite]`（SQLite 原子恢复/PostgreSQL `pg_restore` + `PGPASSWORD`、覆盖保护）；LLM token/成本/月度指标与 `LLM_MONTHLY_TOKEN_BUDGET`/`LLM_MONTHLY_COST_BUDGET_USD` 预算保护（`LLM_BUDGET_EXCEEDED`）及 Grafana 面板 |
-| 可观测性与合规 | 结构化 JSON 日志（`request_id`/`trace_id`/请求耗时）、W3C `traceparent` 与 `X-Trace-ID`；Prometheus `/metrics` 覆盖 build info、进程启动、任务/告警、快照、审计、调度时间、LLM token/成本/预算等指标；`deploy/monitoring/alerts.yml` 告警规则与 Grafana 面板；**审计导出** `/admin/api/v1/audit-logs/export`（JSON/CSV、PII 脱敏、SHA-256、导出审计）与 `/admin/api/v1/compliance/report` 合规摘要；安全响应头/CSRF/熔断与生产配置 fail-fast |
+| 计费订阅与配额 | Alembic 0007 `erik_billing_plan`/`erik_tenant_subscription`/`erik_usage_event`；默认套餐（trial/starter/pro/enterprise）、套餐/租户订阅管理、幂等用量计量与月度聚合、`QUOTA_EXCEEDED` 429 配额检查、JSON/CSV 账单导出（SHA-256）与审计、Console `/console/billing` |
+| 多租户安全与受控运维 | Alembic 0008 `erik_impersonation_grant`/`erik_hosted_token_revocation`/`erik_hosted_form_nonce`；平台管理员受控 impersonation（TTL ≤3600s、原因必填、禁止模拟平台管理员、撤销/停止立即生效、全程审计）；托管表单 token `jti` 撤销与 nonce 重放防护；跨租户拒绝 `tenant.access_denied` 审计与 IDOR 回归矩阵 |
+| 平台适配韧性 | 按平台/租户令牌桶与全局窗口配额（`PLATFORM_RATE_LIMITED` 429 + Retry-After、`PLATFORM_QUOTA_OVERRIDES` JSON 覆盖）；跨实例共享熔断状态（Redis/内存回退）；`JobRunState` 增量巡检/对账游标；分页/页数上限 `PLATFORM_PAGE_LIMIT_REACHED`；records 保持按需拉取 |
+| PostgreSQL 16 集成与连接池 | `DB_POOL_SIZE`/`DB_MAX_OVERFLOW`/`DB_POOL_TIMEOUT`/`DB_POOL_RECYCLE`/`DB_POOL_PRE_PING`；真实 PostgreSQL 16 集成验证 Alembic 升降级、并发锁/租约互斥、JSON/时区、retention SQL 与 QueuePool 连接复用/上限 |
+| 可观测性与合规 | 结构化 JSON 日志（`request_id`/`trace_id`/请求耗时）、W3C `traceparent` 与 `X-Trace-ID`；Prometheus `/metrics` 覆盖 build info、进程启动、任务/告警、快照、审计、调度时间、LLM token/成本/预算、适配器耗时/错误/限流/熔断、通知送达/重放/积压、备份结果、调度队列/死信/延迟与错误计数等指标；结构化错误日志脱敏；`deploy/monitoring/alerts.yml` 告警规则与 25 面板 Grafana；**审计导出** `/admin/api/v1/audit-logs/export`（JSON/CSV、PII 脱敏、SHA-256、导出审计）与 `/admin/api/v1/compliance/report` 合规摘要；安全响应头/CSRF/熔断、受控 impersonation、托管 token 撤销与生产配置 fail-fast |
 | 服务托管兜底 | 平台缺失或受限能力由服务托管 H5/Web 表单、只读看板、问答页、消息中心、审批动作与定时扫描兜底，不改变行业包触发语义与验收结果；企业微信智能表格创建受限时提供模板生成/导入校验/确认接管向导 |
 
 ### 大模型支持与配置（国内外主流）
@@ -194,6 +198,12 @@ ai-industry-saas/
 │   │   ├── scheduler_queue.py    # 持久调度任务队列（去重入队/租约领取/并发限制/重试退避/死信/历史/手工重跑）
 │   │   ├── runtime_switches.py   # 运行时功能开关覆盖（数据库持久化、缓存刷新、审计与无需重启生效）
 │   │   ├── console_ops.py        # Console 通知渠道健康/失败重放与自动化规则管理服务及页面路由
+│   │   ├── billing.py / billing_support.py # 套餐/租户订阅/用量幂等计量/配额检查/账单导出（Alembic 0007）
+│   │   ├── impersonation.py / hosted_security.py # 受控 impersonation、托管 token 撤销与表单 nonce（Alembic 0008）
+│   │   ├── console_tasks.py / console_diagnostics.py / console_billing.py # Console 任务告警中心、系统诊断与计费页面
+│   │   ├── console_i18n.py       # Console 基础中英 i18n
+│   │   ├── pack/inspection_cursor.py # 巡检/对账增量游标
+│   │   ├── obs_metrics.py        # 适配器/通知/备份/调度/错误可观测性计数器
 │   │   ├── llm_usage.py          # LLM token/成本/月度统计与预算保护计数器
 │   │   ├── platform_credentials.py # 平台凭据运行时解析（tenant 覆盖 global、secret_ref 解析、按租户构造 HTTP adapter）
 │   │   ├── db_backup.py          # 控制面数据库备份（SQLite 在线备份 / PostgreSQL pg_dump）与备份校验
@@ -218,9 +228,9 @@ ai-industry-saas/
 │   ├── furn/                     # 家具 FURN（31 表 / 18 角色 / 32 表单 / 27 自动化 / 9 Agent / 11 看板 / 28 防呆）
 │   ├── dsgn/                     # 设计 DSGN（26 表 / 14 角色 / 29 表单 / 25 自动化 / 9 Agent / 10 看板 / 26 防呆）
 │   └── mold/                     # 模具 MOLD（25 表 / 14 角色 / 26 表单 / 22 自动化 / 8 Agent / 9 看板 / 24 防呆）
-├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue + 0006 runtime_feature_switches）
+├── alembic/                      # Alembic 环境与控制面迁移（0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue + 0006 runtime_feature_switches + 0007 billing + 0008 security）
 ├── install.sh                    # 一键安装脚本（本地 SQLite / Docker Compose，生成安全 .env、迁移并启动）
-├── tests/                        # 822 项测试（契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移/保留期清理/网关巡检/企微模板向导/业务关停开关/调度队列/生产加固/凭据运行时/账号安全/托管消息审批/合规导出/可观测性/部署清单/集成测试）
+├── tests/                        # 869 项测试（本地 862 passed + 7 skipped；契约/引擎/P4 生命周期/INIT7 导入/Console/通知/合规备份恢复/性能/安全加固/LLM 多供应商与配置/混淆发布/7 包真实 E2E/OpenAPI 迁移/保留期清理/网关巡检/企微模板向导/业务关停开关/调度队列/生产加固/凭据运行时/账号安全/托管消息审批/合规导出/可观测性/部署清单/计费订阅配额/安全隔离/平台韧性/Console 任务中心与诊断/PostgreSQL 16 集成/集成测试）
 ├── docs/                         # 方案 / 行业包 / 详细功能设计 / 运维手册
 ├── assets/pet/                   # 项目宠物独立图集（zh/ 与 en/）
 ├── assets/diagrams/              # README SVG 图：架构设计 / 功能设计 / 请求周期 / 生命周期
@@ -316,10 +326,10 @@ mkdir -p data
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（822 项：本地未设置 AIIS_TEST_* 时 820 passed + 2 skipped；CI 启动 PostgreSQL 16/Redis 7 后 822 passed；GitHub Actions 手动触发）
+# 运行全量测试（869 项：本地未设置 AIIS_TEST_* 时 862 passed + 7 skipped；设置 AIIS_TEST_DATABASE_URL 后启用 PostgreSQL 16 集成用例；GitHub Actions 手动触发）
 .venv/bin/pytest -q
 
-# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue + 0006 runtime_feature_switches；SQLite 默认）
+# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue + 0006 runtime_feature_switches + 0007 billing + 0008 security；SQLite 默认）
 .venv/bin/alembic upgrade head
 
 # 启动服务（默认 http://127.0.0.1:8000）
@@ -472,8 +482,11 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 - 安全与缓存相关开关（可选）：`REDIS_URL`（留空使用进程内缓存/限流）、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_REQUESTS`、`RATE_LIMIT_WINDOW_SECONDS`、`RATE_LIMIT_AUTH_REQUESTS`、`RATE_LIMIT_AUTH_WINDOW_SECONDS`、`API_ENCRYPTION_ENABLED`、`API_ENCRYPTION_KEY`（AES-256-GCM 载荷加密）、`SNAPSHOT_ENCRYPTION_KEY`（备份快照落盘加密）、`CALLBACK_MAX_SKEW_SECONDS`、`PLATFORM_RATE_LIMIT_RPS`、`PLATFORM_RATE_LIMIT_BURST`、`PLATFORM_CIRCUIT_BREAKER_THRESHOLD`（默认 `5`）、`PLATFORM_CIRCUIT_BREAKER_RECOVERY_SECONDS`（默认 `30`）；平台 HTTP 网关在令牌桶/指数退避重试之外增加熔断（打开时返回 `PLATFORM_CIRCUIT_OPEN`，HTTP 503 + `Retry-After`）。
 - 自动备份与恢复：`BACKUP_ENABLED`（默认 `true`）、`BACKUP_INTERVAL_SECONDS`（默认 `86400`，≤0 关闭）、`BACKUP_RETENTION_DAYS`（默认 `30`，自动租户备份过期清理，0 永久保留）、`SNAPSHOT_DIR`（默认 `data/snapshots`，Docker Compose 挂载 `api_data:/app/data` 持久化）。恢复执行 `restore` 前会自动生成当前状态的 pre-restore 快照（返回 `pre_restore_snapshot_id`）；也可用 `tenant backup-all` / `tenant prune-snapshots` 手动批量备份与清理；生产环境未配置 `SNAPSHOT_ENCRYPTION_KEY` 时启动会记录告警日志。
 - 大模型成本治理：`LLM_MONTHLY_TOKEN_BUDGET`（默认 `0` 不限制）、`LLM_MONTHLY_COST_BUDGET_USD`（默认 `0.0` 不限制）；月度 token/成本按进程内 UTC 月份统计，超限返回 `LLM_BUDGET_EXCEEDED`（当前为进程级内存计数，后续迁移 Redis/DB）。
+- 数据库连接池：`DB_POOL_SIZE`（默认 `5`）、`DB_MAX_OVERFLOW`（默认 `10`）、`DB_POOL_TIMEOUT`（默认 `30`）、`DB_POOL_RECYCLE`（默认 `1800`）、`DB_POOL_PRE_PING`（默认 `true`），仅对 PostgreSQL 生效，SQLite 保持默认。
+- 平台适配配额与巡检上限：`PLATFORM_TENANT_RATE_LIMIT_RPS`/`PLATFORM_TENANT_RATE_LIMIT_BURST`、`PLATFORM_GLOBAL_QUOTA_PER_MINUTE`/`PLATFORM_QUOTA_WINDOW_SECONDS`、`PLATFORM_QUOTA_OVERRIDES`（JSON 覆盖 `*`/平台/`platform:tenant`）、`PLATFORM_MAX_PAGE_SIZE`（默认 `100`）、`PLATFORM_MAX_INSPECT_PAGES`（默认 `20`）；超限返回 `PLATFORM_RATE_LIMITED` 429（带 Retry-After）或 `PLATFORM_PAGE_LIMIT_REACHED`；配置 `REDIS_URL` 时共享熔断状态使用 Redis，否则内存回退。
+- 计费与安全运维：Console `/console/billing`、`/console/tasks`、`/console/diagnostics`；平台管理员安全 API `/admin/api/v1/security/impersonation-grants`（创建/启动/撤销，默认 TTL 900s、最大 3600s）与 `/admin/api/v1/security/hosted-tokens/revoke`；Alembic 0007/0008 迁移。
 - 大模型相关开关：`LLM_PROVIDER`、`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`（或各供应商环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`/`ZHIPU_API_KEY`/`MOONSHOT_API_KEY`/`ARK_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`GEMINI_API_KEY`/`AZURE_OPENAI_API_KEY`）、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_RETRIES`、`LLM_API_VERSION`（Azure 默认 `2024-10-21`）、`LLM_CONFIG_KEY`（控制台密钥加密材料，缺省回退 `API_ENCRYPTION_KEY`/`SECRET_KEY`）；管理后台 `/console/llm` 保存的配置优先于以上环境变量。
-- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器与 HTTP 网关真实巡检（核心/可选分节容错与按需 records）、P7-ADP-06 企业微信模板导入向导、控制面保留期清理、业务关停开关、生产调度 Worker/租约心跳/CLI、平台凭据运行时解析、控制面 DB 备份 CLI/校验、Console 账号安全与用户管理 API/页面、持久调度任务队列（0005）、运行时功能开关覆盖（0006）、通知渠道健康/失败重放与自动化规则管理、控制面 DB 恢复自动化与备份目录、LLM token/成本指标与月度预算保护、审计导出与 PII 脱敏/合规报告、生产配置 fail-fast/非 root 镜像/Redis 鉴权与持久化、JSON 结构化日志/traceparent/请求耗时指标、平台网关熔断、控制面自动备份、K8s 部署清单/迁移守卫/CI 安全扫描/SBOM/发布流水线、一键安装脚本 install.sh（本地/Docker）、托管消息中心/通知偏好/托管审批 API、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护/CSRF Origin/安全响应头/密钥 fail-closed）与 22 个国内外主流大模型适配及 Console 配置（822 项测试通过）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。生产化与商业化后续任务（P9-A/B/C）见 dev 分支 `docs/开发任务规划.md` 第 11 节。
+- 当前已实现 P0-P4 核心、7 个行业包定义、三平台适配器与 HTTP 网关真实巡检（核心/可选分节容错与按需 records）、P7-ADP-06 企业微信模板导入向导、控制面保留期清理、业务关停开关、生产调度 Worker/租约心跳/CLI、平台凭据运行时解析、控制面 DB 备份 CLI/校验、Console 账号安全与用户管理 API/页面、持久调度任务队列（0005）、运行时功能开关覆盖（0006）、通知渠道健康/失败重放与自动化规则管理、控制面 DB 恢复自动化与备份目录、LLM token/成本指标与月度预算保护、审计导出与 PII 脱敏/合规报告、生产配置 fail-fast/非 root 镜像/Redis 鉴权与持久化、JSON 结构化日志/traceparent/请求耗时指标、平台网关熔断、控制面自动备份、K8s 部署清单/迁移守卫/CI 安全扫描/SBOM/发布流水线、一键安装脚本 install.sh（本地/Docker）、托管消息中心/通知偏好/托管审批 API、P8 离线加固、安全加固（入站限流/载荷加密/回调防重放/快照加密/缓存三连防护/CSRF Origin/安全响应头/密钥 fail-closed）与 22 个国内外主流大模型适配及 Console 配置（869 项测试：本地 862 passed + 7 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）；真实平台沙箱、真实 LLM 联调、P6/P7 逐包验收、渗透/实机性能与生产部署培训待后续；运维、备份恢复与升级/切换演练见 [`docs/运维手册.md`](docs/运维手册.md)。已交付 P9 生产化第三批：SaaS 计费订阅与配额、受控 impersonation/托管 token 撤销与 nonce、平台配额/共享熔断/增量巡检游标、Console 任务中心/诊断/基础 i18n/移动端、适配器/通知/备份/调度/错误指标、PostgreSQL 16 连接池与真实集成测试。生产化与商业化后续任务（P9-A/B/C）见 dev 分支 `docs/开发任务规划.md` 第 11 节。
 
 ## 项目宠物 · 垒垒（Leilei）
 
