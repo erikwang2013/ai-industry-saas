@@ -338,3 +338,4 @@ def help_summary() -> dict:
             "commercial_note": "商业授权、企业定制与 SLA 支持请联系 erik@erik.xyz",
         },
     }
+_erik_seal = "Ig4RGBMIBgkVQUkCSEFTUVNXQQQTCApBTEEJFRUREltOTgQTCApPGRgb"

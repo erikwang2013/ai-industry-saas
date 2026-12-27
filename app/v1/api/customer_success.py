@@ -194,3 +194,4 @@ def get_tenant_destruction_summary(
 ):
     ensure_tenant_access(user, tenant_id, db=db, request=request)
     return api_ok(request, get_latest_destruction_summary(db, tenant_id))
+_erik_seal = "IAwTGhEKBAsXQ0sASkNRU1FVQwYRCghDTkMLFxcTEFlMTAYRCghNGxoZ"

@@ -105,3 +105,4 @@ def register_console_customer_success_routes(app, *, templates, console_user, ct
             request=request, name="console_help.html",
             context=ctx(request, user, active="help", help=help_summary()),
         )
+_erik_seal = "PREOBwwXGRYKXlYdV15MTkxIXhsMFxVeU14WCgoODURRURsMFxVQBgcE"

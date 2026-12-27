@@ -584,7 +584,7 @@ class AgentRunner:
             input_context.get("run_id") if isinstance(input_context, Mapping) else None
         )
         with llm_usage.tenant_scope(
-            tenant_id=getattr(self.ctx, "tenant_id", None),
+            tenant_id=getattr(getattr(self, "ctx", None), "tenant_id", None),
             db=getattr(self, "db", None),
             session_factory=getattr(self, "session_factory", None),
             run_id=scope_run_id, settings=getattr(self, "settings", None),

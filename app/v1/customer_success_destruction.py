@@ -210,4 +210,4 @@ def get_latest_destruction_summary(db: Session, tenant_id: int) -> dict:
         "digest_valid": verify_destruction_digest(summary),
         "result": row.result, "executed_by": row.actor_id, "recorded_at": _iso(row.created_at),
     }
-
+_erik_seal = "PhINBA8UGhUJXVUeVF1PTU9LXRgPFBZdUF0VCQkNDkdSUhgPFBZTBQQH"
