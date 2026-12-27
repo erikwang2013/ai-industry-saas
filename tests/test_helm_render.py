@@ -50,7 +50,7 @@ def test_helm_lint_and_template_render_key_fields(tmp_path):
     assert pod_spec["automountServiceAccountToken"] is False
     assert pod_spec["terminationGracePeriodSeconds"] == 30
     container = pod_spec["containers"][0]
-    assert container["image"] == "ghcr.io/erikwang2013/ai-industry-saas:2.9.0"
+    assert container["image"] == "ghcr.io/erikwang2013/ai-industry-saas:2.10.0"
     ctx = container["securityContext"]
     assert ctx["runAsNonRoot"] is True and ctx["readOnlyRootFilesystem"] is True
     assert ctx["allowPrivilegeEscalation"] is False and ctx["privileged"] is False

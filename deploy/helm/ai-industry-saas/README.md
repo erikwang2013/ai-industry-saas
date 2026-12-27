@@ -91,7 +91,7 @@ deploy/helm/ai-industry-saas/
    # values-prod.yaml
    image:
      repository: ghcr.io/erikwang2013/ai-industry-saas
-     tag: "2.9.0"
+     tag: "2.10.0"
      digest: "sha256:<64-hex>"     # 设置后优先于 tag
    ingress:
      enabled: true

@@ -108,7 +108,7 @@
 <tr><td><strong>AI Agent</strong></td><td>Scheduler / 平台事件回调 / 机器人 / QA 页</td><td>后台巡检、提醒、摘要、建议与问答；只调用白名单工具、只写 AI 专属字段与通知，不绕过权限、审批与人工闸门。</td></tr>
 </tbody>
 </table>
-<p>当前版本 v2.9.0 已实现 Console、服务托管页面与 REST API，内置 22 个国内外主流大模型并支持 Console 配置接口地址与密钥，并完成生产调度、任务队列、运行时功能开关、通知渠道/自动化管理、备份恢复自动化、审计导出、可观测性与一键安装；v2.9.0 新增计费订阅与配额、受控 impersonation 与托管 token 撤销/防重放、平台配额/共享熔断/增量巡检游标、Console 任务中心与系统诊断以及 PostgreSQL 16 集成；详见安装文档、使用说明与运维手册。</p>
+<p>当前版本 v2.10.0 已实现 Console、服务托管页面与 REST API，内置 22 个国内外主流大模型并支持 Console 配置接口地址与密钥，并完成生产调度、任务队列、运行时功能开关、通知渠道/自动化管理、备份恢复自动化、审计导出、可观测性与一键安装；v2.9.0 新增计费订阅与配额、受控 impersonation 与托管 token 撤销/防重放、平台配额/共享熔断/增量巡检游标、Console 任务中心与系统诊断以及 PostgreSQL 16 集成；v2.10.0 新增 TOTP MFA/恢复码与审计员只读、租户保留策略/法务保留/审计哈希链与外部归档、持久租户 LLM 预算/内容安全与注入防护/Prompt 版本与评测、客户成功生命周期/健康分/支持诊断/双人审批销毁、SLO/错误预算/备份恢复与故障演练/事故 runbook、Helm Chart/蓝绿发布回滚与密钥轮换；详见安装文档、使用说明与运维手册。</p>
 
 <h2 id="principles">3. 设计原则与边界</h2>
 <ul>
@@ -219,7 +219,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.9.0（通用底座 + 7 个行业包 + 三平台适配 + 计费订阅与配额 + 租户安全隔离 + Console 任务中心/诊断 + 一键安装）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.10.0（通用底座 + 7 个行业包 + 三平台适配 + 计费订阅与配额 + MFA/合规审计链 + AI 治理 + 客户成功 + SLO/Helm 发布 + Console 任务中心/诊断 + 一键安装）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -250,7 +250,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.9.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.10.0 · 实现阶段</span>
       <span>商业授权联系：<a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>

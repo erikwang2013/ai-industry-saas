@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup</title>
-<meta name="description" content="ai-industry-saas v2.9.0 安装文档：一键安装脚本（本地/Docker）、手动安装与启动、数据库迁移、关键配置、三平台接入、验证与运维命令。">
+<meta name="description" content="ai-industry-saas v2.10.0 安装文档：一键安装脚本（本地/Docker）、手动安装与启动、数据库迁移、关键配置、三平台接入、验证与运维命令。">
 <meta name="keywords" content="ai-industry-saas installation, local startup, Python 3.12, FastAPI, Alembic, Docker, DingTalk, Feishu, WeCom, pack install">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:title" content="Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup">
-<meta property="og:description" content="ai-industry-saas v2.9.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
+<meta property="og:description" content="ai-industry-saas v2.10.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/install.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Installation · ai-industry-saas — Local startup, tests &amp; three-platform setup">
-<meta name="twitter:description" content="ai-industry-saas v2.9.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
+<meta name="twitter:description" content="ai-industry-saas v2.10.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Installation · ai-industry-saas — Local startup, tests & three-platform setup",
-  "description": "ai-industry-saas v2.9.0 installation guide: one-click installer, manual install/startup, migrations, configuration and three-platform setup.",
+  "description": "ai-industry-saas v2.10.0 installation guide: one-click installer, manual install/startup, migrations, configuration and three-platform setup.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/install.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -78,7 +78,7 @@
   <div class="container">
     <p class="eyebrow">INSTALLATION</p>
     <h1>Install in one click,<br>run packs and workflows</h1>
-    <p class="lead">The repository now contains a runnable FastAPI service (v2.9.0): universal base + 7 industry packs, three-platform adapters, 22 LLM presets, runtime feature switches, billing/subscriptions/quotas, security isolation, Console task center/diagnostics, scheduler task queue, observability and one-click installation. This page covers local installation, migrations, startup and tests, Docker deployment, the first onboarding flow and three-platform setup.</p>
+    <p class="lead">The repository now contains a runnable FastAPI service (v2.10.0): universal base + 7 industry packs, three-platform adapters, 22 LLM presets, runtime feature switches, billing/subscriptions/quotas, security isolation, MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release, Console task center/diagnostics, scheduler task queue, observability and one-click installation. This page covers local installation, migrations, startup and tests, Docker deployment, the first onboarding flow and three-platform setup.</p>
     <div class="doc-actions">
       <a class="btn" href="index.html#quickstart">Back to quick start</a>
       <a class="btn btn--ghost" href="usage.html">Usage</a>
@@ -87,7 +87,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>With the default <code>ADAPTER_MODE=memory</code>, no platform account is needed to run preview, install, self-check and activation for all 7 packs; 874 tests (local 867 passed + 7 skipped; real PostgreSQL 16 integration 8 passed + 1 skipped Redis) cover adapter contracts, engine, flows, P4 lifecycle, INIT7 import, Console admin, real notification channels, compliance backup restore, performance, security baseline, billing quotas, security isolation, platform resilience, 7-pack real E2E and OpenAPI/migration contracts. Real platform sandboxes await credentials; 22 international/Chinese LLM providers are built in and configurable in Console <code>/console/llm</code>.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>With the default <code>ADAPTER_MODE=memory</code>, no platform account is needed to run preview, install, self-check and activation for all 7 packs; 968 tests (local 960 passed + 8 skipped; real PostgreSQL 16 integration 8 passed + 1 skipped Redis) cover adapter contracts, engine, flows, P4 lifecycle, INIT7 import, Console admin, real notification channels, compliance backup restore, performance, security baseline, billing quotas, security isolation, platform resilience, 7-pack real E2E and OpenAPI/migration contracts. Real platform sandboxes await credentials; 22 international/Chinese LLM providers are built in and configurable in Console <code>/console/llm</code>.</p></div></aside>
 <article class="doc">
 
 <h2 id="oneclick">1. One-click installation (recommended)</h2>
@@ -125,7 +125,7 @@ cd ai-industry-saas
 <table>
 <thead><tr><th>Status</th><th>Contents</th></tr></thead>
 <tbody>
-<tr><td><strong>v2.9.0 delivered</strong></td><td>FastAPI service and control-plane runtime DB (Alembic migrations 0001-0008), Console (overview/tenants/packs/upgrade-switch/overrides/audit/credentials/LLM config/jobs/Agent runs/dashboard &amp; Q&amp;A insights/initial import/account/users/runtime switches/channels/automations/billing/tasks/diagnostics), 7 industry packs (<code>packs/{text,cons,chgr,light,furn,dsgn,mold}</code>), DingTalk/Feishu/WeCom adapters, 22 international/Chinese LLM presets with Console <code>/console/llm</code>, SaaS billing/subscriptions/quotas, controlled impersonation and hosted token revocation, platform quotas/shared circuit breaker/incremental inspection cursor, scheduler task queue, audit export/PII masking, backup/restore automation, expanded observability metrics/alerts/25-panel Grafana, PostgreSQL 16 pooling and integration validation, K8s manifests and one-click installer.</td></tr>
+<tr><td><strong>v2.10.0 delivered</strong></td><td>FastAPI service and control-plane runtime DB (Alembic migrations 0001-0011), Console (overview/tenants/packs/upgrade-switch/overrides/audit/credentials/LLM config/jobs/Agent runs/dashboard &amp; Q&amp;A insights/initial import/account/users/runtime switches/channels/automations/billing/tasks/diagnostics/customer-success/help), 7 industry packs (<code>packs/{text,cons,chgr,light,furn,dsgn,mold}</code>), DingTalk/Feishu/WeCom adapters, 22 international/Chinese LLM presets with Console <code>/console/llm</code>, SaaS billing/subscriptions/quotas, controlled impersonation and hosted token revocation, platform quotas/shared circuit breaker/incremental inspection cursor, TOTP MFA/recovery codes and read-only auditor, tenant retention policies/legal hold/audit hash chain and external archive, persistent tenant LLM budgets/content safety &amp; injection guard/prompt versioning &amp; evals, customer success lifecycle/health score/support diagnostics, SLO/error budgets/backup-restore &amp; fault drills/incident runbooks, Helm chart/blue-green deploy with auto-rollback/secret rotation, scheduler task queue, audit export/PII masking, backup/restore automation, expanded observability metrics/alerts/29-panel Grafana, PostgreSQL 16 pooling and integration validation, K8s/Helm manifests and one-click installer.</td></tr>
 <tr><td><strong>Three-platform setup</strong></td><td>Unified adapter contracts, callback signature/decryption, <code>inspect_assets</code> inspection and capability matrix across three platforms; real open-platform endpoints, scopes and app authorisation depend on configured credentials in your sandbox.</td></tr>
 </tbody>
 </table>
@@ -158,7 +158,12 @@ mkdir -p data
 .venv/bin/python -m app.cli db backup --output /backup/runtime.dump
 .venv/bin/python -m app.cli db verify --input /backup/runtime.dump
 .venv/bin/python -m app.cli db backups --dir /backup
-.venv/bin/python -m app.cli db restore --input /backup/runtime.dump --target-url sqlite:///./data/restored.db --confirm-restore</code></pre>
+.venv/bin/python -m app.cli db restore --input /backup/runtime.dump --target-url sqlite:///./data/restored.db --confirm-restore
+.venv/bin/python -m app.cli db drill
+.venv/bin/python -m app.cli drill fault --scenario db_unavailable
+.venv/bin/python -m app.cli slo report
+.venv/bin/python -m app.cli audit verify-chain
+.venv/bin/python -m app.cli retention policies</code></pre>
 <p><strong>Manual Docker deployment</strong>: <code>docker compose up --build -d</code> starts the API (port from <code>API_PORT</code>, default 8000), PostgreSQL 16 and Redis with <code>requirepass</code>/AOF; requires explicit <code>POSTGRES_PASSWORD</code>/<code>SECRET_KEY</code>/<code>BOOTSTRAP_ADMIN_PASSWORD</code>/<code>SNAPSHOT_ENCRYPTION_KEY</code>/<code>REDIS_PASSWORD</code>; image runs as non-root; data persists in <code>pgdata</code>/<code>redis_data</code>/<code>api_data</code> volumes.</p>
 
 <h2 id="config">4. Key configuration</h2>
@@ -170,7 +175,7 @@ mkdir -p data
 <tr><td><code>BOOTSTRAP_ADMIN_USERNAME</code> / <code>BOOTSTRAP_ADMIN_PASSWORD</code></td><td><code>admin</code> / dev default</td><td>Initial platform admin created on first start; one-click installer generates a strong password; change immediately</td></tr>
 <tr><td><code>ADAPTER_MODE</code></td><td><code>memory</code></td><td><code>memory</code> / <code>dingtalk</code> / <code>feishu</code> / <code>wecom</code></td></tr>
 <tr><td><code>LLM_PROVIDER</code> / <code>LLM_BASE_URL</code> / <code>LLM_MODEL</code> / <code>LLM_API_KEY</code></td><td>preset/empty</td><td>LLM provider, base URL, model and key (supports <code>env:</code> refs; Console <code>/console/llm</code> config wins)</td></tr>
-<tr><td><code>LLM_MONTHLY_TOKEN_BUDGET</code> / <code>LLM_MONTHLY_COST_BUDGET_USD</code></td><td><code>0</code> / <code>0.0</code></td><td>Monthly token/cost budget guard, returns <code>LLM_BUDGET_EXCEEDED</code> when exceeded (0 = unlimited; process-local counters)</td></tr>
+<tr><td><code>LLM_MONTHLY_TOKEN_BUDGET</code> / <code>LLM_MONTHLY_COST_BUDGET_USD</code></td><td><code>0</code> / <code>0.0</code></td><td>Monthly token/cost budget guard, returns <code>LLM_BUDGET_EXCEEDED</code> when exceeded or subscription suspended (0 = unlimited; with tenant scope usage is persisted in <code>erik_usage_event</code> with plan/subscription quota overrides taking precedence)</td></tr>
 <tr><td><code>SCHEDULER_*</code></td><td><code>ENABLED=true</code> etc.</td><td>Scheduler enable/interval/lock TTL, tenant concurrency, max attempts, retry backoff, task timeout and lease TTL</td></tr>
 <tr><td><code>FEATURE_*_ENABLED</code></td><td><code>true</code></td><td>Nine business kill switches (default on; runtime overrides via Console <code>/console/switches</code> with audit, no restart)</td></tr>
 <tr><td><code>LOG_LEVEL</code> / <code>LOG_FORMAT</code> / <code>LOG_REQUESTS</code></td><td><code>INFO</code> / <code>text</code> / <code>true</code></td><td>Log level, <code>json</code> structured logs and request logs; supports W3C <code>traceparent</code> and <code>X-Trace-ID</code></td></tr>
@@ -182,6 +187,10 @@ mkdir -p data
 <tr><td><code>CLIENT_CORS_ORIGINS</code></td><td>empty (disabled)</td><td>Comma-separated cross-origin client origins (e.g. <code>https://app.example.com</code>) enabling credentialed CORS for split client/API domains; no paths allowed</td></tr>
 <tr><td><code>DINGTALK_API_BASE_URL</code> / <code>FEISHU_API_BASE_URL</code> / <code>WECOM_API_BASE_URL</code></td><td>official domains</td><td>Three-platform HTTP gateway API domains for sandboxes or proxies; constructor <code>base_url</code> takes precedence</td></tr>
 <tr><td><code>RETENTION_*</code> / <code>BACKUP_*</code></td><td>see README/runbook</td><td>Control-plane retention cleanup, automatic tenant backup, scheduled control-plane backup and pruning</td></tr>
+<tr><td><code>MFA_CHALLENGE_TTL_SECONDS</code> / <code>MFA_CHALLENGE_MAX_ATTEMPTS</code> / <code>MFA_ISSUER</code></td><td><code>300</code> / <code>5</code> / empty</td><td>Short-lived MFA login challenge TTL, max attempts and TOTP issuer</td></tr>
+<tr><td><code>SNAPSHOT_RETENTION_DAYS</code> / <code>AUDIT_ARCHIVE_DIR</code> / <code>AUDIT_ARCHIVE_RETENTION_DAYS</code></td><td><code>0</code> / empty / <code>0</code></td><td>Tenant retention snapshot cleanup days, immutable external audit archive directory and archive retention days</td></tr>
+<tr><td><code>AI_SAFETY_ENABLED</code> / <code>AI_SAFETY_STRICTNESS</code> / <code>AI_SAFETY_MAX_INPUT_CHARS</code> / <code>AI_SAFETY_MAX_OUTPUT_CHARS</code></td><td><code>true</code> / <code>standard</code> / <code>16000</code> / <code>8000</code></td><td>Content safety and indirect prompt-injection guard (standard/strict modes, input/output length limits, secret redaction and audit)</td></tr>
+<tr><td><code>SLO_ERROR_BUDGET_ENABLED</code> / <code>SLO_WINDOW_SECONDS</code> / <code>SLO_*_TARGET</code> / <code>ALERT_DEDUPE_WINDOW_SECONDS</code></td><td><code>true</code> / <code>2592000</code> / see README / <code>300</code></td><td>SLO error budget/burn-rate toggle, window, HTTP/latency/scheduler/notification/backup targets and alert dedupe window</td></tr>
 </tbody>
 </table>
 
@@ -227,7 +236,7 @@ mkdir -p data
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.9.0 (universal base + 7 industry packs + three-platform adapters + scheduler queue + runtime switches + one-click installer).</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.10.0 (universal base + 7 industry packs + three-platform adapters + scheduler queue + runtime switches + MFA/audit chain + AI governance + customer success + SLO/Helm release + one-click installer).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -258,7 +267,7 @@ mkdir -p data
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.9.0 · implementation stage</span>
+      <span>© <span data-year>2026</span> erik · v2.10.0 · implementation stage</span>
       <span>Commercial licensing: <a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>

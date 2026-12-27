@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Usage · ai-industry-saas — Using this site and the system</title>
-<meta name="description" content="ai-industry-saas usage (v2.9.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches and one-click installation.">
+<meta name="description" content="ai-industry-saas usage (v2.10.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches, one-click installation, MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release.">
 <meta name="keywords" content="ai-industry-saas usage, site search, language switch, image zoom, project pet, industry onboarding, same-pack upgrade, controlled switch, overrides, Console, API, CLI, app/v1">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:title" content="Usage · ai-industry-saas — Using this site and the system">
-<meta property="og:description" content="ai-industry-saas usage (v2.9.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches and one-click installation.">
+<meta property="og:description" content="ai-industry-saas usage (v2.10.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches, one-click installation, MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/usage.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Usage · ai-industry-saas — Using this site and the system">
-<meta name="twitter:description" content="ai-industry-saas usage (v2.9.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches and one-click installation.">
+<meta name="twitter:description" content="ai-industry-saas usage (v2.10.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches, one-click installation, MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Usage · ai-industry-saas — Using this site and the system",
-  "description": "ai-industry-saas usage (v2.9.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches and one-click installation.",
+  "description": "ai-industry-saas usage (v2.10.0): site navigation, system roles, industry onboarding INIT1-9, daily writes/notifications/approvals, upgrade and controlled switch, overrides, Console admin, APIs/CLI, runtime switches, one-click installation, MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/usage.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -78,7 +78,7 @@
   <div class="container">
     <p class="eyebrow">USAGE</p>
     <h1>How to use this site,<br>and how the system works</h1>
-    <p class="lead">On this site: navigation, search (/ or Ctrl+K), language switch, image lightbox zoom, project pet interaction, back-to-top and donations. The system usage section follows the current release (v2.9.0: universal base + 7 industry packs, three-platform adapters, 22 international/Chinese LLM providers, runtime switches, billing/subscriptions/quotas, security isolation and controlled operations, Console task center/diagnostics, scheduler queue and observability; API prefixes <code>/api/v1</code> and <code>/admin/api/v1</code>); LLM endpoints and keys can be configured in Console <code>/console/llm</code>.</p>
+    <p class="lead">On this site: navigation, search (/ or Ctrl+K), language switch, image lightbox zoom, project pet interaction, back-to-top and donations. The system usage section follows the current release (v2.10.0: universal base + 7 industry packs, three-platform adapters, 22 international/Chinese LLM providers, runtime switches, billing/subscriptions/quotas, security isolation and controlled operations, MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release, Console task center/diagnostics, scheduler queue and observability; API prefixes <code>/api/v1</code> and <code>/admin/api/v1</code>); LLM endpoints and keys can be configured in Console <code>/console/llm</code>.</p>
     <div class="doc-actions">
       <a class="btn" href="install.html">Installation</a>
       <a class="btn btn--ghost" href="features.html">Features</a>
@@ -87,7 +87,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>Current implementation v2.9.0: the default <code>ADAPTER_MODE=memory</code> runs onboarding, initial import, upgrade, switch, overrides, backup restore and drift inspection end to end; 22 international/Chinese LLM presets are built in and configurable in the Console. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
+<aside class="pet-callout reveal"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei, the ai-industry-saas project pet" width="112" height="112" loading="lazy"><div><b>Leilei · On-duty form</b><p>Current implementation v2.10.0: the default <code>ADAPTER_MODE=memory</code> runs onboarding, initial import, upgrade, switch, overrides, backup restore and drift inspection end to end; 22 international/Chinese LLM presets are built in and configurable in the Console. Every image on the site (diagrams, pack charts, pet states, QR codes, etc.) opens a lightbox where you can zoom in/out, reset or drag to pan.</p></div></aside>
 <article class="doc">
 
 <h2 id="site">1. Using this site</h2>
@@ -95,7 +95,7 @@
 <thead><tr><th>Feature</th><th>How to use</th></tr></thead>
 <tbody>
 <tr><td><strong>Navigation</strong></td><td>Home / Introduction / Features / Releases / Installation / Usage; on mobile tap the top-right button to open the menu.</td></tr>
-<tr><td><strong>Site search</strong></td><td>Click Search or press / or Ctrl/⌘+K; type Chinese or English keywords or codes (B1-B20, INIT1, SW1, CONS, v2.9.0); ↑↓ to select, Enter to open, Esc to close. zh and en indexes are separate.</td></tr>
+<tr><td><strong>Site search</strong></td><td>Click Search or press / or Ctrl/⌘+K; type Chinese or English keywords or codes (B1-B20, INIT1, SW1, CONS, v2.10.0); ↑↓ to select, Enter to open, Esc to close. zh and en indexes are separate.</td></tr>
 <tr><td><strong>Language switch</strong></td><td>Use EN / 中文 in the header to switch to the same page in the other language; diagrams, Open Graph images and pet files each have separate zh and en copies (assets/img/zh and assets/img/en).</td></tr>
 <tr><td><strong>Image lightbox</strong></td><td>Click any image (diagrams, pack chart, pet states, expression thumbnails, donate QR) to open the lightbox; click the image or use +/− buttons / wheel to zoom (100%-400%); drag to pan when zoomed; 1:1 resets; Esc or × closes.</td></tr>
 <tr><td><strong>Project pet</strong></td><td>Click "Another expression" in the hero to cycle; the pet section has five state cards and twelve expressions; click a thumbnail to enlarge, click its name to switch the stage; the bottom-right back-to-top button is Leilei (image only, no text).</td></tr>
@@ -114,7 +114,7 @@
 <tr><td><strong>AI Agent</strong></td><td>Scheduler / platform callbacks / bot / Q&amp;A page</td><td>Tool allowlist, schema validation, write allowlist and human gates; B13 runs and human feedback.</td></tr>
 </tbody>
 </table>
-<p>Console (including audit, platform credentials, job alerts, initial import, Agent runs and dashboard/Q&amp;A insights), hosted pages and REST APIs are implemented today (v2.9.0); real platform entries (native cards / forms / approvals / bots) will be enabled after live sandbox integration.</p>
+<p>Console (including audit, platform credentials, job alerts, initial import, Agent runs, dashboard/Q&amp;A insights, MFA account security, customer success and help center), hosted pages and REST APIs are implemented today (v2.10.0); real platform entries (native cards / forms / approvals / bots) will be enabled after live sandbox integration.</p>
 
 <h2 id="onboarding">3. Tenant onboarding and industry selection (INIT1-INIT9)</h2>
 <ol>
@@ -234,6 +234,14 @@
   <li><strong>Client API domain</strong>: environment variable <code>CLIENT_API_BASE_URL</code> configures the external domain or path prefix used by hosted H5/Web clients for API calls (injected as page <code>API_BASE</code>, attachment download links and OpenAPI <code>servers</code>; empty keeps same-origin relative paths); <code>CLIENT_CORS_ORIGINS</code> configures cross-origin client origins (comma-separated, e.g. <code>https://app.example.com</code>) enabling credentialed CORS for split client/API deployments; <code>DINGTALK_API_BASE_URL</code>, <code>FEISHU_API_BASE_URL</code> and <code>WECOM_API_BASE_URL</code> configure the three platform gateway domains (sandbox/proxy).</li>
   <li><strong>Observability and PostgreSQL 16</strong>: <code>/metrics</code> adds adapter latency/errors/rate-limit/circuit, notification sent/replay/inflight/failed, backup, scheduler queue/dead/lag and error counters; redacted structured error logs; 25-panel Grafana; PostgreSQL pool <code>DB_POOL_*</code> and real PostgreSQL 16 integration tests (Alembic upgrade/downgrade, concurrent locks/leases, JSON/timezone, retention SQL, QueuePool); Alembic chain <code>0001→0008</code>.</li>
 </ul>
+<h2 id="v2100">7.9 MFA, compliance audit chain, AI governance, customer success, SLO and Helm release (v2.10.0)</h2>
+<ul>
+  <li><strong>Account MFA and read-only auditor</strong>: Console <code>/console/account</code> supports TOTP bind/rebind/disable and one-time recovery codes; with MFA enabled, login first returns a short-lived challenge, then calls <code>POST /admin/api/v1/auth/mfa/verify</code> (300s TTL, max 5 attempts); admins reset user MFA in <code>/console/users</code> (session revocation and audit); the <code>auditor</code> role can read audit/tasks/diagnostics, compliance reports and exports but cannot write.</li>
+  <li><strong>Retention policy and audit chain</strong>: <code>GET/PUT /admin/api/v1/tenants/{tenant_id}/retention-policy</code> sets tenant retention days, dry-run and legal hold; <code>POST /admin/api/v1/compliance/retention/run</code> runs cleanup (respecting policy and legal hold); <code>GET /admin/api/v1/compliance/audit-chain/verify</code> or CLI <code>audit verify-chain</code> verifies the per-tenant SHA-256 audit chain; <code>audit-archives</code> API/CLI writes immutable external archive files + manifests.</li>
+  <li><strong>AI governance and safety</strong>: Console <code>/console/billing</code> shows tenant monthly LLM budgets; <code>/admin/api/v1/ai-governance/*</code> manages prompt versions (create/publish/rollback), eval cases/runs and feedback summaries; <code>erik_usage_event</code> persistently records tenant UTC monthly usage and checks subscription/plan quotas first, blocking with <code>LLM_BUDGET_EXCEEDED</code> on overage or suspended subscription; <code>AI_SAFETY_*</code> content safety and injection guard wire into AgentRunner/QA.</li>
+  <li><strong>Customer success and help center</strong>: Console <code>/console/customer-success</code> shows tenant lifecycle (trial/active/grace/suspended/terminated), 6-factor health score, support diagnostics and dual-approval data destruction; <code>/console/help</code> provides help; tenant detail includes a diagnostics entry.</li>
+  <li><strong>SLO, drills and Helm/blue-green release</strong>: <code>/metrics aiis_slo_*</code>, <code>GET /admin/api/v1/ops/slo</code> and CLI <code>slo report</code> output SLIs/error budgets/burn-rate; CLI <code>db drill</code> and <code>drill fault</code> run isolated backup-restore/fault drills; monitors add alert rules and 29-panel Grafana; incident guides live in <code>docs/runbooks/</code>; <code>deploy/helm/ai-industry-saas/</code> chart, <code>scripts/deploy_blue_green.py</code> blue-green deploy and <code>scripts/rotate_secrets.py</code> read-only secret rotation plan.</li>
+</ul>
 <h2 id="api">8. APIs and CLI</h2>
 <ul>
   <li><strong>API versioning</strong>: service APIs under <code>/api/v1/*</code>, Console admin APIs under <code>/admin/api/v1/*</code> (constants in <code>app/constants.py</code>); <code>/healthz</code>, <code>/metrics</code>, Console pages and hosted HTML pages stay unversioned.</li>
@@ -262,7 +270,7 @@
 
 <h2 id="faq">9. FAQ</h2>
 <h3>Can I install the server now?</h3><p>Yes. Follow the installation guide to create the venv and install dependencies, then run <code>.venv/bin/python -m app.cli serve</code> (SQLite + memory adapter by default; first start creates tables and admin <code>admin</code> / <code>admin123456</code>). 22 international/Chinese LLM presets are built in and configurable in Console <code>/console/llm</code> or via env vars; real platforms require credentials and platform endpoint/signature verification.</p>
-<h3>How far along is the implementation?</h3><p>v2.9.0: universal base + 7 industry packs, three-platform adapters with <code>inspect_assets</code> inspection, onboarding/upgrade/switch/overrides, forms/notifications/approvals, Agents and dashboard Q&amp;A, 22 international/Chinese LLM providers with Console <code>/console/llm</code> configuration, nine business kill switches with runtime overrides, scheduler task queue, credentials runtime, backup/restore automation, audit export with PII masking, observability and one-click installer install.sh; v2.9.0 adds billing/subscriptions/quotas, controlled impersonation and hosted token revocation/replay protection, platform quotas/shared circuit breaker/incremental cursor, Console task center and diagnostics, expanded observability metrics and PostgreSQL 16 integration; 874 tests (local 867 passed + 7 skipped; real PostgreSQL 16 integration 8 passed + 1 skipped Redis).</p>
+<h3>How far along is the implementation?</h3><p>v2.10.0: universal base + 7 industry packs, three-platform adapters with <code>inspect_assets</code> inspection, onboarding/upgrade/switch/overrides, forms/notifications/approvals, Agents and dashboard Q&amp;A, 22 international/Chinese LLM providers with Console <code>/console/llm</code> configuration, nine business kill switches with runtime overrides, scheduler task queue, credentials runtime, backup/restore automation, audit export with PII masking, observability and one-click installer install.sh; v2.9.0 added billing/subscriptions/quotas, controlled impersonation and hosted token revocation/replay protection, platform quotas/shared circuit breaker/incremental cursor, Console task center and diagnostics, expanded observability metrics and PostgreSQL 16 integration; v2.10.0 adds TOTP MFA/recovery codes and read-only auditor, tenant retention policies/legal hold/audit hash chain and external archive, persistent tenant LLM budgets/content safety &amp; injection guard/prompt versioning &amp; evals, customer success lifecycle/health score/support diagnostics/dual-approval destruction, SLO/error budgets/backup-restore &amp; fault drills/incident runbooks, Helm chart/blue-green deploy with auto-rollback/secret rotation tooling; 968 tests (local 960 passed + 8 skipped; real PostgreSQL 16 integration 8 passed + 1 skipped Redis).</p>
 <h3>Where is business data stored?</h3><p>Business data lives in platform AI tables (DingTalk / WeCom / Feishu); the service keeps only a control-plane runtime DB and no core business database.</p>
 <h3>Can one tenant use multiple packs at once?</h3><p>No. One tenant binds exactly one active pack at a time; it is chosen once at onboarding, and cross-pack switch archives the old pack read-only through a controlled flow.</p>
 <h3>Will AI approve, close projects or assign responsibility?</h3><p>No. AI only identifies, advises, reminds and summarises; each pack declares key decisions as human confirmation points, and Agents never bypass permissions or approvals.</p>
@@ -280,7 +288,7 @@
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.9.0 (universal base + 7 industry packs + three-platform adapters + scheduler queue + runtime switches + one-click installer).</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.10.0 (universal base + 7 industry packs + three-platform adapters + scheduler queue + runtime switches + MFA/audit chain + AI governance + customer success + SLO/Helm release + one-click installer).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -311,7 +319,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.9.0 · implementation stage</span>
+      <span>© <span data-year>2026</span> erik · v2.10.0 · implementation stage</span>
       <span>Commercial licensing: <a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>

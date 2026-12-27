@@ -110,6 +110,15 @@
 - **可观测性（P9-OBS-01）**：适配器/通知/备份/调度/错误指标、结构化脱敏错误日志、告警规则与 25 面板 Grafana；指标为进程内计数，OTel 导出与跨 worker 聚合待后续。
 - **PostgreSQL 16（P9-DATA-01）**：`DB_POOL_*` 连接池参数；真实 PostgreSQL 16 集成测试（Alembic 升降级、并发锁/租约、JSON/时区、retention SQL、QueuePool）；测试基线 **874 项**（本地 867 passed + 7 skipped；PostgreSQL 16 定向集成 8 passed + 1 skipped Redis），Alembic 链 `0001→0008`，`migration_guard`/隐藏标记/compileall 通过。
 
+### 1.13 P9 生产化第四批：MFA、合规链、AI 治理、客户成功、SLO 与 Helm 发布（v2.10.0）
+
+- **企业登录与审计员只读（P9-SEC-02）**：Alembic 0009；标准库 RFC 6238 TOTP（±1 步窗口、防重放）、一次性恢复码（哈希存储）、登录短时挑战、Console 账号 MFA 绑定/重绑/禁用/恢复码、管理员 MFA 重置（撤销会话、审计）；`auditor` 审计员只读角色（只读页面/GET API、合规报告/导出，写操作拒绝）；OIDC SSO 未实现。
+- **租户保留、法务保留与审计链（P9-SEC-04）**：Alembic 0010；租户策略覆盖全局保留天数、dry-run、法务保留（原因/操作人/审批号/到期时间）；清理遵守策略与 legal hold 并持久化运行结果；审计写入按租户追加 SHA-256 哈希链（探测篡改/缺行/重复序号）、不可覆盖外部归档 + manifest、合规报告扩展。
+- **LLM 治理与安全防护（P9-AI-02）**：Alembic 0011；`erik_usage_event` 持久租户 UTC 月度 token/成本预算（全局/套餐/订阅覆盖、暂停订阅、`LLM_BUDGET_EXCEEDED`、跨重启生效）；内容安全与间接提示词注入防护（标准/严格模式、长度限制、密钥脱敏、系统提示泄露与工具载荷拦截、审计）接入 AgentRunner/QA；Prompt 版本创建/发布/回滚、评测集/运行与反馈聚合。
+- **客户成功与生命周期（P9-CS-01）**：trial/active/grace/suspended/terminated 状态矩阵与租户/订阅同步、懒到期/宽限、非法迁移 409；终止后双人审批数据销毁（前置备份、删除证明、可校验摘要）；6 因子可解释健康分与分节降级支持诊断；Console `/console/customer-success`、`/console/help` 与租户详情诊断入口。
+- **SLO、演练与 runbook（P9-OPS-03）**：HTTP/调度/通知/备份 SLI、错误预算与 burn-rate、`/metrics aiis_slo_*`、`GET /admin/api/v1/ops/slo`、CLI `slo report` 与告警去重；`db drill`/`drill fault` 隔离演练与 RPO/RTO JSON；监控资产 +10 告警与 26–29 面板；7 份 `docs/runbooks/`。
+- **Helm 与蓝绿发布（P9-OPS-05 / P9-QA-01）**：`deploy/helm/ai-industry-saas/` 生产 Chart 与 `values.schema.json`；`scripts/deploy_blue_green.py` 健康/指标/冒烟门禁、流量切换、观察与失败自动回滚、JSON 审计报告；`scripts/rotate_secrets.py` 只读 validate/plan；测试基线 **968 项**（本地 960 passed + 8 skipped；真实 PostgreSQL 16 定向集成 8 passed + 1 skipped Redis），Alembic 链 `0001→0011`，`migration_guard`/隐藏标记/compileall 通过。
+
 ## 2. 看板与查询服务
 
 - 行业包 `dashboards.yaml` 定义（同自建版 DSL：widgets/type/query group_by/aggregates/filters/order/limit/drilldown）。

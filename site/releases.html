@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>版本日志 · ai-industry-saas — 从方案到可运行服务</title>
-<meta name="description" content="ai-industry-saas 版本日志：v2.9.0 计费订阅与配额、安全隔离与受控 impersonation、Console 任务中心/诊断、平台适配韧性、扩展可观测性与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营、恢复自动化与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。">
-<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.9.0, v2.8.0, v2.7.0, v2.6.3, v2.6.2, v2.6.1, v2.6.0, v2.5.0, v2.4.0, v2.3.0, 计费配额, 安全隔离, impersonation, Console, PostgreSQL 16, 大模型, DeepSeek, 通义千问, 智谱, Kimi, 豆包, INIT7, 备份恢复, 行业包, 飞书, 企业微信">
+<meta name="description" content="ai-industry-saas 版本日志：v2.10.0 TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布；v2.9.0 计费订阅与配额、安全隔离、Console 任务中心/诊断与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出与可观测性；v2.6.x 生产基线与业务能力。">
+<meta name="keywords" content="ai-industry-saas 版本日志, 更新记录, v2.10.0, v2.9.0, v2.8.0, v2.7.0, v2.6.3, v2.6.2, v2.6.1, v2.6.0, v2.5.0, v2.4.0, v2.3.0, TOTP, MFA, 审计员只读, 审计哈希链, AI 治理, 客户成功, SLO, Helm, 蓝绿发布, 计费配额, 安全隔离, impersonation, Console, PostgreSQL 16, 大模型, DeepSeek, 通义千问, 智谱, Kimi, 豆包, INIT7, 备份恢复, 行业包, 飞书, 企业微信">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
-<meta property="og:description" content="ai-industry-saas 版本日志：v2.9.0 计费订阅与配额、安全隔离与受控 impersonation、Console 任务中心/诊断、平台适配韧性、扩展可观测性与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营、恢复自动化与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。">
+<meta property="og:description" content="ai-industry-saas 版本日志：v2.10.0 TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布；v2.9.0 计费订阅与配额、安全隔离、Console 任务中心/诊断与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出与可观测性；v2.6.x 生产基线与业务能力。">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/releases.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="版本日志 · ai-industry-saas — 从方案到可运行服务">
-<meta name="twitter:description" content="ai-industry-saas 版本日志：v2.9.0 计费订阅与配额、安全隔离与受控 impersonation、Console 任务中心/诊断、平台适配韧性、扩展可观测性与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营、恢复自动化与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。">
+<meta name="twitter:description" content="ai-industry-saas 版本日志：v2.10.0 TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布；v2.9.0 计费订阅与配额、安全隔离、Console 任务中心/诊断与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出与可观测性；v2.6.x 生产基线与业务能力。">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "版本日志 · ai-industry-saas — 从方案到可运行服务",
-  "description": "ai-industry-saas 版本日志：v2.9.0 计费订阅与配额、安全隔离与受控 impersonation、Console 任务中心/诊断、平台适配韧性、扩展可观测性与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营、恢复自动化与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出、可观测性与发布资产；v2.6.x 生产基线与业务能力。",
+  "description": "ai-industry-saas 版本日志：v2.10.0 TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布；v2.9.0 计费订阅与配额、安全隔离、Console 任务中心/诊断与 PostgreSQL 16 集成；v2.8.0 一键安装、运行时开关、渠道/自动化运营与 LLM 成本治理；v2.7.0 调度任务队列、Console 账号页面、审计导出与可观测性；v2.6.x 生产基线与业务能力。",
   "url": "https://package.erik.xyz/ai-industry-saas/releases.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -78,19 +78,25 @@
   <div class="container">
     <p class="eyebrow">版本日志</p>
     <h1>从方案与设计，到可运行的服务实现</h1>
-    <p class="lead">记录项目从方案到可运行服务的版本演进。当前最新版本 v2.9.0（2026-12-27）：SaaS 计费订阅与配额（Alembic 0007、Console /console/billing）、受控 impersonation 与托管 token 撤销/表单 nonce（Alembic 0008）、平台适配配额/共享熔断/增量巡检游标、Console 告警任务中心与系统诊断、适配器/通知/备份/调度/错误指标与 25 面板 Grafana、PostgreSQL 16 连接池与真实集成验证。</p>
+    <p class="lead">记录项目从方案到可运行服务的版本演进。当前最新版本 v2.10.0（2026-12-27）：TOTP MFA/恢复码与审计员只读（Alembic 0009）、租户保留策略/法务保留/审计哈希链与外部归档（Alembic 0010）、持久租户 LLM 预算/内容安全与注入防护/Prompt 版本与评测（Alembic 0011）、客户成功生命周期/健康分/支持诊断、SLO/错误预算/备份恢复与故障演练/事故 runbook、Helm Chart/蓝绿发布回滚与密钥轮换。</p>
     <div class="release-meta">
-      <span class="badge badge--honey">最新 v2.9.0 · 计费配额 + 安全隔离 + Console 运营 + 平台韧性 + PostgreSQL 16</span>
-      <span class="badge badge--cyan">874 项测试覆盖（本地 867 passed + 7 skipped）</span>
-      <span class="badge">当前版本 v2.9.0</span>
+      <span class="badge badge--honey">最新 v2.10.0 · MFA 与审计链 + AI 治理 + 客户成功 + SLO + Helm 发布</span>
+      <span class="badge badge--cyan">968 项测试覆盖（本地 960 passed + 8 skipped）</span>
+      <span class="badge">当前版本 v2.10.0</span>
     </div>
-    <span class="section-cameo"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒值守形态" width="48" height="48" loading="lazy"><span>垒垒：计费、安全、Console 运营、平台韧性与 PostgreSQL 16 验证都已就位。</span></span>
+    <span class="section-cameo"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒值守形态" width="48" height="48" loading="lazy"><span>垒垒：MFA、审计链、AI 治理、客户成功、SLO 与 Helm 发布都已就位。</span></span>
   </div>
 </section>
 <div class="container">
   <div class="release-list">
     <article class="release-item reveal">
-      <div class="release-head"><span class="ver">v2.9.0</span><span class="date">2026-12-27</span><span class="latest">最新</span></div>
+      <div class="release-head"><span class="ver">v2.10.0</span><span class="date">2026-12-27</span><span class="latest">最新</span></div>
+      <h2 class="rel-title">MFA 与审计员只读 + 合规审计链 + AI 治理 + 客户成功 + SLO 与 Helm 发布</h2>
+      <p class="rel-summary">新增 TOTP MFA/一次性恢复码、登录短时挑战与 auditor 审计员只读角色（Alembic 0009）；租户保留策略/法务保留/清理运行记录、审计 SHA-256 哈希链与外部归档（Alembic 0010）；持久租户 LLM 月度预算、内容安全与间接提示词注入防护、Prompt 版本/评测集/反馈（Alembic 0011）；客户成功生命周期/健康分/支持诊断与双人审批数据销毁；SLO/错误预算/燃烧率、db drill 与 drill fault 演练、告警与 29 面板 Grafana、7 份事故 runbook；生产级 Helm Chart、蓝绿发布自动回滚与只读密钥轮换工具；968 项测试（本地 960 passed + 8 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）。</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.9.0</span><span class="date">2026-12-27</span></div>
       <h2 class="rel-title">计费订阅与配额 + 安全隔离与受控运维 + Console 任务中心/诊断 + 平台韧性 + PostgreSQL 16</h2>
       <p class="rel-summary">新增 SaaS 计费订阅与配额底座（Alembic 0007 套餐/订阅/用量表、默认套餐、幂等用量计量、配额检查 QUOTA_EXCEEDED 429、JSON/CSV 账单导出、Console /console/billing）；受控 impersonation（TTL/原因/审计/撤销/停止）与托管表单 token jti 撤销/表单 nonce 防重放、跨租户拒绝审计（Alembic 0008）；平台适配按租户/平台配额限流、共享熔断、增量巡检游标与分页上限；Console /console/tasks 告警/任务中心、/console/diagnostics 系统诊断、基础中英 i18n 与移动端适配；适配器/通知/备份/调度/错误指标、结构化脱敏错误日志与 25 面板 Grafana；PostgreSQL 16 连接池参数与真实集成验证；869 项测试（本地 862 passed + 7 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）。</p>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
@@ -194,7 +200,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.9.0（计费订阅与配额 0007 + 受控 impersonation/托管 token 安全 0008 + Console 任务中心/诊断/计费 + 平台配额/共享熔断/增量巡检游标 + 扩展可观测性指标与 25 面板 Grafana + PostgreSQL 16 连接池/集成验证 + 运行时开关 + 一键安装 + 22 个国内外主流大模型与 Console 配置）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.10.0（TOTP MFA/审计员只读 0009 + 保留策略/法务保留/审计哈希链 0010 + LLM 治理/安全防护/Prompt 与评测 0011 + 客户成功/生命周期/销毁 + SLO/演练/runbook + Helm/蓝绿发布/密钥轮换 + 计费配额 + Console 任务中心/诊断 + PostgreSQL 16 集成 + 一键安装 + 22 个国内外主流大模型与 Console 配置）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -225,7 +231,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.9.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.10.0 · 实现阶段</span>
       <span>商业授权联系：<a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>
