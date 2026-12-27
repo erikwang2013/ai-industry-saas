@@ -77,6 +77,7 @@
     {% if user.role in ['platform_admin', 'tenant_owner', 'tenant_admin'] %}
     <a href="/console/channels{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'channels' else '' }}">{{ tr('nav.channels', ui_lang) }}</a>
     <a href="/console/automations{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'automations' else '' }}">{{ tr('nav.automations', ui_lang) }}</a>
+    <a href="/console/billing{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'billing' else '' }}">{{ tr('nav.billing', ui_lang) }}</a>
     {% endif %}
     <a href="/console/operations{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'operations' else '' }}">{{ tr('nav.operations', ui_lang) }}</a>
     <a href="/console/audit{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'audit' else '' }}">{{ tr('nav.audit', ui_lang) }}</a>

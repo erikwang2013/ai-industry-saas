@@ -345,6 +345,66 @@ class RuntimeFeatureSwitch(TimestampMixin, Base):
     key = synonym("feature_key")
 
 
+class BillingPlan(TimestampMixin, Base):
+    """SaaS plan catalog with monthly price and per-metric quota limits (P9-BILL-01)."""
+
+    __tablename__ = "erik_billing_plan"
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_billing_plan_code"),
+        Index("idx_billing_plan_status", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    monthly_price_usd: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    limits: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+
+
+class TenantSubscription(TimestampMixin, Base):
+    """Current billing subscription of one tenant (unique per tenant)."""
+
+    __tablename__ = "erik_tenant_subscription"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", name="uq_subscription_tenant"),
+        Index("idx_subscription_status", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
+    plan_code: Mapped[str] = mapped_column(ForeignKey("erik_billing_plan.code"), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="trial", nullable=False)
+    period_start: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    period_end: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    quota_overrides: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128))
+    updated_by: Mapped[Optional[str]] = mapped_column(String(128))
+
+
+class UsageEvent(Base):
+    """Append-only, idempotent tenant usage metering event."""
+
+    __tablename__ = "erik_usage_event"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_usage_event_idempotency"),
+        Index("idx_usage_event_tenant_month", "tenant_id", "period_month", "metric"),
+        Index("idx_usage_event_occurred", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
+    metric: Mapped[str] = mapped_column(String(32), nullable=False)
+    quantity: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    period_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    event_metadata: Mapped[Optional[dict]] = mapped_column("metadata", JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
 class PackArchive(TimestampMixin, Base):
     __tablename__ = "erik_pack_archive"
     __table_args__ = (Index("idx_archive_tenant_status", "tenant_id", "status"),)
