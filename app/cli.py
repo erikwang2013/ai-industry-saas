@@ -22,7 +22,7 @@ def _print(data) -> None:
 
 
 def _bootstrap(settings):
-    engine = build_engine(settings.database_url)
+    engine = build_engine(settings.database_url, settings=settings)
     init_db(engine)
     factory = make_session_factory(engine)
     with factory() as db:

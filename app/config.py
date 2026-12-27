@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     core_version: str = "1.0.0"
 
     database_url: str = "sqlite:///./data/runtime.db"
+    # PostgreSQL connection pool (ignored for SQLite URLs).
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_pool_timeout: int = 30
+    db_pool_recycle: int = 1800
+    db_pool_pre_ping: bool = True
     secret_key: str = "dev-change-me-in-production"
     session_cookie_name: str = "aiis_session"
     session_ttl_seconds: int = 12 * 3600
