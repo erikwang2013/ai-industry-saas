@@ -18,6 +18,7 @@ from dataclasses import replace
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
+from app import obs_metrics
 from app.adapters.base import AdapterContext, PlatformAdapter, PlatformError, Record, TableRef
 from app.config import get_settings
 from app.errors import AppError, ErrorCode
@@ -975,6 +976,7 @@ class NotificationService:
                 "mandatory": item["mandatory"],
             }
             created = await self.adapter.create_record(self.ctx, outbox, fields)
+            obs_metrics.record_notification_enqueued(item["channel"])
             record = _record_dict(created)
             records.append(record)
             item["dedupe_key"] = recipient_key
@@ -1145,6 +1147,7 @@ class NotificationService:
                     {"record_id": str(record.id)},
                 ) from exc
             raise
+        obs_metrics.record_notification_replay(fields.get("channel") or "card")
         outcomes = await self._dispatch_one(reset, now_dt, max_retries)
         primary = next((item for item in outcomes if not item.get("is_fallback")),
                        outcomes[0] if outcomes else {})
@@ -1350,6 +1353,9 @@ class NotificationService:
             updated = await self.adapter.update_record(
                 self.ctx, outbox, record.id, update, version=getattr(record, "version", None)
             )
+            obs_metrics.record_notification_result(
+                channel, "failure", dead=bool(outcome.get("dead")),
+            )
             outcome["record"] = _record_dict(updated)
 
             outcomes = [outcome]
@@ -1383,6 +1389,7 @@ class NotificationService:
             self.ctx, outbox, record.id, update, version=getattr(record, "version", None)
         )
         await self._record_channel_health(channel, True, None, now_dt)
+        obs_metrics.record_notification_result(channel, "success")
         outcome.update({
             "status": status, "dead": False, "retryable": False, "delivered": status == "delivered",
             "message_id": receipt["message_id"], "record": _record_dict(updated),
@@ -1431,6 +1438,7 @@ class NotificationService:
             "mandatory": fields.get("mandatory", False),
         }
         created = await self.adapter.create_record(self.ctx, outbox, fallback_fields)
+        obs_metrics.record_notification_enqueued(fallback_fields["channel"])
         outcomes = await self._dispatch_one(created, now_dt, max_retries, allow_fallback=False)
         for outcome in outcomes:
             outcome["is_fallback"] = True

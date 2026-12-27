@@ -14,9 +14,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.adapters.base import PlatformError
+from app.audit import audit_cross_tenant_denial
 from app.errors import AppError, ErrorCode
 from app.v1 import tenants as tenant_service
 from app.v1.api.deps import get_db, is_platform_admin
+from app.v1.api.utils import get_request_id
 
 
 def parse_rows_text(text: str) -> list[dict]:
@@ -66,9 +68,21 @@ def register_console_import_routes(app, *, templates, console_user, ctx) -> None
             path = f"{path}?{urlencode(query)}"
         return RedirectResponse(path, status_code=303)
 
-    def _access_tenant(db: Session, user, tenant_id: int):
+    def _access_tenant(db: Session, user, tenant_id: int, *, request: Request | None = None):
         tenant = tenant_service.get_tenant(db, tenant_id)
         if not is_platform_admin(user) and user.tenant_id != tenant_id:
+            after = {"user_id": user.id, "username": user.username,
+                     "user_tenant_id": user.tenant_id, "user_role": user.role,
+                     "target_tenant_id": tenant_id}
+            if request is not None:
+                after.update({"path": request.url.path, "method": request.method})
+            audit_cross_tenant_denial(
+                db, actor_id=user.username, tenant_id=tenant_id,
+                target_tenant_id=tenant_id, action="tenant.access_denied",
+                object_type="tenant", object_id=str(tenant_id),
+                request_id=get_request_id(request) if request is not None else None,
+                reason="cross_tenant_forbidden", after=after,
+            )
             raise AppError(ErrorCode.FORBIDDEN, "无权访问该租户", 403)
         return tenant
 
@@ -102,7 +116,7 @@ def register_console_import_routes(app, *, templates, console_user, ctx) -> None
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            tenant = _access_tenant(db, user, tenant_id)
+            tenant = _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return RedirectResponse(f"/console/tenants?error={quote(exc.message)}", status_code=303)
         service = _service(request, db)
@@ -130,7 +144,7 @@ def register_console_import_routes(app, *, templates, console_user, ctx) -> None
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            tenant = _access_tenant(db, user, tenant_id)
+            tenant = _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return RedirectResponse(f"/console/tenants?error={quote(exc.message)}", status_code=303)
         service = _service(request, db)
@@ -160,7 +174,7 @@ def register_console_import_routes(app, *, templates, console_user, ctx) -> None
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return RedirectResponse(f"/console/tenants?error={quote(exc.message)}", status_code=303)
         service = _service(request, db)

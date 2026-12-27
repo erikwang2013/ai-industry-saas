@@ -54,6 +54,9 @@ class ErrorCode:
     # llm
     LLM_BUDGET_EXCEEDED = "LLM_BUDGET_EXCEEDED"
 
+    # billing
+    QUOTA_EXCEEDED = "QUOTA_EXCEEDED"
+
     # flow engine / write gate
     INVALID_TRANSITION = "INVALID_TRANSITION"
     WRITE_FORBIDDEN = "WRITE_FORBIDDEN"

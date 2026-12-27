@@ -21,6 +21,7 @@ from app.errors import AppError, ErrorCode
 from app.main import create_app
 from app.models import (
     ConsoleUser, JobRunState, PackInstalledAsset, RuntimeAuditLog, Tenant, TenantPackBinding,
+    UsageEvent,
 )
 from app.security import hash_password
 from app.v1.pack.imports import ImportService
@@ -759,6 +760,11 @@ def test_import_api_template_dry_run_import_and_isolation(api_app, api_client, t
         assert all(r.fields["terminal"] == "api" for r in log_page.items)
         import_rows_audit = db.query(RuntimeAuditLog).filter_by(action="tenant.import").all()
         assert len(import_rows_audit) == 3
+        usage = db.query(UsageEvent).filter_by(tenant_id=tid, metric="platform_writes").all()
+        assert sorted(u.quantity for u in usage) == [1, 2]
+        assert {u.idempotency_key for u in usage} == {
+            f"import:{tid}:api-key-1", f"import:{tid}:api-key-2",
+        }
 
     # tenant_owner can access own tenant, other tenant -> 403, anonymous -> 401
     with TestClient(api_app) as anon:
@@ -782,6 +788,39 @@ def asyncio_run(coro):
     import asyncio
 
     return asyncio.run(coro)
+
+
+def test_import_quota_meters_success_blocks_overage_and_allows_replay(api_app, api_client, tmp_path):
+    tenant = _api_setup(api_client, api_app, tmp_path, code="qimp")
+    tid = tenant["id"]
+    plan = api_client.post("/admin/api/v1/billing/plans", json={
+        "code": "imp-tiny", "name": "导入微型", "limits": {"platform_writes": 2},
+    })
+    assert plan.status_code == 200, plan.text
+    sub = api_client.post(f"/admin/api/v1/billing/tenants/{tid}/subscription", json={
+        "plan_code": "imp-tiny", "status": "active",
+    })
+    assert sub.status_code == 200, sub.text
+    base = f"/admin/api/v1/tenants/{tid}/import"
+    rows = [{"test_no": "Q-1", "title": "a"}, {"test_no": "Q-2", "title": "b"}]
+    first = api_client.post(base, json={
+        "entity": "test_project", "rows": rows, "idempotency_key": "q-key",
+    })
+    assert first.status_code == 200, first.text
+    replay = api_client.post(base, json={
+        "entity": "test_project", "rows": rows, "idempotency_key": "q-key",
+    })
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["data"]["job_id"] == first.json()["data"]["job_id"]
+    more = api_client.post(base, json={
+        "entity": "test_project", "rows": [{"test_no": "Q-3", "title": "c"}],
+        "idempotency_key": "q-key-2",
+    })
+    assert more.status_code == 429 and more.json()["code"] == ErrorCode.QUOTA_EXCEEDED
+    with api_app.state.session_factory() as db:
+        usage = db.query(UsageEvent).filter_by(tenant_id=tid, metric="platform_writes").all()
+        assert [u.quantity for u in usage] == [2]
+        assert usage[0].idempotency_key == f"import:{tid}:q-key"
 
 
 # ---------------------------------------------------------------- Console tests

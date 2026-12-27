@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}{{ t('diagnostics.title') }}{% endblock %}
+{% block content %}
+{% set d = diagnostics %}
+<h1>{{ t('diagnostics.heading') }}
+  <span class="badge {{ 'ok' if d.status == 'ok' else 'bad' }}">{{ t('diagnostics.status.ok') if d.status == 'ok' else t('diagnostics.status.degraded') }}</span>
+</h1>
+<p class="muted">{{ t('diagnostics.generated_at') }}: {{ d.generated_at }}</p>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="panel">{{ message }}</div>{% endif %}
+
+<div class="panel">
+  <h2>{{ t('diagnostics.section.database') }}</h2>
+  <p>
+    <span class="badge {{ 'ok' if d.database.get('ok') else 'bad' }}">{{ t('diagnostics.database.ok') if d.database.get('ok') else t('diagnostics.database.error') }}</span>
+    &nbsp;{{ t('diagnostics.database.backend') }}: {{ d.database.get('backend', '-') }}
+  </p>
+  {% if d.database.get('error') %}<div class="error">{{ d.database.error }}</div>{% endif %}
+</div>
+
+<div class="panel">
+  <h2>{{ t('diagnostics.section.versions') }}</h2>
+  {% if d.versions.get('status') == 'ok' %}
+  <p>{{ t('diagnostics.versions.app') }}: <strong>{{ d.versions.app }}</strong> &nbsp;·&nbsp; {{ t('diagnostics.versions.core') }}: <strong>{{ d.versions.core }}</strong></p>
+  {% else %}<div class="error">{{ d.versions.get('error', '-') }}</div>{% endif %}
+</div>
+
+<div class="panel">
+  <h2>{{ t('diagnostics.section.scheduler') }}</h2>
+  {% if d.scheduler.get('status') == 'ok' %}
+  {% set r = d.scheduler.runner %}
+  {% set q = d.scheduler.queue %}
+  {% set j = d.scheduler.jobs %}
+  <p>
+    <span class="badge {{ 'ok' if r.get('running') else 'warn' }}">{{ t('diagnostics.scheduler.running') if r.get('running') else t('diagnostics.scheduler.stopped') }}</span>
+    &nbsp;{{ t('diagnostics.scheduler.interval') }}: {{ r.get('interval_seconds', '-') }}
+    &nbsp;·&nbsp; {{ t('diagnostics.scheduler.last_run_at') }}: {{ r.get('last_run_at') or '-' }}
+    &nbsp;·&nbsp; {{ t('diagnostics.scheduler.last_finished_at') }}: {{ r.get('last_finished_at') or '-' }}
+  </p>
+  {% if r.get('last_error') %}<p class="error">{{ t('diagnostics.scheduler.last_error') }}: {{ r.last_error }}</p>{% endif %}
+  <table>
+    <thead><tr>
+      <th>{{ t('diagnostics.scheduler.pending') }}</th>
+      <th>{{ t('diagnostics.scheduler.running_count') }}</th>
+      <th>{{ t('diagnostics.scheduler.succeeded') }}</th>
+      <th>{{ t('diagnostics.scheduler.failed') }}</th>
+      <th>{{ t('diagnostics.scheduler.dead') }}</th>
+      <th>{{ t('diagnostics.scheduler.alert') }}</th>
+      <th>{{ t('diagnostics.scheduler.stale_running') }}</th>
+      <th>{{ t('diagnostics.scheduler.total') }}</th>
+      <th>{{ t('diagnostics.scheduler.jobs_failed') }}</th>
+      <th>{{ t('diagnostics.scheduler.jobs_alert') }}</th>
+    </tr></thead>
+    <tbody><tr>
+      <td>{{ q.counts.get('pending', 0) }}</td>
+      <td>{{ q.counts.get('running', 0) }}</td>
+      <td>{{ q.counts.get('succeeded', 0) }}</td>
+      <td>{{ q.counts.get('failed', 0) }}</td>
+      <td>{{ q.counts.get('dead', 0) }}</td>
+      <td>{{ q.alert }}</td>
+      <td>{{ q.stale_running }}</td>
+      <td>{{ q.total }}</td>
+      <td>{{ j.failed }}</td>
+      <td>{{ j.alert }}</td>
+    </tr></tbody>
+  </table>
+  {% else %}<div class="error">{{ t('diagnostics.scheduler.error', error=d.scheduler.get('error', '-')) }}</div>{% endif %}
+</div>
+
+<div class="panel">
+  <h2>{{ t('diagnostics.section.features') }}</h2>
+  {% if d.features.get('error') %}<div class="error">{{ t('diagnostics.features.error', error=d.features.error) }}</div>{% endif %}
+  {% if d.features.get('items') %}
+  <table>
+    <thead><tr>
+      <th>{{ t('diagnostics.features.key') }}</th>
+      <th>{{ t('diagnostics.features.label') }}</th>
+      <th>{{ t('diagnostics.features.effective') }}</th>
+      <th>{{ t('diagnostics.features.source') }}</th>
+      <th>{{ t('diagnostics.features.env') }}</th>
+      <th>{{ t('diagnostics.features.updated_at') }}</th>
+    </tr></thead>
+    <tbody>
+    {% for f in d.features.get('items', []) %}
+      <tr>
+        <td>{{ f.key }}</td>
+        <td>{{ tr('feature.' ~ f.key, lang, default=f.label) }}</td>
+        <td><span class="badge {{ 'ok' if f.effective else 'bad' }}">{{ t('diagnostics.features.on') if f.effective else t('diagnostics.features.off') }}</span></td>
+        <td>{{ tr('diagnostics.features.' ~ f.source, lang, default=f.source) }}</td>
+        <td>{{ t('diagnostics.common.yes') if f.env_default else t('diagnostics.common.no') }}</td>
+        <td class="muted">{{ f.updated_at or '-' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif not d.features.get('error') %}<div class="empty">{{ t('diagnostics.features.empty') }}</div>{% endif %}
+</div>
+
+<div class="panel">
+  <h2>{{ t('diagnostics.section.channels') }}</h2>
+  {% if d.channels.get('status') == 'error' %}
+  <div class="error">{{ t('diagnostics.channels.error', error=d.channels.get('error', '-')) }}</div>
+  {% else %}
+  <div class="cards">
+    <div class="card"><div class="label">{{ t('diagnostics.channels.scanned') }}</div><div class="value">{{ d.channels.get('tenants_scanned', 0) }}</div></div>
+    <div class="card"><div class="label">{{ t('diagnostics.channels.total') }}</div><div class="value">{{ d.channels.get('total', 0) }}</div></div>
+    <div class="card"><div class="label">{{ t('diagnostics.channels.healthy') }}</div><div class="value">{{ d.channels.get('healthy', 0) }}</div></div>
+    <div class="card"><div class="label">{{ t('diagnostics.channels.unhealthy') }}</div><div class="value">{{ d.channels.get('unhealthy', 0) }}</div></div>
+    <div class="card"><div class="label">{{ t('diagnostics.channels.errors') }}</div><div class="value">{{ d.channels.get('errors', [])|length }}</div></div>
+  </div>
+  {% if d.channels.get('truncated') %}<p class="muted">{{ t('diagnostics.channels.truncated', limit=d.channels.get('tenant_limit', 20)) }}</p>{% endif %}
+  {% if d.channels.get('errors') %}<p class="muted">{{ t('diagnostics.channels.error', error=d.channels.errors|join('; ')) }}</p>{% endif %}
+  {% if d.channels.get('items') %}
+  <table>
+    <thead><tr>
+      <th>{{ t('tasks.filter.tenant') }}</th>
+      <th>{{ t('diagnostics.channels.channel') }}</th>
+      <th>{{ t('diagnostics.channels.status') }}</th>
+      <th>{{ t('diagnostics.channels.consecutive') }}</th>
+      <th>{{ t('diagnostics.channels.failed_count') }}</th>
+      <th>{{ t('diagnostics.channels.last_error') }}</th>
+      <th>{{ t('diagnostics.channels.last_checked') }}</th>
+    </tr></thead>
+    <tbody>
+    {% for c in d.channels.get('items', []) %}
+      <tr>
+        <td>{{ c.get('tenant_name', '-') }} (#{{ c.get('tenant_id', '-') }})</td>
+        <td>{{ c.get('channel', '-') }}</td>
+        <td><span class="badge {{ 'ok' if c.get('healthy') else 'bad' }}">{{ t('diagnostics.channels.healthy') if c.get('healthy') else t('diagnostics.channels.unhealthy') }}</span> {{ c.get('status', '') }}</td>
+        <td>{{ c.get('consecutive_failures', '-') }}</td>
+        <td>{{ c.get('failed_count', '-') }}</td>
+        <td class="muted" style="word-break:break-all;">{{ c.get('last_error') or '-' }}</td>
+        <td class="muted">{{ c.get('last_checked_at') or '-' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">{{ t('diagnostics.channels.empty') }}</div>{% endif %}
+  {% endif %}
+</div>
+
+<div class="panel">
+  <h2>{{ t('diagnostics.section.backups') }}</h2>
+  {% if d.backups.get('error') %}<div class="error">{{ t('diagnostics.backups.error', error=d.backups.error) }}</div>{% endif %}
+  {% set cp = d.backups.get('control_plane', {}) %}
+  {% set ts = d.backups.get('tenant_snapshots', {}) %}
+  <h3 style="font-size:14px;">{{ t('diagnostics.backups.control_plane') }}</h3>
+  <p>
+    {{ t('diagnostics.backups.enabled') }}: {{ t('diagnostics.common.yes') if d.backups.get('enabled') else t('diagnostics.common.no') }}
+    &nbsp;·&nbsp; {{ t('diagnostics.backups.dir') }}: <code>{{ cp.get('dir', '-') }}</code>
+    &nbsp;·&nbsp; {{ t('diagnostics.backups.exists') }}: {{ t('diagnostics.common.yes') if cp.get('exists') else t('diagnostics.common.no') }}
+    &nbsp;·&nbsp; {{ t('diagnostics.backups.count') }}: {{ cp.get('count', 0) }}
+  </p>
+  {% if cp.get('missing') %}<p class="muted">{{ t('diagnostics.backups.missing') }}</p>{% endif %}
+  {% if cp.get('latest') %}
+  <p>{{ t('diagnostics.backups.latest') }}: <strong>{{ cp.latest.filename }}</strong> ({{ cp.latest.backend }}, {{ cp.latest.size }} bytes, {{ cp.latest.mtime }})</p>
+  {% elif cp.get('exists') %}<p class="muted">{{ t('diagnostics.backups.none') }}</p>{% endif %}
+  <h3 style="font-size:14px;">{{ t('diagnostics.backups.tenant_snapshots') }}</h3>
+  <p>
+    {{ t('diagnostics.backups.snapshot_dir') }}: <code>{{ ts.get('dir', '-') }}</code>
+    &nbsp;·&nbsp; {{ t('diagnostics.backups.exists') }}: {{ t('diagnostics.common.yes') if ts.get('dir_exists') else t('diagnostics.common.no') }}
+    &nbsp;·&nbsp; {{ t('diagnostics.backups.count') }}: {{ ts.get('count', 0) }}
+  </p>
+  {% if ts.get('latest') %}
+  <p>{{ t('diagnostics.backups.latest_snapshot') }}: #{{ ts.latest.id }} · {{ ts.latest.snapshot_type }} · tenant #{{ ts.latest.tenant_id }} · {{ ts.latest.created_at or '-' }} · {{ ts.latest.storage_path }}</p>
+  {% else %}<p class="muted">{{ t('diagnostics.backups.none') }}</p>{% endif %}
+</div>
+{% endblock %}

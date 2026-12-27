@@ -326,6 +326,7 @@ async def test_dashboard_aggregation_perf_scope_and_lookup_limits(db, tmp_path):
     # HTTP boundary: route enforces 1..100, service clamps at 50; per-request services share cache
     app = FastAPI()
     app.state.settings = SimpleNamespace(secret_key="perf-secret")
+    app.state.session_factory = session_factory
 
     def _override_service():
         return HostedFormService(session_factory(), adapter_factory=lambda _p: adapter)

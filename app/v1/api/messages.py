@@ -100,7 +100,7 @@ async def list_notifications(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request, query_token=token)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     ctx = await service.resolve_context(code, user, request_id=get_request_id(request))
     result = await _notification_service(ctx).list_notifications(
         ctx.user["user_id"], unread=unread, limit=limit, channel=channel)
@@ -115,7 +115,7 @@ async def mark_notification_read(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request, query_token=token)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     ctx = await service.resolve_context(code, user, request_id=get_request_id(request))
     result = await _notification_service(ctx).mark_read(
         notification_id, user_id=ctx.user["user_id"])
@@ -136,7 +136,7 @@ async def get_notification_preferences(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request, query_token=token)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     ctx = await service.resolve_context(code, user, request_id=get_request_id(request))
     result = await _notification_service(ctx).get_preferences(
         ctx.user["user_id"], rule_node=rule_node)
@@ -152,7 +152,7 @@ async def update_notification_preferences(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request, body_token=body.token, query_token=token)
-    code = _tenant_code(user, _body_tenant(body, tenant_code))
+    code = _tenant_code(user, _body_tenant(body, tenant_code), request=request)
     ctx = await service.resolve_context(code, user, request_id=get_request_id(request))
     payload = body.model_dump(exclude_unset=True)
     for key in ("tenant_code", "token"):

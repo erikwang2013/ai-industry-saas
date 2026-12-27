@@ -20,11 +20,14 @@ from sqlalchemy.orm import Session
 
 from app.v1.api.deps import get_db, get_settings_from_app
 from app.v1.api.utils import api_ok, get_request_id
+from app.audit import audit_action
 from app.constants import API_PREFIX
+from app.db import SessionLocal
 from app.errors import AppError, ErrorCode
 from app.v1.flow.records import IdempotencyGuard
 from app.v1.flow.write_gate import MAX_ATTACHMENT_BYTES
 from app.v1.hosted_forms import HostedFormService, verify_form_token
+from app.v1.hosted_security import claim_form_nonce
 
 router = APIRouter(tags=["hosted-forms"])
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "console_templates"
@@ -68,11 +71,72 @@ def _api_token(request: Request, *, body_token: str | None = None,
     raise AppError(ErrorCode.UNAUTHORIZED, "缺少表单令牌", 401, headers={"WWW-Authenticate": "Bearer"})
 
 
+def _int_or_none(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _session_for_request(request: Request) -> Session:
+    factory = getattr(request.app.state, "session_factory", None) or SessionLocal
+    return factory()
+
+
+def _hosted_audit(
+    request: Request,
+    *,
+    action: str,
+    object_type: str,
+    object_id: Any,
+    tenant_id: Any,
+    actor_id: Any,
+    reason: str,
+    after: dict[str, Any] | None = None,
+    db: Session | None = None,
+) -> None:
+    own = db is None
+    if own:
+        db = _session_for_request(request)
+    try:
+        payload = dict(after or {})
+        payload.setdefault("path", request.url.path)
+        payload.setdefault("method", request.method)
+        audit_action(
+            db,
+            actor=str(actor_id or "unknown"),
+            actor_type="hosted_user",
+            action=action,
+            object_type=object_type,
+            object_id=None if object_id is None else str(object_id),
+            tenant_id=_int_or_none(tenant_id),
+            result="denied",
+            reason=reason,
+            after=payload,
+            request_id=get_request_id(request),
+        )
+    finally:
+        if own:
+            db.close()
+
+
+def _verify_token(request: Request, token: str, *, db: Session | None = None) -> dict[str, Any]:
+    settings = get_settings_from_app(request)
+    own = db is None
+    if own:
+        db = _session_for_request(request)
+    try:
+        return verify_form_token(settings.secret_key, token, db=db,
+                                 request_id=get_request_id(request))
+    finally:
+        if own:
+            db.close()
+
+
 def _api_user(request: Request, *, body_token: str | None = None,
               query_token: str | None = None) -> dict[str, Any]:
-    settings = get_settings_from_app(request)
     token = _api_token(request, body_token=body_token, query_token=query_token)
-    return verify_form_token(settings.secret_key, token)
+    return _verify_token(request, token)
 
 
 def _page_token(request: Request) -> str | None:
@@ -93,18 +157,34 @@ def _page_user(request: Request, tenant_code: str, form_code: str | None = None
     token = _page_token(request)
     if not token:
         raise AppError(ErrorCode.UNAUTHORIZED, "缺少表单令牌", 401)
-    settings = get_settings_from_app(request)
-    user = verify_form_token(settings.secret_key, token)
+    user = _verify_token(request, token)
     if str(user.get("tenant_code") or "") != str(tenant_code):
+        _hosted_audit(
+            request, action="tenant.access_denied", object_type="tenant",
+            object_id=tenant_code, tenant_id=user.get("tenant_id"),
+            actor_id=user.get("user_id"), reason="tenant_mismatch",
+            after={"token_tenant_code": user.get("tenant_code"),
+                   "requested_tenant_code": tenant_code, "form_code": form_code,
+                   "user_id": user.get("user_id"), "jti": user.get("jti")},
+        )
         raise AppError(ErrorCode.FORBIDDEN, "表单令牌与租户不匹配", 403)
     if form_code and user.get("form_code") and str(user["form_code"]) != form_code:
         raise AppError(ErrorCode.FORBIDDEN, "表单令牌与表单不匹配", 403)
     return token, user
 
 
-def _tenant_code(user: Mapping[str, Any], provided: str | None) -> str:
+def _tenant_code(user: Mapping[str, Any], provided: str | None, *,
+                 request: Request | None = None) -> str:
     token_code = user.get("tenant_code")
     if provided and token_code and str(provided) != str(token_code):
+        if request is not None:
+            _hosted_audit(
+                request, action="tenant.access_denied", object_type="tenant",
+                object_id=provided, tenant_id=user.get("tenant_id"),
+                actor_id=user.get("user_id"), reason="tenant_mismatch",
+                after={"token_tenant_code": token_code, "requested_tenant_code": provided,
+                       "user_id": user.get("user_id"), "jti": user.get("jti")},
+            )
         raise AppError(ErrorCode.FORBIDDEN, "表单令牌与租户不匹配", 403)
     code = token_code or provided
     if not code:
@@ -118,6 +198,16 @@ def _idempotency_key(request: Request, body_key: str | None) -> str | None:
     return key or None
 
 
+def _form_nonce(request: Request, body_nonce: str | None) -> str | None:
+    nonce = (body_nonce or request.headers.get("X-Form-Nonce") or "").strip()
+    if not nonce:
+        return None
+    if len(nonce) > 128:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "nonce 长度不能超过 128", 422,
+                       {"errors": {"nonce": "max 128 chars"}})
+    return nonce
+
+
 class FormSubmitBody(BaseModel):
     model_config = ConfigDict(extra="allow")
     tenant_code: str | None = None
@@ -126,6 +216,7 @@ class FormSubmitBody(BaseModel):
     data: dict[str, Any] | None = None
     fields: dict[str, Any] | None = None
     idempotency_key: str | None = None
+    nonce: str | None = None
 
 
 class FormActionBody(BaseModel):
@@ -135,6 +226,7 @@ class FormActionBody(BaseModel):
     data: dict[str, Any] | None = None
     fields: dict[str, Any] | None = None
     idempotency_key: str | None = None
+    nonce: str | None = None
 
 
 def _body_fields(body: BaseModel) -> dict[str, Any]:
@@ -235,7 +327,7 @@ async def form_schema(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     schema = await service.get_schema(code, form_code, user, record_id=record_id,
                                       request_id=get_request_id(request))
     return api_ok(request, schema)
@@ -247,9 +339,16 @@ async def form_submit(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request)
-    code = _tenant_code(user, body.tenant_code)
+    code = _tenant_code(user, body.tenant_code, request=request)
     fields = _body_fields(body)
     idem = _idempotency_key(request, body.idempotency_key)
+    nonce = _form_nonce(request, body.nonce)
+    if nonce:
+        claim_form_nonce(
+            service.db, tenant_id=user.get("tenant_id"), tenant_code=code,
+            user_id=user.get("user_id"), nonce=nonce, jti=user.get("jti"),
+            request_id=get_request_id(request),
+        )
     if body.action:
         result = await service.perform_action(
             code, form_code, body.action, body.record_id, fields, user,
@@ -267,8 +366,15 @@ async def form_action(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request)
-    code = _tenant_code(user, body.tenant_code)
+    code = _tenant_code(user, body.tenant_code, request=request)
     fields = _body_fields(body)
+    nonce = _form_nonce(request, body.nonce)
+    if nonce:
+        claim_form_nonce(
+            service.db, tenant_id=user.get("tenant_id"), tenant_code=code,
+            user_id=user.get("user_id"), nonce=nonce, jti=user.get("jti"),
+            request_id=get_request_id(request),
+        )
     result = await service.perform_action(
         code, form_code, action, body.record_id, fields, user,
         request_id=get_request_id(request),
@@ -293,7 +399,7 @@ async def upload_attachment(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request, body_token=token)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     content = await file.read(MAX_ATTACHMENT_BYTES + 1)
     if len(content) > MAX_ATTACHMENT_BYTES:
         raise AppError(ErrorCode.VALIDATION_ERROR, "附件大小超过 20MB 限制", 413,
@@ -314,7 +420,7 @@ async def download_attachment(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request, query_token=token)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     info = await service.get_attachment_download(code, attachment_id, user,
                                                  request_id=get_request_id(request))
     return FileResponse(path=str(info["path"]), filename=info["filename"], media_type=info["mime"])
@@ -336,7 +442,7 @@ async def lookup_entity(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     data = await service.lookup_entity(
         code, entity, user, field=field, value=value, query=query or q, limit=limit,
         request_id=get_request_id(request))
@@ -350,7 +456,7 @@ async def manifest_meta(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     data = await service.get_manifest_meta(code, user, request_id=get_request_id(request))
     return api_ok(request, data)
 
@@ -362,7 +468,7 @@ async def dictionary_items(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     data = await service.get_dictionary_items(code, dict_code, user, request_id=get_request_id(request))
     return api_ok(request, data)
 
@@ -377,7 +483,7 @@ async def work_calendar(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request)
-    code = _tenant_code(user, tenant_code)
+    code = _tenant_code(user, tenant_code, request=request)
     data = await service.get_work_calendar(
         code, user, start_date=start_date, end_date=end_date, limit=limit,
         request_id=get_request_id(request))
@@ -391,7 +497,7 @@ async def dashboard_data(
     service: HostedFormService = Depends(_service),
 ):
     user = _api_user(request)
-    tenant = _tenant_code(user, tenant_code)
+    tenant = _tenant_code(user, tenant_code, request=request)
     data = await service.get_dashboard_data(tenant, code, user, request_id=get_request_id(request))
     return api_ok(request, data)
 _erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"

@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.adapters.base import AdapterContext, PlatformError
-from app.audit import audit_action
+from app.audit import audit_action, audit_cross_tenant_denial
 from app.constants import ACTIVE_BINDING_STATUSES
 from app.config import Settings, get_settings
 from app.errors import AppError, ErrorCode
@@ -53,6 +53,25 @@ def _validate_offset(value) -> int:
     if offset < 0:
         raise AppError(ErrorCode.VALIDATION_ERROR, "offset 不能小于 0", 422)
     return offset
+
+
+def _normalize_record_ids(values) -> list[str] | None:
+    if values is None:
+        return None
+    if isinstance(values, str):
+        values = [values]
+    cleaned: list[str] = []
+    for value in values:
+        item = str(value).strip()
+        if item and item not in cleaned:
+            cleaned.append(item)
+    if not cleaned:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "record_ids 不能为空", 422)
+    if len(cleaned) > BATCH_REPLAY_MAX:
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR, f"record_ids 最多 {BATCH_REPLAY_MAX} 条", 422,
+        )
+    return cleaned
 
 
 def _active_binding(db: Session, tenant_id: int) -> TenantPackBinding | None:
@@ -119,7 +138,7 @@ class ConsoleOpsService:
 
     async def channel_health(self, tenant_id: int, user, *,
                              request_id: str | None = None) -> dict:
-        ensure_tenant_access(user, tenant_id)
+        ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         tenant = self._tenant(tenant_id)
         binding = _active_binding(self.db, tenant_id)
         if binding is None:
@@ -137,7 +156,7 @@ class ConsoleOpsService:
 
     async def list_outbox(self, tenant_id: int, user, *, status: str | None = None,
                           limit=None, offset=None, request_id: str | None = None) -> dict:
-        ensure_tenant_access(user, tenant_id)
+        ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         tenant = self._tenant(tenant_id)
         limit_val = _validate_limit(limit, OUTBOX_LIMIT_DEFAULT, OUTBOX_LIMIT_MAX)
         offset_val = _validate_offset(offset)
@@ -178,7 +197,7 @@ class ConsoleOpsService:
 
     def _notification_target(self, tenant_id: int, user, request_id: str | None,
                              require_binding: bool = False):
-        ensure_tenant_access(user, tenant_id)
+        ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         tenant = self._tenant(tenant_id)
         binding = _active_binding(self.db, tenant_id)
         if binding is None:
@@ -189,7 +208,7 @@ class ConsoleOpsService:
 
     async def replay_notification(self, tenant_id: int, record_id: str, user, *,
                                   request_id: str | None = None) -> dict:
-        ensure_tenant_access(user, tenant_id)
+        ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         self._ensure_notifications_enabled()
         _, binding, svc = self._notification_target(tenant_id, user, request_id, True)
         if svc.outbox is None:
@@ -203,22 +222,27 @@ class ConsoleOpsService:
         return result
 
     async def replay_failed_notifications(self, tenant_id: int, user, *, limit=None,
+                                          record_ids=None,
                                           request_id: str | None = None) -> dict:
-        ensure_tenant_access(user, tenant_id)
+        ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         self._ensure_notifications_enabled()
         limit_val = _validate_limit(limit, BATCH_REPLAY_DEFAULT, BATCH_REPLAY_MAX)
+        selected = _normalize_record_ids(record_ids)
         _, _, svc = self._notification_target(tenant_id, user, request_id, True)
         if svc.outbox is None:
             raise AppError(ErrorCode.NOT_FOUND, "通知 outbox 表未配置", 404)
-        try:
-            listing = await svc.list_outbox(status="failed", limit=limit_val, offset=0)
-        except PlatformError as exc:
-            self._raise_platform(exc)
+        if selected is not None:
+            target_ids = selected
+        else:
+            try:
+                listing = await svc.list_outbox(status="failed", limit=limit_val, offset=0)
+            except PlatformError as exc:
+                self._raise_platform(exc)
+            target_ids = [item.get("record_id") for item in listing.get("items", [])]
         results: list[dict] = []
         succeeded = 0
         failed = 0
-        for item in listing.get("items", []):
-            rid = item.get("record_id")
+        for rid in target_ids:
             try:
                 replayed = await svc.replay_outbox_record(rid)
             except AppError as exc:
@@ -250,16 +274,18 @@ class ConsoleOpsService:
         return {
             "tenant_id": tenant_id, "available": True, "attempted": len(results),
             "succeeded": succeeded, "failed": failed, "replayed": succeeded,
-            "limit": limit_val, "results": results,
+            "limit": limit_val, "selected": selected is not None and len(selected),
+            "results": results,
         }
 
-    def list_automations(self, tenant_id: int, user) -> dict:
-        ensure_tenant_access(user, tenant_id)
+    def list_automations(self, tenant_id: int, user, *,
+                         request_id: str | None = None) -> dict:
+        ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         return list_tenant_automations(self.db, tenant_id)
 
     def update_automation_rule(self, tenant_id: int, rule_code: str, payload,
                                user, *, request_id: str | None = None) -> dict:
-        ensure_tenant_access(user, tenant_id)
+        ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         return update_tenant_automation_rule(
             self.db, tenant_id, rule_code, payload, user, request_id=request_id)
 
@@ -307,6 +333,16 @@ def register_console_ops_routes(app, *, templates, console_user, ctx) -> None:
                 return None, _redirect(path, error="tenant_id 必须是整数")
         if not is_platform_admin(user):
             if tenant_id is not None and tenant_id != user.tenant_id:
+                audit_cross_tenant_denial(
+                    db, actor_id=user.username, tenant_id=tenant_id,
+                    target_tenant_id=tenant_id, action="tenant.access_denied",
+                    object_type="tenant", object_id=str(tenant_id),
+                    request_id=get_request_id(request), reason="cross_tenant_forbidden",
+                    after={"user_id": user.id, "username": user.username,
+                           "user_tenant_id": user.tenant_id, "user_role": user.role,
+                           "target_tenant_id": tenant_id,
+                           "path": request.url.path, "method": request.method},
+                )
                 return None, _redirect(path, error="无权访问该租户")
             tenant_id = user.tenant_id
             if tenant_id is None:
@@ -386,7 +422,6 @@ def register_console_ops_routes(app, *, templates, console_user, ctx) -> None:
 
     @app.post("/console/channels/{tenant_id}/outbox/replay-failed", include_in_schema=False)
     async def console_channel_replay_failed(tenant_id: int, request: Request,
-                                            limit: str = Form(""),
                                             db: Session = Depends(get_db)):
         user = console_user(request, db)
         if user is None:
@@ -394,15 +429,19 @@ def register_console_ops_routes(app, *, templates, console_user, ctx) -> None:
         if user.role not in CONSOLE_OPS_ROLES:
             return _redirect("/console/account", error="当前角色无权访问通知渠道")
         target = f"/console/channels?tenant_id={tenant_id}&status=failed"
+        form = await request.form()
+        limit_raw = str(form.get("limit") or "").strip()
         limit_val = None
-        if limit.strip():
+        if limit_raw:
             try:
-                limit_val = int(limit.strip())
+                limit_val = int(limit_raw)
             except ValueError:
                 return _redirect(target, error="limit 必须是整数")
+        record_ids = list(form.getlist("record_ids")) if "record_ids" in form else None
         try:
             data = await _service(request, db).replay_failed_notifications(
-                tenant_id, user, limit=limit_val, request_id=get_request_id(request))
+                tenant_id, user, limit=limit_val, record_ids=record_ids,
+                request_id=get_request_id(request))
         except (AppError, PlatformError) as exc:
             return _redirect(target, error=_fail(exc))
         if data.get("failed"):
@@ -432,7 +471,8 @@ def register_console_ops_routes(app, *, templates, console_user, ctx) -> None:
             if selected_tenant is None:
                 return _redirect("/console/automations", error="租户不存在")
             try:
-                data = _service(request, db).list_automations(tenant_id, user)
+                data = _service(request, db).list_automations(
+                    tenant_id, user, request_id=get_request_id(request))
             except (AppError, PlatformError) as exc:
                 return _redirect(f"/console/automations?tenant_id={tenant_id}", error=_fail(exc))
         return templates.TemplateResponse(

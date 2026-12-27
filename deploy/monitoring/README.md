@@ -41,11 +41,25 @@ scrape_configs:
 | `aiis_llm_monthly_tokens{provider,model,month}` | Current-month LLM tokens (input + output) per UTC `YYYY-MM` |
 | `aiis_llm_monthly_cost_usd{provider,model,month}` | Current-month estimated LLM cost in USD per UTC `YYYY-MM` |
 | `aiis_llm_budget_tokens`, `aiis_llm_budget_cost_usd` | Configured monthly LLM budget (`0` = disabled) |
+| `aiis_platform_adapter_requests_total{platform,status}` | Outbound platform adapter calls by status (`ok` / `error` / `rate_limited` / `circuit_open`) |
+| `aiis_platform_adapter_request_duration_seconds_sum{platform,status}`, `aiis_platform_adapter_request_duration_seconds_count{platform,status}` | Platform adapter duration sum/count |
+| `aiis_platform_adapter_errors_total{platform}`, `aiis_platform_adapter_rate_limited_total{platform}` | Platform adapter errors and rate-limit responses |
+| `aiis_platform_adapter_circuit_opened_total{platform}`, `aiis_platform_adapter_circuit_rejected_total{platform}`, `aiis_platform_adapter_circuit_state{platform}` | Circuit breaker open transitions, rejected calls and current state (`0` closed, `1` half_open, `2` open) |
+| `aiis_notification_sent_total{channel,result}`, `aiis_notification_replays_total{channel}` | Notification outbox dispatch outcomes and replay attempts |
+| `aiis_notification_outbox_inflight{channel}`, `aiis_notification_outbox_failed{channel}` | Notification outbox in-flight and failed/dead backlog gauges |
+| `aiis_backup_control_plane_total{result}`, `aiis_backup_control_plane_last_success_timestamp_seconds`, `aiis_backup_control_plane_last_duration_seconds`, `aiis_backup_control_plane_last_size_bytes` | Control-plane backup successes/failures and last successful run details |
+| `aiis_scheduler_queue_tasks{status}`, `aiis_scheduler_queue_dead`, `aiis_scheduler_queue_alert`, `aiis_scheduler_queue_oldest_pending_age_seconds` | `SchedulerTask` queue counts by status, dead/alert gauges and oldest pending age |
+| `aiis_errors_total{type,status}`, `aiis_unhandled_exceptions_total{type}` | Tracked HTTP errors and unhandled exception counters |
 
 LLM usage counters are process-local (in-memory): they reset on restart and are not
 shared across multiple workers/replicas. Monthly budget enforcement (`LLM_MONTHLY_TOKEN_BUDGET`,
 `LLM_MONTHLY_COST_BUDGET_USD`) uses the same process-local counters and rejects calls with
 `LLM_BUDGET_EXCEEDED` once the current UTC month reaches the configured budget.
+
+Platform adapter, notification, backup and error counters are also process-local (in-memory)
+and reset on restart; they are not aggregated across multiple workers/replicas. Backup last
+success/size falls back to the newest `runtime-*` file in the configured backup directory
+when no in-process backup has been recorded yet.
 
 When a DB query fails, `/metrics` still returns `200` and logs a warning; DB-derived
 samples fall back to zero/default values while static metrics remain available.
