@@ -24,6 +24,7 @@ from app.models import (
     SchedulerTask,
     Tenant,
 )
+from app.slo import collect_slo
 from app.v1.scheduler_runner import get_scheduler_status
 
 logger = logging.getLogger("ai-industry-saas")
@@ -318,6 +319,62 @@ def _error_metric_lines() -> list[str]:
     return lines
 
 
+def _slo_metric_lines(settings: Any, db: Any, http_metrics: Any) -> list[str]:
+    try:
+        report = collect_slo(settings, db=db, http_metrics=http_metrics)
+    except Exception as exc:  # noqa: BLE001 - /metrics must stay available
+        logger.warning("slo evaluation failed: %s", type(exc).__name__)
+        return []
+    lines = [
+        "# HELP aiis_slo_error_budget_enabled Whether SLO error budget reporting is enabled",
+        "# TYPE aiis_slo_error_budget_enabled gauge",
+        f"aiis_slo_error_budget_enabled {1 if report.get('error_budget_enabled') else 0}",
+        "# HELP aiis_slo_window_seconds Configured SLO evaluation window in seconds",
+        "# TYPE aiis_slo_window_seconds gauge",
+        f"aiis_slo_window_seconds {int(report.get('window_seconds') or 0)}",
+    ]
+    fields = (
+        ("aiis_slo_target", "SLO target ratio by SLO name", "target"),
+        ("aiis_slo_current", "Current SLI ratio by SLO name (omitted without data)", "current"),
+        ("aiis_slo_met", "Whether the SLO is currently met (1 met, 0 breaching)", "met"),
+        ("aiis_slo_data_available", "Whether SLI data is available (1 yes, 0 no)", "data_available"),
+        ("aiis_slo_error_budget_remaining_ratio",
+         "Remaining error budget ratio by SLO name", "error_budget_remaining_ratio"),
+        ("aiis_slo_burn_rate", "Error budget burn rate by SLO name", "burn_rate"),
+    )
+    items = report.get("items", [])
+    for metric, help_text, field in fields:
+        lines += [f"# HELP {metric} {help_text}", f"# TYPE {metric} gauge"]
+        for item in items:
+            value = item.get(field)
+            if value is None:
+                continue
+            rendered = ("1" if value else "0") if isinstance(value, bool) else _format_number(value)
+            lines.append(f'{metric}{{slo="{_escape_label(item["name"])}"}} {rendered}')
+    return lines
+
+
+def _alert_metric_lines() -> list[str]:
+    snap = obs_metrics.snapshot()
+    lines = [
+        "# HELP aiis_alert_emitted_total Emitted alerts by alert name and severity",
+        "# TYPE aiis_alert_emitted_total counter",
+    ]
+    for item in snap["alerts_emitted"]:
+        labels = (
+            f'alert="{_escape_label(item["alert"])}",'
+            f'severity="{_escape_label(item["severity"])}"'
+        )
+        lines.append(f"aiis_alert_emitted_total{{{labels}}} {item['count']}")
+    lines += [
+        "# HELP aiis_alert_deduped_total Alerts suppressed by the dedupe window by alert name",
+        "# TYPE aiis_alert_deduped_total counter",
+    ]
+    for name, count in snap["alerts_deduped"].items():
+        lines.append(f'aiis_alert_deduped_total{{alert="{_escape_label(name)}"}} {int(count)}')
+    return lines
+
+
 def render_metrics(request: Any, db: Any) -> str:
     """Build the /metrics payload; DB failures fall back to zero/default samples."""
     app = request.app
@@ -474,6 +531,8 @@ def render_metrics(request: Any, db: Any) -> str:
     lines += _platform_metric_lines()
     lines += _notification_metric_lines()
     lines += _backup_metric_lines(settings)
+    lines += _slo_metric_lines(settings, db, m)
+    lines += _alert_metric_lines()
     lines += _error_metric_lines()
     lines += _llm_metric_lines(settings)
     return "\n".join(lines) + "\n"

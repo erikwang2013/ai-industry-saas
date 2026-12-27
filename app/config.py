@@ -160,6 +160,19 @@ class Settings(BaseSettings):
     log_format: str = "text"
     log_requests: bool = True
 
+    # SLO targets / error budget evaluation (process-local + runtime DB approximations).
+    slo_error_budget_enabled: bool = True
+    slo_window_seconds: int = 30 * 86400
+    slo_http_availability_target: float = 0.99
+    slo_latency_target_ms: float = 1000.0
+    slo_latency_ratio_target: float = 0.95
+    slo_scheduler_success_target: float = 0.99
+    slo_scheduler_dead_letter_target: float = 0.01
+    slo_notification_delivery_target: float = 0.95
+    slo_backup_success_target: float = 0.99
+    # Alert grouping/silence dedupe window used by `slo report` and alert tooling.
+    alert_dedupe_window_seconds: int = 300
+
     # Business feature shutdown switches (false returns 503 FEATURE_DISABLED).
     feature_forms_enabled: bool = True
     feature_dashboards_enabled: bool = True

@@ -12,6 +12,7 @@ from app.v1.api.deps import get_db, get_settings_from_app, require_roles
 from app.v1.api.utils import api_ok, get_request_id
 from app.v1.console_ops import CONSOLE_OPS_ROLES, ConsoleOpsService
 from app.v1.console_diagnostics import collect_diagnostics
+from app.slo import collect_slo
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["console-ops"])
 
@@ -98,6 +99,19 @@ async def get_ops_diagnostics(
 ):
     data = await collect_diagnostics(
         request, db, user=user, request_id=get_request_id(request))
+    return api_ok(request, data)
+
+
+@router.get("/ops/slo")
+def get_ops_slo(
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    data = collect_slo(
+        get_settings_from_app(request), db=db,
+        http_metrics=getattr(request.app.state, "metrics", None),
+    )
     return api_ok(request, data)
 
 

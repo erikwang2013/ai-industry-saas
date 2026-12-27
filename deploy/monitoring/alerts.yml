@@ -316,3 +316,103 @@ groups:
         annotations:
           summary: "High tracked error rate"
           description: "Tracked HTTP errors exceed 5% of HTTP requests over 5 minutes."
+
+  - name: aiis-slo
+    rules:
+      - alert: AiisSloErrorBudgetExhausted
+        expr: |
+          aiis_slo_error_budget_enabled == 1
+          and aiis_slo_data_available == 1
+          and aiis_slo_current < aiis_slo_target
+          and aiis_slo_error_budget_remaining_ratio == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "SLO {{ $labels.slo }} exhausted its error budget"
+          description: "{{ $labels.slo }} is below target with zero remaining error budget for 5 minutes."
+      - alert: AiisSloFastBurn
+        expr: |
+          aiis_slo_error_budget_enabled == 1
+          and aiis_slo_burn_rate >= 14.4
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "SLO {{ $labels.slo }} is burning its error budget fast"
+          description: "{{ $labels.slo }} error budget burn rate is >= 14.4x for 5 minutes."
+      - alert: AiisSloSlowBurn
+        expr: |
+          aiis_slo_error_budget_enabled == 1
+          and aiis_slo_burn_rate >= 6
+          and aiis_slo_burn_rate < 14.4
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SLO {{ $labels.slo }} is burning its error budget"
+          description: "{{ $labels.slo }} error budget burn rate is between 6x and 14.4x for 15 minutes."
+      - alert: AiisHttpSlowRequests
+        expr: |
+          aiis_slo_data_available{slo="http_latency"} == 1
+          and aiis_slo_current{slo="http_latency"} < aiis_slo_target{slo="http_latency"}
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HTTP average latency exceeds the SLO target"
+          description: "Approximate latency success ratio is below target (average latency above SLO_LATENCY_TARGET_MS) for 10 minutes."
+      - alert: AiisSchedulerSloBreach
+        expr: |
+          aiis_slo_data_available{slo=~"scheduler_success|scheduler_dead_letter"} == 1
+          and aiis_slo_met{slo=~"scheduler_success|scheduler_dead_letter"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduler SLO {{ $labels.slo }} is breaching"
+          description: "Terminal SchedulerTask outcomes are outside the configured scheduler SLO for 10 minutes."
+      - alert: AiisSchedulerQueueLagCritical
+        expr: aiis_scheduler_queue_oldest_pending_age_seconds > 3600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Scheduler queue lag exceeds 1 hour"
+          description: "The oldest pending SchedulerTask has been waiting more than 1 hour."
+      - alert: AiisBackupSloBreach
+        expr: |
+          aiis_slo_data_available{slo="backup_success"} == 1
+          and aiis_slo_met{slo="backup_success"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Control-plane backup SLO is breaching"
+          description: "Control-plane backup success ratio is below SLO_BACKUP_SUCCESS_TARGET."
+      - alert: AiisBackupControlPlaneSlow
+        expr: aiis_backup_control_plane_last_duration_seconds > 300
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Control-plane backup is slow"
+          description: "The last successful control-plane backup took longer than 300 seconds."
+      - alert: AiisNotificationSloBreach
+        expr: |
+          aiis_slo_data_available{slo="notification_delivery"} == 1
+          and aiis_slo_met{slo="notification_delivery"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notification delivery SLO is breaching"
+          description: "Notification delivery success ratio is below SLO_NOTIFICATION_DELIVERY_TARGET."
+      - alert: AiisAlertStorm
+        expr: sum(increase(aiis_alert_deduped_total[10m])) > 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alert dedupe is suppressing an alert storm"
+          description: "More than 20 repeated alert events were deduplicated in 10 minutes; review grouping and silence windows."
