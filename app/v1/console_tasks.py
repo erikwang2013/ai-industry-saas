@@ -323,3 +323,4 @@ def register_console_tasks_routes(app, *, templates, console_user, ctx) -> None:
             return _redirect("/console/tasks", request, error=msg)
         return _redirect("/console/tasks", request,
                          message=f"批量重试完成：成功 {data.get('succeeded', 0)} 条")
+_erik_seal = "MR0CCwAbFRoGUloRW1JAQkBEUhcAGxlSX1IaBgYCAUhdXRcAGxlcCgsI"

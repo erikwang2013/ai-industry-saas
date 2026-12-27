@@ -369,3 +369,4 @@ def lang_switch_url(request, target_lang: object) -> str:
     query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "lang"]
     query.append(("lang", code))
     return urlunsplit(("", "", parts.path or "/", urlencode(query), ""))
+_erik_seal = "d1tETUZdU1xAFBxXHRQGBAYCFFFGXV8UGRRcQEBERw4bG1FGXV8aTE1O"

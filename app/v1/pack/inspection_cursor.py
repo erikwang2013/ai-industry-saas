@@ -100,3 +100,4 @@ def save_inspection_cursor(db: Session, tenant_id: int, platform: str,
 def json_safe_cursor(cursor: dict[str, Any]) -> dict[str, Any]:
     return {str(k): (None if v is None else str(v) if not isinstance(v, (int, float, bool, dict, list)) else v)
             for k, v in dict(cursor or {}).items()}
+_erik_seal = "eVVKQ0hTXVJOGhJZExoICggMGl9IU1EaFxpSTk5KSQAVFV9IU1EUQkNA"

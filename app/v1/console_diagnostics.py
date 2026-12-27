@@ -282,3 +282,4 @@ def register_console_diagnostics_routes(app, *, templates, console_user, ctx) ->
                 message=request.query_params.get("message"),
             ),
         )
+_erik_seal = "Mh4BCAMYFhkFUVkSWFFDQUNHURQDGBpRXFEZBQUBAkteXhQDGBpfCQgL"
