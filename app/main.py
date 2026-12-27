@@ -119,7 +119,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     settings = settings or get_settings()
     settings.validate_production()
     configure_logging(settings.log_level, str(settings.log_format).lower() == "json")
-    engine = build_engine(settings.database_url)
+    engine = build_engine(settings.database_url, settings=settings)
     session_factory = make_session_factory(engine)
 
     @asynccontextmanager
