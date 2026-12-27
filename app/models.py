@@ -268,6 +268,43 @@ class ConsoleUser(TimestampMixin, Base):
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    mfa_secret: Mapped[Optional[str]] = mapped_column(String(64))
+    mfa_pending_secret: Mapped[Optional[str]] = mapped_column(String(64))
+    mfa_last_used_step: Mapped[Optional[int]] = mapped_column(BigInteger().with_variant(Integer, "sqlite"))
+
+
+class MfaRecoveryCode(Base):
+    __tablename__ = "erik_mfa_recovery_code"
+    __table_args__ = (
+        UniqueConstraint("user_id", "code_hash", name="uq_mfa_recovery_user_code"),
+        Index("idx_mfa_recovery_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("erik_console_user.id", ondelete="CASCADE"), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
+class MfaChallenge(Base):
+    __tablename__ = "erik_mfa_challenge"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_mfa_challenge_token"),
+        Index("idx_mfa_challenge_user", "user_id"),
+        Index("idx_mfa_challenge_expires", "expires_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("erik_console_user.id", ondelete="CASCADE"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=5, server_default=text("5"), nullable=False)
+    consumed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_ip: Mapped[Optional[str]] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
 
 
 class ConsoleSession(Base):

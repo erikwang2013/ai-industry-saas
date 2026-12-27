@@ -94,7 +94,7 @@ async def replay_notification(
 async def get_ops_diagnostics(
     request: Request,
     db: Session = Depends(get_db),
-    user=Depends(require_roles("platform_admin")),
+    user=Depends(require_roles("platform_admin", "auditor")),
 ):
     data = await collect_diagnostics(
         request, db, user=user, request_id=get_request_id(request))

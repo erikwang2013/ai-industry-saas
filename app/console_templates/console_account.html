@@ -4,6 +4,16 @@
 <h1>我的账号</h1>
 {% if error %}<div class="error">{{ error }}</div>{% endif %}
 {% if message %}<div class="panel" style="background:#dcfce7;border-color:#86efac;color:#15803d;">{{ message }}</div>{% endif %}
+{% if recovery_codes %}
+<div class="panel" style="background:#fef3c7;border-color:#fde68a;">
+  <h2 style="margin-top:0;">恢复码（仅显示一次）</h2>
+  <p><strong>{{ recovery_codes_hint or '恢复码仅显示一次，请立即下载或妥善保存。' }}</strong></p>
+  <p class="muted">下载提示：请立即复制保存到离线密码管理器，或使用浏览器打印 / 另存为文本文件；关闭页面后将无法再次查看明文。</p>
+  <ul>
+    {% for code in recovery_codes %}<li><code>{{ code }}</code></li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
 
 {% if user.must_change_password %}
 <div class="panel" style="background:#fef3c7;border-color:#fde68a;color:var(--warn);">
@@ -31,6 +41,52 @@
     </tbody>
   </table>
   </div>
+</div>
+
+<div class="panel" id="mfa">
+  <h2 style="margin-top:0;">两步验证（MFA）</h2>
+  {% if mfa_setup_payload %}
+  <div class="panel" style="background:#eff6ff;border-color:#bfdbfe;">
+    <p style="margin-top:0;">请在身份验证器中添加以下密钥（仅在本次绑定页面显示，请勿泄露）：</p>
+    <p>密钥：<code>{{ mfa_setup_payload.secret }}</code></p>
+    <p style="word-break:break-all;">otpauth URI：<code>{{ mfa_setup_payload.otpauth_uri }}</code></p>
+    <p class="muted">发行方：{{ mfa_setup_payload.issuer }} · 账号：{{ mfa_setup_payload.account_name }} · {{ mfa_setup_payload.digits }} 位验证码 / {{ mfa_setup_payload.period }} 秒</p>
+  </div>
+  {% endif %}
+  <p>状态：
+    {% if mfa.enabled %}<span class="badge ok">已开启</span> 剩余恢复码：{{ mfa.remaining_recovery_codes }} 个
+    {% elif mfa.pending %}<span class="badge warn">待验证绑定</span>
+    {% else %}<span class="badge">未开启</span>{% endif %}
+  </p>
+  {% if mfa_setup_payload %}
+  <form class="inline" method="post" action="/console/account/mfa/enable" style="margin-bottom:14px;">
+    <label class="field">6 位验证码<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+    <button class="primary" type="submit">启用 MFA</button>
+  </form>
+  {% elif mfa.enabled %}
+  <p class="muted">关闭或重绑 MFA、重新生成恢复码前，请输入当前密码或当前验证码/恢复码进行二次确认。</p>
+  <form class="inline" method="post" action="/console/account/mfa/disable" style="margin-bottom:10px;">
+    <label class="field">当前密码<input name="password" type="password" autocomplete="current-password"></label>
+    <label class="field">或验证码 / 恢复码<input name="code" autocomplete="one-time-code"></label>
+    <button type="submit">关闭 MFA</button>
+  </form>
+  <form class="inline" method="post" action="/console/account/mfa/rebind" style="margin-bottom:10px;">
+    <label class="field">当前密码<input name="password" type="password" autocomplete="current-password"></label>
+    <label class="field">或验证码 / 恢复码<input name="code" autocomplete="one-time-code"></label>
+    <button type="submit">重绑 MFA</button>
+  </form>
+  <form class="inline" method="post" action="/console/account/mfa/recovery-codes">
+    <label class="field">当前密码<input name="password" type="password" autocomplete="current-password"></label>
+    <label class="field">或验证码 / 恢复码<input name="code" autocomplete="one-time-code"></label>
+    <button type="submit">重新生成恢复码</button>
+  </form>
+  {% else %}
+  <p class="muted">开启后登录需验证 TOTP 验证码或一次性恢复码。</p>
+  <form method="post" action="/console/account/mfa/setup">
+    <button class="primary" type="submit">开始设置 MFA</button>
+  </form>
+  {% if mfa.pending and not mfa_setup_payload %}<p class="muted">已有待验证绑定密钥；如需查看密钥，请重新点击“开始设置 MFA”。</p>{% endif %}
+  {% endif %}
 </div>
 
 <div class="panel">

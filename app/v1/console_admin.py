@@ -26,9 +26,13 @@ from app.models import (
 )
 from app.security import as_utc
 from app.v1.api.deps import (
-    ensure_tenant_access, get_db, get_settings_from_app, is_platform_admin,
+    ensure_tenant_access, get_db, get_settings_from_app, is_auditor, is_platform_admin,
 )
 from app.v1.api.utils import get_request_id
+from app.v1.mfa import (
+    begin_mfa_setup, disable_mfa, enable_mfa, mfa_status, rebind_mfa,
+    regenerate_recovery_codes, setup_payload,
+)
 from app.v1.runtime_switches import RuntimeSwitchService
 
 CREDENTIAL_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{1,63}$")
@@ -40,6 +44,7 @@ CONSOLE_ROLE_LABELS = {
     "platform_admin": "平台管理员",
     "tenant_owner": "租户负责人",
     "tenant_admin": "租户管理员",
+    "auditor": "审计员",
 }
 AGENT_RUN_FIELDS = (
     "agent_code", "trigger_type", "trigger_source", "model", "prompt_version",
@@ -60,8 +65,8 @@ def _require_platform_admin(user) -> None:
 
 def _tenant_scope(user, tenant_id: int | None, *, db=None,
                   request_id: str | None = None) -> int | None:
-    """Resolve tenant filter: platform admin gets arbitrary/None; tenant users own only."""
-    if is_platform_admin(user):
+    """Resolve tenant filter: platform admin/auditor get arbitrary/None; tenant users own only."""
+    if is_platform_admin(user) or is_auditor(user):
         return tenant_id
     denied = None
     if user.role not in ("tenant_owner", "tenant_admin") or user.tenant_id is None:
@@ -783,7 +788,7 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
             context=ctx(
                 request, user, active="audit", error=params.get("error"),
                 logs=data["items"], total=data["total"], filters=filters,
-                can_filter_tenant=is_platform_admin(user),
+                can_filter_tenant=is_platform_admin(user) or is_auditor(user),
             ),
         )
 
@@ -994,29 +999,66 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         )
 
     # ------------------------------------------------------------ account
-    @app.get("/console/account", response_class=HTMLResponse, include_in_schema=False)
-    def console_account_page(request: Request, db: Session = Depends(get_db)):
-        user = console_user(request, db)
-        if user is None:
-            return RedirectResponse("/console/login", status_code=303)
+    def _account_page(
+        request: Request, db: Session, user, *,
+        error: str | None = None, message: str | None = None,
+        mfa: dict | None = None, mfa_setup_payload: dict | None = None,
+        recovery_codes: list[str] | None = None, recovery_codes_hint: str | None = None,
+    ):
         from app.v1.api import auth as auth_api
 
-        try:
-            sessions = auth_api.list_sessions(request, db=db, user=user)["data"]["items"]
-        except AppError as exc:
-            return _redirect("/console/account", exc.message)
+        sessions = auth_api.list_sessions(request, db=db, user=user)["data"]["items"]
         tenant = db.get(Tenant, user.tenant_id) if user.tenant_id else None
         return templates.TemplateResponse(
             request=request, name="console_account.html",
             context=ctx(
                 request, user, active="account",
-                error=request.query_params.get("error"),
-                message=request.query_params.get("message"),
+                error=error, message=message,
                 tenant_name=tenant.name if tenant else None,
                 sessions=sessions,
                 last_login_at=_iso(user.last_login_at),
+                mfa=mfa if mfa is not None else mfa_status(db, user),
+                mfa_setup_payload=mfa_setup_payload,
+                recovery_codes=recovery_codes,
+                recovery_codes_hint=recovery_codes_hint,
             ),
         )
+
+    def _auditor_redirect(user, message: str = "审计员为只读角色，无权执行该操作"):
+        if not is_auditor(user):
+            return None
+        return _redirect("/console/audit", message)
+
+    def _users_admin_denied(user):
+        if is_auditor(user):
+            return _redirect("/console/audit", "审计员为只读角色，无权访问用户管理")
+        return _redirect("/console/account", "仅平台管理员可访问用户管理")
+
+    @app.get("/console/account", response_class=HTMLResponse, include_in_schema=False)
+    def console_account_page(request: Request, db: Session = Depends(get_db)):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_redirect(user, "审计员为只读角色，无权访问账号设置")
+        if denied is not None:
+            return denied
+        setup_payload_data = None
+        if (
+            request.query_params.get("mfa_setup") == "1"
+            and user.mfa_pending_secret and not user.mfa_enabled
+        ):
+            setup_payload_data = setup_payload(
+                get_settings_from_app(request), user, user.mfa_pending_secret,
+            )
+        try:
+            return _account_page(
+                request, db, user,
+                error=request.query_params.get("error"),
+                message=request.query_params.get("message"),
+                mfa_setup_payload=setup_payload_data,
+            )
+        except AppError as exc:
+            return _redirect("/console/account", exc.message)
 
     @app.post("/console/account/password", include_in_schema=False)
     def console_account_change_password(
@@ -1029,6 +1071,9 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         user = console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_redirect(user)
+        if denied is not None:
+            return denied
         if new_password != confirm_password:
             return _redirect("/console/account", "新密码与确认密码不一致")
         from app.v1.api import auth as auth_api
@@ -1049,6 +1094,9 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         user = console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_redirect(user)
+        if denied is not None:
+            return denied
         from app.v1.api import auth as auth_api
 
         try:
@@ -1059,6 +1107,121 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
             "/console/account", message=f"已注销 {data.get('revoked', 0)} 个其他会话",
         )
 
+    @app.post("/console/account/mfa/setup", include_in_schema=False)
+    def console_account_mfa_setup(request: Request, db: Session = Depends(get_db)):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_redirect(user)
+        if denied is not None:
+            return denied
+        try:
+            begin_mfa_setup(
+                db, user, get_settings_from_app(request),
+                request_id=get_request_id(request),
+            )
+        except AppError as exc:
+            return _redirect("/console/account", exc.message)
+        return _redirect(
+            "/console/account?mfa_setup=1",
+            message="已生成 MFA 绑定密钥，请使用身份验证器添加后输入验证码完成启用",
+        )
+
+    @app.post("/console/account/mfa/enable", include_in_schema=False)
+    def console_account_mfa_enable(
+        request: Request, code: str = Form(""), db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_redirect(user)
+        if denied is not None:
+            return denied
+        try:
+            data = enable_mfa(db, user, code, request_id=get_request_id(request))
+        except AppError as exc:
+            return _redirect("/console/account?mfa_setup=1", exc.message)
+        return _account_page(
+            request, db, user,
+            message="MFA 已开启，恢复码仅显示一次，请立即下载或妥善保存。",
+            mfa=mfa_status(db, user),
+            recovery_codes=data.get("recovery_codes"),
+            recovery_codes_hint=data.get("recovery_codes_hint"),
+        )
+
+    @app.post("/console/account/mfa/disable", include_in_schema=False)
+    def console_account_mfa_disable(
+        request: Request,
+        password: str = Form(""), code: str = Form(""), recovery_code: str = Form(""),
+        db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_redirect(user)
+        if denied is not None:
+            return denied
+        try:
+            disable_mfa(
+                db, user, password=password or None, code=code or None,
+                recovery_code=recovery_code or None, request_id=get_request_id(request),
+            )
+        except AppError as exc:
+            return _redirect("/console/account", exc.message)
+        return _redirect("/console/account", message="MFA 已关闭")
+
+    @app.post("/console/account/mfa/rebind", include_in_schema=False)
+    def console_account_mfa_rebind(
+        request: Request,
+        password: str = Form(""), code: str = Form(""), recovery_code: str = Form(""),
+        db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_redirect(user)
+        if denied is not None:
+            return denied
+        try:
+            rebind_mfa(
+                db, user, get_settings_from_app(request),
+                password=password or None, code=code or None,
+                recovery_code=recovery_code or None, request_id=get_request_id(request),
+            )
+        except AppError as exc:
+            return _redirect("/console/account", exc.message)
+        return _redirect(
+            "/console/account?mfa_setup=1",
+            message="MFA 已解绑，请使用新密钥重新完成绑定",
+        )
+
+    @app.post("/console/account/mfa/recovery-codes", include_in_schema=False)
+    def console_account_mfa_recovery_codes(
+        request: Request,
+        password: str = Form(""), code: str = Form(""), recovery_code: str = Form(""),
+        db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_redirect(user)
+        if denied is not None:
+            return denied
+        try:
+            data = regenerate_recovery_codes(
+                db, user, password=password or None, code=code or None,
+                recovery_code=recovery_code or None, request_id=get_request_id(request),
+            )
+        except AppError as exc:
+            return _redirect("/console/account", exc.message)
+        return _account_page(
+            request, db, user,
+            message="恢复码已重新生成，旧恢复码已失效。",
+            mfa=mfa_status(db, user),
+            recovery_codes=data.get("recovery_codes"),
+            recovery_codes_hint=data.get("recovery_codes_hint"),
+        )
+
     # ------------------------------------------------------------ console users
     @app.get("/console/users", response_class=HTMLResponse, include_in_schema=False)
     def console_users_page(request: Request, db: Session = Depends(get_db)):
@@ -1066,7 +1229,7 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         if not is_platform_admin(user):
-            return _redirect("/console/account", "仅平台管理员可访问用户管理")
+            return _users_admin_denied(user)
         params = request.query_params
         raw_tenant = (params.get("tenant_id") or "").strip()
         tenant_id = None
@@ -1115,7 +1278,7 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         if not is_platform_admin(user):
-            return _redirect("/console/account", "仅平台管理员可管理用户")
+            return _users_admin_denied(user)
         tenant_val = None
         if tenant_id.strip():
             try:
@@ -1145,7 +1308,7 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         if not is_platform_admin(user):
-            return _redirect("/console/account", "仅平台管理员可管理用户")
+            return _users_admin_denied(user)
         form = await request.form()
 
         def _text(key: str) -> str | None:
@@ -1187,7 +1350,7 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         if not is_platform_admin(user):
-            return _redirect("/console/account", "仅平台管理员可管理用户")
+            return _users_admin_denied(user)
         from app.v1.api import console_admin as users_api
 
         try:
@@ -1210,7 +1373,7 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         if not is_platform_admin(user):
-            return _redirect("/console/account", "仅平台管理员可管理用户")
+            return _users_admin_denied(user)
         from app.v1.api import console_admin as users_api
 
         try:
@@ -1222,5 +1385,27 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
             return _redirect("/console/users", exc.message)
         return _redirect(
             "/console/users", message="密码已重置，该用户下次登录需修改密码",
+        )
+
+    @app.post("/console/users/{user_id}/reset-mfa", include_in_schema=False)
+    def console_users_reset_mfa(
+        user_id: int, request: Request, db: Session = Depends(get_db),
+    ):
+        user = console_user(request, db)
+        if user is None:
+            return RedirectResponse("/console/login", status_code=303)
+        if not is_platform_admin(user):
+            return _users_admin_denied(user)
+        from app.v1.api import console_admin as users_api
+
+        try:
+            data = users_api.reset_console_user_mfa(
+                user_id, request, db=db, user=user,
+            )["data"]
+        except AppError as exc:
+            return _redirect("/console/users", exc.message)
+        return _redirect(
+            "/console/users",
+            message=f"用户 MFA 已重置，已注销 {data.get('revoked_sessions', 0)} 个会话",
         )
 _erik_seal = "MBwDCgEaFBsHU1sQWlNBQ0FFUxYBGhhTXlMbBwcDAElcXBYBGhhdCwoJ"

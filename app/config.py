@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = 12 * 3600
     confirm_token_ttl_seconds: int = 30 * 60
     lock_timeout_seconds: int = 30
+    # TOTP MFA login challenge policy (short-lived, single-use).
+    mfa_challenge_ttl_seconds: int = 300
+    mfa_challenge_max_attempts: int = 5
+    mfa_issuer: str = ""
 
     platform_callback_base: str = "https://localhost"
     # Client-facing interface domain (hosted H5/Web pages, generated links, OpenAPI servers).

@@ -3,10 +3,15 @@
 """Password hashing, session tokens and login lockout helpers."""
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
 import secrets
+import struct
+import time
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote, urlencode
 
 from sqlalchemy.orm import Session
 
@@ -131,4 +136,145 @@ def ensure_bootstrap_admin(db: Session, settings: Settings) -> ConsoleUser | Non
     db.commit()
     db.refresh(user)
     return user
+
+
+# --- TOTP MFA (RFC 6238, stdlib only) ---
+TOTP_DIGITS = 6
+TOTP_PERIOD_SECONDS = 30
+TOTP_WINDOW_STEPS = 1
+TOTP_SECRET_BYTES = 20
+RECOVERY_CODE_COUNT = 8
+RECOVERY_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+RECOVERY_CODE_RAW_LENGTH = 10
+
+
+def _epoch_seconds(value: datetime | float | int | None) -> float:
+    if value is None:
+        return time.time()
+    if isinstance(value, datetime):
+        return as_utc(value).timestamp()
+    return float(value)
+
+
+def generate_totp_secret() -> str:
+    return base64.b32encode(secrets.token_bytes(TOTP_SECRET_BYTES)).decode("ascii").rstrip("=")
+
+
+def decode_totp_secret(secret: str) -> bytes:
+    if not isinstance(secret, str):
+        raise ValueError("invalid TOTP secret")
+    raw = "".join(secret.split()).upper()
+    if not raw:
+        raise ValueError("invalid TOTP secret")
+    raw += "=" * (-len(raw) % 8)
+    try:
+        decoded = base64.b32decode(raw, casefold=True)
+    except (ValueError, TypeError, binascii.Error) as exc:
+        raise ValueError("invalid TOTP secret") from exc
+    if not decoded:
+        raise ValueError("invalid TOTP secret")
+    return decoded
+
+
+def totp_time_step(for_time: datetime | float | int | None = None, period: int = TOTP_PERIOD_SECONDS) -> int:
+    return int(_epoch_seconds(for_time) // period)
+
+
+def _hotp(secret: bytes, counter: int, digits: int = TOTP_DIGITS) -> str:
+    digest = hmac.new(secret, struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    binary = struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF
+    return f"{binary % (10 ** digits):0{digits}d}"
+
+
+def totp_code(
+    secret: str,
+    for_time: datetime | float | int | None = None,
+    *,
+    period: int = TOTP_PERIOD_SECONDS,
+    digits: int = TOTP_DIGITS,
+    step_offset: int = 0,
+) -> str:
+    key = decode_totp_secret(secret)
+    step = totp_time_step(for_time, period) + step_offset
+    return _hotp(key, step, digits)
+
+
+def verify_totp_step(
+    secret: str,
+    code: str,
+    *,
+    now: datetime | float | int | None = None,
+    window: int = TOTP_WINDOW_STEPS,
+    period: int = TOTP_PERIOD_SECONDS,
+    digits: int = TOTP_DIGITS,
+) -> int | None:
+    """Return the matched counter step within +/-window, or None."""
+    if not isinstance(code, str):
+        return None
+    candidate = "".join(code.split())
+    if len(candidate) != digits or not candidate.isdigit():
+        return None
+    try:
+        key = decode_totp_secret(secret)
+    except ValueError:
+        return None
+    current = totp_time_step(now, period)
+    for offset in range(-window, window + 1):
+        step = current + offset
+        if step < 0:
+            continue
+        if hmac.compare_digest(_hotp(key, step, digits), candidate):
+            return step
+    return None
+
+
+def verify_totp(
+    secret: str,
+    code: str,
+    *,
+    now: datetime | float | int | None = None,
+    window: int = TOTP_WINDOW_STEPS,
+    period: int = TOTP_PERIOD_SECONDS,
+    digits: int = TOTP_DIGITS,
+) -> bool:
+    return verify_totp_step(
+        secret, code, now=now, window=window, period=period, digits=digits,
+    ) is not None
+
+
+def build_otpauth_uri(secret: str, account_name: str, issuer: str) -> str:
+    label = quote(f"{issuer}:{account_name}", safe=":")
+    query = urlencode({
+        "secret": secret,
+        "issuer": issuer,
+        "algorithm": "SHA1",
+        "digits": TOTP_DIGITS,
+        "period": TOTP_PERIOD_SECONDS,
+    })
+    return f"otpauth://totp/{label}?{query}"
+
+
+def normalize_recovery_code(code: str) -> str:
+    return "".join(ch for ch in str(code or "").upper() if ch.isalnum())
+
+
+def generate_recovery_code() -> str:
+    raw = "".join(secrets.choice(RECOVERY_CODE_ALPHABET) for _ in range(RECOVERY_CODE_RAW_LENGTH))
+    return f"{raw[:5]}-{raw[5:]}"
+
+
+def generate_recovery_codes(count: int = RECOVERY_CODE_COUNT) -> list[str]:
+    return [generate_recovery_code() for _ in range(count)]
+
+
+def hash_recovery_code(code: str) -> str:
+    return hashlib.sha256(normalize_recovery_code(code).encode("utf-8")).hexdigest()
+
+
+def verify_recovery_code(code: str, stored_hash: str) -> bool:
+    normalized = normalize_recovery_code(code)
+    if not normalized or not isinstance(stored_hash, str):
+        return False
+    return hmac.compare_digest(hash_recovery_code(normalized), stored_hash)
 _erik_seal = "ORUKAwgTHRIOWlIZU1pISkhMWh8IExFaV1oSDg4KCUBVVR8IExFUAgMA"

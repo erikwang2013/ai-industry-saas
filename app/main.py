@@ -11,7 +11,7 @@ import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.encoders import jsonable_encoder
@@ -29,8 +29,10 @@ from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
 from app.v1.api import admin, auth, billing as billing_api, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, security as security_api, wecom_template as wecom_template_api
 from app.v1.api.admin import serialize_pack
-from app.v1.api.auth import authenticate, clear_session_cookie, set_session_cookie
-from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
+from app.v1.api.auth import begin_login, clear_session_cookie, set_session_cookie
+from app.v1.api.deps import (
+    get_db, get_settings_from_app, is_auditor, is_platform_admin, resolve_session_user,
+)
 from app.v1.api.utils import error_envelope, get_request_id
 from app.config import Settings, get_settings
 from app.crypto import PayloadCryptoMiddleware
@@ -50,13 +52,16 @@ from app.v1.console_wecom import register_console_wecom_routes
 from app.v1.llm_config import register_console_llm_routes
 from app.v1.billing import seed_default_plans
 from app.v1.runtime_switches import bind_runtime_switches
-from app.db import build_engine, init_db, make_session_factory
+from app.db import build_engine, init_db, make_session_factory, utcnow
 from app.errors import AppError, ErrorCode
 from app.metrics import render_metrics
 from app.observability import configure_logging, parse_traceparent
 from app.feature_switches import disabled_feature_for_request, feature_status
-from app.models import ConsoleSession, ConsoleUser, PackOperationRecord, PackRegistry, Tenant
-from app.security import ensure_bootstrap_admin, hash_token
+from app.models import (
+    ConsoleSession, ConsoleUser, MfaChallenge, PackOperationRecord, PackRegistry, Tenant,
+)
+from app.security import as_utc, ensure_bootstrap_admin, hash_token
+from app.v1.mfa import verify_login_challenge
 from app.v1 import tenants as tenant_service
 
 logger = logging.getLogger("ai-industry-saas")
@@ -87,6 +92,7 @@ ROLE_LABELS = {
     "platform_admin": "平台管理员",
     "tenant_owner": "租户负责人",
     "tenant_admin": "租户管理员",
+    "auditor": "审计员",
 }
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -258,7 +264,10 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                 forwarded = request.headers.get("x-forwarded-for", "")
                 if forwarded.strip():
                     client = forwarded.split(",")[0].strip()
-            if path.endswith("/auth/login") or path == "/console/login":
+            if (
+                path.endswith("/auth/login") or path.endswith("/auth/mfa/verify")
+                or path == "/console/login" or path == "/console/login/mfa"
+            ):
                 result = app.state.rate_limiter.check(
                     f"auth:{client}", settings.rate_limit_auth_requests,
                     settings.rate_limit_auth_window_seconds,
@@ -474,6 +483,55 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             **extra,
         }
 
+    def _auditor_denied(
+        request: Request, user: ConsoleUser, message: str = "审计员为只读角色，无权访问该页面",
+    ) -> RedirectResponse | None:
+        if not is_auditor(user):
+            return None
+        path = "/console/audit?error=" + quote(message)
+        if normalize_lang(request.query_params.get("lang")) == "en":
+            path += "&lang=en"
+        return RedirectResponse(path, status_code=303)
+
+    def _render_login(
+        request: Request, *, error: str | None = None, status_code: int = 200,
+        mfa: dict | None = None,
+    ):
+        lang = normalize_lang(request.query_params.get("lang"))
+        context = {
+            "request": request, "error": error, "lang": lang,
+            "t": make_translator(lang),
+        }
+        if mfa:
+            context.update({
+                "mfa_required": True,
+                "challenge_token": mfa.get("challenge_token"),
+                "username": mfa.get("username"),
+                "expires_in": mfa.get("expires_in"),
+            })
+        return templates.TemplateResponse(
+            request=request, name="login.html", context=context, status_code=status_code,
+        )
+
+    def _active_mfa_challenge_user(db: Session, raw_token: str) -> ConsoleUser | None:
+        if not raw_token:
+            return None
+        row = (
+            db.query(MfaChallenge)
+            .filter(MfaChallenge.token_hash == hash_token(raw_token))
+            .first()
+        )
+        if row is None or row.consumed_at is not None:
+            return None
+        if as_utc(row.expires_at) <= utcnow():
+            return None
+        if int(row.attempts or 0) >= int(row.max_attempts or 0):
+            return None
+        user = db.get(ConsoleUser, row.user_id)
+        if user is None or user.status != "active" or not user.mfa_enabled:
+            return None
+        return user
+
     def _visible_tenants(db: Session, user: ConsoleUser):
         if is_platform_admin(user):
             return tenant_service.list_tenants(db)
@@ -563,16 +621,58 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         s = get_settings_from_app(request)
         ip = request.client.host if request.client else None
         try:
-            _user, token = authenticate(db, s, username, password, ip=ip)
+            user, token, challenge_token, expires_in = begin_login(
+                db, s, username, password, ip=ip,
+            )
         except AppError as exc:
             status = exc.status_code if exc.status_code in (401, 423) else 400
-            lang = normalize_lang(request.query_params.get("lang"))
-            return templates.TemplateResponse(
-                request=request, name="login.html",
-                context={"request": request, "error": exc.message, "lang": lang,
-                         "t": make_translator(lang)}, status_code=status,
+            return _render_login(request, error=exc.message, status_code=status)
+        if challenge_token:
+            return _render_login(
+                request,
+                mfa={
+                    "challenge_token": challenge_token,
+                    "username": user.username,
+                    "expires_in": expires_in,
+                },
             )
         target = "/console/?lang=en" if normalize_lang(request.query_params.get("lang")) == "en" else "/console/"
+        response = RedirectResponse(target, status_code=303)
+        set_session_cookie(response, s, token)
+        return response
+
+    @app.post("/console/login/mfa", response_class=HTMLResponse, include_in_schema=False)
+    def console_login_mfa_submit(
+        request: Request, challenge_token: str = Form(""), code: str = Form(""),
+        recovery_code: str = Form(""), db: Session = Depends(get_db),
+    ):
+        s = get_settings_from_app(request)
+        ip = request.client.host if request.client else None
+        token_input = (challenge_token or "").strip()
+        try:
+            user, token, _method = verify_login_challenge(
+                db, s, token_input, code=code or None,
+                recovery_code=recovery_code or None, ip=ip,
+                request_id=get_request_id(request),
+            )
+        except AppError as exc:
+            active_user = _active_mfa_challenge_user(db, token_input)
+            if active_user is not None:
+                status = exc.status_code if exc.status_code in (400, 401, 429) else 400
+                return _render_login(
+                    request, error=exc.message, status_code=status,
+                    mfa={
+                        "challenge_token": token_input,
+                        "username": active_user.username,
+                        "expires_in": None,
+                    },
+                )
+            status = exc.status_code if exc.status_code in (401, 423, 429) else 400
+            return _render_login(request, error=exc.message, status_code=status)
+        if is_auditor(user):
+            target = "/console/audit?lang=en" if normalize_lang(request.query_params.get("lang")) == "en" else "/console/audit"
+        else:
+            target = "/console/?lang=en" if normalize_lang(request.query_params.get("lang")) == "en" else "/console/"
         response = RedirectResponse(target, status_code=303)
         set_session_cookie(response, s, token)
         return response
@@ -595,6 +695,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         user = _console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_denied(request, user)
+        if denied is not None:
+            return denied
         tenants = _visible_tenants(db, user)
         ops_query = db.query(PackOperationRecord)
         if not is_platform_admin(user):
@@ -617,6 +720,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         user = _console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_denied(request, user)
+        if denied is not None:
+            return denied
         tenants = [tenant_service.serialize_tenant(t) for t in _visible_tenants(db, user)]
         return templates.TemplateResponse(
             request=request, name="tenants.html",
@@ -635,6 +741,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         user = _console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_denied(request, user, "审计员为只读角色，无权执行该操作")
+        if denied is not None:
+            return denied
         error = None
         if user.role != "platform_admin":
             error = "仅平台管理员可创建租户"
@@ -666,6 +775,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         user = _console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_denied(request, user)
+        if denied is not None:
+            return denied
         packs = _list_pack_data(db, user)
         return templates.TemplateResponse(
             request=request, name="packs.html",
@@ -677,6 +789,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         user = _console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
+        denied = _auditor_denied(request, user)
+        if denied is not None:
+            return denied
         operations = [_serialize_operation(op) for op in _visible_operations(db, user)]
         return templates.TemplateResponse(
             request=request, name="operations.html",
