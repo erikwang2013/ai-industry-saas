@@ -42,6 +42,7 @@ from typing import Any, Iterable, Optional, Protocol, runtime_checkable
 
 import httpx
 
+from app import obs_metrics
 from app.adapters.base import (
     AdapterContext, ApprovalRef, ApprovalSpec, AutomationSpec, DashboardSpec,
     FieldSpec, FormSpec, PlatformError, QuerySpec, Record, RoleSpec, TableRef,
@@ -646,6 +647,28 @@ class HttpWeComGateway:
 
     async def _send(self, client: httpx.AsyncClient, method: str, path: str,
                     body: dict | None = None, params: dict | None = None) -> dict:
+        started = time.monotonic()
+        try:
+            payload = await self._send_inner(client, method, path, body, params)
+        except PlatformError as exc:
+            status = {"PLATFORM_RATE_LIMITED": "rate_limited",
+                      "PLATFORM_CIRCUIT_OPEN": "circuit_open"}.get(exc.code, "error")
+            obs_metrics.record_platform_request("wecom", status, time.monotonic() - started)
+            state = self._circuit.state
+            obs_metrics.record_platform_circuit_state(
+                "wecom", state, opened=status in ("error", "rate_limited") and state == "open",
+            )
+            raise
+        except Exception:
+            obs_metrics.record_platform_request("wecom", "error", time.monotonic() - started)
+            obs_metrics.record_platform_circuit_state("wecom", self._circuit.state)
+            raise
+        obs_metrics.record_platform_request("wecom", "ok", time.monotonic() - started)
+        obs_metrics.record_platform_circuit_state("wecom", self._circuit.state)
+        return payload
+
+    async def _send_inner(self, client: httpx.AsyncClient, method: str, path: str,
+                          body: dict | None = None, params: dict | None = None) -> dict:
         url = self.base_url + path
         if not await self._circuit.allow():
             raise PlatformError(code="PLATFORM_CIRCUIT_OPEN",

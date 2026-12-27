@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 
 _EXTRA_FIELDS = (
     "event", "request_id", "trace_id", "method", "path", "status", "duration_ms",
+    "error_type",
 )
 
 _TRACEPARENT_RE = re.compile(

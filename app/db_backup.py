@@ -5,12 +5,14 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy.engine import URL, make_url
 
+from app import obs_metrics
 from app.errors import AppError, ErrorCode
 
 
@@ -59,23 +61,36 @@ def backup_database(database_url: str, output_path: str | Path) -> dict[str, str
 def backup_control_plane(database_url: str, backup_dir: str | Path, *,
                          retention_days: int = 30, now: datetime | None = None) -> dict[str, Any]:
     """Write a timestamped control-plane backup and prune expired files."""
-    when = now or datetime.now(timezone.utc)
-    directory = Path(backup_dir)
-    directory.mkdir(parents=True, exist_ok=True)
-    backend = make_url(str(database_url)).get_backend_name()
-    suffix = ".db" if backend == "sqlite" else ".dump"
-    target = directory / f"runtime-{when.strftime('%Y%m%dT%H%M%S%fZ')}{suffix}"
-    backup_database(database_url, target)
-    pruned: list[str] = []
-    if int(retention_days or 0) > 0:
-        cutoff = when - timedelta(days=int(retention_days))
-        for item in sorted(directory.glob("runtime-*")):
-            if item == target or not item.is_file():
-                continue
-            mtime = datetime.fromtimestamp(item.stat().st_mtime, tz=timezone.utc)
-            if mtime < cutoff:
-                item.unlink(missing_ok=True)
-                pruned.append(str(item))
+    started = time.monotonic()
+    try:
+        when = now or datetime.now(timezone.utc)
+        directory = Path(backup_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        backend = make_url(str(database_url)).get_backend_name()
+        suffix = ".db" if backend == "sqlite" else ".dump"
+        target = directory / f"runtime-{when.strftime('%Y%m%dT%H%M%S%fZ')}{suffix}"
+        backup_database(database_url, target)
+        pruned: list[str] = []
+        if int(retention_days or 0) > 0:
+            cutoff = when - timedelta(days=int(retention_days))
+            for item in sorted(directory.glob("runtime-*")):
+                if item == target or not item.is_file():
+                    continue
+                mtime = datetime.fromtimestamp(item.stat().st_mtime, tz=timezone.utc)
+                if mtime < cutoff:
+                    item.unlink(missing_ok=True)
+                    pruned.append(str(item))
+        size_bytes = 0
+        try:
+            size_bytes = target.stat().st_size
+        except OSError:
+            pass
+    except Exception:
+        obs_metrics.record_backup_control_plane(False, time.monotonic() - started)
+        raise
+    obs_metrics.record_backup_control_plane(
+        True, time.monotonic() - started, size_bytes, timestamp=when.timestamp(),
+    )
     return {"backend": backend, "path": str(target), "pruned": pruned}
 
 

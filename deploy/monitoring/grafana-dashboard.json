@@ -233,6 +233,168 @@
         {"refId": "D", "expr": "aiis_llm_budget_cost_usd", "legendFormat": "cost budget usd"}
       ],
       "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Platform Adapter Requests",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 52},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (platform, status) (rate(aiis_platform_adapter_requests_total[5m]))",
+          "legendFormat": "{{platform}} {{status}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Platform Adapter Errors and Rate Limits",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 52},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (platform) (rate(aiis_platform_adapter_errors_total[5m]))",
+          "legendFormat": "{{platform}} errors"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (platform) (rate(aiis_platform_adapter_rate_limited_total[5m]))",
+          "legendFormat": "{{platform}} rate limited"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (platform) (rate(aiis_platform_adapter_circuit_rejected_total[5m]))",
+          "legendFormat": "{{platform}} circuit rejected"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Platform Adapter Circuit State",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 60},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "aiis_platform_adapter_circuit_state",
+          "legendFormat": "{{platform}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Notification Outbox Backlog and Outcomes",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 60},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "aiis_notification_outbox_inflight",
+          "legendFormat": "{{channel}} inflight"
+        },
+        {
+          "refId": "B",
+          "expr": "aiis_notification_outbox_failed",
+          "legendFormat": "{{channel}} failed"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (channel, result) (rate(aiis_notification_sent_total[5m]))",
+          "legendFormat": "{{channel}} {{result}}"
+        },
+        {
+          "refId": "D",
+          "expr": "sum by (channel) (increase(aiis_notification_replays_total[1h]))",
+          "legendFormat": "{{channel}} replays"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Control-Plane Backup",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 60},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(aiis_backup_control_plane_total[1h])",
+          "legendFormat": "{{result}}"
+        },
+        {
+          "refId": "B",
+          "expr": "aiis_backup_control_plane_last_size_bytes",
+          "legendFormat": "last size bytes"
+        },
+        {
+          "refId": "C",
+          "expr": "aiis_backup_control_plane_last_duration_seconds",
+          "legendFormat": "last duration seconds"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Scheduler Queue Tasks",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 68},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (aiis_scheduler_queue_tasks)",
+          "legendFormat": "{{status}}"
+        },
+        {"refId": "B", "expr": "aiis_scheduler_queue_dead", "legendFormat": "dead"},
+        {"refId": "C", "expr": "aiis_scheduler_queue_alert", "legendFormat": "alert"}
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Scheduler Oldest Pending Age",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 68},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "aiis_scheduler_queue_oldest_pending_age_seconds",
+          "legendFormat": "oldest pending age seconds"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "HTTP Errors and Unhandled Exceptions",
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 76},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (type, status) (rate(aiis_errors_total[5m]))",
+          "legendFormat": "{{type}} {{status}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (type) (rate(aiis_unhandled_exceptions_total[5m]))",
+          "legendFormat": "unhandled {{type}}"
+        }
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
     }
   ],
   "refresh": "30s",
