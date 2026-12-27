@@ -36,6 +36,10 @@ _BACKUP_LAST_SIZE = 0
 _ERRORS: dict[tuple[str, str], int] = {}
 _UNHANDLED: dict[str, int] = {}
 
+_ALERT_EMITTED: dict[tuple[str, str], int] = {}
+_ALERT_DEDUPED: dict[str, int] = {}
+_ALERT_LAST_EMITTED: dict[str, float] = {}
+
 
 def _label(value: Any, default: str = "unknown") -> str:
     text = str(value).strip() if value is not None else ""
@@ -140,6 +144,30 @@ def record_error(error_type: Any, status: Any, *, unhandled: bool = False) -> No
             _UNHANDLED[etype] = _UNHANDLED.get(etype, 0) + 1
 
 
+def record_alert(alert: Any, severity: Any = "warning", *, now: Any = None,
+                 dedupe_window_seconds: Any = 300.0) -> bool:
+    """Count an emitted alert; repeats inside the dedupe window are suppressed."""
+    name = _label(alert, "unknown")
+    level = _label(severity, "warning").lower()
+    try:
+        ts = float(now) if now is not None else time.time()
+    except (TypeError, ValueError):
+        ts = time.time()
+    try:
+        window = max(0.0, float(dedupe_window_seconds or 0.0))
+    except (TypeError, ValueError):
+        window = 0.0
+    with _LOCK:
+        last = _ALERT_LAST_EMITTED.get(name)
+        if last is not None and window > 0 and (ts - last) < window:
+            _ALERT_DEDUPED[name] = _ALERT_DEDUPED.get(name, 0) + 1
+            return False
+        _ALERT_LAST_EMITTED[name] = ts
+        key = (name, level)
+        _ALERT_EMITTED[key] = _ALERT_EMITTED.get(key, 0) + 1
+        return True
+
+
 def snapshot() -> dict[str, Any]:
     with _LOCK:
         platform_keys = sorted(_PLATFORM_REQUESTS)
@@ -180,6 +208,11 @@ def snapshot() -> dict[str, Any]:
                 for (t, s), v in sorted(_ERRORS.items())
             ],
             "unhandled": dict(sorted(_UNHANDLED.items())),
+            "alerts_emitted": [
+                {"alert": a, "severity": s, "count": v}
+                for (a, s), v in sorted(_ALERT_EMITTED.items())
+            ],
+            "alerts_deduped": dict(sorted(_ALERT_DEDUPED.items())),
         }
 
 
@@ -192,7 +225,8 @@ def reset() -> None:
             _PLATFORM_ERRORS, _PLATFORM_RATE_LIMITED, _PLATFORM_CIRCUIT_OPENED,
             _PLATFORM_CIRCUIT_REJECTED, _PLATFORM_CIRCUIT_STATE,
             _NOTIF_SENT, _NOTIF_REPLAYS, _NOTIF_INFLIGHT, _NOTIF_FAILED,
-            _ERRORS, _UNHANDLED,
+            _ERRORS, _UNHANDLED, _ALERT_EMITTED, _ALERT_DEDUPED,
+            _ALERT_LAST_EMITTED,
         ):
             mapping.clear()
         _BACKUP_COUNTS["success"] = 0
