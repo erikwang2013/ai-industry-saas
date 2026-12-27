@@ -384,8 +384,23 @@ def test_audit_export_and_report_permissions(app, client):
         assert viewer_a.get(REPORT_URL).status_code == 403
     with TestClient(app) as auditor:
         _login(auditor, "auditor", "UserPass123")
-        assert auditor.get(EXPORT_URL).status_code == 403
-        assert auditor.get(REPORT_URL).status_code == 403
+        export_resp = auditor.get(EXPORT_URL)
+        assert export_resp.status_code == 200, export_resp.text
+        export_data = export_resp.json()["data"]
+        assert "ALPHA-ONLY-MARKER" in export_resp.text
+        assert "BETA-ONLY-MARKER" in export_resp.text
+        assert {row["tenant_id"] for row in export_data["rows"]} >= {tid_a, tid_b}
+        filtered_resp = auditor.get(EXPORT_URL, params={"tenant_id": tid_a})
+        assert filtered_resp.status_code == 200
+        assert "ALPHA-ONLY-MARKER" in filtered_resp.text
+        assert "BETA-ONLY-MARKER" not in filtered_resp.text
+        report_resp = auditor.get(REPORT_URL)
+        assert report_resp.status_code == 200, report_resp.text
+        report_data = report_resp.json()["data"]
+        assert {row["tenant_id"] for row in report_data["tenants"]} >= {tid_a, tid_b}
+        filtered_report = auditor.get(REPORT_URL, params={"tenant_id": tid_a})
+        assert filtered_report.status_code == 200
+        assert filtered_report.json()["data"]["scope"]["tenant_id"] == tid_a
 
 
 def test_compliance_report_stats_isolation_and_empty(app, client, settings, tmp_path):

@@ -20,7 +20,7 @@ from app.errors import AppError, ErrorCode
 from app.models import (
     ConsoleUser, PackSnapshot, RetentionRun, RuntimeAuditLog, Tenant, TenantRetentionPolicy,
 )
-from app.v1.api.deps import ensure_tenant_access, is_platform_admin
+from app.v1.api.deps import ensure_tenant_access, is_auditor, is_platform_admin
 from app.v1.compliance import DataRequestService
 from app.v1.console_admin import _parse_bound
 from app.v1.audit_chain_verify import verify_audit_chain
@@ -48,7 +48,7 @@ def _iso(value) -> str | None:
 def resolve_export_tenant(user: ConsoleUser, tenant_id: int | None, *,
                           db: Session | None = None,
                           request_id: str | None = None) -> int | None:
-    if is_platform_admin(user):
+    if is_platform_admin(user) or is_auditor(user):
         return tenant_id
     if tenant_id is not None:
         ensure_tenant_access(user, tenant_id, db=db, request_id=request_id)
@@ -61,7 +61,7 @@ def resolve_export_tenant(user: ConsoleUser, tenant_id: int | None, *,
 def resolve_report_tenant(user: ConsoleUser, tenant_id: int | None, *,
                           db: Session | None = None,
                           request_id: str | None = None) -> int | None:
-    if is_platform_admin(user):
+    if is_platform_admin(user) or is_auditor(user):
         return tenant_id
     if user.role != "tenant_owner" or user.tenant_id is None:
         if db is not None and tenant_id is not None and tenant_id != user.tenant_id:

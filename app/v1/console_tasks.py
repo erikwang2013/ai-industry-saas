@@ -13,7 +13,7 @@ from app.audit import audit_action
 from app.config import Settings, get_settings
 from app.errors import AppError, ErrorCode
 from app.models import JobRunState, SchedulerTask, Tenant
-from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin
+from app.v1.api.deps import get_db, get_settings_from_app, is_auditor, is_platform_admin
 from app.v1.api.utils import get_request_id
 from app.v1.console_ops import ConsoleOpsService
 from app.v1.scheduler_queue import (
@@ -69,6 +69,10 @@ class ConsoleTasksService:
         if not is_platform_admin(user):
             raise AppError(ErrorCode.FORBIDDEN, "仅平台管理员可操作任务中心", 403)
 
+    def _require_reader(self, user) -> None:
+        if not (is_platform_admin(user) or is_auditor(user)):
+            raise AppError(ErrorCode.FORBIDDEN, "仅平台管理员或审计员可查看任务中心", 403)
+
     def list_tasks(self, *, status=None, task_type=None, tenant_id=None, alert_flag=None,
                    date_from=None, date_to=None, limit=None, offset=None) -> dict:
         return queue_list_tasks(
@@ -120,7 +124,7 @@ class ConsoleTasksService:
         }
 
     async def alert_summary(self, user, *, request_id: str | None = None) -> dict:
-        self._require_admin(user)
+        self._require_reader(user)
         status_counts = dict(
             self.db.query(SchedulerTask.status, func.count(SchedulerTask.id))
             .group_by(SchedulerTask.status).all()
@@ -204,7 +208,7 @@ def register_console_tasks_routes(app, *, templates, console_user, ctx) -> None:
         user = console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
-        if not is_platform_admin(user):
+        if not (is_platform_admin(user) or is_auditor(user)):
             return _deny(request)
         params = request.query_params
         filters = {
@@ -277,6 +281,7 @@ def register_console_tasks_routes(app, *, templates, console_user, ctx) -> None:
                 base_query=base_query, summary=summary, summary_error=summary_error,
                 max_batch=TASK_BATCH_MAX,
                 editable_statuses=_EDITABLE_STATUSES,
+                can_manage=is_platform_admin(user),
             ),
         )
 

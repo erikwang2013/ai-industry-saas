@@ -20,6 +20,7 @@ from app.v1.api.deps import get_current_user, get_db, get_settings_from_app, req
 from app.v1.api.utils import api_ok, get_request_id
 from app.v1.console_admin import ConsoleAdminService
 from app.v1.console_tasks import ConsoleTasksService
+from app.v1.mfa import reset_user_mfa
 from app.v1.runtime_switches import RuntimeSwitchService
 from app.v1.tenants import USERNAME_RE
 
@@ -231,7 +232,7 @@ def list_scheduler_tasks(
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
-    user=Depends(require_roles("platform_admin")),
+    user=Depends(require_roles("platform_admin", "auditor")),
 ):
     data = _tasks_service(request, db).list_tasks(
         status=status, task_type=task_type, tenant_id=tenant_id,
@@ -312,6 +313,7 @@ class ConsoleUserUpdateRequest(BaseModel):
     tenant_id: int | None = None
     status: str | None = None
     password: str | None = None
+    reset_mfa: StrictBool | None = None
 
 
 def _clean_user_name(value: str | None, fallback: str) -> str:
@@ -343,6 +345,10 @@ def _validate_user_scope(db: Session, role: str, tenant_id: int | None) -> None:
     if role == "platform_admin":
         if tenant_id is not None:
             raise AppError(ErrorCode.VALIDATION_ERROR, "平台管理员不能关联租户", 422)
+        return
+    if role == "auditor":
+        if tenant_id is not None:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "审计员不能关联租户", 422)
         return
     if tenant_id is None:
         raise AppError(ErrorCode.VALIDATION_ERROR, "租户管理员必须关联租户", 422)
@@ -449,7 +455,8 @@ def update_console_user(
     if target is None:
         raise AppError(ErrorCode.NOT_FOUND, "用户不存在", 404)
     fields = body.model_dump(exclude_unset=True)
-    if not fields:
+    reset_mfa = bool(fields.pop("reset_mfa", False))
+    if not fields and not reset_mfa:
         raise AppError(ErrorCode.VALIDATION_ERROR, "至少提供一个更新字段", 422)
     if "name" in fields:
         if fields["name"] is None:
@@ -478,6 +485,10 @@ def update_console_user(
         if "tenant_id" in fields and fields["tenant_id"] is not None:
             raise AppError(ErrorCode.VALIDATION_ERROR, "平台管理员不能关联租户", 422)
         effective_tenant = None
+    elif effective_role == "auditor":
+        if "tenant_id" in fields and fields["tenant_id"] is not None:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "审计员不能关联租户", 422)
+        effective_tenant = None
     else:
         effective_tenant = fields["tenant_id"] if "tenant_id" in fields else target.tenant_id
     _validate_user_scope(db, effective_role, effective_tenant)
@@ -493,7 +504,7 @@ def update_console_user(
     if "name" in fields:
         target.name = fields["name"]
     target.role = effective_role
-    if "tenant_id" in fields or effective_role == "platform_admin":
+    if "tenant_id" in fields or effective_role in ("platform_admin", "auditor"):
         target.tenant_id = effective_tenant
     if "status" in fields:
         target.status = fields["status"]
@@ -510,17 +521,43 @@ def update_console_user(
         db.rollback()
         raise AppError(ErrorCode.CONFLICT, "该范围内用户名已存在", 409) from None
     db.refresh(target)
-    after = serialize_user(target)
-    if "password" in fields:
-        after["password_reset"] = True
-    if revoked:
-        after["revoked_sessions"] = revoked
-    audit_action(
-        db, actor=user, action="console_user.update", object_type="console_user",
-        object_id=str(target.id), tenant_id=target.tenant_id,
-        before=before, after=after, request_id=get_request_id(request),
-    )
+    if fields:
+        after = serialize_user(target)
+        if "password" in fields:
+            after["password_reset"] = True
+        if revoked:
+            after["revoked_sessions"] = revoked
+        audit_action(
+            db, actor=user, action="console_user.update", object_type="console_user",
+            object_id=str(target.id), tenant_id=target.tenant_id,
+            before=before, after=after, request_id=get_request_id(request),
+        )
+    if reset_mfa:
+        outcome = reset_user_mfa(
+            db, target, actor=user, request_id=get_request_id(request),
+        )
+        db.refresh(target)
+        data = serialize_user(target)
+        data.update(outcome)
+        return api_ok(request, data)
     return api_ok(request, serialize_user(target))
+
+
+@router.post("/console-users/{user_id}/reset-mfa")
+def reset_console_user_mfa(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    target = db.get(ConsoleUser, user_id)
+    if target is None:
+        raise AppError(ErrorCode.NOT_FOUND, "用户不存在", 404)
+    outcome = reset_user_mfa(db, target, actor=user, request_id=get_request_id(request))
+    db.refresh(target)
+    data = serialize_user(target)
+    data.update(outcome)
+    return api_ok(request, data)
 
 
 @router.delete("/console-users/{user_id}")

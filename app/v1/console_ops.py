@@ -17,7 +17,10 @@ from app.config import Settings, get_settings
 from app.errors import AppError, ErrorCode
 from app.feature_switches import is_feature_enabled
 from app.models import Tenant, TenantPackBinding
-from app.v1.api.deps import ensure_tenant_access, get_db, get_settings_from_app, is_platform_admin
+from app.v1.api.deps import (
+    ensure_tenant_access, ensure_tenant_read_access, get_db, get_settings_from_app,
+    is_platform_admin,
+)
 from app.v1.api.utils import get_request_id
 from app.v1.flow.automation import list_tenant_automations, update_tenant_automation_rule
 from app.v1.flow.channels import resolve_channel_senders

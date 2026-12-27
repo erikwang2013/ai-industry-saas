@@ -57,6 +57,7 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         "erik_impersonation_grant", "erik_hosted_token_revocation", "erik_hosted_form_nonce",
         "erik_tenant_retention_policy", "erik_retention_run", "erik_audit_archive",
         "erik_prompt_template", "erik_ai_eval_case", "erik_ai_eval_run", "erik_ai_feedback",
+        "erik_mfa_recovery_code", "erik_mfa_challenge",
     } <= tables
     assert "idx_archive_tenant_status" in indexes
     assert {"idx_scheduler_task_due", "idx_scheduler_task_tenant_type"} <= indexes
@@ -70,6 +71,7 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         "idx_audit_archive_created", "idx_runtime_audit_chain_seq",
         "idx_prompt_template_agent_status", "idx_ai_eval_case_agent",
         "idx_ai_eval_run_agent_created", "idx_ai_feedback_agent_type",
+        "idx_mfa_recovery_user", "idx_mfa_challenge_user", "idx_mfa_challenge_expires",
     } <= indexes
     assert version == ("0011",)
 
@@ -115,6 +117,14 @@ def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
     assert "UPDATE alembic_version SET version_num='0006'" in sql
     assert "UPDATE alembic_version SET version_num='0007'" in sql
     assert "UPDATE alembic_version SET version_num='0008'" in sql
+    assert "CREATE TABLE erik_mfa_recovery_code" in sql
+    assert "CREATE TABLE erik_mfa_challenge" in sql
+    assert "uq_mfa_recovery_user_code" in sql
+    assert "uq_mfa_challenge_token" in sql
+    assert "CREATE INDEX idx_mfa_recovery_user ON erik_mfa_recovery_code" in sql
+    assert "CREATE INDEX idx_mfa_challenge_user ON erik_mfa_challenge" in sql
+    assert "CREATE INDEX idx_mfa_challenge_expires ON erik_mfa_challenge" in sql
+    assert "UPDATE alembic_version SET version_num='0009'" in sql
     assert "UPDATE alembic_version SET version_num='0010'" in sql
     assert "CREATE TABLE erik_tenant_retention_policy" in sql
     assert "CREATE TABLE erik_retention_run" in sql
