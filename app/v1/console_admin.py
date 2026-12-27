@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.adapters.base import AdapterContext, PlatformError, QuerySpec, TableRef
-from app.audit import audit_action
+from app.audit import audit_action, audit_cross_tenant_denial
 from app.constants import (
     ACTIVE_BINDING_STATUSES, CONSOLE_ROLES, JOB_STATUSES, PLATFORMS,
 )
@@ -58,13 +58,30 @@ def _require_platform_admin(user) -> None:
         raise AppError(ErrorCode.FORBIDDEN, "仅平台管理员可执行此操作", 403)
 
 
-def _tenant_scope(user, tenant_id: int | None) -> int | None:
+def _tenant_scope(user, tenant_id: int | None, *, db=None,
+                  request_id: str | None = None) -> int | None:
     """Resolve tenant filter: platform admin gets arbitrary/None; tenant users own only."""
     if is_platform_admin(user):
         return tenant_id
+    denied = None
     if user.role not in ("tenant_owner", "tenant_admin") or user.tenant_id is None:
-        raise AppError(ErrorCode.FORBIDDEN, "当前角色无权查看该租户数据", 403)
-    if tenant_id is not None and tenant_id != user.tenant_id:
+        denied = "role_not_allowed"
+    elif tenant_id is not None and tenant_id != user.tenant_id:
+        denied = "cross_tenant_forbidden"
+    if denied:
+        if db is not None:
+            target = tenant_id if tenant_id is not None else user.tenant_id
+            audit_cross_tenant_denial(
+                db, actor_id=user.username, tenant_id=target, target_tenant_id=target,
+                action="tenant.access_denied", object_type="tenant",
+                object_id=str(target) if target is not None else "tenant_scope",
+                request_id=request_id, reason=denied,
+                after={"user_id": user.id, "username": user.username,
+                       "user_tenant_id": user.tenant_id, "user_role": user.role,
+                       "target_tenant_id": tenant_id, "query_tenant_id": tenant_id},
+            )
+        if denied == "role_not_allowed":
+            raise AppError(ErrorCode.FORBIDDEN, "当前角色无权查看该租户数据", 403)
         raise AppError(ErrorCode.FORBIDDEN, "无权访问该租户", 403)
     return user.tenant_id
 
@@ -253,8 +270,9 @@ class ConsoleAdminService:
         date_to=None,
         limit=None,
         offset=None,
+        request_id: str | None = None,
     ) -> dict:
-        effective_tenant = _tenant_scope(user, tenant_id)
+        effective_tenant = _tenant_scope(user, tenant_id, db=self.db, request_id=request_id)
         limit = _validate_limit(limit, 100, 500)
         offset = _validate_offset(offset)
         gte, _ = _parse_bound(date_from, is_end=False)
@@ -416,8 +434,9 @@ class ConsoleAdminService:
         job_key: str | None = None,
         tenant_id: int | None = None,
         limit=None,
+        request_id: str | None = None,
     ) -> dict:
-        effective_tenant = _tenant_scope(user, tenant_id)
+        effective_tenant = _tenant_scope(user, tenant_id, db=self.db, request_id=request_id)
         limit = _validate_limit(limit, 100, 200)
         if status:
             if status not in JOB_STATUSES:
@@ -480,7 +499,7 @@ class ConsoleAdminService:
         limit=None,
         request_id: str | None = None,
     ) -> dict:
-        ensure_tenant_access(user, tenant_id)
+        ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         limit = _validate_limit(limit, 50, 200)
         tenant = self.db.get(Tenant, tenant_id)
         if tenant is None:
@@ -561,8 +580,9 @@ class ConsoleAdminService:
         }
 
     # ------------------------------------------------------------ tenant insights
-    def list_tenant_insights(self, tenant_id: int, user) -> dict:
-        ensure_tenant_access(user, tenant_id)
+    def list_tenant_insights(self, tenant_id: int, user, *,
+                             request_id: str | None = None) -> dict:
+        ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         tenant = self.db.get(Tenant, tenant_id)
         if tenant is None:
             raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)

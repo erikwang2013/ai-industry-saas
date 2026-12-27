@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.adapters.base import PlatformError
+from app.audit import audit_cross_tenant_denial
 from app.constants import ACTIVE_BINDING_STATUSES
 from app.errors import AppError, ErrorCode
 from app.models import TenantPackBinding
@@ -45,9 +46,21 @@ def _resolve_ref(pack_ref: str, pack_id: str, version: str) -> tuple[str | None,
 def register_console_wecom_routes(app, *, templates, console_user, ctx) -> None:
     """Register WeCom template import console routes on ``app``."""
 
-    def _access_tenant(db: Session, user, tenant_id: int):
+    def _access_tenant(db: Session, user, tenant_id: int, *, request: Request | None = None):
         tenant = tenant_service.get_tenant(db, tenant_id)
         if not is_platform_admin(user) and user.tenant_id != tenant_id:
+            after = {"user_id": user.id, "username": user.username,
+                     "user_tenant_id": user.tenant_id, "user_role": user.role,
+                     "target_tenant_id": tenant_id}
+            if request is not None:
+                after.update({"path": request.url.path, "method": request.method})
+            audit_cross_tenant_denial(
+                db, actor_id=user.username, tenant_id=tenant_id,
+                target_tenant_id=tenant_id, action="tenant.access_denied",
+                object_type="tenant", object_id=str(tenant_id),
+                request_id=get_request_id(request) if request is not None else None,
+                reason="cross_tenant_forbidden", after=after,
+            )
             raise AppError(ErrorCode.FORBIDDEN, "无权访问该租户", 403)
         return tenant
 
@@ -125,7 +138,7 @@ def register_console_wecom_routes(app, *, templates, console_user, ctx) -> None:
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return RedirectResponse(f"/console/tenants?error={quote(exc.message)}", status_code=303)
         params = request.query_params
@@ -160,7 +173,7 @@ def register_console_wecom_routes(app, *, templates, console_user, ctx) -> None:
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return RedirectResponse(f"/console/tenants?error={quote(exc.message)}", status_code=303)
         pid, ver = _resolve_ref(pack_ref, pack_id, version)
@@ -207,7 +220,7 @@ def register_console_wecom_routes(app, *, templates, console_user, ctx) -> None:
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return RedirectResponse(f"/console/tenants?error={quote(exc.message)}", status_code=303)
         pid, ver = _resolve_ref(pack_ref, pack_id, version)
@@ -257,7 +270,7 @@ def register_console_wecom_routes(app, *, templates, console_user, ctx) -> None:
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         try:
-            _access_tenant(db, user, tenant_id)
+            _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
             return RedirectResponse(f"/console/tenants?error={quote(exc.message)}", status_code=303)
         from app.v1.api.wecom_template import export_wecom_template

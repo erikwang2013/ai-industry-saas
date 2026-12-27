@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.v1.agents.qa import QAService
 from app.v1.api.deps import get_db, get_settings_from_app
+from app.v1.api.forms import _hosted_audit
 from app.v1.api.utils import api_ok, get_request_id
 from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
@@ -52,7 +53,8 @@ def _token(request: Request) -> str:
 
 async def _build_service(request: Request, db: Session) -> tuple[QAService, dict[str, Any]]:
     settings = get_settings_from_app(request)
-    user = verify_form_token(settings.secret_key, _token(request))
+    user = verify_form_token(settings.secret_key, _token(request), db=db,
+                             request_id=get_request_id(request))
     tenant_code = user.get("tenant_code")
     if not tenant_code:
         raise AppError(ErrorCode.FORBIDDEN, "令牌缺少租户信息", 403)
@@ -81,6 +83,15 @@ async def _build_service(request: Request, db: Session) -> tuple[QAService, dict
 async def qa_ask(payload: AskRequest, request: Request, db: Session = Depends(get_db)):
     qa, user = await _build_service(request, db)
     if payload.tenant_code and str(payload.tenant_code) != str(user.get("tenant_code")):
+        _hosted_audit(
+            request, action="tenant.access_denied", object_type="tenant",
+            object_id=payload.tenant_code, tenant_id=user.get("tenant_id"),
+            actor_id=user.get("user_id"), reason="tenant_mismatch",
+            after={"token_tenant_code": user.get("tenant_code"),
+                   "requested_tenant_code": payload.tenant_code,
+                   "user_id": user.get("user_id"), "jti": user.get("jti")},
+            db=db,
+        )
         raise AppError(ErrorCode.FORBIDDEN, "令牌与租户不匹配", 403)
     roles = list(user.get("roles") or [])
     actor_id = str(user.get("user_id") or "")
@@ -100,6 +111,15 @@ async def qa_ask(payload: AskRequest, request: Request, db: Session = Depends(ge
 async def qa_feedback(payload: FeedbackRequest, request: Request, db: Session = Depends(get_db)):
     qa, user = await _build_service(request, db)
     if payload.tenant_code and str(payload.tenant_code) != str(user.get("tenant_code")):
+        _hosted_audit(
+            request, action="tenant.access_denied", object_type="tenant",
+            object_id=payload.tenant_code, tenant_id=user.get("tenant_id"),
+            actor_id=user.get("user_id"), reason="tenant_mismatch",
+            after={"token_tenant_code": user.get("tenant_code"),
+                   "requested_tenant_code": payload.tenant_code,
+                   "user_id": user.get("user_id"), "jti": user.get("jti")},
+            db=db,
+        )
         raise AppError(ErrorCode.FORBIDDEN, "令牌与租户不匹配", 403)
     result = await qa.feedback(
         payload.run_id, payload.feedback_type, note=payload.note,

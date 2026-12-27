@@ -31,11 +31,11 @@ def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[s
     )
 
 
-def test_alembic_single_head_is_0007():
+def test_alembic_single_head_is_0008():
     proc = _run_alembic("heads", database_url="sqlite:///:memory:")
     assert proc.returncode == 0, proc.stderr
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    assert lines == ["0007 (head)"], proc.stdout
+    assert lines == ["0008 (head)"], proc.stdout
 
 
 def test_sqlite_upgrade_head_creates_schema(tmp_path):
@@ -54,14 +54,18 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
     assert EXPECTED_TABLES | {
         "alembic_version", "erik_scheduler_task", "erik_runtime_feature_switch",
         "erik_billing_plan", "erik_tenant_subscription", "erik_usage_event",
+        "erik_impersonation_grant", "erik_hosted_token_revocation", "erik_hosted_form_nonce",
     } <= tables
     assert "idx_archive_tenant_status" in indexes
     assert {"idx_scheduler_task_due", "idx_scheduler_task_tenant_type"} <= indexes
     assert {
         "idx_billing_plan_status", "idx_subscription_status",
         "idx_usage_event_tenant_month", "idx_usage_event_occurred",
+        "idx_impersonation_operator", "idx_impersonation_target",
+        "idx_hosted_token_revocation_tenant", "idx_hosted_token_revocation_expires",
+        "idx_hosted_form_nonce_expires",
     } <= indexes
-    assert version == ("0007",)
+    assert version == ("0008",)
 
 
 def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
@@ -104,6 +108,11 @@ def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
     assert "UPDATE alembic_version SET version_num='0005'" in sql
     assert "UPDATE alembic_version SET version_num='0006'" in sql
     assert "UPDATE alembic_version SET version_num='0007'" in sql
+    assert "UPDATE alembic_version SET version_num='0008'" in sql
+    assert "CREATE TABLE erik_impersonation_grant" in sql
+    assert "CREATE TABLE erik_hosted_token_revocation" in sql
+    assert "CREATE TABLE erik_hosted_form_nonce" in sql
+    assert "uq_impersonation_grant_token" in sql
     assert "BIGSERIAL" in sql
     lowered = sql.lower()
     assert "autoincrement" not in lowered
