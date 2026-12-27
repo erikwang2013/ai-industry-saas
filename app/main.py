@@ -27,7 +27,7 @@ from app import __version__ as app_version
 from app import obs_metrics
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
-from app.v1.api import admin, auth, billing as billing_api, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, security as security_api, wecom_template as wecom_template_api
+from app.v1.api import admin, ai_governance as ai_governance_api, auth, billing as billing_api, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, security as security_api, wecom_template as wecom_template_api
 from app.v1.api.admin import serialize_pack
 from app.v1.api.auth import authenticate, clear_session_cookie, set_session_cookie
 from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin, resolve_session_user
@@ -438,6 +438,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.include_router(llm_config_api.router)
     app.include_router(wecom_template_api.router)
     app.include_router(billing_api.router)
+    app.include_router(ai_governance_api.router)
     app.include_router(compliance_router)
     app.include_router(imports_router)
     app.include_router(forms_router)

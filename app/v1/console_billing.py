@@ -10,10 +10,11 @@ from fastapi import Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
+from app import llm_usage
 from app.constants import BILLING_METRICS, SUBSCRIPTION_STATUSES
 from app.errors import AppError
 from app.models import Tenant
-from app.v1.api.deps import get_db, is_platform_admin
+from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin
 from app.v1.api.utils import get_request_id
 from app.v1.billing import BillingService, parse_month
 
@@ -86,6 +87,14 @@ def register_console_billing_routes(app, *, templates, console_user, ctx) -> Non
                 plans = service.list_plans(user)
             except AppError:
                 plans = []
+        llm_budget = None
+        if tenant_id is not None:
+            try:
+                llm_budget = llm_usage.tenant_budget_status(
+                    db, tenant_id, month, get_settings_from_app(request),
+                )
+            except Exception:  # noqa: BLE001 - billing page must stay available
+                llm_budget = None
         return templates.TemplateResponse(
             request=request, name="console_billing.html",
             context=ctx(
@@ -94,7 +103,7 @@ def register_console_billing_routes(app, *, templates, console_user, ctx) -> Non
                 selected_tenant=selected_tenant, tenant_id=tenant_id,
                 can_select_tenant=is_platform_admin(user), month=month,
                 usage=usage, plans=plans, metrics=BILLING_METRICS,
-                subscription_statuses=SUBSCRIPTION_STATUSES,
+                subscription_statuses=SUBSCRIPTION_STATUSES, llm_budget=llm_budget,
             ),
         )
 

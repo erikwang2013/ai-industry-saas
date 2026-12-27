@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     # Monthly LLM budget protection (process-local counters; 0 disables).
     llm_monthly_token_budget: int = 0
     llm_monthly_cost_budget_usd: float = 0.0
+    # AI content safety / prompt-injection protection.
+    ai_safety_enabled: bool = True
+    ai_safety_strictness: str = "standard"
+    ai_safety_max_input_chars: int = 16000
+    ai_safety_max_output_chars: int = 8000
 
     # Platform app credentials are stored as secret references, never plaintext in logs.
     dingtalk_app_key_ref: str = "env:DINGTALK_APP_KEY"

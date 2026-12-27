@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.v1.agents.runner import AgentRunner
+from app.v1.agents import safety as safety_mod
 from app.v1.agents.tools import (
     ToolGateway, sanitize_output, write_b12_audit,
 )
@@ -93,6 +94,7 @@ class QAService:
         write_gate: Any = None,
         settings: Any = None,
         db: Any = None,
+        session_factory: Any = None,
         qa_agent_code: str | None = None,
         prompts_dir: str | None = None,
         prompt_registry: Any = None,
@@ -124,7 +126,7 @@ class QAService:
                 table_refs=table_refs, b13_table_ref=b13_table_ref,
                 audit_table_ref=audit_table_ref, tenant=tenant, binding=binding,
                 tenant_roles=tenant_roles, write_gate=write_gate, settings=settings,
-                db=db,
+                db=db, session_factory=session_factory,
                 prompts_dir=prompts_dir, prompt_registry=prompt_registry,
                 alert_handler=alert_handler, max_tool_rounds=max_tool_rounds,
                 timeout_seconds=timeout_seconds, max_tokens=max_tokens,
@@ -221,6 +223,7 @@ class QAService:
         input_context: Mapping[str, Any] | None = None,
         run_id: str | None = None,
         trigger_source: str | None = None,
+        prompt_version_id: int | None = None,
     ) -> dict[str, Any]:
         ensure_feature_enabled(getattr(self.runner, "settings", None) or get_settings(), "ai")
         context = dict(input_context) if isinstance(input_context, Mapping) else {}
@@ -255,18 +258,38 @@ class QAService:
         context["question"] = question.strip()
         if effective_actor and effective_actor != "unknown":
             context["actor_id"] = effective_actor
-        result = await self.runner.run(
-            agent_code,
-            trigger_type="qa",
-            trigger_source=trigger_source or (
-                f"actor:{effective_actor}" if effective_actor != "unknown" else "qa"
-            ),
-            input_context=context,
-            qa_mode=True,
-            actor_roles=sorted(effective_roles),
-            run_id=run_id,
-            actor_id=effective_actor,
-        )
+        try:
+            result = await self.runner.run(
+                agent_code,
+                trigger_type="qa",
+                trigger_source=trigger_source or (
+                    f"actor:{effective_actor}" if effective_actor != "unknown" else "qa"
+                ),
+                input_context=context,
+                qa_mode=True,
+                actor_roles=sorted(effective_roles),
+                run_id=run_id,
+                actor_id=effective_actor,
+                prompt_version_id=prompt_version_id,
+            )
+        except AppError as exc:
+            if exc.code == ErrorCode.AI_SAFETY_BLOCKED:
+                qa_run_id = (exc.details or {}).get("run_id") or run_id
+                self.audit_log.append({
+                    "action": "qa.ask", "result": "denied", "reason": "AI_SAFETY_BLOCKED",
+                    "agent_code": agent_code, "actor_id": effective_actor,
+                    "actor_roles": sorted(effective_roles),
+                    "question": question[:200],
+                    "categories": list((exc.details or {}).get("categories") or []),
+                    "run_id": qa_run_id,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+                logger.warning(
+                    "ai_safety event=qa_input_blocked categories=%s run_id=%s agent_code=%s",
+                    ",".join((exc.details or {}).get("categories") or []),
+                    qa_run_id, agent_code,
+                )
+            raise
         evidence = self.gateway.evidence_for(result.run_id)
         evidence_count = len(evidence)
         errors = list(result.errors)
@@ -326,6 +349,31 @@ class QAService:
             errors.append(f"dropped_invalid_citations: {len(dropped)}")
 
         answer = sanitize_output(raw_answer)
+        system_prompt = getattr(self.runner, "_system_prompts", {}).get(result.run_id)
+        answer, out_decision = safety_mod.guard_output_text(
+            answer, settings=getattr(self.runner, "settings", None),
+            system_prompt=system_prompt,
+        )
+        if not out_decision.allowed:
+            self.audit_log.append({
+                "action": "qa.ask", "result": "denied", "reason": "AI_SAFETY_BLOCKED",
+                "agent_code": agent_code, "actor_id": effective_actor,
+                "actor_roles": sorted(effective_roles),
+                "question": question[:200],
+                "categories": list(out_decision.categories),
+                "run_id": result.run_id,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+            logger.warning(
+                "ai_safety event=qa_output_blocked categories=%s run_id=%s agent_code=%s",
+                ",".join(out_decision.categories), result.run_id, agent_code,
+            )
+            raise AppError(
+                ErrorCode.AI_SAFETY_BLOCKED, safety_mod.SAFETY_BLOCKED_MESSAGE, 400,
+                {"categories": list(out_decision.categories), "run_id": result.run_id},
+            )
+        if out_decision.action == "annotate":
+            errors.append("ai_safety_output_redacted: " + ",".join(out_decision.categories))
         if evidence_count == 0:
             citations = []
             answer = NO_EVIDENCE_ANSWER
