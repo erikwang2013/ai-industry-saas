@@ -21,9 +21,11 @@
   {% if summary.outbox_errors %}
   <p class="muted">{{ t('tasks.summary.outbox_errors', errors=summary.outbox_errors|join('; ')) }}</p>
   {% endif %}
+  {% if can_manage %}
   <a href="/console/jobs{{ lang_query(lang) }}">{{ t('tasks.summary.jobs_link') }}</a>
   &nbsp;·&nbsp;
   <a href="/console/channels{{ lang_query(lang) }}">{{ t('tasks.summary.channels_link') }}</a>
+  {% endif %}
 </div>
 {% elif summary_error %}
 <div class="error">{{ t('tasks.summary.error', error=summary_error) }}</div>
@@ -67,15 +69,17 @@
   </form>
 </div>
 <div class="panel">
+  {% if can_manage %}
   <form id="tasks-batch-form" method="post" action="/console/tasks/retry-batch{{ '?lang=en' if lang == 'en' else '' }}" class="inline" style="margin-bottom:10px;">
     <button class="primary" type="submit">{{ t('tasks.batch.button') }}</button>
     <span class="muted">{{ t('tasks.batch.hint', max=max_batch) }}</span>
   </form>
+  {% endif %}
   {% if items %}
   <table>
     <thead>
       <tr>
-        <th>{{ t('tasks.table.select') }}</th>
+        {% if can_manage %}<th>{{ t('tasks.table.select') }}</th>{% endif %}
         <th>{{ t('tasks.table.id') }}</th>
         <th>{{ t('tasks.table.tenant') }}</th>
         <th>{{ t('tasks.table.type') }}</th>
@@ -87,17 +91,19 @@
         <th>{{ t('tasks.table.updated_at') }}</th>
         <th>{{ t('tasks.table.created_at') }}</th>
         <th>{{ t('tasks.table.error') }}</th>
-        <th>{{ t('tasks.table.actions') }}</th>
+        {% if can_manage %}<th>{{ t('tasks.table.actions') }}</th>{% endif %}
       </tr>
     </thead>
     <tbody>
     {% for task in items %}
       <tr>
+        {% if can_manage %}
         <td>
           {% if task.status in editable_statuses %}
           <input type="checkbox" name="task_ids" value="{{ task.id }}" form="tasks-batch-form" aria-label="{{ t('tasks.table.select') }} #{{ task.id }}">
           {% else %}-{% endif %}
         </td>
+        {% endif %}
         <td>#{{ task.id }}</td>
         <td>{% if task.tenant_id %}{{ tenant_names.get(task.tenant_id, '#' ~ task.tenant_id) }} (#{{ task.tenant_id }}){% else %}{{ t('tasks.table.global_tenant') }}{% endif %}</td>
         <td>{{ tr('tasks.type.' ~ task.task_type, lang, default=task.task_type) }}</td>
@@ -112,11 +118,13 @@
         <td class="muted">{{ task.updated_at or '-' }}</td>
         <td class="muted">{{ task.created_at or '-' }}</td>
         <td class="muted" style="word-break:break-all;">{{ task.last_error or '-' }}</td>
+        {% if can_manage %}
         <td>
           {% if task.status in editable_statuses %}
           <form method="post" action="/console/tasks/{{ task.id }}/retry{{ '?lang=en' if lang == 'en' else '' }}"><button class="primary" type="submit">{{ t('tasks.retry') }}</button></form>
           {% else %}-{% endif %}
         </td>
+        {% endif %}
       </tr>
     {% endfor %}
     </tbody>

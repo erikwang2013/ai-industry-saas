@@ -12,6 +12,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants import API_PREFIX
+from app.v1.api.deps import get_settings_from_app
 from app.errors import AppError, ErrorCode
 from app.v1.api.forms import _api_user, _page_user, _service, _tenant_code
 from app.v1.api.utils import api_ok, get_request_id
@@ -80,7 +81,8 @@ async def hosted_messages_page(
         request=request, name="hosted_messages.html",
         context={"request": request, "tenant_code": tenant_code, "token": token or "",
                  "user": user, "items": items, "unread_count": unread_count,
-                 "error": error},
+                 "error": error,
+                 "api_base_url": get_settings_from_app(request).client_api_base_url},
         status_code=status_code,
     )
 

@@ -30,6 +30,7 @@ from app.adapters.base import AdapterContext, PlatformAdapter, PlatformError, Qu
 from app.adapters.registry import get_adapter
 from app.audit import audit_cross_tenant_denial
 from app.cache import JsonCache
+from app.client_urls import join_url, normalize_base_url
 from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.v1.flow.records import IdempotencyGuard, RecordService
@@ -358,12 +359,14 @@ class HostedFormService:
 
     def __init__(self, db: Session, *, adapter_factory=None, secret: str | None = None,
                  upload_root: str | Path | None = None,
-                 idempotency: IdempotencyGuard | None = None):
+                 idempotency: IdempotencyGuard | None = None,
+                 public_base_url: str = ""):
         self.db = db
         self.adapter_factory = adapter_factory
         self.secret = secret
         self.upload_root = Path(upload_root) if upload_root else DEFAULT_UPLOAD_ROOT
         self.idempotency = idempotency
+        self.public_base_url = normalize_base_url(public_base_url)
         self.dashboard_cache_ttl = 60.0
 
     # -- context ---------------------------------------------------------
@@ -953,7 +956,7 @@ class HostedFormService:
         except PlatformError as exc:
             target.unlink(missing_ok=True)
             raise _platform_to_app_error(exc) from exc
-        download_url = f"{API_PREFIX}/attachments/{rec.id}/download"
+        download_url = join_url(self.public_base_url, f"{API_PREFIX}/attachments/{rec.id}/download")
         meta = {
             "id": rec.id,
             "attachment_id": rec.id,

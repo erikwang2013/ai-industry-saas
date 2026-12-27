@@ -12,6 +12,7 @@ from app.models import ConsoleUser, RuntimeAuditLog
 _SENSITIVE_EXACT = {
     "password", "password_hash", "secret", "secret_key", "secret_ref", "token",
     "confirm_token", "access_token", "refresh_token", "app_secret", "api_key", "credential",
+    "recovery_code", "recovery_codes", "totp_code", "mfa_code",
 }
 _SENSITIVE_SUFFIXES = ("_password", "_secret", "_token", "_password_hash")
 

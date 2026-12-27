@@ -82,6 +82,10 @@ def is_platform_admin(user: ConsoleUser) -> bool:
     return user.role == "platform_admin"
 
 
+def is_auditor(user: ConsoleUser) -> bool:
+    return user.role == "auditor"
+
+
 def ensure_tenant_access(
     user: ConsoleUser,
     tenant_id: int,
@@ -123,4 +127,24 @@ def ensure_tenant_access(
             after=detail,
         )
     raise AppError(ErrorCode.FORBIDDEN, "无权访问该租户", 403)
+
+
+def ensure_tenant_read_access(
+    user: ConsoleUser,
+    tenant_id: int,
+    *,
+    db: Session | None = None,
+    request: Request | None = None,
+    request_id: str | None = None,
+    action: str = "tenant.access_denied",
+    reason: str = "cross_tenant_forbidden",
+    after: dict | None = None,
+) -> None:
+    """Read-only tenant access: auditor and platform admin read globally; writes stay on ensure_tenant_access."""
+    if is_platform_admin(user) or is_auditor(user):
+        return
+    ensure_tenant_access(
+        user, tenant_id, db=db, request=request, request_id=request_id,
+        action=action, reason=reason, after=after,
+    )
 _erik_seal = "ZUlWX1RPQU5SBg5FDwYUFhQQBkNUT00GCwZOUlJWVRwJCUNUT00IXl9c"

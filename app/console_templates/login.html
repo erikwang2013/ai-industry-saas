@@ -11,6 +11,21 @@
     <h1 style="text-align:center;margin-bottom:4px;">ai-industry-saas</h1>
     <p class="muted" style="text-align:center;margin-top:0;margin-bottom:20px;">{{ t('login.subtitle') }}</p>
     {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    {% if mfa_required %}
+    <form method="post" action="/console/login/mfa{{ '?lang=en' if ui_lang == 'en' else '' }}" style="display:flex;flex-direction:column;gap:14px;">
+      <input type="hidden" name="challenge_token" value="{{ challenge_token }}">
+      <div style="text-align:center;">
+        <div style="font-weight:600;">{{ t('login.mfa_title') }}</div>
+        <div class="muted">{{ username }}</div>
+      </div>
+      <p class="muted" style="margin:0;">{{ t('login.mfa_hint') }}</p>
+      <label class="field">{{ t('login.mfa_code') }}
+        <input name="code" type="text" autocomplete="one-time-code" required autofocus>
+      </label>
+      <button class="primary" type="submit" style="padding:9px;">{{ t('login.mfa_submit') }}</button>
+      <a href="/console/login{{ '?lang=en' if ui_lang == 'en' else '' }}" style="text-align:center;">{{ t('login.mfa_back') }}</a>
+    </form>
+    {% else %}
     <form method="post" action="/console/login{{ '?lang=en' if ui_lang == 'en' else '' }}" style="display:flex;flex-direction:column;gap:14px;">
       <label class="field">{{ t('login.username') }}
         <input name="username" type="text" autocomplete="username" required autofocus>
@@ -20,6 +35,7 @@
       </label>
       <button class="primary" type="submit" style="padding:9px;">{{ t('login.submit') }}</button>
     </form>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

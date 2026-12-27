@@ -17,7 +17,7 @@ from app.db_backup import list_backups
 from app.errors import AppError, ErrorCode
 from app.feature_switches import FEATURE_SWITCHES, feature_status
 from app.models import JobRunState, PackSnapshot, SchedulerTask, Tenant
-from app.v1.api.deps import get_db, get_settings_from_app, is_platform_admin
+from app.v1.api.deps import get_db, get_settings_from_app, is_auditor, is_platform_admin
 from app.v1.api.utils import get_request_id
 from app.v1.console_ops import ConsoleOpsService
 from app.v1.runtime_switches import RuntimeSwitchService
@@ -267,7 +267,7 @@ def register_console_diagnostics_routes(app, *, templates, console_user, ctx) ->
         user = console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
-        if not is_platform_admin(user):
+        if not (is_platform_admin(user) or is_auditor(user)):
             path = "/console/audit?error=" + quote("仅平台管理员可访问系统诊断")
             if request.query_params.get("lang") == "en":
                 path += "&lang=en"

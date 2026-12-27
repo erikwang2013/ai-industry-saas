@@ -51,6 +51,7 @@ def _service(request: Request, db: Session = Depends(get_db)) -> HostedFormServi
         secret=settings.secret_key,
         upload_root=getattr(state, "upload_root", None),
         idempotency=guard,
+        public_base_url=settings.client_api_base_url,
     )
 
 
@@ -258,13 +259,15 @@ async def hosted_form_page(
         return templates.TemplateResponse(
             request=request, name="hosted_form.html",
             context={"request": request, "tenant_code": tenant_code, "form_code": form_code,
-                     "token": token or "", "schema": None, "error": exc.message},
+                     "token": token or "", "schema": None, "error": exc.message,
+                     "api_base_url": get_settings_from_app(request).client_api_base_url},
             status_code=exc.status_code,
         )
     return templates.TemplateResponse(
         request=request, name="hosted_form.html",
         context={"request": request, "tenant_code": tenant_code, "form_code": form_code,
-                 "token": token, "schema": schema, "error": None, "record_id": record_id},
+                 "token": token, "schema": schema, "error": None, "record_id": record_id,
+                 "api_base_url": get_settings_from_app(request).client_api_base_url},
     )
 
 
@@ -282,13 +285,15 @@ async def hosted_dashboard_page(
         return templates.TemplateResponse(
             request=request, name="hosted_dashboard.html",
             context={"request": request, "tenant_code": tenant_code, "dashboard_code": dashboard_code,
-                     "data": None, "error": exc.message, "token": token or ""},
+                     "data": None, "error": exc.message, "token": token or "",
+                     "api_base_url": get_settings_from_app(request).client_api_base_url},
             status_code=exc.status_code,
         )
     return templates.TemplateResponse(
         request=request, name="hosted_dashboard.html",
         context={"request": request, "tenant_code": tenant_code, "dashboard_code": dashboard_code,
-                 "data": data, "error": None, "token": token},
+                 "data": data, "error": None, "token": token,
+                 "api_base_url": get_settings_from_app(request).client_api_base_url},
     )
 
 
@@ -310,7 +315,8 @@ async def hosted_qa_page(tenant_code: str, request: Request,
     return templates.TemplateResponse(
         request=request, name="hosted_qa.html",
         context={"request": request, "tenant_code": tenant_code, "token": token or "",
-                 "access": access, "error": error, "message": message},
+                 "access": access, "error": error, "message": message,
+                 "api_base_url": get_settings_from_app(request).client_api_base_url},
         status_code=status_code,
     )
 

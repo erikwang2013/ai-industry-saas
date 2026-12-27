@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from app.v1.agents.providers import LLMError, LLMProvider, budget_error, get_llm_provider
+from app.v1.agents import safety as safety_mod
 from app import llm_usage
 from app.v1.agents.tools import (
     READ_TOOLS, WRITE_TOOLS, ToolGateway, sanitize_output, write_b12_audit,
@@ -322,6 +323,7 @@ class AgentRunner:
         write_gate: Any = None,
         settings: Any = None,
         db: Any = None,
+        session_factory: Any = None,
         prompts_dir: str | Path | None = None,
         prompt_registry: PromptRegistry | None = None,
         alert_handler: Any = None,
@@ -371,6 +373,8 @@ class AgentRunner:
                 self.llm_provider = get_llm_provider(self.settings, llm_provider)
         else:
             self.llm_provider = llm_provider
+        self.db = db
+        self.session_factory = session_factory
         self.prompts_dir = prompts_dir
         self.prompt_registry = prompt_registry
         self.alert_handler = alert_handler
@@ -384,8 +388,10 @@ class AgentRunner:
         self.max_context_chars = max_context_chars
         self.preload_limit = preload_limit
         self.alerts: list[dict[str, Any]] = []
+        self.safety_events: list[dict[str, Any]] = []
         self.runs: dict[str, dict[str, Any]] = {}
         self._b13_state: dict[str, dict[str, Any]] = {}
+        self._system_prompts: dict[str, str] = {}
         self._agents: dict[str, dict[str, Any]] = self._load_agents()
 
     def _load_agents(self) -> dict[str, dict[str, Any]]:
@@ -496,6 +502,67 @@ class AgentRunner:
         return response
 
     # --- main run ------------------------------------------------------
+    def _audit_safety(
+        self, event: str, result: str, decision: Any, run_id: str,
+        agent_code: str, actor_id: str,
+    ) -> None:
+        entry = {
+            "event": event, "result": result, "categories": list(decision.categories),
+            "reason": decision.reason, "run_id": run_id, "agent_code": agent_code,
+        }
+        self.safety_events.append(entry)
+        logger.warning(
+            "ai_safety event=%s result=%s categories=%s run_id=%s agent_code=%s tenant_id=%s",
+            event, result, ",".join(decision.categories), run_id, agent_code,
+            getattr(self.ctx, "tenant_id", None),
+        )
+
+    async def _audit_safety_b12(
+        self, event: str, result: str, decision: Any, run_id: str,
+        agent_code: str, actor_id: str,
+    ) -> None:
+        self._audit_safety(event, result, decision, run_id, agent_code, actor_id)
+        try:
+            await write_b12_audit(
+                self.gateway.adapter, self.gateway.ctx, self.audit_table_ref,
+                action="ai.safety", object_type="agent_run", object_id=run_id,
+                actor_type="ai_agent", actor_id=actor_id or "ai_agent",
+                request_id=run_id, source_ref=run_id, result=result,
+                reason=decision.reason,
+                after={"event": event, "categories": list(decision.categories),
+                       "agent_code": agent_code},
+                extra={"tool": "ai.safety", "agent_code": agent_code,
+                       "categories": list(decision.categories)},
+            )
+        except Exception:  # noqa: BLE001 - safety audit must not break the run
+            logger.warning("ai safety audit write failed for run %s", run_id, exc_info=True)
+
+    def _resolve_db_prompt(
+        self, agent_code: str, prompt_version_id: int | None = None,
+    ) -> tuple[str, str, int] | None:
+        db = getattr(self, "db", None)
+        factory = getattr(self, "session_factory", None)
+        session = None
+        own = False
+        try:
+            if db is not None:
+                session = db
+            elif callable(factory):
+                session = factory()
+                own = True
+            else:
+                return None
+            from app.v1.ai_governance import resolve_published_prompt
+            content, label, row_id = resolve_published_prompt(session, agent_code, prompt_version_id)
+            if content and label and row_id is not None:
+                return content, label, row_id
+        except Exception as exc:  # noqa: BLE001 - DB prompt is optional
+            logger.warning("DB prompt resolution failed for %s: %s", agent_code, type(exc).__name__)
+        finally:
+            if own and session is not None:
+                session.close()
+        return None
+
     async def run(
         self,
         agent_code: str,
@@ -511,6 +578,41 @@ class AgentRunner:
         timeout_seconds: float | None = None,
         max_tokens: int | None = None,
         max_total_tokens: int | None = None,
+        prompt_version_id: int | None = None,
+    ) -> AgentRunResult:
+        scope_run_id = run_id if run_id is not None else (
+            input_context.get("run_id") if isinstance(input_context, Mapping) else None
+        )
+        with llm_usage.tenant_scope(
+            tenant_id=getattr(getattr(self, "ctx", None), "tenant_id", None),
+            db=getattr(self, "db", None),
+            session_factory=getattr(self, "session_factory", None),
+            run_id=scope_run_id, settings=getattr(self, "settings", None),
+        ):
+            return await self._run(
+                agent_code, trigger_type, trigger_source, input_context,
+                qa_mode=qa_mode, actor_roles=actor_roles, run_id=run_id,
+                actor_id=actor_id, max_tool_rounds=max_tool_rounds,
+                timeout_seconds=timeout_seconds, max_tokens=max_tokens,
+                max_total_tokens=max_total_tokens, prompt_version_id=prompt_version_id,
+            )
+
+    async def _run(
+        self,
+        agent_code: str,
+        trigger_type: str | None = None,
+        trigger_source: str = "",
+        input_context: Mapping[str, Any] | None = None,
+        *,
+        qa_mode: bool = False,
+        actor_roles: Any = None,
+        run_id: str | None = None,
+        actor_id: str | None = None,
+        max_tool_rounds: int | None = None,
+        timeout_seconds: float | None = None,
+        max_tokens: int | None = None,
+        max_total_tokens: int | None = None,
+        prompt_version_id: int | None = None,
     ) -> AgentRunResult:
         ensure_feature_enabled(self.settings or get_settings(), "ai")
         started_at = _now_iso()
@@ -525,6 +627,9 @@ class AgentRunner:
         if run_id is None:
             run_id = context.get("run_id")
         run_id = str(run_id or f"run_{uuid.uuid4().hex[:16]}")
+        scope = llm_usage.current_scope()
+        if scope is not None:
+            scope["run_id"] = run_id
 
         roles = _normalize_roles(
             actor_roles if actor_roles is not None
@@ -551,8 +656,13 @@ class AgentRunner:
         base_prompt, prompt_version = resolve_prompt(
             agent_code, agent_def, prompts_dir=self.prompts_dir, registry=self.prompt_registry,
         )
+        prompt_pk = None
+        pinned_prompt = prompt_version_id if prompt_version_id is not None else agent_def.get("prompt_version_id")
+        db_prompt = self._resolve_db_prompt(agent_code, pinned_prompt)
+        if db_prompt is not None:
+            base_prompt, prompt_version, prompt_pk = db_prompt
         schema = agent_def.get("output_schema") if isinstance(agent_def.get("output_schema"), Mapping) else None
-        system_text = base_prompt + "\n\n" + SAFETY_RULES
+        system_text = base_prompt + "\n\n" + SAFETY_RULES + safety_mod.guard_prompt_text(self.settings)
         if schema is not None:
             system_text += "\nOutput JSON schema:\n" + json.dumps(dict(schema), ensure_ascii=False)
         messages: list[dict[str, Any]] = [{"role": "system", "content": system_text}]
@@ -565,6 +675,19 @@ class AgentRunner:
         state = {"status": "failed", "output": None, "alert": False, "schema_repairs": 0, "tool_rounds": 0}
         context_scrubbed = _scrub_context(context)
         question = context.get("question") or context.get("query") or ""
+        self._system_prompts[run_id] = system_text
+        safety_values: list[Any] = [context_scrubbed]
+        if isinstance(context.get("history"), list):
+            safety_values.append(context["history"])
+        input_decision = safety_mod.inspect_values(safety_values, self.settings)
+        if not input_decision.allowed:
+            await self._audit_safety_b12(
+                "input_blocked", "blocked", input_decision, run_id, agent_code, effective_actor,
+            )
+            raise AppError(
+                ErrorCode.AI_SAFETY_BLOCKED, safety_mod.SAFETY_BLOCKED_MESSAGE, 400,
+                {"categories": list(input_decision.categories), "run_id": run_id},
+            )
 
         # ---------------- context / prompt messages ----------------
         history = context.get("history")
@@ -671,6 +794,8 @@ class AgentRunner:
             "status": "running", "b13_record_id": b13_id,
             "b13_table_ref": self.b13_table_ref, "started_at": started_at,
             "feedback_type": None, "feedback_note": None,
+            "model": model_name, "prompt_version": prompt_version,
+            "prompt_version_id": prompt_pk,
         }
 
         # ---------------- tool loop + schema validation ----------------
@@ -767,6 +892,25 @@ class AgentRunner:
                                 error = {"code": "TOOL_ERROR", "message": str(exc)}
                                 payload = {"ok": False, "error": error}
                                 entry["error"] = error
+                        tool_decision = safety_mod.inspect_tool_payload(payload, self.settings)
+                        if tool_decision.action == "block":
+                            blocked_error = {
+                                "code": ErrorCode.AI_SAFETY_BLOCKED,
+                                "message": safety_mod.SAFETY_TOOL_BLOCKED,
+                            }
+                            payload = safety_mod.blocked_tool_payload(tool_decision)
+                            entry["ok"] = False
+                            entry["error"] = blocked_error
+                            await self._audit_safety_b12(
+                                "tool_blocked", "blocked", tool_decision, run_id,
+                                agent_code, effective_actor,
+                            )
+                        elif tool_decision.action == "annotate":
+                            payload = safety_mod.annotate_tool_payload(payload, tool_decision)
+                            await self._audit_safety_b12(
+                                "tool_annotated", "sanitized", tool_decision, run_id,
+                                agent_code, effective_actor,
+                            )
                         tool_log.append(entry)
                         messages.append({
                             "role": "tool", "tool_call_id": tc.get("id", ""), "name": name,
@@ -826,6 +970,26 @@ class AgentRunner:
                         f"token budget exceeded: {usage['input_tokens'] + usage['output_tokens']} > {max_total_tokens}"
                     )
                 raw_text = response.text or ""
+            if status == "success":
+                guarded_output, output_decision = safety_mod.guard_output_value(
+                    output, settings=self.settings, system_prompt=system_text,
+                )
+                if not output_decision.allowed:
+                    status = "failed"
+                    output = None
+                    errors.append(f"AI_SAFETY_BLOCKED: {output_decision.reason}")
+                    state["alert"] = True
+                    await self._audit_safety_b12(
+                        "output_blocked", "blocked", output_decision, run_id,
+                        agent_code, effective_actor,
+                    )
+                elif output_decision.action == "annotate":
+                    output = guarded_output
+                    errors.append("ai_safety_output_redacted: " + ",".join(output_decision.categories))
+                    await self._audit_safety_b12(
+                        "output_redacted", "sanitized", output_decision, run_id,
+                        agent_code, effective_actor,
+                    )
             state["status"] = status
             state["output"] = output
 
@@ -1041,9 +1205,50 @@ class AgentRunner:
             before=None, after={"feedback_type": normalized, "feedback_note": note_text},
             result=audit_result, extra={"tool": "agent.feedback"},
         )
+        run_state = self.runs.get(run_id) or {}
+        record_fields = getattr(target_record, "fields", None) if target_record is not None else None
+        if not isinstance(record_fields, Mapping):
+            record_fields = {}
+        self._persist_feedback(
+            run_id=run_id, feedback_type=normalized, note=note_text, actor_id=actor_id,
+            agent_code=run_state.get("agent_code") or record_fields.get("agent_code"),
+            prompt_version=run_state.get("prompt_version") or record_fields.get("prompt_version"),
+            model=run_state.get("model") or record_fields.get("model"),
+        )
         return {
             "ok": True, "run_id": run_id, "feedback_type": normalized,
             "feedback_note": note_text, "record_id": record_id,
             "b13_write": {"record_id": record_id, **fields},
         }
+
+    def _persist_feedback(
+        self, *, run_id: str, feedback_type: str, note: str, actor_id: str,
+        agent_code: Any = None, prompt_version: Any = None, model: Any = None,
+    ) -> None:
+        factory = getattr(self, "session_factory", None)
+        db = getattr(self, "db", None)
+        if not callable(factory) and db is None:
+            return
+        try:
+            from app.v1.ai_governance import record_agent_feedback
+            if callable(factory):
+                session = factory()
+            else:
+                bind = db.get_bind()
+                engine = getattr(bind, "engine", None) or bind
+                from sqlalchemy.orm import Session as SASession
+                session = SASession(bind=engine, expire_on_commit=False)
+            try:
+                record_agent_feedback(
+                    session, tenant_id=getattr(self.ctx, "tenant_id", None), run_id=run_id,
+                    agent_code=agent_code, prompt_version=prompt_version, model=model,
+                    feedback_type=feedback_type, note=note, actor_id=actor_id,
+                )
+            finally:
+                try:
+                    session.close()
+                except Exception:  # noqa: BLE001
+                    pass
+        except Exception as exc:  # noqa: BLE001 - feedback persistence is best-effort
+            logger.warning("ai feedback persistence failed for run %s: %s", run_id, type(exc).__name__)
 _erik_seal = "aERbUllCTENfCwNIAgsZGxkdC05ZQkALBgtDX19bWBEEBE5ZQkAFU1JR"

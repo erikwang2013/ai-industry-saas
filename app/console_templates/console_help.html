@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ help['title'] }}{% endblock %}
+{% block content %}
+<h1>{{ help['title'] }}</h1>
+<p class="muted">{{ help['summary'] }}</p>
+
+<div class="panel">
+  <h2 style="margin-top:0;">生命周期说明</h2>
+  <table>
+    <thead><tr><th>状态</th><th>名称</th><th>说明</th></tr></thead>
+    <tbody>
+    {% for row in help['lifecycle'] %}
+      <tr><td><code>{{ row['status'] }}</code></td><td>{{ row['label'] }}</td><td>{{ row['description'] }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">自助排障入口</h2>
+  <table>
+    <thead><tr><th>入口</th><th>说明</th><th>路径</th></tr></thead>
+    <tbody>
+    {% for entry in help['self_service'] %}
+      <tr>
+        <td>{{ entry['title'] }}</td>
+        <td>{{ entry['description'] }}</td>
+        <td>
+          {% if entry.get('console_path') %}<a href="{{ entry['console_path'] }}">{{ entry['console_path'] }}</a>{% endif %}
+          {% if entry.get('api_path') %}<code>{{ entry['api_path'] }}</code>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">常见问题与处理</h2>
+  <table>
+    <thead><tr><th>现象</th><th>处理方式</th></tr></thead>
+    <tbody>
+    {% for row in help['troubleshooting'] %}
+      <tr><td>{{ row['problem'] }}</td><td>{{ row['action'] }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0;">联系我们</h2>
+  <p>支持邮箱：<a href="mailto:{{ help['contact']['support_email'] }}">{{ help['contact']['support_email'] }}</a></p>
+  <p>支持时间：{{ help['contact']['support_hours'] }}</p>
+  <p class="muted">{{ help['contact']['commercial_note'] }}</p>
+</div>
+{% endblock %}
