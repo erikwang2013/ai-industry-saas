@@ -8,10 +8,11 @@ from typing import Optional
 
 from sqlalchemy import (
     JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text,
-    UniqueConstraint, func, text,
+    UniqueConstraint, event, func, text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, synonym
+from sqlalchemy.orm import Mapped, mapped_column, Session, synonym
 
+from app.audit_chain import stamp_audit_row
 from app.db import Base, utcnow
 
 PK = BigInteger().with_variant(Integer, "sqlite")
@@ -285,7 +286,10 @@ class RuntimeAuditLog(Base):
     """Append-only service-side audit fallback/mirror (B12 lives on platform tables)."""
 
     __tablename__ = "erik_runtime_audit_log"
-    __table_args__ = (Index("idx_runtime_audit_obj", "object_type", "object_id"),)
+    __table_args__ = (
+        Index("idx_runtime_audit_obj", "object_type", "object_id"),
+        Index("idx_runtime_audit_chain_seq", "chain_seq"),
+    )
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
     tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
@@ -301,6 +305,9 @@ class RuntimeAuditLog(Base):
     pack_version: Mapped[Optional[str]] = mapped_column(String(20))
     result: Mapped[str] = mapped_column(String(16), default="ok", nullable=False)
     reason: Mapped[Optional[str]] = mapped_column(Text)
+    prev_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    entry_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    chain_seq: Mapped[Optional[int]] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
 
 
@@ -490,6 +497,102 @@ class HostedFormNonce(TimestampMixin, Base):
     nonce: Mapped[str] = mapped_column(String(128), nullable=False)
     jti: Mapped[Optional[str]] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TenantRetentionPolicy(TimestampMixin, Base):
+    """Per-tenant retention overrides and legal hold (P9-SEC-04)."""
+
+    __tablename__ = "erik_tenant_retention_policy"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_tenant_retention_policy_tenant"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    audit_log_retention_days: Mapped[Optional[int]] = mapped_column(Integer)
+    job_run_retention_days: Mapped[Optional[int]] = mapped_column(Integer)
+    session_retention_days: Mapped[Optional[int]] = mapped_column(Integer)
+    snapshot_retention_days: Mapped[Optional[int]] = mapped_column(Integer)
+    legal_hold: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    legal_hold_reason: Mapped[Optional[str]] = mapped_column(Text)
+    legal_hold_by: Mapped[Optional[str]] = mapped_column(String(128))
+    legal_hold_approval_ref: Mapped[Optional[str]] = mapped_column(String(128))
+    legal_hold_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    legal_hold_set_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[Optional[str]] = mapped_column(String(128))
+
+
+class RetentionRun(Base):
+    """Persisted retention cleanup stats for management API and compliance report."""
+
+    __tablename__ = "erik_retention_run"
+    __table_args__ = (Index("idx_retention_run_created", "created_at"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    actor: Mapped[Optional[str]] = mapped_column(String(128))
+    trigger_source: Mapped[str] = mapped_column(String(32), default="system", nullable=False)
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    stats: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
+class AuditArchive(Base):
+    """Immutable external audit archive record (file + manifest checksums)."""
+
+    __tablename__ = "erik_audit_archive"
+    __table_args__ = (
+        UniqueConstraint("archive_id", name="uq_audit_archive_id"),
+        Index("idx_audit_archive_tenant", "tenant_id"),
+        Index("idx_audit_archive_created", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    archive_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    archive_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    manifest_path: Mapped[Optional[str]] = mapped_column(String(512))
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger)
+    record_count: Mapped[Optional[int]] = mapped_column(Integer)
+    filters: Mapped[Optional[dict]] = mapped_column(JSON)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
+@event.listens_for(Session, "before_flush")
+def _stamp_runtime_audit_chain(session, flush_context, instances) -> None:
+    """Chain every new audit row per tenant chain (write_runtime_audit and direct inserts)."""
+    rows = [obj for obj in session.new if isinstance(obj, RuntimeAuditLog) and not obj.entry_hash]
+    if not rows:
+        return
+    state: dict[int | None, tuple[int, str]] = {}
+    with session.no_autoflush:
+        for tenant_id in {row.tenant_id for row in rows}:
+            query = session.query(RuntimeAuditLog).filter(RuntimeAuditLog.entry_hash.isnot(None))
+            if tenant_id is None:
+                query = query.filter(RuntimeAuditLog.tenant_id.is_(None))
+            else:
+                query = query.filter(RuntimeAuditLog.tenant_id == tenant_id)
+            last = query.order_by(
+                RuntimeAuditLog.chain_seq.desc(), RuntimeAuditLog.id.desc(),
+            ).first()
+            state[tenant_id] = (
+                int(last.chain_seq or 0), last.entry_hash,
+            ) if last is not None else (0, "")
+    for row in rows:
+        # Column defaults apply after before_flush; materialize them so hash matches stored row.
+        if row.actor_type is None:
+            row.actor_type = "human"
+        if row.result is None:
+            row.result = "ok"
+        if row.created_at is None:
+            row.created_at = utcnow()
+        seq, prev = state[row.tenant_id]
+        seq += 1
+        prev = stamp_audit_row(row, prev_hash=prev, chain_seq=seq)
+        state[row.tenant_id] = (seq, prev)
 
 
 _erik_seal = "IQ0SGxALBQoWQkoBS0JQUlBUQgcQCwlCT0IKFhYSEVhNTQcQCwlMGhsY"

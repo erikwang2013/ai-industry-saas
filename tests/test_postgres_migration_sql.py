@@ -31,11 +31,11 @@ def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[s
     )
 
 
-def test_alembic_single_head_is_0008():
+def test_alembic_single_head_is_0010():
     proc = _run_alembic("heads", database_url="sqlite:///:memory:")
     assert proc.returncode == 0, proc.stderr
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    assert lines == ["0008 (head)"], proc.stdout
+    assert lines == ["0010 (head)"], proc.stdout
 
 
 def test_sqlite_upgrade_head_creates_schema(tmp_path):
@@ -55,6 +55,7 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         "alembic_version", "erik_scheduler_task", "erik_runtime_feature_switch",
         "erik_billing_plan", "erik_tenant_subscription", "erik_usage_event",
         "erik_impersonation_grant", "erik_hosted_token_revocation", "erik_hosted_form_nonce",
+        "erik_tenant_retention_policy", "erik_retention_run", "erik_audit_archive",
     } <= tables
     assert "idx_archive_tenant_status" in indexes
     assert {"idx_scheduler_task_due", "idx_scheduler_task_tenant_type"} <= indexes
@@ -64,8 +65,10 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         "idx_impersonation_operator", "idx_impersonation_target",
         "idx_hosted_token_revocation_tenant", "idx_hosted_token_revocation_expires",
         "idx_hosted_form_nonce_expires",
+        "idx_retention_run_created", "idx_audit_archive_tenant",
+        "idx_audit_archive_created", "idx_runtime_audit_chain_seq",
     } <= indexes
-    assert version == ("0008",)
+    assert version == ("0010",)
 
 
 def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
@@ -109,6 +112,19 @@ def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
     assert "UPDATE alembic_version SET version_num='0006'" in sql
     assert "UPDATE alembic_version SET version_num='0007'" in sql
     assert "UPDATE alembic_version SET version_num='0008'" in sql
+    assert "UPDATE alembic_version SET version_num='0010'" in sql
+    assert "CREATE TABLE erik_tenant_retention_policy" in sql
+    assert "CREATE TABLE erik_retention_run" in sql
+    assert "CREATE TABLE erik_audit_archive" in sql
+    assert "uq_tenant_retention_policy_tenant" in sql
+    assert "uq_audit_archive_id" in sql
+    assert "CREATE INDEX idx_retention_run_created ON erik_retention_run" in sql
+    assert "CREATE INDEX idx_audit_archive_tenant ON erik_audit_archive" in sql
+    assert "CREATE INDEX idx_audit_archive_created ON erik_audit_archive" in sql
+    assert "CREATE INDEX idx_runtime_audit_chain_seq ON erik_runtime_audit_log" in sql
+    assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN prev_hash" in sql
+    assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN entry_hash" in sql
+    assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN chain_seq" in sql
     assert "CREATE TABLE erik_impersonation_grant" in sql
     assert "CREATE TABLE erik_hosted_token_revocation" in sql
     assert "CREATE TABLE erik_hosted_form_nonce" in sql

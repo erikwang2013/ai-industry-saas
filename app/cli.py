@@ -1,6 +1,6 @@
 # Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
 # SPDX-License-Identifier: Apache-2.0
-"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, retention run, scheduler run|status, db backup|verify|backups|restore, serve}."""
+"""Management CLI: python -m app.cli {pack validate|publish|health|drift|reconcile, tenant list|backup|backup-all|verify-backup|restore-dry-run|restore|prune-snapshots, retention run|runs|policies, audit verify-chain|archive|archives|verify-archive|prune-archives, scheduler run|status, db backup|verify|backups|restore, serve}."""
 from __future__ import annotations
 
 import argparse
@@ -69,7 +69,37 @@ def build_parser() -> argparse.ArgumentParser:
 
     retention = sub.add_parser("retention", help="运行态数据保留期清理")
     retention_sub = retention.add_subparsers(dest="retention_command", required=True)
-    retention_sub.add_parser("run", help="清理过期控制面运行态数据（审计日志/终态任务/过期会话）")
+    p = retention_sub.add_parser("run", help="清理过期控制面运行态数据（租户策略/法务保留/审计日志/终态任务/快照/会话）")
+    p.add_argument("--dry-run", dest="dry_run", action="store_true", help="仅统计将清理的数据，不执行删除")
+    p = retention_sub.add_parser("runs", help="查看最近清理运行结果")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--offset", type=int, default=0)
+    retention_sub.add_parser("policies", help="列出已配置的租户保留策略与法务保留状态")
+
+    audit = sub.add_parser("audit", help="审计哈希链校验与外部留存归档")
+    audit_sub = audit.add_subparsers(dest="audit_command", required=True)
+    p = audit_sub.add_parser("verify-chain", help="校验审计哈希链（可按租户/时间范围）")
+    p.add_argument("--tenant-id", dest="tenant_id", type=int, default=None)
+    p.add_argument("--date-from", dest="date_from", default=None)
+    p.add_argument("--date-to", dest="date_to", default=None)
+    p = audit_sub.add_parser("archive", help="导出审计日志或链校验结果到不可变外部归档目录")
+    p.add_argument("--type", dest="archive_type", choices=["audit_export", "chain_verification"],
+                   default="audit_export")
+    p.add_argument("--tenant-id", dest="tenant_id", type=int, default=None)
+    p.add_argument("--date-from", dest="date_from", default=None)
+    p.add_argument("--date-to", dest="date_to", default=None)
+    p.add_argument("--action", default=None)
+    p.add_argument("--result", default=None)
+    p.add_argument("--limit", type=int, default=None)
+    p = audit_sub.add_parser("archives", help="查看外部审计归档记录")
+    p.add_argument("--tenant-id", dest="tenant_id", type=int, default=None)
+    p.add_argument("--archive-type", dest="archive_type", default=None)
+    p.add_argument("--limit", type=int, default=100)
+    p.add_argument("--offset", type=int, default=0)
+    p = audit_sub.add_parser("verify-archive", help="校验归档文件与 manifest 校验和")
+    p.add_argument("archive_id")
+    p = audit_sub.add_parser("prune-archives", help="按保留天数清理过期外部归档")
+    p.add_argument("--retention-days", dest="retention_days", type=int, default=None)
 
     scheduler = sub.add_parser("scheduler", help="生产调度 Worker")
     scheduler_sub = scheduler.add_subparsers(dest="scheduler_command", required=True)
@@ -210,10 +240,71 @@ def main(argv: list[str] | None = None) -> int:
                     return 0
             if args.command == "retention":
                 from app.v1.retention import run_retention_cycle
+                from app.v1.retention_policy import (
+                    list_retention_runs, serialize_policy,
+                )
+                from app.models import TenantRetentionPolicy
+                from app.v1.tenants import list_tenants
 
-                stats = asyncio.run(run_retention_cycle(factory, settings))
-                _print(stats)
-                return 1 if stats.get("errors") else 0
+                if args.retention_command == "run":
+                    stats = asyncio.run(run_retention_cycle(
+                        factory, settings, actor="cli", trigger_source="cli",
+                        dry_run=bool(getattr(args, "dry_run", False)),
+                    ))
+                    _print(stats)
+                    return 1 if stats.get("errors") else 0
+                if args.retention_command == "runs":
+                    _print(list_retention_runs(db, limit=args.limit, offset=args.offset))
+                    return 0
+                policies = {
+                    int(row.tenant_id): row
+                    for row in db.query(TenantRetentionPolicy).all()
+                }
+                _print([
+                    serialize_policy(policies.get(tenant.id), tenant.id, settings)
+                    for tenant in list_tenants(db)
+                ])
+                return 0
+            if args.command == "audit":
+                from app.v1.audit_archive import AuditArchiveService
+                from app.v1.audit_chain_verify import verify_audit_chain
+
+                if args.audit_command == "verify-chain":
+                    outcome = verify_audit_chain(
+                        db, tenant_id=args.tenant_id,
+                        date_from=args.date_from, date_to=args.date_to,
+                    )
+                    _print(outcome)
+                    return 0 if outcome.get("ok") else 1
+                service = AuditArchiveService(db, settings)
+                if args.audit_command == "archive":
+                    if args.archive_type == "chain_verification":
+                        outcome = service.archive_chain_verification(
+                            tenant_id=args.tenant_id, date_from=args.date_from,
+                            date_to=args.date_to, actor="cli",
+                        )
+                    else:
+                        outcome = service.archive_export(
+                            tenant_id=args.tenant_id, date_from=args.date_from,
+                            date_to=args.date_to, action=args.action,
+                            result=args.result, limit=args.limit, actor="cli",
+                        )
+                    _print(outcome)
+                    return 0
+                if args.audit_command == "archives":
+                    _print(service.list_archives(
+                        tenant_id=args.tenant_id, archive_type=args.archive_type,
+                        limit=args.limit, offset=args.offset,
+                    ))
+                    return 0
+                if args.audit_command == "verify-archive":
+                    outcome = service.verify_archive(args.archive_id)
+                    _print(outcome)
+                    return 0 if outcome.get("ok") else 1
+                _print(service.prune(
+                    retention_days=args.retention_days, actor="cli",
+                ))
+                return 0
             if args.command == "scheduler":
                 if args.scheduler_command == "run":
                     from app.v1.scheduler_runner import run_scheduler_cycle
