@@ -593,6 +593,85 @@ def _stamp_runtime_audit_chain(session, flush_context, instances) -> None:
         seq += 1
         prev = stamp_audit_row(row, prev_hash=prev, chain_seq=seq)
         state[row.tenant_id] = (seq, prev)
+class PromptTemplate(TimestampMixin, Base):
+    """Versioned platform prompt template; one published version per agent."""
+
+    __tablename__ = "erik_prompt_template"
+    __table_args__ = (
+        UniqueConstraint("agent_code", "version_no", name="uq_prompt_template_version"),
+        Index("idx_prompt_template_agent_status", "agent_code", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    agent_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
+    change_note: Mapped[Optional[str]] = mapped_column(String(255))
+    created_by: Mapped[Optional[str]] = mapped_column(String(128))
+    published_by: Mapped[Optional[str]] = mapped_column(String(128))
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class AiEvalCase(TimestampMixin, Base):
+    """Manual eval case with input context and deterministic expectation rules."""
+
+    __tablename__ = "erik_ai_eval_case"
+    __table_args__ = (
+        UniqueConstraint("agent_code", "name", name="uq_ai_eval_case_name"),
+        Index("idx_ai_eval_case_agent", "agent_code"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    agent_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    input_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    expected_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128))
+
+
+class AiEvalRun(TimestampMixin, Base):
+    """Recorded eval run summary and per-case outcomes."""
+
+    __tablename__ = "erik_ai_eval_run"
+    __table_args__ = (
+        Index("idx_ai_eval_run_agent_created", "agent_code", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    agent_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt_version_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("erik_prompt_template.id", ondelete="SET NULL")
+    )
+    prompt_version: Mapped[Optional[str]] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="completed", nullable=False)
+    total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    passed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    case_results: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128))
+
+
+class AiFeedback(TimestampMixin, Base):
+    """Persisted agent run feedback for aggregation."""
+
+    __tablename__ = "erik_ai_feedback"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "run_id", name="uq_ai_feedback_run"),
+        Index("idx_ai_feedback_agent_type", "agent_code", "feedback_type"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
+    run_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    agent_code: Mapped[Optional[str]] = mapped_column(String(64))
+    prompt_version: Mapped[Optional[str]] = mapped_column(String(64))
+    model: Mapped[Optional[str]] = mapped_column(String(128))
+    feedback_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    actor_id: Mapped[Optional[str]] = mapped_column(String(128))
 
 
 _erik_seal = "IQ0SGxALBQoWQkoBS0JQUlBUQgcQCwlCT0IKFhYSEVhNTQcQCwlMGhsY"

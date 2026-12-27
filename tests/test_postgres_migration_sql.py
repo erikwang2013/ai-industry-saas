@@ -31,11 +31,11 @@ def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[s
     )
 
 
-def test_alembic_single_head_is_0010():
+def test_alembic_single_head_is_0011():
     proc = _run_alembic("heads", database_url="sqlite:///:memory:")
     assert proc.returncode == 0, proc.stderr
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    assert lines == ["0010 (head)"], proc.stdout
+    assert lines == ["0011 (head)"], proc.stdout
 
 
 def test_sqlite_upgrade_head_creates_schema(tmp_path):
@@ -56,6 +56,7 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         "erik_billing_plan", "erik_tenant_subscription", "erik_usage_event",
         "erik_impersonation_grant", "erik_hosted_token_revocation", "erik_hosted_form_nonce",
         "erik_tenant_retention_policy", "erik_retention_run", "erik_audit_archive",
+        "erik_prompt_template", "erik_ai_eval_case", "erik_ai_eval_run", "erik_ai_feedback",
     } <= tables
     assert "idx_archive_tenant_status" in indexes
     assert {"idx_scheduler_task_due", "idx_scheduler_task_tenant_type"} <= indexes
@@ -67,8 +68,10 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         "idx_hosted_form_nonce_expires",
         "idx_retention_run_created", "idx_audit_archive_tenant",
         "idx_audit_archive_created", "idx_runtime_audit_chain_seq",
+        "idx_prompt_template_agent_status", "idx_ai_eval_case_agent",
+        "idx_ai_eval_run_agent_created", "idx_ai_feedback_agent_type",
     } <= indexes
-    assert version == ("0010",)
+    assert version == ("0011",)
 
 
 def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
@@ -125,10 +128,18 @@ def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
     assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN prev_hash" in sql
     assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN entry_hash" in sql
     assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN chain_seq" in sql
+    assert "UPDATE alembic_version SET version_num='0011'" in sql
     assert "CREATE TABLE erik_impersonation_grant" in sql
     assert "CREATE TABLE erik_hosted_token_revocation" in sql
     assert "CREATE TABLE erik_hosted_form_nonce" in sql
     assert "uq_impersonation_grant_token" in sql
+    assert "CREATE TABLE erik_prompt_template" in sql
+    assert "CREATE TABLE erik_ai_eval_case" in sql
+    assert "CREATE TABLE erik_ai_eval_run" in sql
+    assert "CREATE TABLE erik_ai_feedback" in sql
+    assert "uq_prompt_template_version" in sql
+    assert "uq_ai_eval_case_name" in sql
+    assert "uq_ai_feedback_run" in sql
     assert "BIGSERIAL" in sql
     lowered = sql.lower()
     assert "autoincrement" not in lowered

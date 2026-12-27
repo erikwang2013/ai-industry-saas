@@ -23,6 +23,7 @@ from app.models import (
     RuntimeAuditLog,
     SchedulerTask,
     Tenant,
+    UsageEvent,
 )
 from app.v1.scheduler_runner import get_scheduler_status
 
@@ -41,7 +42,7 @@ def _format_number(value: Any) -> str:
     return text + "0" if text.endswith(".") else text
 
 
-def _llm_metric_lines(settings: Any) -> list[str]:
+def _llm_metric_lines(settings: Any, tenant_rows: list[Any] | None = None) -> list[str]:
     snap = llm_usage.snapshot()
     lines = [
         "# HELP aiis_llm_requests_total LLM completion requests by provider, model and status",
@@ -107,7 +108,27 @@ def _llm_metric_lines(settings: Any) -> list[str]:
         "# HELP aiis_llm_budget_cost_usd Configured monthly LLM cost budget in USD (0 = disabled)",
         "# TYPE aiis_llm_budget_cost_usd gauge",
         f"aiis_llm_budget_cost_usd {_format_number(cost_budget)}",
+        "# HELP aiis_llm_tenant_monthly_tokens Persistent monthly LLM tokens by tenant and month",
+        "# TYPE aiis_llm_tenant_monthly_tokens gauge",
     ]
+    for row in tenant_rows or []:
+        labels = (
+            f'tenant_id="{_escape_label(row[0])}",'
+            f'month="{_escape_label(row[1] or "")}"'
+        )
+        lines.append(f"aiis_llm_tenant_monthly_tokens{{{labels}}} {int(row[2] or 0)}")
+    lines += [
+        "# HELP aiis_llm_tenant_monthly_cost_usd Persistent monthly LLM cost in USD by tenant and month",
+        "# TYPE aiis_llm_tenant_monthly_cost_usd gauge",
+    ]
+    for row in tenant_rows or []:
+        labels = (
+            f'tenant_id="{_escape_label(row[0])}",'
+            f'month="{_escape_label(row[1] or "")}"'
+        )
+        lines.append(
+            f"aiis_llm_tenant_monthly_cost_usd{{{labels}}} {_format_number(row[3])}"
+        )
     return lines
 
 
@@ -357,6 +378,7 @@ def render_metrics(request: Any, db: Any) -> str:
     queue_counts = {status: 0 for status in ("pending", "running", "succeeded", "failed", "dead")}
     queue_alert = 0
     queue_oldest_pending_age = 0.0
+    tenant_llm_rows: list[Any] = []
     try:
         lines += [
             "# HELP aiis_tenants_total Tenants in runtime DB",
@@ -407,6 +429,17 @@ def render_metrics(request: Any, db: Any) -> str:
             oldest_ts = _timestamp_seconds(oldest_available)
             if oldest_ts > 0:
                 queue_oldest_pending_age = max(0.0, time.time() - oldest_ts)
+        tenant_llm_rows = (
+            db.query(
+                UsageEvent.tenant_id,
+                UsageEvent.period_month,
+                func.coalesce(func.sum(UsageEvent.quantity), 0),
+                func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
+            )
+            .filter(UsageEvent.metric == "llm_tokens")
+            .group_by(UsageEvent.tenant_id, UsageEvent.period_month)
+            .all()
+        )
     except Exception as exc:  # noqa: BLE001 - /metrics must stay available
         logger.warning("metrics db query failed: %s", type(exc).__name__)
 
@@ -475,6 +508,6 @@ def render_metrics(request: Any, db: Any) -> str:
     lines += _notification_metric_lines()
     lines += _backup_metric_lines(settings)
     lines += _error_metric_lines()
-    lines += _llm_metric_lines(settings)
+    lines += _llm_metric_lines(settings, tenant_llm_rows)
     return "\n".join(lines) + "\n"
 _erik_seal = "IAwTGhEKBAsXQ0sASkNRU1FVQwYRCghDTkMLFxcTEFlMTAYRCghNGxoZ"
