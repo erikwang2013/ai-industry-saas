@@ -38,6 +38,10 @@ from app.v1.console_lifecycle import register_console_lifecycle_routes
 from app.v1.console_import import register_console_import_routes
 from app.v1.console_admin import register_console_admin_routes
 from app.v1.console_ops import register_console_ops_routes
+from app.v1.console_tasks import register_console_tasks_routes
+from app.v1.console_diagnostics import register_console_diagnostics_routes
+from app.console_i18n import (lang_query, lang_switch_url, make_translator, normalize_lang,
+                              translate)
 from app.v1.console_wecom import register_console_wecom_routes
 from app.v1.llm_config import register_console_llm_routes
 from app.v1.runtime_switches import bind_runtime_switches
@@ -178,6 +182,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         ttl_jitter=settings.cache_ttl_jitter,
     )
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+    templates.env.globals["tr"] = translate
+    templates.env.globals["lang_switch_url"] = lang_switch_url
+    templates.env.globals["lang_query"] = lang_query
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
@@ -405,10 +412,14 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         return resolve_session_user(db, s, request.cookies.get(s.session_cookie_name))
 
     def _ctx(request: Request, user: ConsoleUser, **extra) -> dict:
+        lang = normalize_lang(extra.pop("lang", request.query_params.get("lang")))
         return {
             "request": request,
             "user": user,
-            "role_label": ROLE_LABELS.get(user.role, user.role),
+            "lang": lang,
+            "t": make_translator(lang),
+            "role_label": translate(
+                f"role.{user.role}", lang, default=ROLE_LABELS.get(user.role, user.role)),
             **extra,
         }
 
@@ -487,8 +498,10 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     def console_login_page(request: Request, db: Session = Depends(get_db)):
         if _console_user(request, db) is not None:
             return RedirectResponse("/console/", status_code=303)
+        lang = normalize_lang(request.query_params.get("lang"))
         return templates.TemplateResponse(
-            request=request, name="login.html", context={"request": request, "error": None},
+            request=request, name="login.html",
+            context={"request": request, "error": None, "lang": lang, "t": make_translator(lang)},
         )
 
     @app.post("/console/login", response_class=HTMLResponse, include_in_schema=False)
@@ -502,11 +515,14 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             _user, token = authenticate(db, s, username, password, ip=ip)
         except AppError as exc:
             status = exc.status_code if exc.status_code in (401, 423) else 400
+            lang = normalize_lang(request.query_params.get("lang"))
             return templates.TemplateResponse(
                 request=request, name="login.html",
-                context={"request": request, "error": exc.message}, status_code=status,
+                context={"request": request, "error": exc.message, "lang": lang,
+                         "t": make_translator(lang)}, status_code=status,
             )
-        response = RedirectResponse("/console/", status_code=303)
+        target = "/console/?lang=en" if normalize_lang(request.query_params.get("lang")) == "en" else "/console/"
+        response = RedirectResponse(target, status_code=303)
         set_session_cookie(response, s, token)
         return response
 
@@ -620,6 +636,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     register_console_import_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_admin_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_ops_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+    register_console_tasks_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
+    register_console_diagnostics_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_llm_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
     register_console_wecom_routes(app, templates=templates, console_user=_console_user, ctx=_ctx)
 

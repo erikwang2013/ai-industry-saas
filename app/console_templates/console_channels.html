@@ -67,16 +67,18 @@
   <div class="empty">{{ outbox_reason or '租户尚未激活行业包或通知 outbox 表不可用。' }}</div>
   {% else %}
   <p class="muted" style="margin-top:10px;">共 {{ total }} 条，当前显示 {{ records|length }} 条</p>
-  <form method="post" action="/console/channels/{{ tenant_id }}/outbox/replay-failed" class="inline" style="margin-bottom:12px;">
+  <form id="outbox-batch-form" method="post" action="/console/channels/{{ tenant_id }}/outbox/replay-failed" class="inline" style="margin-bottom:12px;">
     <label class="field">批量上限<input name="limit" value="{{ limit }}" style="width:80px;"></label>
     <button class="primary" type="submit">批量重放失败通知</button>
   </form>
+  <p class="muted" style="margin-top:0;">勾选下方失败记录后仅重放所选；未勾选则按批量上限重放最早的失败记录。</p>
   {% if records %}
   <table>
-    <thead><tr><th>记录 ID</th><th>渠道</th><th>接收方</th><th>状态</th><th>重试次数</th><th>错误</th><th>下次重试</th><th>去重键</th><th>更新时间</th><th>操作</th></tr></thead>
+    <thead><tr><th>选择</th><th>记录 ID</th><th>渠道</th><th>接收方</th><th>状态</th><th>重试次数</th><th>错误</th><th>下次重试</th><th>去重键</th><th>更新时间</th><th>操作</th></tr></thead>
     <tbody>
     {% for r in records %}
       <tr>
+        <td>{% if r.status == 'failed' %}<input type="checkbox" name="record_ids" value="{{ r.record_id }}" form="outbox-batch-form" aria-label="选择 {{ r.record_id }}">{% else %}-{% endif %}</td>
         <td>{{ r.record_id }}</td>
         <td>{{ r.channel }}</td>
         <td>{{ r.recipient_id or '-' }}</td>
