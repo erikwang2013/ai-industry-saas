@@ -8,10 +8,11 @@ from typing import Optional
 
 from sqlalchemy import (
     JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text,
-    UniqueConstraint, func, text,
+    UniqueConstraint, event, func, text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, synonym
+from sqlalchemy.orm import Mapped, mapped_column, Session, synonym
 
+from app.audit_chain import stamp_audit_row
 from app.db import Base, utcnow
 
 PK = BigInteger().with_variant(Integer, "sqlite")
@@ -268,6 +269,43 @@ class ConsoleUser(TimestampMixin, Base):
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    mfa_secret: Mapped[Optional[str]] = mapped_column(String(64))
+    mfa_pending_secret: Mapped[Optional[str]] = mapped_column(String(64))
+    mfa_last_used_step: Mapped[Optional[int]] = mapped_column(BigInteger().with_variant(Integer, "sqlite"))
+
+
+class MfaRecoveryCode(Base):
+    __tablename__ = "erik_mfa_recovery_code"
+    __table_args__ = (
+        UniqueConstraint("user_id", "code_hash", name="uq_mfa_recovery_user_code"),
+        Index("idx_mfa_recovery_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("erik_console_user.id", ondelete="CASCADE"), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
+class MfaChallenge(Base):
+    __tablename__ = "erik_mfa_challenge"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_mfa_challenge_token"),
+        Index("idx_mfa_challenge_user", "user_id"),
+        Index("idx_mfa_challenge_expires", "expires_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("erik_console_user.id", ondelete="CASCADE"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=5, server_default=text("5"), nullable=False)
+    consumed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_ip: Mapped[Optional[str]] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
 
 
 class ConsoleSession(Base):
@@ -285,7 +323,10 @@ class RuntimeAuditLog(Base):
     """Append-only service-side audit fallback/mirror (B12 lives on platform tables)."""
 
     __tablename__ = "erik_runtime_audit_log"
-    __table_args__ = (Index("idx_runtime_audit_obj", "object_type", "object_id"),)
+    __table_args__ = (
+        Index("idx_runtime_audit_obj", "object_type", "object_id"),
+        Index("idx_runtime_audit_chain_seq", "chain_seq"),
+    )
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
     tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
@@ -301,6 +342,9 @@ class RuntimeAuditLog(Base):
     pack_version: Mapped[Optional[str]] = mapped_column(String(20))
     result: Mapped[str] = mapped_column(String(16), default="ok", nullable=False)
     reason: Mapped[Optional[str]] = mapped_column(Text)
+    prev_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    entry_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    chain_seq: Mapped[Optional[int]] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
 
 
@@ -490,6 +534,181 @@ class HostedFormNonce(TimestampMixin, Base):
     nonce: Mapped[str] = mapped_column(String(128), nullable=False)
     jti: Mapped[Optional[str]] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TenantRetentionPolicy(TimestampMixin, Base):
+    """Per-tenant retention overrides and legal hold (P9-SEC-04)."""
+
+    __tablename__ = "erik_tenant_retention_policy"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_tenant_retention_policy_tenant"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    audit_log_retention_days: Mapped[Optional[int]] = mapped_column(Integer)
+    job_run_retention_days: Mapped[Optional[int]] = mapped_column(Integer)
+    session_retention_days: Mapped[Optional[int]] = mapped_column(Integer)
+    snapshot_retention_days: Mapped[Optional[int]] = mapped_column(Integer)
+    legal_hold: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    legal_hold_reason: Mapped[Optional[str]] = mapped_column(Text)
+    legal_hold_by: Mapped[Optional[str]] = mapped_column(String(128))
+    legal_hold_approval_ref: Mapped[Optional[str]] = mapped_column(String(128))
+    legal_hold_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    legal_hold_set_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[Optional[str]] = mapped_column(String(128))
+
+
+class RetentionRun(Base):
+    """Persisted retention cleanup stats for management API and compliance report."""
+
+    __tablename__ = "erik_retention_run"
+    __table_args__ = (Index("idx_retention_run_created", "created_at"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    actor: Mapped[Optional[str]] = mapped_column(String(128))
+    trigger_source: Mapped[str] = mapped_column(String(32), default="system", nullable=False)
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    stats: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
+class AuditArchive(Base):
+    """Immutable external audit archive record (file + manifest checksums)."""
+
+    __tablename__ = "erik_audit_archive"
+    __table_args__ = (
+        UniqueConstraint("archive_id", name="uq_audit_archive_id"),
+        Index("idx_audit_archive_tenant", "tenant_id"),
+        Index("idx_audit_archive_created", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    archive_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    archive_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    manifest_path: Mapped[Optional[str]] = mapped_column(String(512))
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger)
+    record_count: Mapped[Optional[int]] = mapped_column(Integer)
+    filters: Mapped[Optional[dict]] = mapped_column(JSON)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False)
+
+
+@event.listens_for(Session, "before_flush")
+def _stamp_runtime_audit_chain(session, flush_context, instances) -> None:
+    """Chain every new audit row per tenant chain (write_runtime_audit and direct inserts)."""
+    rows = [obj for obj in session.new if isinstance(obj, RuntimeAuditLog) and not obj.entry_hash]
+    if not rows:
+        return
+    state: dict[int | None, tuple[int, str]] = {}
+    with session.no_autoflush:
+        for tenant_id in {row.tenant_id for row in rows}:
+            query = session.query(RuntimeAuditLog).filter(RuntimeAuditLog.entry_hash.isnot(None))
+            if tenant_id is None:
+                query = query.filter(RuntimeAuditLog.tenant_id.is_(None))
+            else:
+                query = query.filter(RuntimeAuditLog.tenant_id == tenant_id)
+            last = query.order_by(
+                RuntimeAuditLog.chain_seq.desc(), RuntimeAuditLog.id.desc(),
+            ).first()
+            state[tenant_id] = (
+                int(last.chain_seq or 0), last.entry_hash,
+            ) if last is not None else (0, "")
+    for row in rows:
+        # Column defaults apply after before_flush; materialize them so hash matches stored row.
+        if row.actor_type is None:
+            row.actor_type = "human"
+        if row.result is None:
+            row.result = "ok"
+        if row.created_at is None:
+            row.created_at = utcnow()
+        seq, prev = state[row.tenant_id]
+        seq += 1
+        prev = stamp_audit_row(row, prev_hash=prev, chain_seq=seq)
+        state[row.tenant_id] = (seq, prev)
+class PromptTemplate(TimestampMixin, Base):
+    """Versioned platform prompt template; one published version per agent."""
+
+    __tablename__ = "erik_prompt_template"
+    __table_args__ = (
+        UniqueConstraint("agent_code", "version_no", name="uq_prompt_template_version"),
+        Index("idx_prompt_template_agent_status", "agent_code", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    agent_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
+    change_note: Mapped[Optional[str]] = mapped_column(String(255))
+    created_by: Mapped[Optional[str]] = mapped_column(String(128))
+    published_by: Mapped[Optional[str]] = mapped_column(String(128))
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class AiEvalCase(TimestampMixin, Base):
+    """Manual eval case with input context and deterministic expectation rules."""
+
+    __tablename__ = "erik_ai_eval_case"
+    __table_args__ = (
+        UniqueConstraint("agent_code", "name", name="uq_ai_eval_case_name"),
+        Index("idx_ai_eval_case_agent", "agent_code"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    agent_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    input_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    expected_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128))
+
+
+class AiEvalRun(TimestampMixin, Base):
+    """Recorded eval run summary and per-case outcomes."""
+
+    __tablename__ = "erik_ai_eval_run"
+    __table_args__ = (
+        Index("idx_ai_eval_run_agent_created", "agent_code", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    agent_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt_version_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("erik_prompt_template.id", ondelete="SET NULL")
+    )
+    prompt_version: Mapped[Optional[str]] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="completed", nullable=False)
+    total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    passed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    case_results: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128))
+
+
+class AiFeedback(TimestampMixin, Base):
+    """Persisted agent run feedback for aggregation."""
+
+    __tablename__ = "erik_ai_feedback"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "run_id", name="uq_ai_feedback_run"),
+        Index("idx_ai_feedback_agent_type", "agent_code", "feedback_type"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[Optional[int]] = mapped_column(ForeignKey("erik_tenants.id", ondelete="SET NULL"))
+    run_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    agent_code: Mapped[Optional[str]] = mapped_column(String(64))
+    prompt_version: Mapped[Optional[str]] = mapped_column(String(64))
+    model: Mapped[Optional[str]] = mapped_column(String(128))
+    feedback_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    actor_id: Mapped[Optional[str]] = mapped_column(String(128))
 
 
 _erik_seal = "IQ0SGxALBQoWQkoBS0JQUlBUQgcQCwlCT0IKFhYSEVhNTQcQCwlMGhsY"

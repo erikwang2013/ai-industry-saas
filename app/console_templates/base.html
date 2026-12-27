@@ -71,6 +71,11 @@
   <div class="brand">{{ tr('base.brand', ui_lang) }}</div>
   {% if user %}
   <nav>
+    {% if user.role == 'auditor' %}
+    <a href="/console/audit{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'audit' else '' }}">{{ tr('nav.audit', ui_lang) }}</a>
+    <a href="/console/tasks{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'tasks' else '' }}">{{ tr('nav.tasks', ui_lang) }}</a>
+    <a href="/console/diagnostics{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'diagnostics' else '' }}">{{ tr('nav.diagnostics', ui_lang) }}</a>
+    {% else %}
     <a href="/console/{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'dashboard' else '' }}">{{ tr('nav.dashboard', ui_lang) }}</a>
     <a href="/console/tenants{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'tenants' else '' }}">{{ tr('nav.tenants', ui_lang) }}</a>
     <a href="/console/packs{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'packs' else '' }}">{{ tr('nav.packs', ui_lang) }}</a>
@@ -78,10 +83,12 @@
     <a href="/console/channels{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'channels' else '' }}">{{ tr('nav.channels', ui_lang) }}</a>
     <a href="/console/automations{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'automations' else '' }}">{{ tr('nav.automations', ui_lang) }}</a>
     <a href="/console/billing{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'billing' else '' }}">{{ tr('nav.billing', ui_lang) }}</a>
+    <a href="/console/customer-success{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'customer_success' else '' }}">{{ tr('nav.customer_success', ui_lang) }}</a>
     {% endif %}
     <a href="/console/operations{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'operations' else '' }}">{{ tr('nav.operations', ui_lang) }}</a>
     <a href="/console/audit{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'audit' else '' }}">{{ tr('nav.audit', ui_lang) }}</a>
     <a href="/console/account{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'account' else '' }}">{{ tr('nav.account', ui_lang) }}</a>
+    <a href="/console/help{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'help' else '' }}">{{ tr('nav.help', ui_lang) }}</a>
     {% if user.role == 'platform_admin' %}
     <a href="/console/users{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'users' else '' }}">{{ tr('nav.users', ui_lang) }}</a>
     <a href="/console/credentials{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'credentials' else '' }}">{{ tr('nav.credentials', ui_lang) }}</a>
@@ -90,6 +97,7 @@
     <a href="/console/jobs{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'jobs' else '' }}">{{ tr('nav.jobs', ui_lang) }}</a>
     <a href="/console/tasks{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'tasks' else '' }}">{{ tr('nav.tasks', ui_lang) }}</a>
     <a href="/console/diagnostics{{ lang_query(ui_lang) }}" class="{{ 'active' if active == 'diagnostics' else '' }}">{{ tr('nav.diagnostics', ui_lang) }}</a>
+    {% endif %}
     {% endif %}
   </nav>
   <div class="who">

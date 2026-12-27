@@ -5,19 +5,23 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.audit import audit_cross_tenant_denial
 from app.constants import ADMIN_API_PREFIX
 from app.errors import AppError, ErrorCode
-from app.models import PackSnapshot
+from app.models import PackSnapshot, Tenant
+from app.v1.audit_archive import ARCHIVE_TYPES, AuditArchiveService
+from app.v1.audit_chain_verify import verify_audit_chain
 from app.v1.api.deps import (
-    ensure_tenant_access, get_current_user, get_db, get_settings_from_app,
+    ensure_tenant_access, get_current_user, get_db, get_settings_from_app, is_platform_admin,
 )
 from app.v1.api.utils import api_ok, get_request_id
 from app.v1.compliance import BackupService, DataRequestService
 from app.v1.compliance_audit import build_audit_export, build_compliance_report
+from app.v1.retention import run_retention_cycle
+from app.v1.retention_policy import RetentionPolicyService, list_retention_runs
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["compliance"])
 
@@ -248,5 +252,188 @@ async def compliance_report(
         snapshot_dir=_snapshot_dir(request),
         request_id=get_request_id(request),
     )
+    return api_ok(request, data)
+
+
+# --- P9-SEC-04: tenant retention policy / legal hold ------------------------
+
+class RetentionPolicyUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool | None = None
+    dry_run: bool | None = None
+    audit_log_retention_days: int | None = None
+    job_run_retention_days: int | None = None
+    session_retention_days: int | None = None
+    snapshot_retention_days: int | None = None
+    legal_hold: bool | None = None
+    legal_hold_reason: str | None = None
+    legal_hold_approval_ref: str | None = None
+    legal_hold_until: str | None = None
+
+
+class RetentionRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dry_run: bool = False
+
+
+class AuditArchiveCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    archive_type: str = "audit_export"
+    tenant_id: int | None = None
+    date_from: str | None = None
+    date_to: str | None = None
+    action: str | None = None
+    result: str | None = None
+    limit: int | None = None
+
+
+class AuditArchivePruneRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    retention_days: int | None = None
+
+
+def _require_platform_admin(user) -> None:
+    if not is_platform_admin(user):
+        raise AppError(ErrorCode.FORBIDDEN, "仅平台管理员可执行该操作", 403)
+
+
+@router.get("/tenants/{tenant_id}/retention-policy")
+def get_tenant_retention_policy_endpoint(
+    tenant_id: int, request: Request,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
+    data = RetentionPolicyService(
+        db, get_settings_from_app(request),
+    ).get_policy(tenant_id)
+    return api_ok(request, data)
+
+
+@router.put("/tenants/{tenant_id}/retention-policy")
+def update_tenant_retention_policy_endpoint(
+    tenant_id: int, body: RetentionPolicyUpdateRequest, request: Request,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    _require_platform_admin(user)
+    data = RetentionPolicyService(
+        db, get_settings_from_app(request),
+    ).update_policy(
+        tenant_id, body.model_dump(exclude_unset=True),
+        actor=user.username, request_id=get_request_id(request),
+    )
+    return api_ok(request, data)
+
+
+@router.post("/compliance/retention/run")
+async def run_retention_endpoint(
+    request: Request, body: RetentionRunRequest | None = None,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    _require_platform_admin(user)
+    factory = getattr(request.app.state, "session_factory", None)
+    if factory is None:
+        raise AppError(ErrorCode.INTERNAL_ERROR, "session factory unavailable", 500)
+    dry_run = bool(body.dry_run) if body else False
+    stats = await run_retention_cycle(
+        factory, get_settings_from_app(request),
+        actor=user.username, trigger_source="api", dry_run=dry_run,
+    )
+    return api_ok(request, stats)
+
+
+@router.get("/compliance/retention/runs")
+def list_retention_runs_endpoint(
+    request: Request, limit: int = 20, offset: int = 0,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    _require_platform_admin(user)
+    return api_ok(request, list_retention_runs(db, limit=limit, offset=offset))
+
+
+# --- P9-SEC-04: audit hash chain + external archive -------------------------
+
+@router.get("/compliance/audit-chain/verify")
+def verify_audit_chain_endpoint(
+    request: Request, tenant_id: int | None = None,
+    date_from: str | None = None, date_to: str | None = None,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    _require_platform_admin(user)
+    if tenant_id is not None and db.get(Tenant, tenant_id) is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"tenant {tenant_id} not found", 404)
+    data = verify_audit_chain(
+        db, tenant_id=tenant_id, date_from=date_from, date_to=date_to,
+    )
+    return api_ok(request, data)
+
+
+def _archive_service(request: Request, db: Session) -> AuditArchiveService:
+    return AuditArchiveService(db, get_settings_from_app(request))
+
+
+@router.post("/compliance/audit-archives")
+def create_audit_archive_endpoint(
+    body: AuditArchiveCreateRequest, request: Request,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    _require_platform_admin(user)
+    if body.archive_type not in ARCHIVE_TYPES:
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR,
+            f"archive_type 必须是 {'/'.join(ARCHIVE_TYPES)}", 422,
+        )
+    service = _archive_service(request, db)
+    request_id = get_request_id(request)
+    if body.archive_type == "chain_verification":
+        data = service.archive_chain_verification(
+            tenant_id=body.tenant_id, date_from=body.date_from, date_to=body.date_to,
+            actor=user.username, request_id=request_id,
+        )
+    else:
+        data = service.archive_export(
+            tenant_id=body.tenant_id, date_from=body.date_from, date_to=body.date_to,
+            action=body.action, result=body.result, limit=body.limit,
+            actor=user.username, request_id=request_id,
+        )
+    return api_ok(request, data)
+
+
+@router.get("/compliance/audit-archives")
+def list_audit_archives_endpoint(
+    request: Request, tenant_id: int | None = None, archive_type: str | None = None,
+    limit: int = 100, offset: int = 0,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    _require_platform_admin(user)
+    data = _archive_service(request, db).list_archives(
+        tenant_id=tenant_id, archive_type=archive_type, limit=limit, offset=offset,
+    )
+    return api_ok(request, data)
+
+
+@router.post("/compliance/audit-archives/prune")
+def prune_audit_archives_endpoint(
+    request: Request, body: AuditArchivePruneRequest | None = None,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    _require_platform_admin(user)
+    data = _archive_service(request, db).prune(
+        retention_days=body.retention_days if body else None,
+        actor=user.username, request_id=get_request_id(request),
+    )
+    return api_ok(request, data)
+
+
+@router.get("/compliance/audit-archives/{archive_id}/verify")
+def verify_audit_archive_endpoint(
+    archive_id: str, request: Request,
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    _require_platform_admin(user)
+    data = _archive_service(request, db).verify_archive(archive_id)
     return api_ok(request, data)
 _erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"

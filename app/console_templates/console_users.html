@@ -17,7 +17,7 @@
     </label>
     <label class="field">租户
       <select name="tenant_id">
-        <option value="">平台级（仅平台管理员）</option>
+        <option value="">平台级（平台管理员/审计员）</option>
         {% for t in tenants %}<option value="{{ t.id }}">{{ t.name }}（#{{ t.id }} · {{ t.tenant_code }}）</option>{% endfor %}
       </select>
     </label>
@@ -48,7 +48,7 @@
   {% if users %}
   <div style="overflow-x:auto;">
   <table>
-    <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>租户</th><th>状态</th><th>需改密</th><th>最近登录</th><th>编辑</th><th>操作</th></tr></thead>
+    <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>租户</th><th>状态</th><th>MFA</th><th>需改密</th><th>最近登录</th><th>编辑</th><th>操作</th></tr></thead>
     <tbody>
     {% for u in users %}
       <tr>
@@ -60,6 +60,7 @@
           {% else %}平台级{% endif %}
         </td>
         <td><span class="badge {{ 'ok' if u.status == 'active' else 'bad' }}">{{ u.status }}</span></td>
+        <td>{% if u.mfa_enabled %}<span class="badge ok">已开启</span>{% else %}<span class="badge">未开启</span>{% endif %}</td>
         <td>{% if u.must_change_password %}<span class="badge warn">需修改</span>{% else %}-{% endif %}</td>
         <td class="muted">{{ u.last_login_at or '-' }}</td>
         <td>
@@ -89,6 +90,9 @@
           <form class="inline" method="post" action="/console/users/{{ u.id }}/reset-password">
             <label class="field">重置密码<input name="password" type="password" required placeholder="至少 8 位" autocomplete="new-password"></label>
             <button type="submit">重置密码</button>
+          </form>
+          <form method="post" action="/console/users/{{ u.id }}/reset-mfa" style="margin-top:8px;">
+            <button type="submit">重置 MFA</button>
           </form>
           {% if u.status == 'active' %}
           <form method="post" action="/console/users/{{ u.id }}/disable" style="margin-top:8px;">

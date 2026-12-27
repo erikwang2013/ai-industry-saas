@@ -1,0 +1,234 @@
+# Default values for ai-industry-saas.
+# Production baseline: non-root, read-only root filesystem, probes, NetworkPolicy,
+# PodDisruptionBudget, HPA, TLS ingress, external managed PostgreSQL/Redis by default.
+
+replicaCount: 2
+
+image:
+  repository: ghcr.io/erikwang2013/ai-industry-saas
+  tag: "2.9.0"
+  # Pin sha256:<64 hex> for immutable production releases; takes precedence over tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/path: "/metrics"
+  prometheus.io/port: "8000"
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  privileged: false
+  capabilities:
+    drop:
+      - ALL
+
+terminationGracePeriodSeconds: 30
+
+containerPort: 8000
+service:
+  type: ClusterIP
+  port: 8000
+  annotations: {}
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    # Force HTTPS (HSTS is emitted by the app when APP_ENV=production).
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # cert-manager automatic TLS; adjust the issuer for your cluster.
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  hosts:
+    - host: aiis.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: ai-industry-saas-tls
+      hosts:
+        - aiis.example.com
+
+# Non-sensitive configuration rendered into the ConfigMap.
+config:
+  APP_ENV: "production"
+  ADAPTER_MODE: "memory"
+  BOOTSTRAP_ADMIN_USERNAME: "admin"
+  PLATFORM_CALLBACK_BASE: "https://aiis.example.com"
+  LOG_LEVEL: "INFO"
+  LOG_FORMAT: "json"
+  LOG_REQUESTS: "true"
+  SCHEDULER_ENABLED: "true"
+  SCHEDULER_INTERVAL_SECONDS: "600"
+  SCHEDULER_LOCK_TTL_SECONDS: "1800"
+  BACKUP_ENABLED: "true"
+  BACKUP_INTERVAL_SECONDS: "86400"
+  BACKUP_RETENTION_DAYS: "30"
+  SNAPSHOT_DIR: "/app/data/snapshots"
+  CONTROL_PLANE_BACKUP_ENABLED: "true"
+  CONTROL_PLANE_BACKUP_DIR: "/app/data/control-plane-backups"
+  CONTROL_PLANE_BACKUP_RETENTION_DAYS: "30"
+  RETENTION_ENABLED: "true"
+  AUDIT_LOG_RETENTION_DAYS: "180"
+  JOB_RUN_RETENTION_DAYS: "90"
+  SESSION_RETENTION_DAYS: "0"
+  RATE_LIMIT_ENABLED: "true"
+  API_ENCRYPTION_ENABLED: "false"
+
+secret:
+  # Prefer an externally managed Secret (External Secrets / Sealed Secrets / CSI).
+  # Set create=true only with placeholder/--set values; never commit real secrets.
+  create: false
+  # Existing Secret name; empty uses "<fullname>-secrets". Mutually exclusive with create=true.
+  existingSecret: ""
+  # Placeholder values only. Keys align with docker-compose env: SECRET_KEY,
+  # BOOTSTRAP_ADMIN_PASSWORD, DATABASE_URL, SNAPSHOT_ENCRYPTION_KEY, REDIS_URL, ...
+  stringData:
+    SECRET_KEY: "REPLACE_ME_STRONG_SECRET_KEY_AT_LEAST_32_BYTES"
+    BOOTSTRAP_ADMIN_PASSWORD: "REPLACE_ME_ADMIN_PASSWORD"
+    DATABASE_URL: "postgresql+psycopg://aiis:REPLACE_ME_DB_PASSWORD@ai-industry-saas-postgres:5432/aiis"
+    SNAPSHOT_ENCRYPTION_KEY: "REPLACE_ME_SNAPSHOT_ENCRYPTION_KEY"
+    API_ENCRYPTION_KEY: "REPLACE_ME_API_ENCRYPTION_KEY"
+    REDIS_URL: "redis://:REPLACE_ME_REDIS_PASSWORD@ai-industry-saas-redis:6379/0"
+    LLM_API_KEY: "REPLACE_ME_LLM_API_KEY"
+    POSTGRES_PASSWORD: "REPLACE_ME_DB_PASSWORD"
+    REDIS_PASSWORD: "REPLACE_ME_REDIS_PASSWORD"
+
+# External managed PostgreSQL is the default. Enable builtin to deploy a single-node
+# PostgreSQL StatefulSet in-cluster (Secret must provide POSTGRES_PASSWORD; DATABASE_URL
+# is composed in the Deployment from POSTGRES_USER/POSTGRES_PASSWORD).
+database:
+  builtin:
+    enabled: false
+    image: postgres:16-alpine
+    imagePullPolicy: IfNotPresent
+    database: aiis
+    username: aiis
+    storage: 10Gi
+    storageClassName: ""
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+# External Redis (optional). Enable builtin for a single-node in-cluster Redis
+# (Secret must provide REDIS_PASSWORD; REDIS_URL is composed in the Deployment).
+redis:
+  builtin:
+    enabled: false
+    image: redis:7-alpine
+    imagePullPolicy: IfNotPresent
+    storage: 2Gi
+    storageClassName: ""
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
+
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClassName: ""
+  accessModes:
+    - ReadWriteMany
+  size: 10Gi
+
+probes:
+  startup:
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 30
+  readiness:
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  liveness:
+    path: /healthz
+    initialDelaySeconds: 15
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+networkPolicy:
+  enabled: true
+  ingressNamespaces:
+    - ingress-nginx
+  monitoringNamespaces:
+    - monitoring
+  dnsNamespace: kube-system
+  allowPostgres: true
+  allowRedis: true
+  allowHttpsEgress: true
+  extraEgress: []
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 0
+    maxSurge: 1

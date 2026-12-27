@@ -68,6 +68,20 @@
     </tbody>
   </table>
 </div>
+
+{% if llm_budget %}
+<div class="panel">
+  <h2 style="margin-top:0;">LLM 月度预算 · {{ llm_budget.month }}</h2>
+  <table>
+    <tbody>
+      <tr><th style="width:220px;">已用 Tokens / 成本</th><td>{{ llm_budget.usage.tokens }} tokens / {{ '%.6f'|format(llm_budget.usage.cost_usd) }} USD（{{ llm_budget.usage.requests }} 次请求）</td></tr>
+      <tr><th>Token 预算</th><td>{% if llm_budget.token_budget is not none %}{{ llm_budget.token_budget }}（来源：{{ llm_budget.token_budget_source }}，剩余 {{ llm_budget.remaining_tokens }}）{% else %}未配置{% endif %}</td></tr>
+      <tr><th>成本预算（USD）</th><td>{% if llm_budget.cost_budget_usd is not none %}{{ '%.6f'|format(llm_budget.cost_budget_usd) }}（来源：{{ llm_budget.cost_budget_source }}，剩余 {{ '%.6f'|format(llm_budget.remaining_cost_usd) }}）{% else %}未配置{% endif %}</td></tr>
+      <tr><th>状态</th><td>{% if llm_budget.exceeded %}<span class="badge bad">已超限：{{ llm_budget.reason }}</span>{% else %}<span class="badge ok">正常</span>{% endif %}</td></tr>
+    </tbody>
+  </table>
+</div>
+{% endif %}
 {% else %}
 <div class="panel">
   <h2 style="margin-top:0;">平台用量汇总 · {{ usage.month }}（{{ usage.tenant_count }} 个租户）</h2>

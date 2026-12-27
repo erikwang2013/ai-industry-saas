@@ -17,11 +17,17 @@ from app.audit import audit_cross_tenant_denial, write_runtime_audit
 from app.config import Settings
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
-from app.models import ConsoleUser, PackSnapshot, RuntimeAuditLog, Tenant
-from app.v1.api.deps import ensure_tenant_access, is_platform_admin
+from app.models import (
+    ConsoleUser, PackSnapshot, RetentionRun, RuntimeAuditLog, Tenant, TenantRetentionPolicy,
+)
+from app.v1.api.deps import ensure_tenant_access, is_auditor, is_platform_admin
 from app.v1.compliance import DataRequestService
 from app.v1.console_admin import _parse_bound
+from app.v1.audit_chain_verify import verify_audit_chain
 from app.v1.data_classification import mask_pii_text, mask_value
+from app.v1.retention_policy import (
+    global_defaults, legal_hold_active, serialize_policy, serialize_retention_run,
+)
 
 DEFAULT_EXPORT_LIMIT = 1000
 MAX_EXPORT_LIMIT = 5000
@@ -42,7 +48,7 @@ def _iso(value) -> str | None:
 def resolve_export_tenant(user: ConsoleUser, tenant_id: int | None, *,
                           db: Session | None = None,
                           request_id: str | None = None) -> int | None:
-    if is_platform_admin(user):
+    if is_platform_admin(user) or is_auditor(user):
         return tenant_id
     if tenant_id is not None:
         ensure_tenant_access(user, tenant_id, db=db, request_id=request_id)
@@ -55,7 +61,7 @@ def resolve_export_tenant(user: ConsoleUser, tenant_id: int | None, *,
 def resolve_report_tenant(user: ConsoleUser, tenant_id: int | None, *,
                           db: Session | None = None,
                           request_id: str | None = None) -> int | None:
-    if is_platform_admin(user):
+    if is_platform_admin(user) or is_auditor(user):
         return tenant_id
     if user.role != "tenant_owner" or user.tenant_id is None:
         if db is not None and tenant_id is not None and tenant_id != user.tenant_id:
@@ -320,9 +326,30 @@ def _retention_config(settings: Settings) -> dict[str, Any]:
     }
 
 
+def _policy_row(db: Session, tenant_id: int) -> TenantRetentionPolicy | None:
+    return (
+        db.query(TenantRetentionPolicy)
+        .filter(TenantRetentionPolicy.tenant_id == tenant_id)
+        .first()
+    )
+
+
+def _latest_retention_run(db: Session) -> dict[str, Any] | None:
+    row = db.query(RetentionRun).order_by(RetentionRun.id.desc()).first()
+    return serialize_retention_run(row) if row is not None else None
+
+
+def _audit_archive_summary(db: Session, settings: Settings, tenant_id: int | None) -> dict[str, Any]:
+    from app.v1.audit_archive import AuditArchiveService
+
+    return AuditArchiveService(db, settings).summary(tenant_id=tenant_id)
+
+
 async def _tenant_report(
-    db: Session, tenant: Tenant, *, adapter_factory=None, snapshot_dir=None,
+    db: Session, tenant: Tenant, *, settings: Settings, now,
+    adapter_factory=None, snapshot_dir=None,
 ) -> dict[str, Any]:
+    policy = _policy_row(db, tenant.id)
     return {
         "tenant_id": tenant.id,
         "tenant_code": tenant.tenant_code,
@@ -332,6 +359,7 @@ async def _tenant_report(
             db, tenant.id, adapter_factory=adapter_factory, snapshot_dir=snapshot_dir,
         ),
         "backup_snapshots": _snapshot_stats(db, tenant.id),
+        "retention_policy": serialize_policy(policy, tenant.id, settings, now),
     }
 
 
@@ -349,18 +377,45 @@ async def build_compliance_report(
             raise AppError(ErrorCode.NOT_FOUND, f"tenant {scoped_tenant_id} not found", 404)
         tenants = [tenant]
 
+    now = utcnow()
     items = [
         await _tenant_report(
-            db, tenant, adapter_factory=adapter_factory, snapshot_dir=snapshot_dir,
+            db, tenant, settings=settings, now=now,
+            adapter_factory=adapter_factory, snapshot_dir=snapshot_dir,
         )
         for tenant in tenants
     ]
     retention = _retention_config(settings)
+    scope_tenant_ids = [tenant.id for tenant in tenants]
+    policy_rows = (
+        db.query(TenantRetentionPolicy)
+        .filter(TenantRetentionPolicy.tenant_id.in_(scope_tenant_ids)).all()
+        if scope_tenant_ids else []
+    )
+    held_ids = sorted(
+        int(row.tenant_id) for row in policy_rows if legal_hold_active(row, now)
+    )
+    tenant_retention = {
+        "global_defaults": global_defaults(settings),
+        "configured_tenants": sorted(int(row.tenant_id) for row in policy_rows),
+        "legal_hold_active_tenants": held_ids,
+        "legal_hold_active_count": len(held_ids),
+        "policies": [
+            serialize_policy(_policy_row(db, tenant_id), tenant_id, settings, now)
+            for tenant_id in scope_tenant_ids
+        ] if scoped_tenant_id is not None else [
+            serialize_policy(row, int(row.tenant_id), settings, now)
+            for row in sorted(policy_rows, key=lambda item: int(item.tenant_id))
+        ],
+        "latest_run": _latest_retention_run(db),
+    }
+    audit_chain_status = verify_audit_chain(db, tenant_id=scoped_tenant_id)
+    audit_archives = _audit_archive_summary(db, settings, scoped_tenant_id)
 
     if scoped_tenant_id is not None:
         item = items[0]
         return {
-            "generated_at": utcnow().isoformat(),
+            "generated_at": now.isoformat(),
             "scope": {
                 "all_tenants": False,
                 "tenant_id": item["tenant_id"],
@@ -371,6 +426,9 @@ async def build_compliance_report(
             "backup_snapshots": item["backup_snapshots"],
             "retention": retention,
             "tenants": items,
+            "tenant_retention": tenant_retention,
+            "audit_chain": audit_chain_status,
+            "audit_archives": audit_archives,
         }
 
     request_total = sum(item["data_requests"]["total"] for item in items)
@@ -380,12 +438,15 @@ async def build_compliance_report(
             status_counts[status] = status_counts.get(status, 0) + count
     by_status = dict(sorted(status_counts.items(), key=lambda pair: (-pair[1], pair[0])))
     return {
-        "generated_at": utcnow().isoformat(),
+        "generated_at": now.isoformat(),
         "scope": {"all_tenants": True, "tenant_id": None, "tenant_code": None},
         "audit_logs": _audit_stats(db, None),
         "data_requests": {"total": request_total, "by_status": by_status},
         "backup_snapshots": _snapshot_stats(db, None),
         "retention": retention,
         "tenants": items,
+        "tenant_retention": tenant_retention,
+        "audit_chain": audit_chain_status,
+        "audit_archives": audit_archives,
     }
 _erik_seal = "LwMcFR4FCwQYTEQPRUxeXF5aTAkeBQdMQUwEGBgcH1ZDQwkeBQdCFBUW"

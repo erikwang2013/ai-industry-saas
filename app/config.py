@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = 12 * 3600
     confirm_token_ttl_seconds: int = 30 * 60
     lock_timeout_seconds: int = 30
+    # TOTP MFA login challenge policy (short-lived, single-use).
+    mfa_challenge_ttl_seconds: int = 300
+    mfa_challenge_max_attempts: int = 5
+    mfa_issuer: str = ""
 
     platform_callback_base: str = "https://localhost"
     # Client-facing interface domain (hosted H5/Web pages, generated links, OpenAPI servers).
@@ -69,6 +73,11 @@ class Settings(BaseSettings):
     # Monthly LLM budget protection (process-local counters; 0 disables).
     llm_monthly_token_budget: int = 0
     llm_monthly_cost_budget_usd: float = 0.0
+    # AI content safety / prompt-injection protection.
+    ai_safety_enabled: bool = True
+    ai_safety_strictness: str = "standard"
+    ai_safety_max_input_chars: int = 16000
+    ai_safety_max_output_chars: int = 8000
 
     # Platform app credentials are stored as secret references, never plaintext in logs.
     dingtalk_app_key_ref: str = "env:DINGTALK_APP_KEY"
@@ -160,6 +169,19 @@ class Settings(BaseSettings):
     log_format: str = "text"
     log_requests: bool = True
 
+    # SLO targets / error budget evaluation (process-local + runtime DB approximations).
+    slo_error_budget_enabled: bool = True
+    slo_window_seconds: int = 30 * 86400
+    slo_http_availability_target: float = 0.99
+    slo_latency_target_ms: float = 1000.0
+    slo_latency_ratio_target: float = 0.95
+    slo_scheduler_success_target: float = 0.99
+    slo_scheduler_dead_letter_target: float = 0.01
+    slo_notification_delivery_target: float = 0.95
+    slo_backup_success_target: float = 0.99
+    # Alert grouping/silence dedupe window used by `slo report` and alert tooling.
+    alert_dedupe_window_seconds: int = 300
+
     # Business feature shutdown switches (false returns 503 FEATURE_DISABLED).
     feature_forms_enabled: bool = True
     feature_dashboards_enabled: bool = True
@@ -176,7 +198,12 @@ class Settings(BaseSettings):
     audit_log_retention_days: int = 180
     job_run_retention_days: int = 90
     session_retention_days: int = 0
+    snapshot_retention_days: int = 0
     retention_batch_size: int = 5000
+
+    # External audit archive directory and rotation (P9-SEC-04).
+    audit_archive_dir: str = ""
+    audit_archive_retention_days: int = 0
 
     @field_validator(
         "client_api_base_url", "dingtalk_api_base_url",

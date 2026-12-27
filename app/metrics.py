@@ -23,7 +23,9 @@ from app.models import (
     RuntimeAuditLog,
     SchedulerTask,
     Tenant,
+    UsageEvent,
 )
+from app.slo import collect_slo
 from app.v1.scheduler_runner import get_scheduler_status
 
 logger = logging.getLogger("ai-industry-saas")
@@ -41,7 +43,7 @@ def _format_number(value: Any) -> str:
     return text + "0" if text.endswith(".") else text
 
 
-def _llm_metric_lines(settings: Any) -> list[str]:
+def _llm_metric_lines(settings: Any, tenant_rows: list[Any] | None = None) -> list[str]:
     snap = llm_usage.snapshot()
     lines = [
         "# HELP aiis_llm_requests_total LLM completion requests by provider, model and status",
@@ -107,7 +109,27 @@ def _llm_metric_lines(settings: Any) -> list[str]:
         "# HELP aiis_llm_budget_cost_usd Configured monthly LLM cost budget in USD (0 = disabled)",
         "# TYPE aiis_llm_budget_cost_usd gauge",
         f"aiis_llm_budget_cost_usd {_format_number(cost_budget)}",
+        "# HELP aiis_llm_tenant_monthly_tokens Persistent monthly LLM tokens by tenant and month",
+        "# TYPE aiis_llm_tenant_monthly_tokens gauge",
     ]
+    for row in tenant_rows or []:
+        labels = (
+            f'tenant_id="{_escape_label(row[0])}",'
+            f'month="{_escape_label(row[1] or "")}"'
+        )
+        lines.append(f"aiis_llm_tenant_monthly_tokens{{{labels}}} {int(row[2] or 0)}")
+    lines += [
+        "# HELP aiis_llm_tenant_monthly_cost_usd Persistent monthly LLM cost in USD by tenant and month",
+        "# TYPE aiis_llm_tenant_monthly_cost_usd gauge",
+    ]
+    for row in tenant_rows or []:
+        labels = (
+            f'tenant_id="{_escape_label(row[0])}",'
+            f'month="{_escape_label(row[1] or "")}"'
+        )
+        lines.append(
+            f"aiis_llm_tenant_monthly_cost_usd{{{labels}}} {_format_number(row[3])}"
+        )
     return lines
 
 
@@ -318,6 +340,62 @@ def _error_metric_lines() -> list[str]:
     return lines
 
 
+def _slo_metric_lines(settings: Any, db: Any, http_metrics: Any) -> list[str]:
+    try:
+        report = collect_slo(settings, db=db, http_metrics=http_metrics)
+    except Exception as exc:  # noqa: BLE001 - /metrics must stay available
+        logger.warning("slo evaluation failed: %s", type(exc).__name__)
+        return []
+    lines = [
+        "# HELP aiis_slo_error_budget_enabled Whether SLO error budget reporting is enabled",
+        "# TYPE aiis_slo_error_budget_enabled gauge",
+        f"aiis_slo_error_budget_enabled {1 if report.get('error_budget_enabled') else 0}",
+        "# HELP aiis_slo_window_seconds Configured SLO evaluation window in seconds",
+        "# TYPE aiis_slo_window_seconds gauge",
+        f"aiis_slo_window_seconds {int(report.get('window_seconds') or 0)}",
+    ]
+    fields = (
+        ("aiis_slo_target", "SLO target ratio by SLO name", "target"),
+        ("aiis_slo_current", "Current SLI ratio by SLO name (omitted without data)", "current"),
+        ("aiis_slo_met", "Whether the SLO is currently met (1 met, 0 breaching)", "met"),
+        ("aiis_slo_data_available", "Whether SLI data is available (1 yes, 0 no)", "data_available"),
+        ("aiis_slo_error_budget_remaining_ratio",
+         "Remaining error budget ratio by SLO name", "error_budget_remaining_ratio"),
+        ("aiis_slo_burn_rate", "Error budget burn rate by SLO name", "burn_rate"),
+    )
+    items = report.get("items", [])
+    for metric, help_text, field in fields:
+        lines += [f"# HELP {metric} {help_text}", f"# TYPE {metric} gauge"]
+        for item in items:
+            value = item.get(field)
+            if value is None:
+                continue
+            rendered = ("1" if value else "0") if isinstance(value, bool) else _format_number(value)
+            lines.append(f'{metric}{{slo="{_escape_label(item["name"])}"}} {rendered}')
+    return lines
+
+
+def _alert_metric_lines() -> list[str]:
+    snap = obs_metrics.snapshot()
+    lines = [
+        "# HELP aiis_alert_emitted_total Emitted alerts by alert name and severity",
+        "# TYPE aiis_alert_emitted_total counter",
+    ]
+    for item in snap["alerts_emitted"]:
+        labels = (
+            f'alert="{_escape_label(item["alert"])}",'
+            f'severity="{_escape_label(item["severity"])}"'
+        )
+        lines.append(f"aiis_alert_emitted_total{{{labels}}} {item['count']}")
+    lines += [
+        "# HELP aiis_alert_deduped_total Alerts suppressed by the dedupe window by alert name",
+        "# TYPE aiis_alert_deduped_total counter",
+    ]
+    for name, count in snap["alerts_deduped"].items():
+        lines.append(f'aiis_alert_deduped_total{{alert="{_escape_label(name)}"}} {int(count)}')
+    return lines
+
+
 def render_metrics(request: Any, db: Any) -> str:
     """Build the /metrics payload; DB failures fall back to zero/default samples."""
     app = request.app
@@ -357,6 +435,7 @@ def render_metrics(request: Any, db: Any) -> str:
     queue_counts = {status: 0 for status in ("pending", "running", "succeeded", "failed", "dead")}
     queue_alert = 0
     queue_oldest_pending_age = 0.0
+    tenant_llm_rows: list[Any] = []
     try:
         lines += [
             "# HELP aiis_tenants_total Tenants in runtime DB",
@@ -407,6 +486,17 @@ def render_metrics(request: Any, db: Any) -> str:
             oldest_ts = _timestamp_seconds(oldest_available)
             if oldest_ts > 0:
                 queue_oldest_pending_age = max(0.0, time.time() - oldest_ts)
+        tenant_llm_rows = (
+            db.query(
+                UsageEvent.tenant_id,
+                UsageEvent.period_month,
+                func.coalesce(func.sum(UsageEvent.quantity), 0),
+                func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
+            )
+            .filter(UsageEvent.metric == "llm_tokens")
+            .group_by(UsageEvent.tenant_id, UsageEvent.period_month)
+            .all()
+        )
     except Exception as exc:  # noqa: BLE001 - /metrics must stay available
         logger.warning("metrics db query failed: %s", type(exc).__name__)
 
@@ -474,7 +564,9 @@ def render_metrics(request: Any, db: Any) -> str:
     lines += _platform_metric_lines()
     lines += _notification_metric_lines()
     lines += _backup_metric_lines(settings)
+    lines += _slo_metric_lines(settings, db, m)
+    lines += _alert_metric_lines()
     lines += _error_metric_lines()
-    lines += _llm_metric_lines(settings)
+    lines += _llm_metric_lines(settings, tenant_llm_rows)
     return "\n".join(lines) + "\n"
 _erik_seal = "IAwTGhEKBAsXQ0sASkNRU1FVQwYRCghDTkMLFxcTEFlMTAYRCghNGxoZ"

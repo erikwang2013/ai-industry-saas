@@ -395,6 +395,73 @@
         }
       ],
       "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "SLO Current vs Target",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 84},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"refId": "A", "expr": "aiis_slo_current", "legendFormat": "current {{slo}}"},
+        {"refId": "B", "expr": "aiis_slo_target", "legendFormat": "target {{slo}}"},
+        {"refId": "C", "expr": "aiis_slo_met", "legendFormat": "met {{slo}}"}
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "SLO Error Budget Remaining and Burn Rate",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 84},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "aiis_slo_error_budget_remaining_ratio",
+          "legendFormat": "budget remaining {{slo}}"
+        },
+        {"refId": "B", "expr": "aiis_slo_burn_rate", "legendFormat": "burn rate {{slo}}"}
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "HTTP Average Latency and Availability SLO",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 92},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(aiis_http_request_duration_seconds_sum[5m])) / clamp_min(sum(rate(aiis_http_request_duration_seconds_count[5m])), 1e-9)",
+          "legendFormat": "avg latency seconds"
+        },
+        {"refId": "B", "expr": "aiis_slo_current{slo=\"http_availability\"}", "legendFormat": "http availability"},
+        {"refId": "C", "expr": "aiis_slo_current{slo=\"http_latency\"}", "legendFormat": "latency ratio"}
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Backup Duration and Scheduler Lag",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 92},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "aiis_backup_control_plane_last_duration_seconds",
+          "legendFormat": "backup duration seconds"
+        },
+        {
+          "refId": "B",
+          "expr": "aiis_scheduler_queue_oldest_pending_age_seconds",
+          "legendFormat": "oldest pending age seconds"
+        },
+        {"refId": "C", "expr": "sum by (alert) (aiis_alert_deduped_total)", "legendFormat": "deduped {{alert}}"}
+      ],
+      "fieldConfig": {"defaults": {}, "overrides": []}
     }
   ],
   "refresh": "30s",

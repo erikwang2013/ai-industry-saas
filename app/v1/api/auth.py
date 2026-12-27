@@ -22,6 +22,10 @@ from app.security import (
 )
 from app.v1.api.deps import get_current_user, get_db, get_settings_from_app
 from app.v1.api.utils import api_ok, get_request_id
+from app.v1.mfa import (
+    begin_mfa_setup, create_login_challenge, disable_mfa, enable_mfa,
+    mfa_status, rebind_mfa, regenerate_recovery_codes, verify_login_challenge,
+)
 
 router = APIRouter(prefix=f"{ADMIN_API_PREFIX}/auth", tags=["auth"])
 
@@ -39,6 +43,7 @@ def serialize_user(user: ConsoleUser) -> dict:
         "must_change_password": bool(user.must_change_password),
         "status": user.status,
         "last_login_at": user.last_login_at.isoformat() if isinstance(user.last_login_at, datetime) else None,
+        "mfa_enabled": bool(user.mfa_enabled),
     }
     meta = getattr(user, "_impersonation", None)
     if isinstance(meta, dict):
@@ -69,7 +74,7 @@ def clear_session_cookie(response: Response, settings: Settings) -> None:
     response.delete_cookie(key=settings.session_cookie_name, path="/")
 
 
-def authenticate(db: Session, settings: Settings, username: str, password: str, ip: str | None = None) -> tuple[ConsoleUser, str]:
+def _verify_credentials(db: Session, username: str, password: str) -> ConsoleUser:
     username = (username or "").strip()
     users = (
         db.query(ConsoleUser)
@@ -105,21 +110,56 @@ def authenticate(db: Session, settings: Settings, username: str, password: str, 
         )
         raise invalid
     reset_failed_login(matched)
-    matched.last_login_at = now
+    return matched
+
+
+def _issue_session(
+    db: Session, settings: Settings, user: ConsoleUser, *, ip: str | None = None,
+    reason: str | None = None,
+) -> str:
+    now = utcnow()
+    user.last_login_at = now
     token = generate_session_token()
     db.add(ConsoleSession(
-        user_id=matched.id,
+        user_id=user.id,
         token_hash=hash_token(token),
         ip=ip,
         expires_at=now + timedelta(seconds=settings.session_ttl_seconds),
     ))
     db.commit()
-    db.refresh(matched)
+    db.refresh(user)
     audit_action(
-        db, actor=matched, action="auth.login", object_type="console_user",
-        object_id=str(matched.id), tenant_id=matched.tenant_id, result="ok",
+        db, actor=user, action="auth.login", object_type="console_user",
+        object_id=str(user.id), tenant_id=user.tenant_id, result="ok", reason=reason,
     )
-    return matched, token
+    return token
+
+
+def begin_login(
+    db: Session, settings: Settings, username: str, password: str, ip: str | None = None,
+) -> tuple[ConsoleUser, str | None, str | None, int | None]:
+    user = _verify_credentials(db, username, password)
+    if user.mfa_enabled:
+        challenge, raw_token = create_login_challenge(db, user, settings, ip=ip)
+        audit_action(
+            db, actor=user, action="auth.login", object_type="console_user",
+            object_id=str(user.id), tenant_id=user.tenant_id, result="mfa_required",
+            reason="mfa_challenge_issued",
+        )
+        ttl = max(0, int((as_utc(challenge.expires_at) - utcnow()).total_seconds()))
+        return user, None, raw_token, ttl
+    return user, _issue_session(db, settings, user, ip=ip), None, None
+
+
+def authenticate(db: Session, settings: Settings, username: str, password: str, ip: str | None = None) -> tuple[ConsoleUser, str]:
+    """Authenticate a non-MFA user; MFA users must use begin_login + verify."""
+    user = _verify_credentials(db, username, password)
+    if user.mfa_enabled:
+        raise AppError(
+            ErrorCode.UNAUTHORIZED, "需要完成 MFA 验证", 401,
+            details={"mfa_required": True},
+        )
+    return user, _issue_session(db, settings, user, ip=ip)
 
 
 class LoginRequest(BaseModel):
@@ -131,9 +171,135 @@ class LoginRequest(BaseModel):
 def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     settings = get_settings_from_app(request)
     ip = request.client.host if request.client else None
-    user, token = authenticate(db, settings, body.username, body.password, ip=ip)
+    user, token, challenge_token, expires_in = begin_login(
+        db, settings, body.username, body.password, ip=ip,
+    )
+    if challenge_token:
+        return api_ok(request, {
+            "mfa_required": True,
+            "challenge_token": challenge_token,
+            "challenge_id": challenge_token,
+            "expires_in": expires_in,
+            "methods": ["totp", "recovery_code"],
+        })
     set_session_cookie(response, settings, token)
     return api_ok(request, serialize_user(user))
+
+
+class MfaVerifyRequest(BaseModel):
+    challenge_token: str | None = None
+    challenge_id: str | None = None
+    token: str | None = None
+    code: str | None = None
+    otp: str | None = None
+    totp_code: str | None = None
+    mfa_code: str | None = None
+    recovery_code: str | None = None
+
+
+@router.post("/mfa/verify")
+def verify_mfa(
+    body: MfaVerifyRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    settings = get_settings_from_app(request)
+    ip = request.client.host if request.client else None
+    challenge_token = body.challenge_token or body.challenge_id or body.token
+    code = body.code or body.otp or body.totp_code or body.mfa_code
+    user, token, _method = verify_login_challenge(
+        db, settings, challenge_token, code=code, recovery_code=body.recovery_code,
+        ip=ip, request_id=get_request_id(request),
+    )
+    set_session_cookie(response, settings, token)
+    return api_ok(request, serialize_user(user))
+
+
+@router.get("/mfa/status")
+def mfa_status_api(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: ConsoleUser = Depends(get_current_user),
+):
+    return api_ok(request, mfa_status(db, user))
+
+
+@router.post("/mfa/setup")
+def mfa_setup_api(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: ConsoleUser = Depends(get_current_user),
+):
+    settings = get_settings_from_app(request)
+    return api_ok(request, begin_mfa_setup(
+        db, user, settings, request_id=get_request_id(request),
+    ))
+
+
+class MfaEnableRequest(BaseModel):
+    code: str
+
+
+@router.post("/mfa/enable")
+def mfa_enable_api(
+    body: MfaEnableRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: ConsoleUser = Depends(get_current_user),
+):
+    return api_ok(request, enable_mfa(
+        db, user, body.code, request_id=get_request_id(request),
+    ))
+
+
+class MfaCredentialRequest(BaseModel):
+    password: str | None = None
+    code: str | None = None
+    recovery_code: str | None = None
+
+
+@router.post("/mfa/disable")
+def mfa_disable_api(
+    request: Request,
+    body: MfaCredentialRequest | None = None,
+    db: Session = Depends(get_db),
+    user: ConsoleUser = Depends(get_current_user),
+):
+    body = body or MfaCredentialRequest()
+    return api_ok(request, disable_mfa(
+        db, user, password=body.password, code=body.code,
+        recovery_code=body.recovery_code, request_id=get_request_id(request),
+    ))
+
+
+@router.post("/mfa/rebind")
+def mfa_rebind_api(
+    request: Request,
+    body: MfaCredentialRequest | None = None,
+    db: Session = Depends(get_db),
+    user: ConsoleUser = Depends(get_current_user),
+):
+    settings = get_settings_from_app(request)
+    body = body or MfaCredentialRequest()
+    return api_ok(request, rebind_mfa(
+        db, user, settings, password=body.password, code=body.code,
+        recovery_code=body.recovery_code, request_id=get_request_id(request),
+    ))
+
+
+@router.post("/mfa/recovery-codes")
+def mfa_recovery_codes_api(
+    request: Request,
+    body: MfaCredentialRequest | None = None,
+    db: Session = Depends(get_db),
+    user: ConsoleUser = Depends(get_current_user),
+):
+    body = body or MfaCredentialRequest()
+    return api_ok(request, regenerate_recovery_codes(
+        db, user, password=body.password, code=body.code,
+        recovery_code=body.recovery_code, request_id=get_request_id(request),
+    ))
 
 
 @router.post("/logout")

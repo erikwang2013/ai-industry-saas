@@ -50,6 +50,10 @@ scrape_configs:
 | `aiis_backup_control_plane_total{result}`, `aiis_backup_control_plane_last_success_timestamp_seconds`, `aiis_backup_control_plane_last_duration_seconds`, `aiis_backup_control_plane_last_size_bytes` | Control-plane backup successes/failures and last successful run details |
 | `aiis_scheduler_queue_tasks{status}`, `aiis_scheduler_queue_dead`, `aiis_scheduler_queue_alert`, `aiis_scheduler_queue_oldest_pending_age_seconds` | `SchedulerTask` queue counts by status, dead/alert gauges and oldest pending age |
 | `aiis_errors_total{type,status}`, `aiis_unhandled_exceptions_total{type}` | Tracked HTTP errors and unhandled exception counters |
+| `aiis_slo_error_budget_enabled`, `aiis_slo_window_seconds` | SLO error-budget switch and evaluation window |
+| `aiis_slo_target{slo}`, `aiis_slo_current{slo}`, `aiis_slo_met{slo}`, `aiis_slo_data_available{slo}` | SLO target, current SLI ratio, met flag (`1`/`0`) and data availability (`1`/`0`) |
+| `aiis_slo_error_budget_remaining_ratio{slo}`, `aiis_slo_burn_rate{slo}` | Remaining error budget ratio and burn-rate approximation per SLO |
+| `aiis_alert_emitted_total{alert,severity}`, `aiis_alert_deduped_total{alert}` | Alert events emitted and repeats suppressed by the dedupe window |
 
 LLM usage counters are process-local (in-memory): they reset on restart and are not
 shared across multiple workers/replicas. Monthly budget enforcement (`LLM_MONTHLY_TOKEN_BUDGET`,
@@ -63,3 +67,55 @@ when no in-process backup has been recorded yet.
 
 When a DB query fails, `/metrics` still returns `200` and logs a warning; DB-derived
 samples fall back to zero/default values while static metrics remain available.
+
+## SLO / Error Budget Metrics and Settings
+
+SLO evaluation (`app/slo.py`) is exposed at `GET /admin/api/v1/ops/slo` (platform admin),
+on `GET /metrics` as `aiis_slo_*` gauges, and via `python -m app.cli slo report`.
+Defaults: HTTP availability `0.99`, latency ratio `0.95` (average latency vs
+`1000ms` target approximation), scheduler success `0.99`, scheduler dead-letter
+limit `0.01`, notification delivery `0.95`, backup success `0.99`, window 30 days.
+Burn-rate states: `critical` (>= 14.4x), `warning` (>= 6x), `elevated` (> 1x), `ok`.
+
+| Environment variable | Default | Meaning |
+| --- | --- | --- |
+| `SLO_ERROR_BUDGET_ENABLED` | `true` | Enable error budget remaining/burn-rate calculation |
+| `SLO_WINDOW_SECONDS` | `2592000` | Scheduler SLI evaluation window (seconds) |
+| `SLO_HTTP_AVAILABILITY_TARGET` | `0.99` | HTTP availability target |
+| `SLO_LATENCY_TARGET_MS` | `1000` | Average HTTP latency threshold (ms) for the latency ratio approximation |
+| `SLO_LATENCY_RATIO_TARGET` | `0.95` | Target latency success ratio (1.0 when avg <= threshold, else threshold/avg) |
+| `SLO_SCHEDULER_SUCCESS_TARGET` | `0.99` | Terminal `SchedulerTask` success ratio target |
+| `SLO_SCHEDULER_DEAD_LETTER_TARGET` | `0.01` | Maximum dead-letter ratio (target = `1 - limit`) |
+| `SLO_NOTIFICATION_DELIVERY_TARGET` | `0.95` | Notification delivery success ratio target |
+| `SLO_BACKUP_SUCCESS_TARGET` | `0.99` | Control-plane backup success ratio target |
+| `ALERT_DEDUPE_WINDOW_SECONDS` | `300` | Dedupe window for alert events recorded by `slo report` |
+
+Limitations: HTTP SLIs and latency are process-local cumulative counters with an
+average-latency approximation (no histogram/P95); notification and backup SLIs use
+process-local counters; scheduler SLIs come from runtime DB terminal task rows.
+`python -m app.cli slo report` records breaching SLO alerts through the dedupe
+window and increments `aiis_alert_emitted_total` / `aiis_alert_deduped_total`;
+schedule it (for example every minute with a short `SLO_WINDOW_SECONDS` view) to
+keep dedupe counters current. Read-only API and `/metrics` scrapes never mutate them.
+
+## Alert Grouping, Silence Windows, Dedupe and Escalation
+
+- **Grouping**: route alerts by `alertname` plus `slo` / `platform` / `channel`
+  labels in Alertmanager, e.g. `group_by: ["alertname", "slo", "platform", "channel"]`
+  with `group_wait: 30s`, `group_interval: 5m`, `repeat_interval: 4h`.
+- **Silence windows**: use Alertmanager silences (`amtool silence add`) during
+  planned maintenance; pair with feature switches (`FEATURE_*_ENABLED`) for
+  business-level stop-the-bleeding. `ALERT_DEDUPE_WINDOW_SECONDS` dedupes repeated
+  SLO alert recording in-process; it does not replace Alertmanager silences.
+- **Inhibition** (suggested Alertmanager config): `AiisServiceDown` or
+  `AiisTargetDown` inhibits all other `aiis-*` alerts; `AiisSloFastBurn` /
+  `AiisSloErrorBudgetExhausted` inhibit the matching `AiisSloSlowBurn`; critical
+  adapter circuit-open alerts inhibit rate-limit warnings for the same platform.
+- **Dedupe counters**: `aiis_alert_emitted_total{alert,severity}` and
+  `aiis_alert_deduped_total{alert}`; `AiisAlertStorm` fires when dedupe suppresses
+  a burst, indicating grouping/silence tuning is needed.
+- **Escalation foundation**: `critical` -> page on-call and open the matching
+  runbook in `docs/runbooks/`; `warning` -> ticket/async review; `info` -> daily
+  digest. Runbook index: `docs/runbooks/README.md`. Alerts carry `slo` / `platform`
+  labels so responders can jump to `GET /admin/api/v1/ops/slo` and the diagnostics
+  page (`/console/diagnostics`).

@@ -30,6 +30,7 @@ class AskRequest(BaseModel):
     tenant_code: str | None = None
     run_id: str | None = None
     input_context: dict[str, Any] | None = None
+    prompt_version_id: int | None = None
 
 
 class FeedbackRequest(BaseModel):
@@ -76,6 +77,7 @@ async def _build_service(request: Request, db: Session) -> tuple[QAService, dict
         audit_table_ref=ctx.table_refs.get("base_operation_log"),
         tenant=ctx.tenant, binding=ctx.binding, tenant_roles=ctx.roles,
         settings=settings, db=db,
+        session_factory=getattr(state, "session_factory", None),
     )
     return qa, user
 
@@ -104,6 +106,7 @@ async def qa_ask(payload: AskRequest, request: Request, db: Session = Depends(ge
         input_context=payload.input_context,
         run_id=payload.run_id,
         trigger_source=f"actor:{actor_id}" if actor_id else "qa_api",
+        prompt_version_id=payload.prompt_version_id,
     )
     return api_ok(request, result)
 

@@ -24,7 +24,7 @@ ASSET_TYPES = (
 
 CAPABILITY_LEVELS = ("native", "workaround", "service_fallback")
 
-CONSOLE_ROLES = ("platform_admin", "tenant_owner", "tenant_admin")
+CONSOLE_ROLES = ("platform_admin", "tenant_owner", "tenant_admin", "auditor")
 
 TRIGGER_OWNERS = ("platform", "service")
 

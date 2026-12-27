@@ -53,6 +53,7 @@ class ErrorCode:
 
     # llm
     LLM_BUDGET_EXCEEDED = "LLM_BUDGET_EXCEEDED"
+    AI_SAFETY_BLOCKED = "AI_SAFETY_BLOCKED"
 
     # billing
     QUOTA_EXCEEDED = "QUOTA_EXCEEDED"
