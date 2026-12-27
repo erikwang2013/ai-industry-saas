@@ -183,3 +183,136 @@ groups:
         annotations:
           summary: "LLM monthly cost budget exceeded"
           description: "Current-month LLM cost reached the configured aiis_llm_budget_cost_usd; new LLM calls are rejected."
+
+  - name: aiis-platform-adapters
+    rules:
+      - alert: AiisPlatformAdapterErrorRate
+        expr: |
+          sum by (platform) (rate(aiis_platform_adapter_errors_total[5m]))
+          /
+          clamp_min(sum by (platform) (rate(aiis_platform_adapter_requests_total[5m])), 1e-9)
+          > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High platform adapter error rate for {{ $labels.platform }}"
+          description: "More than 10% of outbound {{ $labels.platform }} adapter requests failed over 5 minutes."
+      - alert: AiisPlatformAdapterRateLimited
+        expr: increase(aiis_platform_adapter_rate_limited_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Platform adapter {{ $labels.platform }} is being rate limited"
+          description: "Outbound {{ $labels.platform }} requests hit platform rate limits in the last 5 minutes."
+      - alert: AiisPlatformAdapterCircuitOpen
+        expr: aiis_platform_adapter_circuit_state == 2
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Platform adapter {{ $labels.platform }} circuit breaker is open"
+          description: "Circuit breaker for {{ $labels.platform }} is open and rejecting outbound calls."
+      - alert: AiisPlatformAdapterCircuitRejected
+        expr: increase(aiis_platform_adapter_circuit_rejected_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Platform adapter {{ $labels.platform }} rejected calls due to open circuit"
+          description: "One or more {{ $labels.platform }} calls were rejected by the open circuit breaker in the last 5 minutes."
+
+  - name: aiis-notifications
+    rules:
+      - alert: AiisNotificationFailureRate
+        expr: |
+          sum(rate(aiis_notification_sent_total{result="failure"}[5m]))
+          /
+          clamp_min(sum(rate(aiis_notification_sent_total[5m])), 1e-9)
+          > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High notification delivery failure rate"
+          description: "More than 20% of notification outbox dispatch attempts failed over 5 minutes."
+      - alert: AiisNotificationFailedBacklog
+        expr: sum(aiis_notification_outbox_failed) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notification outbox has failed/dead backlog"
+          description: "One or more notification outbox records are in failed/dead state for 5 minutes."
+
+  - name: aiis-backup
+    rules:
+      - alert: AiisBackupControlPlaneFailed
+        expr: increase(aiis_backup_control_plane_total{result="failure"}[1h]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Control-plane backup failed"
+          description: "At least one control-plane backup attempt failed in the last hour."
+      - alert: AiisBackupControlPlaneStale
+        expr: |
+          aiis_backup_control_plane_last_success_timestamp_seconds > 0
+          and time() - aiis_backup_control_plane_last_success_timestamp_seconds > 86400
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Control-plane backup is stale"
+          description: "No successful control-plane backup has been recorded for more than 24 hours."
+
+  - name: aiis-scheduler-queue
+    rules:
+      - alert: AiisSchedulerQueueDead
+        expr: aiis_scheduler_queue_dead > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduler queue has dead-letter tasks"
+          description: "One or more SchedulerTask rows are in dead status."
+      - alert: AiisSchedulerQueueAlert
+        expr: aiis_scheduler_queue_alert > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduler queue tasks flagged for alert"
+          description: "One or more SchedulerTask rows have alert_flag=true."
+      - alert: AiisSchedulerQueuePendingAgeHigh
+        expr: aiis_scheduler_queue_oldest_pending_age_seconds > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Oldest pending scheduler task is delayed"
+          description: "The oldest pending SchedulerTask has been waiting more than 15 minutes."
+
+  - name: aiis-errors
+    rules:
+      - alert: AiisUnhandledExceptions
+        expr: increase(aiis_unhandled_exceptions_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Unhandled HTTP exceptions detected"
+          description: "One or more unhandled exceptions were returned as HTTP 500 responses in the last 5 minutes."
+      - alert: AiisTrackedErrorRateHigh
+        expr: |
+          sum(rate(aiis_errors_total[5m]))
+          /
+          clamp_min(sum(rate(aiis_http_requests_total[5m])), 1e-9)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High tracked error rate"
+          description: "Tracked HTTP errors exceed 5% of HTTP requests over 5 minutes."

@@ -69,6 +69,7 @@ from typing import Any, Iterable, Optional, Protocol, runtime_checkable
 
 import httpx
 
+from app import obs_metrics
 from app.adapters.base import (
     AdapterContext, ApprovalRef, ApprovalSpec, ApprovalStatus, AutomationSpec,
     CallbackEvent, DashboardSpec, FieldRef, FieldSpec, FormSpec, INSPECT_CURSOR_PARAMS,
@@ -761,6 +762,31 @@ class HttpDingTalkGateway:
                     body: dict | None = None, params: dict | None = None,
                     *, token: Optional[str] = None,
                     tenant_id: Optional[int] = None, check_quota: bool = True) -> dict:
+        started = time.monotonic()
+        try:
+            payload = await self._send_inner(client, method, path, body, params, token=token, tenant_id=tenant_id, check_quota=check_quota)
+        except PlatformError as exc:
+            status = {"PLATFORM_RATE_LIMITED": "rate_limited",
+                      "PLATFORM_CIRCUIT_OPEN": "circuit_open"}.get(exc.code, "error")
+            obs_metrics.record_platform_request("dingtalk", status, time.monotonic() - started)
+            state = self._circuit.state
+            obs_metrics.record_platform_circuit_state(
+                "dingtalk", state, opened=status in ("error", "rate_limited") and state == "open",
+            )
+            raise
+        except Exception:
+            obs_metrics.record_platform_request("dingtalk", "error", time.monotonic() - started)
+            obs_metrics.record_platform_circuit_state("dingtalk", self._circuit.state)
+            raise
+        obs_metrics.record_platform_request("dingtalk", "ok", time.monotonic() - started)
+        obs_metrics.record_platform_circuit_state("dingtalk", self._circuit.state)
+        return payload
+
+    async def _send_inner(self, client: httpx.AsyncClient, method: str, path: str,
+                          body: dict | None = None, params: dict | None = None,
+                          *, token: Optional[str] = None,
+                          tenant_id: Optional[int] = None,
+                          check_quota: bool = True) -> dict:
         headers = {"Authorization": f"Bearer {token}"} if token else None
         url = self.base_url + path
         if not await self._circuit.allow():

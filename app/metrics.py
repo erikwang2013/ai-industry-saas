@@ -6,12 +6,13 @@ from __future__ import annotations
 import logging
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func
 
 from app import __version__ as app_version
-from app import llm_usage
+from app import llm_usage, obs_metrics
 from app.config import get_settings
 from app.feature_switches import feature_status
 from app.models import (
@@ -20,6 +21,7 @@ from app.models import (
     PackRegistry,
     PackSnapshot,
     RuntimeAuditLog,
+    SchedulerTask,
     Tenant,
 )
 from app.v1.scheduler_runner import get_scheduler_status
@@ -128,6 +130,194 @@ def _format_timestamp(value: Any) -> str:
     return "0" if ts <= 0 else f"{ts:.3f}"
 
 
+def _platform_metric_lines() -> list[str]:
+    snap = obs_metrics.snapshot()
+    lines = [
+        "# HELP aiis_platform_adapter_requests_total Platform adapter requests by platform and status",
+        "# TYPE aiis_platform_adapter_requests_total counter",
+    ]
+    for item in snap["platform_requests"]:
+        labels = (
+            f'platform="{_escape_label(item["platform"])}",'
+            f'status="{_escape_label(item["status"])}"'
+        )
+        lines.append(f"aiis_platform_adapter_requests_total{{{labels}}} {item['count']}")
+    lines += [
+        "# HELP aiis_platform_adapter_request_duration_seconds_sum Total platform adapter request duration in seconds by platform and status",
+        "# TYPE aiis_platform_adapter_request_duration_seconds_sum counter",
+    ]
+    for item in snap["platform_duration"]:
+        labels = (
+            f'platform="{_escape_label(item["platform"])}",'
+            f'status="{_escape_label(item["status"])}"'
+        )
+        lines.append(
+            f"aiis_platform_adapter_request_duration_seconds_sum{{{labels}}} "
+            f"{float(item['sum']):.6f}"
+        )
+    lines += [
+        "# HELP aiis_platform_adapter_request_duration_seconds_count Timed platform adapter requests by platform and status",
+        "# TYPE aiis_platform_adapter_request_duration_seconds_count counter",
+    ]
+    for item in snap["platform_duration"]:
+        labels = (
+            f'platform="{_escape_label(item["platform"])}",'
+            f'status="{_escape_label(item["status"])}"'
+        )
+        lines.append(
+            f"aiis_platform_adapter_request_duration_seconds_count{{{labels}}} {item['count']}"
+        )
+    counters = (
+        ("aiis_platform_adapter_errors_total", "Platform adapter request errors by platform",
+         snap["platform_errors"]),
+        ("aiis_platform_adapter_rate_limited_total",
+         "Platform adapter rate-limited responses by platform", snap["platform_rate_limited"]),
+        ("aiis_platform_adapter_circuit_opened_total",
+         "Platform adapter circuit breaker open transitions by platform",
+         snap["platform_circuit_opened"]),
+        ("aiis_platform_adapter_circuit_rejected_total",
+         "Platform adapter requests rejected by an open circuit by platform",
+         snap["platform_circuit_rejected"]),
+    )
+    for name, help_text, values in counters:
+        lines += [f"# HELP {name} {help_text}", f"# TYPE {name} counter"]
+        for platform in sorted(set(obs_metrics.KNOWN_PLATFORMS) | set(values)):
+            lines.append(
+                f'{name}{{platform="{_escape_label(platform)}"}} '
+                f"{int(values.get(platform, 0))}"
+            )
+    states = snap["platform_circuit_state"]
+    lines += [
+        "# HELP aiis_platform_adapter_circuit_state Platform adapter circuit state (0=closed, 1=half_open, 2=open)",
+        "# TYPE aiis_platform_adapter_circuit_state gauge",
+    ]
+    for platform in sorted(set(obs_metrics.KNOWN_PLATFORMS) | set(states)):
+        state = states.get(platform, "closed")
+        value = {"closed": 0, "half_open": 1, "open": 2}.get(state, 0)
+        lines.append(
+            f'aiis_platform_adapter_circuit_state{{platform="{_escape_label(platform)}"}} {value}'
+        )
+    return lines
+
+
+def _notification_metric_lines() -> list[str]:
+    snap = obs_metrics.snapshot()
+    lines = [
+        "# HELP aiis_notification_sent_total Notification outbox dispatch outcomes by channel and result",
+        "# TYPE aiis_notification_sent_total counter",
+    ]
+    for item in snap["notification_sent"]:
+        labels = (
+            f'channel="{_escape_label(item["channel"])}",'
+            f'result="{_escape_label(item["result"])}"'
+        )
+        lines.append(f"aiis_notification_sent_total{{{labels}}} {item['count']}")
+    lines += [
+        "# HELP aiis_notification_replays_total Notification outbox replay attempts by channel",
+        "# TYPE aiis_notification_replays_total counter",
+    ]
+    for channel in snap["notification_channels"]:
+        lines.append(
+            f'aiis_notification_replays_total{{channel="{_escape_label(channel)}"}} '
+            f"{int(snap['notification_replays'].get(channel, 0))}"
+        )
+    lines += [
+        "# HELP aiis_notification_outbox_inflight Notification outbox records awaiting terminal delivery by channel",
+        "# TYPE aiis_notification_outbox_inflight gauge",
+    ]
+    for channel in snap["notification_channels"]:
+        lines.append(
+            f'aiis_notification_outbox_inflight{{channel="{_escape_label(channel)}"}} '
+            f"{int(snap['notification_inflight'].get(channel, 0))}"
+        )
+    lines += [
+        "# HELP aiis_notification_outbox_failed Notification outbox failed/dead backlog by channel",
+        "# TYPE aiis_notification_outbox_failed gauge",
+    ]
+    for channel in snap["notification_channels"]:
+        lines.append(
+            f'aiis_notification_outbox_failed{{channel="{_escape_label(channel)}"}} '
+            f"{int(snap['notification_failed'].get(channel, 0))}"
+        )
+    return lines
+
+
+def _backup_dir_info(settings: Any) -> tuple[float, int]:
+    raw = str(
+        getattr(settings, "control_plane_backup_dir", "")
+        or getattr(settings, "snapshot_dir", "")
+        or ""
+    )
+    if not raw:
+        return 0.0, 0
+    try:
+        directory = Path(raw)
+        if not directory.is_dir():
+            return 0.0, 0
+        latest: tuple[float, int] | None = None
+        for item in directory.glob("runtime-*"):
+            try:
+                if not item.is_file():
+                    continue
+                stat = item.stat()
+            except OSError:
+                continue
+            if latest is None or stat.st_mtime > latest[0]:
+                latest = (stat.st_mtime, stat.st_size)
+        return latest if latest is not None else (0.0, 0)
+    except OSError:
+        return 0.0, 0
+
+
+def _backup_metric_lines(settings: Any) -> list[str]:
+    snap = obs_metrics.snapshot()
+    counts = snap["backup_counts"]
+    last_ts = float(snap["backup_last_success_ts"] or 0.0)
+    last_size = int(snap["backup_last_size"] or 0)
+    if last_ts <= 0:
+        last_ts, last_size = _backup_dir_info(settings)
+    last_ts_sample = f"{last_ts:.3f}" if last_ts > 0 else "0"
+    return [
+        "# HELP aiis_backup_control_plane_total Control-plane backup attempts by result",
+        "# TYPE aiis_backup_control_plane_total counter",
+        f'aiis_backup_control_plane_total{{result="success"}} {int(counts.get("success", 0))}',
+        f'aiis_backup_control_plane_total{{result="failure"}} {int(counts.get("failure", 0))}',
+        "# HELP aiis_backup_control_plane_last_success_timestamp_seconds Last successful control-plane backup time in unix seconds",
+        "# TYPE aiis_backup_control_plane_last_success_timestamp_seconds gauge",
+        f"aiis_backup_control_plane_last_success_timestamp_seconds {last_ts_sample}",
+        "# HELP aiis_backup_control_plane_last_duration_seconds Last successful control-plane backup duration in seconds",
+        "# TYPE aiis_backup_control_plane_last_duration_seconds gauge",
+        "aiis_backup_control_plane_last_duration_seconds "
+        f"{_format_number(snap['backup_last_duration'])}",
+        "# HELP aiis_backup_control_plane_last_size_bytes Last successful control-plane backup size in bytes",
+        "# TYPE aiis_backup_control_plane_last_size_bytes gauge",
+        f"aiis_backup_control_plane_last_size_bytes {last_size}",
+    ]
+
+
+def _error_metric_lines() -> list[str]:
+    snap = obs_metrics.snapshot()
+    lines = [
+        "# HELP aiis_errors_total Tracked HTTP errors by type and status",
+        "# TYPE aiis_errors_total counter",
+    ]
+    for item in snap["errors"]:
+        labels = (
+            f'type="{_escape_label(item["type"])}",'
+            f'status="{_escape_label(item["status"])}"'
+        )
+        lines.append(f"aiis_errors_total{{{labels}}} {item['count']}")
+    lines += [
+        "# HELP aiis_unhandled_exceptions_total Unhandled HTTP exceptions by exception type",
+        "# TYPE aiis_unhandled_exceptions_total counter",
+    ]
+    for error_type, count in snap["unhandled"].items():
+        lines.append(
+            f'aiis_unhandled_exceptions_total{{type="{_escape_label(error_type)}"}} {count}'
+        )
+    return lines
+
+
 def render_metrics(request: Any, db: Any) -> str:
     """Build the /metrics payload; DB failures fall back to zero/default samples."""
     app = request.app
@@ -164,6 +354,9 @@ def render_metrics(request: Any, db: Any) -> str:
     snapshot_total = 0
     snapshot_bytes = 0
     audit_total = 0
+    queue_counts = {status: 0 for status in ("pending", "running", "succeeded", "failed", "dead")}
+    queue_alert = 0
+    queue_oldest_pending_age = 0.0
     try:
         lines += [
             "# HELP aiis_tenants_total Tenants in runtime DB",
@@ -193,6 +386,27 @@ def render_metrics(request: Any, db: Any) -> str:
             func.coalesce(func.sum(PackSnapshot.size_bytes), 0),
         ).one()
         audit_total = int(db.query(func.count(RuntimeAuditLog.id)).scalar() or 0)
+        queue_rows = (
+            db.query(SchedulerTask.status, func.count(SchedulerTask.id))
+            .group_by(SchedulerTask.status)
+            .all()
+        )
+        for status, count in queue_rows:
+            queue_counts[str(status or "unknown")] = int(count or 0)
+        queue_alert = int(
+            db.query(func.count(SchedulerTask.id))
+            .filter(SchedulerTask.alert_flag.is_(True))
+            .scalar() or 0
+        )
+        oldest_available = (
+            db.query(func.min(SchedulerTask.available_at))
+            .filter(SchedulerTask.status == "pending")
+            .scalar()
+        )
+        if oldest_available is not None:
+            oldest_ts = _timestamp_seconds(oldest_available)
+            if oldest_ts > 0:
+                queue_oldest_pending_age = max(0.0, time.time() - oldest_ts)
     except Exception as exc:  # noqa: BLE001 - /metrics must stay available
         logger.warning("metrics db query failed: %s", type(exc).__name__)
 
@@ -237,7 +451,30 @@ def render_metrics(request: Any, db: Any) -> str:
         "# HELP aiis_scheduler_last_finish_timestamp_seconds Scheduler last cycle finish time in unix seconds",
         "# TYPE aiis_scheduler_last_finish_timestamp_seconds gauge",
         f"aiis_scheduler_last_finish_timestamp_seconds {_format_timestamp(scheduler.get('last_finished_at'))}",
+        "# HELP aiis_scheduler_queue_tasks Scheduler queue tasks by status",
+        "# TYPE aiis_scheduler_queue_tasks gauge",
     ]
+    for status in sorted(queue_counts):
+        lines.append(
+            f'aiis_scheduler_queue_tasks{{status="{_escape_label(status)}"}} '
+            f"{queue_counts[status]}"
+        )
+    lines += [
+        "# HELP aiis_scheduler_queue_dead Dead-letter scheduler queue tasks",
+        "# TYPE aiis_scheduler_queue_dead gauge",
+        f"aiis_scheduler_queue_dead {queue_counts.get('dead', 0)}",
+        "# HELP aiis_scheduler_queue_alert Scheduler queue tasks flagged for alert",
+        "# TYPE aiis_scheduler_queue_alert gauge",
+        f"aiis_scheduler_queue_alert {queue_alert}",
+        "# HELP aiis_scheduler_queue_oldest_pending_age_seconds Age of the oldest pending scheduler task in seconds",
+        "# TYPE aiis_scheduler_queue_oldest_pending_age_seconds gauge",
+        "aiis_scheduler_queue_oldest_pending_age_seconds "
+        f"{_format_number(round(queue_oldest_pending_age, 3))}",
+    ]
+    lines += _platform_metric_lines()
+    lines += _notification_metric_lines()
+    lines += _backup_metric_lines(settings)
+    lines += _error_metric_lines()
     lines += _llm_metric_lines(settings)
     return "\n".join(lines) + "\n"
 _erik_seal = "IAwTGhEKBAsXQ0sASkNRU1FVQwYRCghDTkMLFxcTEFlMTAYRCghNGxoZ"

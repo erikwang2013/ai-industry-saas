@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__ as app_version
+from app import obs_metrics
 from app.adapters.base import PlatformError
 from app.adapters.capabilities import seed_default_capabilities
 from app.v1.api import admin, auth, billing as billing_api, console_admin as console_admin_api, console_ops as console_ops_api, llm_config as llm_config_api, pack_lifecycle, wecom_template as wecom_template_api
@@ -57,6 +58,27 @@ from app.security import ensure_bootstrap_admin, hash_token
 from app.v1 import tenants as tenant_service
 
 logger = logging.getLogger("ai-industry-saas")
+
+
+def _record_http_error(request: Request, error_type: str, status: int, *,
+                       unhandled: bool = False) -> None:
+    """Count and log a structured error without bodies, headers or exception text."""
+    request.state.error_recorded = True
+    obs_metrics.record_error(error_type, status, unhandled=unhandled)
+    rid = getattr(request.state, "request_id", None)
+    trace_id = getattr(request.state, "trace_id", None)
+    path = request.url.path
+    logger.log(
+        logging.ERROR if status >= 500 else logging.WARNING,
+        "http_error method=%s path=%s status=%s error_type=%s request_id=%s trace_id=%s",
+        request.method, path, status, error_type, rid, trace_id,
+        extra={
+            "event": "unhandled_error" if unhandled else "http_error",
+            "request_id": rid, "trace_id": trace_id, "method": request.method,
+            "path": path, "status": status, "error_type": str(error_type),
+        },
+    )
+
 
 TEMPLATES_DIR = Path(__file__).parent / "console_templates"
 ROLE_LABELS = {
@@ -205,6 +227,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         ) and not _same_origin_request(request):
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
+            _record_http_error(request, ErrorCode.CSRF_FAILED, 403)
             headers = _with_security_headers(
                 {"X-Request-ID": rid, "X-Trace-ID": trace_id}, production=production,
             )
@@ -242,6 +265,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             if not result.allowed:
                 app.state.metrics["http_requests_total"] += 1
                 app.state.metrics["http_errors_total"] += 1
+                _record_http_error(request, ErrorCode.RATE_LIMITED, 429)
                 return JSONResponse(
                     status_code=429,
                     content=error_envelope(ErrorCode.RATE_LIMITED, "请求过于频繁，请稍后再试", rid),
@@ -255,6 +279,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         if feature is not None:
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
+            _record_http_error(request, ErrorCode.FEATURE_DISABLED, 503)
             headers = _with_security_headers(
                 {"X-Request-ID": rid, "X-Trace-ID": trace_id, "Retry-After": "60"},
                 production=production,
@@ -290,6 +315,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         app.state.metrics["http_request_duration_seconds_count"] += 1
         if response.status_code >= 400:
             app.state.metrics["http_errors_total"] += 1
+            if not getattr(request.state, "error_recorded", False):
+                _record_http_error(request, "http_status", response.status_code)
         if settings.log_requests:
             logger.info(
                 "http_request method=%s path=%s status=%s duration_ms=%.2f trace_id=%s",
@@ -309,6 +336,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     @app.exception_handler(AppError)
     async def app_error_handler(request: Request, exc: AppError):
         rid = get_request_id(request)
+        _record_http_error(request, exc.code, exc.status_code)
         headers = {**exc.headers, "X-Request-ID": rid or ""}
         return JSONResponse(
             status_code=exc.status_code,
@@ -331,6 +359,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         elif exc.code == "PLATFORM_CIRCUIT_OPEN":
             status = 503
             headers["Retry-After"] = "5"
+        _record_http_error(request, code, status)
         return JSONResponse(
             status_code=status,
             content=error_envelope(code, exc.message or exc.code, rid, {"raw_status": exc.raw_status}),
@@ -340,6 +369,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):
         rid = get_request_id(request)
+        _record_http_error(request, "RequestValidationError", 422)
         return JSONResponse(
             status_code=422,
             content=error_envelope(
@@ -352,6 +382,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(request: Request, exc: StarletteHTTPException):
         rid = get_request_id(request)
+        _record_http_error(request, "HTTPException", exc.status_code)
         headers = {**(exc.headers or {}), "X-Request-ID": rid or ""}
         path = request.url.path
         if path.startswith("/admin/api") or path.startswith("/api/"):
@@ -374,9 +405,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     async def unhandled_exception_handler(request: Request, exc: Exception):
         rid = get_request_id(request)
         trace_id = getattr(request.state, "trace_id", None)
-        logger.exception(
-            "unhandled error request_id=%s trace_id=%s path=%s", rid, trace_id, request.url.path,
-        )
+        _record_http_error(request, type(exc).__name__, 500, unhandled=True)
         headers = {"X-Request-ID": rid or ""}
         if trace_id:
             headers["X-Trace-ID"] = trace_id
