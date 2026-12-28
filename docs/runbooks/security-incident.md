@@ -49,3 +49,10 @@ python -m app.cli db backup --output /secure/incident-$(date +%Y%m%dT%H%M%S).db
 
 - 时间线精确到分钟（发现、隔离、取证、轮换、恢复），记录受影响租户/数据范围与合规义务。
 - 行动项示例：最小权限复核、凭据轮换周期、审计告警覆盖、速率限制与 WAF 策略、应急演练与双人复核。
+
+## v2.11.0 补充检查
+
+- 平台回调缺少签名头或回调密钥时现在直接返回 401（不再回退无签名 placeholder 解析）；先核对 `DINGTALK_CALLBACK_SECRET` / `FEISHU_CALLBACK_SECRET` / `WECOM_CALLBACK_TOKEN` / `WECOM_ENCODING_AES_KEY` 是否配置，再查签名头与时间窗。
+- MFA 关闭/重绑/恢复码必须同时提供当前密码与 MFA 验证码/恢复码；TOTP 步骤会被消费，重复使用返回 400/401；登录挑战、恢复码与 MFA 步骤更新为原子条件更新。
+- 审计链写入使用 PostgreSQL advisory lock 并由 Alembic 0012 唯一索引 `uq_runtime_audit_tenant_chain_seq` 兜底；若校验发现重复序号，确认迁移已升级到 0012 并检查并发写入进程。
+- 生产环境会拒绝 `REPLACE_ME` 占位符与 memory 适配器；`/metrics` 已从公网 ingress 屏蔽且不再输出 tenant_id 标签。

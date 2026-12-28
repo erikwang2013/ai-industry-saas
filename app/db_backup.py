@@ -42,10 +42,16 @@ def backup_database(database_url: str, output_path: str | Path) -> dict[str, str
     if backend == "postgresql":
         if shutil.which("pg_dump") is None:
             raise AppError(ErrorCode.PLATFORM_OPERATION_FAILED, "pg_dump 未安装，无法备份 PostgreSQL", 500)
-        dsn = url.set(drivername="postgresql").render_as_string(hide_password=False)
+        dsn = URL.create(
+            drivername="postgresql", username=url.username, password=None,
+            host=url.host, port=url.port, database=url.database, query=url.query,
+        ).render_as_string(hide_password=False)
+        env = os.environ.copy()
+        if url.password is not None:
+            env["PGPASSWORD"] = str(url.password)
         proc = subprocess.run(
             ["pg_dump", f"--dbname={dsn}", "--format=custom", f"--file={target}"],
-            capture_output=True, text=True, check=False,
+            capture_output=True, text=True, check=False, env=env,
         )
         if proc.returncode != 0:
             detail = (proc.stderr or proc.stdout or "").strip().splitlines()

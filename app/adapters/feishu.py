@@ -253,18 +253,9 @@ class FeishuAdapter(PlatformAdapter):
 
     async def verify_callback(self, ctx: AdapterContext | None, headers: dict[str, str],
                               body: bytes) -> CallbackEvent:
-        """Verify Feishu callbacks.
-
-        Uses native event-subscription verification when ``X-Lark-Signature``
-        headers are present (timestamp+nonce HMAC, AES-256-CBC encrypted body
-        decryption); otherwise falls back to the shared placeholder HMAC used
-        by memory/sandbox adapter tests.
-        """
-        lookup = {str(k).lower() for k in (headers or {})}
-        if "x-lark-signature" in lookup:
-            from app.v1.flow.callback_security import verify_feishu_callback
-            return verify_feishu_callback(self.callback_secret or "", headers, body, ctx)
-        return parse_callback_event(self.callback_secret, headers, body, ctx)
+        """Verify Feishu callbacks using native timestamp + nonce + signature."""
+        from app.v1.flow.callback_security import verify_feishu_callback
+        return verify_feishu_callback(self.callback_secret or "", headers, body, ctx)
 
     # --- ApprovalAdapter ------------------------------------------------
     async def create_approval(self, ctx: AdapterContext, spec: ApprovalSpec) -> ApprovalRef:

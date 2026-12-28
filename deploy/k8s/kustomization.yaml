@@ -9,6 +9,7 @@ resources:
   - configmap.yaml
   - secret.example.yaml
   - pvc.yaml
+  - migrate-job.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml
@@ -18,4 +19,4 @@ resources:
 
 images:
   - name: ghcr.io/erikwang2013/ai-industry-saas
-    newTag: 2.6.3
+    newTag: 2.11.0

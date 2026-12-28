@@ -53,7 +53,7 @@
   <h2 style="margin-top:0;">选行业安装向导</h2>
   {% if not packs %}
     <div class="empty">当前平台暂无可用的已发布行业包。</div>
-  {% elif not preview_op %}
+  {% else %}
     <form class="inline" method="post" action="/console/tenants/{{ tenant.id }}/preview">
       <label class="field">行业包
         <select name="pack_id" required>
@@ -71,9 +71,9 @@
       </label>
       <button class="primary" type="submit">生成安装预览</button>
     </form>
-  {% else %}
+    {% if preview_op %}
     {% set pr = preview_op.preview_report %}
-    <p>行业包 <strong>{{ pr.pack.pack_id }}@{{ pr.pack.version }}</strong> 兼容性：
+    <p style="margin-top:14px;">行业包 <strong>{{ pr.pack.pack_id }}@{{ pr.pack.version }}</strong> 兼容性：
       {% if pr.compatible %}<span class="badge ok">兼容</span>{% else %}<span class="badge bad">不兼容</span>{% endif %}
     </p>
     {% if pr.blockers %}
@@ -105,6 +105,7 @@
       <input type="hidden" name="confirm_token" value="{{ pr.confirm_token }}">
       <button class="primary" type="submit">确认安装</button>
     </form>
+    {% endif %}
     {% endif %}
   {% endif %}
 </div>
@@ -170,7 +171,7 @@
         <div class="error">{% for b in ur.blockers %}{{ b.message }}；{% endfor %}</div>
       {% endif %}
     {% elif upgrade_op.status == 'succeeded' %}
-      <form method="post" action="/console/tenants/{{ tenant.id }}/upgrade-rollback">
+      <form method="post" action="/console/tenants/{{ tenant.id }}/upgrade-rollback" onsubmit="return confirm('确认回滚此次升级？')">
         <input type="hidden" name="operation_id" value="{{ upgrade_op.id }}">
         <button class="primary" type="submit">回滚此次升级</button>
       </form>
@@ -199,11 +200,11 @@
         <form method="post" action="/console/switch/{{ switch_op.id }}/impact"><button class="primary" type="submit">生成影响报告</button></form>
       {% elif user.role in ['tenant_owner', 'platform_admin'] %}
         <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/approve"><button class="primary" type="submit">同意切换</button></form>
-        <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/reject" style="margin-top:8px;"><button type="submit">驳回切换</button></form>
+        <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/reject" style="margin-top:8px;" onsubmit="return confirm('确认驳回该切换申请？')"><button type="submit">驳回切换</button></form>
       {% endif %}
     {% elif switch_op.status == 'approved' %}
       {% if not switch_state.frozen %}
-        <form method="post" action="/console/switch/{{ switch_op.id }}/freeze"><button class="primary" type="submit">冻结租户写入</button></form>
+        <form method="post" action="/console/switch/{{ switch_op.id }}/freeze" onsubmit="return confirm('确认冻结该租户写入？')"><button class="primary" type="submit">冻结租户写入</button></form>
       {% elif not switch_state.snapshot_id %}
         <form method="post" action="/console/switch/{{ switch_op.id }}/snapshot"><button class="primary" type="submit">导出快照</button></form>
       {% elif not switch_state.archived %}
@@ -215,7 +216,7 @@
         <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/migrate"><button type="submit">迁移共享主数据</button></form>
         <form class="inline" method="post" action="/console/switch/{{ switch_op.id }}/activate"><button class="primary" type="submit">激活新行业包</button></form>
       {% endif %}
-      <form method="post" action="/console/switch/{{ switch_op.id }}/rollback" style="margin-top:10px;"><button type="submit">回滚切换</button></form>
+      <form method="post" action="/console/switch/{{ switch_op.id }}/rollback" style="margin-top:10px;" onsubmit="return confirm('确认回滚此次行业切换？')"><button type="submit">回滚切换</button></form>
     {% endif %}
   {% endif %}
   {% if switch_candidates and user.role == 'tenant_owner' %}
@@ -254,7 +255,7 @@
           <form class="inline" method="post" action="/console/overrides/{{ o.id }}/approve"><button class="primary" type="submit">通过</button></form>
           <form class="inline" method="post" action="/console/overrides/{{ o.id }}/reject"><button type="submit">驳回</button></form>
         {% elif o.status == 'effective' %}
-          <form class="inline" method="post" action="/console/overrides/{{ o.id }}/rollback"><button type="submit">回滚</button></form>
+          <form class="inline" method="post" action="/console/overrides/{{ o.id }}/rollback" onsubmit="return confirm('确认回滚该定制项？')"><button type="submit">回滚</button></form>
         {% endif %}
       </td>
     </tr>
@@ -296,8 +297,8 @@
           <form class="inline" method="post" action="/console/archives/{{ a.id }}/request-cleanup"><button type="submit">申请清理</button></form>
         {% elif a.status == 'cleanup_requested' %}
           <form class="inline" method="post" action="/console/archives/{{ a.id }}/approve-cleanup"><button class="primary" type="submit">复核批准</button></form>
-        {% elif a.status == 'cleanup_approved' %}
-          <form class="inline" method="post" action="/console/archives/{{ a.id }}/cleanup"><button class="primary" type="submit">执行清理</button></form>
+        {% elif a.status == 'cleanup_approved' or a.status == 'cleanup_failed' %}
+          <form class="inline" method="post" action="/console/archives/{{ a.id }}/cleanup" onsubmit="return confirm('确认执行归档清理？该操作不可恢复。')"><button class="primary" type="submit">执行清理</button></form>
         {% endif %}
       </td>
     </tr>

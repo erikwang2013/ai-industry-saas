@@ -6,7 +6,7 @@ replicaCount: 2
 
 image:
   repository: ghcr.io/erikwang2013/ai-industry-saas
-  tag: "2.10.0"
+  tag: "2.11.0"
   # Pin sha256:<64 hex> for immutable production releases; takes precedence over tag.
   digest: ""
   pullPolicy: IfNotPresent
@@ -65,6 +65,12 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-body-size: "16m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # Keep /metrics internal for Prometheus; never expose it on the public ingress.
+    nginx.ingress.kubernetes.io/server-snippet: |
+      location = /metrics {
+        deny all;
+        return 403;
+      }
     # cert-manager automatic TLS; adjust the issuer for your cluster.
     cert-manager.io/cluster-issuer: letsencrypt-prod
   hosts:
@@ -80,7 +86,9 @@ ingress:
 # Non-sensitive configuration rendered into the ConfigMap.
 config:
   APP_ENV: "production"
-  ADAPTER_MODE: "memory"
+  DB_AUTO_INIT: "false"
+  # Production rejects memory mode; set to dingtalk / feishu / wecom or a platform name.
+  ADAPTER_MODE: "dingtalk"
   BOOTSTRAP_ADMIN_USERNAME: "admin"
   PLATFORM_CALLBACK_BASE: "https://aiis.example.com"
   LOG_LEVEL: "INFO"
@@ -101,6 +109,9 @@ config:
   JOB_RUN_RETENTION_DAYS: "90"
   SESSION_RETENTION_DAYS: "0"
   RATE_LIMIT_ENABLED: "true"
+  # Behind ingress-nginx: trust one proxy hop for real client IP / login throttling.
+  RATE_LIMIT_TRUST_FORWARDED_FOR: "true"
+  RATE_LIMIT_TRUSTED_PROXY_HOPS: "1"
   API_ENCRYPTION_ENABLED: "false"
 
 secret:
@@ -169,7 +180,7 @@ persistence:
 
 probes:
   startup:
-    path: /healthz
+    path: /livez
     initialDelaySeconds: 5
     periodSeconds: 5
     timeoutSeconds: 3
@@ -181,7 +192,7 @@ probes:
     timeoutSeconds: 3
     failureThreshold: 3
   liveness:
-    path: /healthz
+    path: /livez
     initialDelaySeconds: 15
     periodSeconds: 20
     timeoutSeconds: 5

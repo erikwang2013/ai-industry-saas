@@ -668,17 +668,36 @@ def _apply_rule(rule: Any, candidate: Mapping[str, Any],
     if op is None:
         return {"_rule": f"unknown rule operator: {op_raw}"}
 
-    def resolve(operand: Any) -> tuple[Any, bool]:
+    def resolve_left(operand: Any) -> tuple[Any, bool]:
         if isinstance(operand, str):
             if operand in candidate:
                 return candidate[operand], True
             return None, False
         return operand, True
 
-    left_value, left_ok = resolve(left)
-    right_value, right_ok = resolve(right)
-    if not (left_ok and right_ok) or left_value is None or right_value is None:
+    def resolve_right(operand: Any) -> Any:
+        if isinstance(operand, str) and operand in candidate:
+            return candidate[operand]
+        return operand
+
+    left_value, left_ok = resolve_left(left)
+    if not left_ok:
+        return {"_rule": f"unknown field: {left}"}
+    if left_value is None:
         return errors
+    right_value = resolve_right(right)
+    if right_value is None:
+        return errors
+    if isinstance(right_value, str) and not isinstance(left_value, str):
+        try:
+            if isinstance(left_value, bool):
+                right_value = right_value.strip().lower() in ("1", "true", "yes", "on")
+            elif isinstance(left_value, int):
+                right_value = int(right_value)
+            elif isinstance(left_value, float):
+                right_value = float(right_value)
+        except ValueError:
+            pass
     try:
         ok = _compare_rule_values(left_value, op, right_value)
     except ValueError as exc:

@@ -109,26 +109,20 @@ def _llm_metric_lines(settings: Any, tenant_rows: list[Any] | None = None) -> li
         "# HELP aiis_llm_budget_cost_usd Configured monthly LLM cost budget in USD (0 = disabled)",
         "# TYPE aiis_llm_budget_cost_usd gauge",
         f"aiis_llm_budget_cost_usd {_format_number(cost_budget)}",
-        "# HELP aiis_llm_tenant_monthly_tokens Persistent monthly LLM tokens by tenant and month",
+        "# HELP aiis_llm_tenant_monthly_tokens Persistent monthly LLM tokens by month (tenant-aggregated)",
         "# TYPE aiis_llm_tenant_monthly_tokens gauge",
     ]
     for row in tenant_rows or []:
-        labels = (
-            f'tenant_id="{_escape_label(row[0])}",'
-            f'month="{_escape_label(row[1] or "")}"'
-        )
-        lines.append(f"aiis_llm_tenant_monthly_tokens{{{labels}}} {int(row[2] or 0)}")
+        labels = f'month="{_escape_label(row[0] or "")}"'
+        lines.append(f"aiis_llm_tenant_monthly_tokens{{{labels}}} {int(row[1] or 0)}")
     lines += [
-        "# HELP aiis_llm_tenant_monthly_cost_usd Persistent monthly LLM cost in USD by tenant and month",
+        "# HELP aiis_llm_tenant_monthly_cost_usd Persistent monthly LLM cost in USD by month (tenant-aggregated)",
         "# TYPE aiis_llm_tenant_monthly_cost_usd gauge",
     ]
     for row in tenant_rows or []:
-        labels = (
-            f'tenant_id="{_escape_label(row[0])}",'
-            f'month="{_escape_label(row[1] or "")}"'
-        )
+        labels = f'month="{_escape_label(row[0] or "")}"'
         lines.append(
-            f"aiis_llm_tenant_monthly_cost_usd{{{labels}}} {_format_number(row[3])}"
+            f"aiis_llm_tenant_monthly_cost_usd{{{labels}}} {_format_number(row[2])}"
         )
     return lines
 
@@ -488,13 +482,12 @@ def render_metrics(request: Any, db: Any) -> str:
                 queue_oldest_pending_age = max(0.0, time.time() - oldest_ts)
         tenant_llm_rows = (
             db.query(
-                UsageEvent.tenant_id,
                 UsageEvent.period_month,
                 func.coalesce(func.sum(UsageEvent.quantity), 0),
                 func.coalesce(func.sum(UsageEvent.cost_usd), 0.0),
             )
             .filter(UsageEvent.metric == "llm_tokens")
-            .group_by(UsageEvent.tenant_id, UsageEvent.period_month)
+            .group_by(UsageEvent.period_month)
             .all()
         )
     except Exception as exc:  # noqa: BLE001 - /metrics must stay available

@@ -14,6 +14,12 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-body-size: "16m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # /metrics is for in-cluster Prometheus scraping; block it on the public ingress.
+    nginx.ingress.kubernetes.io/server-snippet: |
+      location = /metrics {
+        deny all;
+        return 403;
+      }
     # cert-manager 自动签发证书；按集群实际 Issuer/ClusterIssuer 调整。
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
 spec:

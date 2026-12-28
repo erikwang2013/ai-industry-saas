@@ -45,6 +45,35 @@ BACKUP_SECTIONS = (
 SCAN_PAGE_SIZE = 500
 SCAN_MAX_RECORDS = 1_000_000
 RESTORE_TOKEN_DEFAULT_TTL = 1800
+_SUBJECT_IDENTITY_FIELDS = frozenset({
+    "subject_ref", "owner", "assignee", "applicant", "created_by", "uploaded_by",
+    "user_id", "customer_id", "employee_id", "contact_id", "email", "phone", "mobile",
+})
+_SUBJECT_IDENTITY_SUFFIXES = ("_id", "_no", "_ref", "_code", "_key", "_uuid")
+
+
+def _is_subject_identity_field(name: Any) -> bool:
+    key = str(name or "").strip().lower()
+    return key in _SUBJECT_IDENTITY_FIELDS or key.endswith(_SUBJECT_IDENTITY_SUFFIXES)
+
+
+def _row_matches_subject(fields: dict[str, Any], subject_ref: str,
+                         explicit_fields: set[str] | None = None) -> bool:
+    if not subject_ref:
+        return False
+    for key, value in (fields or {}).items():
+        if explicit_fields is not None:
+            if str(key) not in explicit_fields:
+                continue
+        elif not _is_subject_identity_field(key):
+            continue
+        candidates = value if isinstance(value, (list, tuple, set)) else [value]
+        for item in candidates:
+            if isinstance(item, dict):
+                item = item.get("id") or item.get("user_id") or item.get("value")
+            if item is not None and str(item) == subject_ref:
+                return True
+    return False
 
 logger = logging.getLogger("ai-industry-saas")
 
@@ -303,6 +332,16 @@ class DataRequestService:
             raise AppError(ErrorCode.VALIDATION_ERROR, "executor must differ from approver", 422)
         request_type = fields.get("request_type")
         subject_ref = str(fields.get("subject_ref") or "")
+        explicit_subject_fields = fields.get("subject_fields")
+        subject_fields: set[str] | None = None
+        if isinstance(explicit_subject_fields, str):
+            try:
+                parsed_fields = json.loads(explicit_subject_fields)
+            except ValueError:
+                parsed_fields = [explicit_subject_fields]
+            explicit_subject_fields = parsed_fields
+        if isinstance(explicit_subject_fields, (list, tuple, set)):
+            subject_fields = {str(item) for item in explicit_subject_fields if str(item).strip()}
         now_iso = utcnow().isoformat()
         steps = self._steps(fields.get("steps_json"))
         deletion_proof: str | None = None
@@ -367,7 +406,7 @@ class DataRequestService:
                 records = await _list_records(adapter, ctx, ref, issues=warnings)
                 deleted_here = 0
                 for row in records:
-                    if not any(str(v) == subject_ref for v in (row.fields or {}).values() if v is not None):
+                    if not _row_matches_subject(row.fields or {}, subject_ref, subject_fields):
                         continue
                     try:
                         await adapter.delete_record(ctx, ref, row.id)
@@ -700,6 +739,11 @@ class BackupService:
                 if isinstance(tables, dict):
                     for key, entry in tables.items():
                         if isinstance(entry, dict) and "error" in entry:
+                            issues.append({
+                                "code": "TABLE_EXPORT_FAILED",
+                                "message": f"table {key} export failed: {entry.get('error')}",
+                                "table": key,
+                            })
                             continue
                         records = entry.get("records") if isinstance(entry, dict) else entry
                         if not isinstance(records, list):
@@ -846,6 +890,13 @@ class BackupService:
         ctx = AdapterContext(tenant_id=tenant.id, platform=tenant.platform,
                              request_id=f"restore-dry-run:{snapshot_id}")
         for key, entry in sorted(tables.items()):
+            if isinstance(entry, dict) and "error" in entry:
+                differences.append({
+                    "code": "TABLE_EXPORT_FAILED",
+                    "message": f"snapshot table {key} export failed: {entry.get('error')}",
+                    "table": key,
+                })
+                continue
             records = entry.get("records") if isinstance(entry, dict) else None
             if not isinstance(records, list):
                 continue
@@ -933,12 +984,27 @@ class BackupService:
             raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID, "confirm_token expiry is malformed", 409)
         if as_utc(expires_at) <= utcnow():
             raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_EXPIRED, "confirm_token has expired", 409)
+        now = utcnow()
         payload["used"] = True
-        payload["used_at"] = utcnow().isoformat()
-        matched.payload_summary = payload
-        matched.status = "used"
-        matched.last_run_at = utcnow()
+        payload["used_at"] = now.isoformat()
+        claimed = (
+            self.db.query(JobRunState)
+            .filter(JobRunState.id == matched.id, JobRunState.status == "pending")
+            .update(
+                {
+                    JobRunState.payload_summary: payload,
+                    JobRunState.status: "used",
+                    JobRunState.last_run_at: now,
+                },
+                synchronize_session=False,
+            )
+        )
+        if claimed != 1:
+            self.db.rollback()
+            raise AppError(ErrorCode.PACK_CONFIRM_TOKEN_INVALID,
+                           "confirm_token is invalid or already used", 409)
         self.db.commit()
+        self.db.refresh(matched)
         return matched
 
     def _finish_restore_job(self, job: JobRunState | None, status: str, error: str | None) -> None:

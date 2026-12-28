@@ -326,6 +326,10 @@ class RuntimeAuditLog(Base):
     __table_args__ = (
         Index("idx_runtime_audit_obj", "object_type", "object_id"),
         Index("idx_runtime_audit_chain_seq", "chain_seq"),
+        Index(
+            "uq_runtime_audit_tenant_chain_seq",
+            text("coalesce(tenant_id, 0)"), "chain_seq", unique=True,
+        ),
     )
 
     id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
@@ -606,7 +610,15 @@ def _stamp_runtime_audit_chain(session, flush_context, instances) -> None:
         return
     state: dict[int | None, tuple[int, str]] = {}
     with session.no_autoflush:
-        for tenant_id in {row.tenant_id for row in rows}:
+        bind = session.get_bind()
+        dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+        tenant_ids = sorted({row.tenant_id for row in rows},
+                            key=lambda value: -1 if value is None else int(value))
+        if dialect_name == "postgresql":
+            for tenant_id in tenant_ids:
+                lock_key = 0x41495300 + (int(tenant_id) if tenant_id is not None else 0)
+                session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key})
+        for tenant_id in tenant_ids:
             query = session.query(RuntimeAuditLog).filter(RuntimeAuditLog.entry_hash.isnot(None))
             if tenant_id is None:
                 query = query.filter(RuntimeAuditLog.tenant_id.is_(None))

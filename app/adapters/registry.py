@@ -70,7 +70,22 @@ def get_adapter(platform: str) -> PlatformAdapter:
         target = platform if platform in _PLATFORM_CLASSES else mode
         cache_key = ("platform", target)
         if cache_key not in _instances:
-            _instances[cache_key] = _PLATFORM_CLASSES[target]()
+            settings = get_settings()
+            from app.secrets import resolve_secret_ref
+
+            if target == "dingtalk":
+                secret = resolve_secret_ref(getattr(settings, "dingtalk_callback_secret_ref", ""))
+                _instances[cache_key] = DingTalkAdapter(callback_secret=secret)
+            elif target == "feishu":
+                secret = resolve_secret_ref(getattr(settings, "feishu_callback_secret_ref", ""))
+                _instances[cache_key] = FeishuAdapter(callback_secret=secret)
+            else:
+                secret = resolve_secret_ref(getattr(settings, "wecom_callback_secret_ref", ""))
+                token = resolve_secret_ref(getattr(settings, "wecom_callback_token_ref", ""))
+                aes_key = resolve_secret_ref(getattr(settings, "wecom_encoding_aes_key_ref", ""))
+                _instances[cache_key] = WeComAdapter(
+                    callback_secret=secret, callback_token=token, encoding_aes_key=aes_key,
+                )
         return _instances[cache_key]
 
 

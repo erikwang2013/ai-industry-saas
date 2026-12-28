@@ -537,6 +537,7 @@ def test_session_cookie_tamper_logout_expiry_and_production_secure_flag(app, cli
         secret_key="prod-security-baseline-secret", bootstrap_admin_username="admin",
         bootstrap_admin_password="AdminPass123", app_env="production",
         snapshot_encryption_key="prod-snapshot-key",
+        allow_memory_adapter_in_production=True, db_auto_init=True,
     )
     reset_adapters()
     with TestClient(create_app(prod_settings)) as prod:

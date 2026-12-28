@@ -41,6 +41,7 @@ scrape_configs:
 | `aiis_llm_monthly_tokens{provider,model,month}` | Current-month LLM tokens (input + output) per UTC `YYYY-MM` |
 | `aiis_llm_monthly_cost_usd{provider,model,month}` | Current-month estimated LLM cost in USD per UTC `YYYY-MM` |
 | `aiis_llm_budget_tokens`, `aiis_llm_budget_cost_usd` | Configured monthly LLM budget (`0` = disabled) |
+| `aiis_llm_tenant_monthly_tokens{month}`, `aiis_llm_tenant_monthly_cost_usd{month}` | Persistent monthly LLM usage aggregated by month (no tenant labels; cardinality bounded) |
 | `aiis_platform_adapter_requests_total{platform,status}` | Outbound platform adapter calls by status (`ok` / `error` / `rate_limited` / `circuit_open`) |
 | `aiis_platform_adapter_request_duration_seconds_sum{platform,status}`, `aiis_platform_adapter_request_duration_seconds_count{platform,status}` | Platform adapter duration sum/count |
 | `aiis_platform_adapter_errors_total{platform}`, `aiis_platform_adapter_rate_limited_total{platform}` | Platform adapter errors and rate-limit responses |
@@ -119,3 +120,7 @@ keep dedupe counters current. Read-only API and `/metrics` scrapes never mutate 
   digest. Runbook index: `docs/runbooks/README.md`. Alerts carry `slo` / `platform`
   labels so responders can jump to `GET /admin/api/v1/ops/slo` and the diagnostics
   page (`/console/diagnostics`).
+
+## Security note (v2.11.0)
+
+`/metrics` is an internal scrape endpoint. The Helm/K8s ingress blocks `/metrics` from public traffic via nginx `server-snippet`; scrape it from the cluster (Service/Pod) or port-forward. LLM persistent monthly metrics are aggregated by month only and no longer carry `tenant_id` labels. Full Kubernetes NetworkPolicy/scrape guidance lives in `deploy/k8s/README.md` and `deploy/helm/ai-industry-saas/README.md`.

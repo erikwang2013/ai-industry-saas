@@ -113,7 +113,7 @@ def test_migration_0007_upgrade_and_downgrade(tmp_path):
     assert "uq_subscription_tenant" in sub_sql
     assert "uq_usage_event_idempotency" in event_sql
     assert {"idx_usage_event_tenant_month", "idx_usage_event_occurred"} <= indexes
-    assert version == ("0011",)
+    assert version == ("0012",)
 
     alembic("downgrade", "0006")
     con = sqlite3.connect(db_path)
@@ -134,7 +134,7 @@ def test_migration_0007_upgrade_and_downgrade(tmp_path):
     finally:
         con.close()
     assert {"erik_billing_plan", "erik_tenant_subscription", "erik_usage_event"} <= tables
-    assert version == ("0011",)
+    assert version == ("0012",)
 
 
 def test_default_plans_seeded_and_plan_catalog_management(tmp_path):

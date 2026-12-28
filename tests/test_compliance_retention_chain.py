@@ -186,7 +186,7 @@ def test_migration_upgrade_backfills_chain_and_downgrade(tmp_path, monkeypatch):
             tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         finally:
             con.close()
-        assert version == ("0011",)
+        assert version == ("0012",)
         assert {"prev_hash", "entry_hash", "chain_seq"} <= columns
         assert {"erik_tenant_retention_policy", "erik_retention_run", "erik_audit_archive"} <= tables
 

@@ -62,24 +62,27 @@ def _header(headers: dict[str, str], name: str) -> Optional[str]:
 def parse_callback_event(
     secret: Optional[str], headers: dict[str, str], body: bytes, ctx: Optional[AdapterContext] = None,
 ) -> CallbackEvent:
-    """Shared placeholder callback verification for memory/DingTalk adapters.
+    """Shared HMAC callback verification for memory/DingTalk adapters.
 
-    When ``secret`` is set, header ``x-signature`` (or ``sign``) must equal
-    ``sha256=<hex hmac-sha256(body, secret)>``. When timestamp/nonce headers
-    are present, they enforce freshness + single-use replay protection (SEC2).
-    Replace with platform-native timestamp+sign verification in the P0 sandbox
-    integration.
+    Requires ``x-signature`` (or ``sign``) to equal
+    ``sha256=<hex hmac-sha256(body, secret)>``; missing secret fails closed.
+    When timestamp/nonce headers are present, they enforce freshness and
+    single-use replay protection (SEC2).
     """
-    if secret:
-        signature = _header(headers, "x-signature") or _header(headers, "sign")
-        expected = hmac.new(secret.encode("utf-8"), body or b"", hashlib.sha256).hexdigest()
-        provided = (signature or "").removeprefix("sha256=")
-        if not signature or not hmac.compare_digest(provided, expected):
-            raise PlatformError(code="PLATFORM_AUTH_FAILED", message="invalid callback signature",
-                                retryable=False, raw_status=401)
-        # 兼容旧调用：仅当请求携带时间戳/随机数头时校验时间窗与一次性重放。
-        from app.v1.flow.callback_security import verify_replay_headers
-        verify_replay_headers(headers)
+    if not secret:
+        raise PlatformError(
+            code="PLATFORM_AUTH_FAILED", message="callback secret is not configured",
+            retryable=False, raw_status=401,
+        )
+    signature = _header(headers, "x-signature") or _header(headers, "sign")
+    expected = hmac.new(secret.encode("utf-8"), body or b"", hashlib.sha256).hexdigest()
+    provided = (signature or "").removeprefix("sha256=")
+    if not signature or not hmac.compare_digest(provided, expected):
+        raise PlatformError(code="PLATFORM_AUTH_FAILED", message="invalid callback signature",
+                            retryable=False, raw_status=401)
+    # 兼容旧调用：仅当请求携带时间戳/随机数头时校验时间窗与一次性重放。
+    from app.v1.flow.callback_security import verify_replay_headers
+    verify_replay_headers(headers)
     if body:
         try:
             payload = json.loads(body.decode("utf-8"))

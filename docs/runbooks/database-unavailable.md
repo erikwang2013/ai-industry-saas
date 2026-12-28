@@ -49,3 +49,9 @@ PY
 
 - 记录不可用起止时间、失败查询类型、是否触发备份/恢复、SLO 影响（`python -m app.cli slo report`）。
 - 行动项示例：连接池参数、磁盘/备份告警阈值、只读降级演练（补齐 `python -m app.cli drill fault --scenario db_unavailable` 回归）。
+
+## v2.11.0 补充检查
+
+- 存活与启动探针改为 `/livez`（不访问数据库），就绪探针 `/healthz` 才检查数据库；数据库短暂不可用时 Pod 会被摘除就绪流量但不会被误重启。
+- 若控制台/API 报缺少表或列，检查是否跳过迁移：执行 `python scripts/migration_guard.py check` 与 `alembic upgrade head`，或查看迁移 Job 日志。
+- 事件循环中的同步备份/保留期清理已改为线程执行，限流 Redis 调用也移出事件循环；如仍出现全站卡顿，检查自建 adapter/平台网关的同步 I/O。

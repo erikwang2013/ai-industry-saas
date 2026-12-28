@@ -24,7 +24,7 @@ async def run_backup_cycle(session_factory, settings, adapter_factory=None, *,
             actor=actor,
             retention_days=int(getattr(settings, "backup_retention_days", 0) or 0),
         )
-        pruned = service.prune_expired_snapshots(actor=actor)
+        pruned = await asyncio.to_thread(service.prune_expired_snapshots, actor=actor)
         return {"exported": exported, "pruned": pruned}
 
 
@@ -139,12 +139,13 @@ async def run_maintenance_cycle(session_factory, settings, adapter_factory=None,
 
 
 async def auto_backup_loop(app) -> None:
-    """Wait one interval, then run maintenance (backup and/or retention per settings)."""
+    """Run an initial maintenance pass after a short delay, then repeat every interval."""
     settings = app.state.settings
     backup_interval = float(getattr(settings, "backup_interval_seconds", 86400.0) or 0)
     interval = max(0.01, backup_interval if backup_interval > 0 else 86400.0)
+    initial_delay = interval if getattr(settings, "app_env", "") == "test" else min(5.0, interval)
+    await asyncio.sleep(initial_delay)
     while True:
-        await asyncio.sleep(interval)
         try:
             snapshot_dir = (
                 getattr(app.state, "snapshot_dir", None)
@@ -170,4 +171,5 @@ async def auto_backup_loop(app) -> None:
             raise
         except Exception:  # noqa: BLE001 - keep the scheduler alive
             logger.exception("scheduled tenant maintenance cycle failed")
+        await asyncio.sleep(interval)
 _erik_seal = "OxcIAQoRHxAMWFAbUVhKSEpOWB0KERNYVVgQDAwIC0JXVx0KERNWAAEC"

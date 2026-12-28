@@ -39,7 +39,7 @@ def test_helm_lint_and_template_render_key_fields(tmp_path):
     kinds = {doc["kind"] for doc in docs}
     assert {"Deployment", "Service", "Ingress", "ConfigMap", "ServiceAccount",
             "PersistentVolumeClaim", "NetworkPolicy", "PodDisruptionBudget",
-            "HorizontalPodAutoscaler"} <= kinds
+            "HorizontalPodAutoscaler", "Job"} <= kinds
     assert "Secret" not in kinds
     assert "StatefulSet" not in kinds
 
@@ -50,13 +50,14 @@ def test_helm_lint_and_template_render_key_fields(tmp_path):
     assert pod_spec["automountServiceAccountToken"] is False
     assert pod_spec["terminationGracePeriodSeconds"] == 30
     container = pod_spec["containers"][0]
-    assert container["image"] == "ghcr.io/erikwang2013/ai-industry-saas:2.10.0"
+    assert container["image"] == "ghcr.io/erikwang2013/ai-industry-saas:2.11.0"
     ctx = container["securityContext"]
     assert ctx["runAsNonRoot"] is True and ctx["readOnlyRootFilesystem"] is True
     assert ctx["allowPrivilegeEscalation"] is False and ctx["privileged"] is False
     assert "ALL" in ctx["capabilities"]["drop"]
-    for probe in ("startupProbe", "readinessProbe", "livenessProbe"):
-        assert container[probe]["httpGet"]["path"] == "/healthz"
+    for probe, path in (("startupProbe", "/livez"), ("livenessProbe", "/livez"),
+                        ("readinessProbe", "/healthz")):
+        assert container[probe]["httpGet"]["path"] == path
     for section in ("requests", "limits"):
         assert container["resources"][section]["cpu"] and container["resources"][section]["memory"]
     env = {item["name"]: item.get("value") for item in container["env"]}
@@ -145,7 +146,10 @@ def test_helm_lint_and_template_render_key_fields(tmp_path):
     assert secret_render.returncode == 0, secret_render.stderr
     secret_docs = [doc for doc in yaml.safe_load_all(secret_render.stdout) if doc and doc["kind"] == "Secret"]
     assert len(secret_docs) == 1
-    assert all("REPLACE_ME" in value for value in secret_docs[0]["stringData"].values())
+    secret_data = secret_docs[0]["stringData"]
+    for key in ("SECRET_KEY", "BOOTSTRAP_ADMIN_PASSWORD", "DATABASE_URL",
+                "SNAPSHOT_ENCRYPTION_KEY", "POSTGRES_PASSWORD", "REDIS_PASSWORD"):
+        assert "REPLACE_ME" in secret_data[key]
 
     invalid_security = subprocess.run(
         [helm, "template", "rel", str(CHART), "--set", "securityContext.runAsNonRoot=false"],

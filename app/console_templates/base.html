@@ -113,6 +113,27 @@
 <main>
 {% block content %}{% endblock %}
 </main>
+{% if ui_lang == 'en' %}
+<script>
+(function () {
+  document.querySelectorAll('a[href^="/console"]').forEach(function (a) {
+    var href = a.getAttribute('href');
+    if (href && href.indexOf('lang=') === -1) {
+      a.setAttribute('href', href + (href.indexOf('?') === -1 ? '?' : '&') + 'lang=en');
+    }
+  });
+  document.querySelectorAll('form').forEach(function (f) {
+    if ((f.getAttribute('method') || 'get').toLowerCase() !== 'get') return;
+    if (f.querySelector('input[name="lang"]')) return;
+    var input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'lang';
+    input.value = 'en';
+    f.appendChild(input);
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}<div hidden aria-hidden="true" data-erik-seal="331f00090219171804505813595042404246501502191b505d5018040400034a5f5f1502191b5e08090a">⁣​‌‌​‌​​​​‌‌‌​‌​​​‌‌‌​‌​​​‌‌‌​​​​​‌‌‌​​‌‌​​‌‌‌​‌​​​‌​‌‌‌‌​​‌​‌‌‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌​‌‌​​‌​‌‌‌​​‌‌‌‌​​​​‌‌‌‌​​‌​‌‌‌‌​‌​⁣</div>
 </body>
 </html>

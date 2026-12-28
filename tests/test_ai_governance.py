@@ -91,7 +91,7 @@ def test_migration_0011_upgrade_and_downgrade(tmp_path):
             "created_by", "published_by", "published_at"} <= prompt_cols
     assert {"agent_code", "prompt_version_id", "prompt_version", "total",
             "passed", "failed", "case_results"} <= eval_cols
-    assert version == ("0011",)
+    assert version == ("0012",)
 
     alembic("downgrade", "0008")
     con = sqlite3.connect(db_path)
@@ -107,7 +107,7 @@ def test_migration_0011_upgrade_and_downgrade(tmp_path):
     alembic("upgrade", "head")
     con = sqlite3.connect(db_path)
     try:
-        assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0011",)
+        assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0012",)
     finally:
         con.close()
 
@@ -596,8 +596,8 @@ def test_governance_api_prompts_eval_feedback_usage_console_and_metrics(tmp_path
         assert "30 tokens" in page.text and "来源：global" in page.text
         metrics = admin.get("/metrics")
         assert metrics.status_code == 200
-        assert f'aiis_llm_tenant_monthly_tokens{{tenant_id="{a["id"]}",month="2026-03"}} 30' in metrics.text
-        assert f'aiis_llm_tenant_monthly_cost_usd{{tenant_id="{a["id"]}",month="2026-03"}} 0.5' in metrics.text
+        assert 'aiis_llm_tenant_monthly_tokens{month="2026-03"} 35' in metrics.text
+        assert 'aiis_llm_tenant_monthly_cost_usd{month="2026-03"} 0.6' in metrics.text
 
     with TestClient(app) as owner_a:
         _login(owner_a, "owner-gova", "OwnerPass123")

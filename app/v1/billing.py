@@ -28,18 +28,21 @@ from app.v1.tenants import get_tenant
 
 __all__ = [
     "BillingService", "ensure_tenant_quota", "month_key", "parse_month", "record_usage_event",
-    "seed_default_plans",
+    "reserve_usage_quota", "seed_default_plans",
 ]
 
 
-def ensure_tenant_quota(
-    db: Session, tenant_id: int, metric: str, quantity: int = 1, *, now: datetime | None = None,
+def _check_tenant_quota(
+    db: Session, tenant_id: int, metric: str, quantity: int = 1, *,
+    now: datetime | None = None, lock_row: bool = False,
 ) -> dict:
-    """Raise QUOTA_EXCEEDED (429) when the tenant cannot consume ``quantity`` of ``metric``."""
     metric_val = clean_metric(metric)
     if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 0:
         raise AppError(ErrorCode.VALIDATION_ERROR, "quantity 必须为非负整数", 422)
-    if db.get(Tenant, tenant_id) is None:
+    tenant_query = db.query(Tenant).filter(Tenant.id == tenant_id)
+    if lock_row:
+        tenant_query = tenant_query.with_for_update()
+    if tenant_query.first() is None:
         raise AppError(ErrorCode.NOT_FOUND, "租户不存在", 404)
     month = month_key(now or utcnow())
     used = used_quantity(db, tenant_id, month, metric_val)
@@ -69,6 +72,60 @@ def ensure_tenant_quota(
             "used": used, "requested": quantity, "quota": quota,
             "remaining": None if quota is None else max(0, quota - projected),
             "overage": max(0, projected - quota) if quota is not None else 0}
+
+
+def ensure_tenant_quota(
+    db: Session, tenant_id: int, metric: str, quantity: int = 1, *, now: datetime | None = None,
+) -> dict:
+    """Raise QUOTA_EXCEEDED (429) when the tenant cannot consume ``quantity`` of ``metric``."""
+    return _check_tenant_quota(db, tenant_id, metric, quantity, now=now)
+
+
+def reserve_usage_quota(
+    db: Session, *, tenant_id: int, metric: str, quantity: int, idempotency_key: str,
+    cost_usd: float = 0.0, metadata: dict | None = None, now: datetime | None = None,
+) -> tuple[UsageEvent | None, bool]:
+    """Atomically check quota and insert a usage event under a per-tenant row lock."""
+    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 0:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "quantity 必须为非负整数", 422)
+    key = clean_text(idempotency_key, field="idempotency_key", max_len=160, required=True)
+    metric_val = clean_metric(metric)
+    cost_val = validate_cost(cost_usd)
+    try:
+        lock_query = db.query(Tenant).filter(Tenant.id == tenant_id).with_for_update()
+        if lock_query.first() is None:
+            raise AppError(ErrorCode.NOT_FOUND, "租户不存在", 404)
+        existing = (
+            db.query(UsageEvent)
+            .filter(UsageEvent.tenant_id == tenant_id, UsageEvent.idempotency_key == key)
+            .first()
+        )
+        if existing is not None:
+            return existing, False
+        quota = _check_tenant_quota(db, tenant_id, metric_val, quantity, now=now)
+        occurred = now or utcnow()
+        row = UsageEvent(
+            tenant_id=tenant_id, metric=metric_val, quantity=quantity, cost_usd=cost_val,
+            idempotency_key=key, occurred_at=occurred, period_month=quota["month"],
+            event_metadata=dict(metadata) if metadata else None,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return row, True
+    except AppError:
+        db.rollback()
+        raise
+    except IntegrityError:
+        db.rollback()
+        existing = (
+            db.query(UsageEvent)
+            .filter(UsageEvent.tenant_id == tenant_id, UsageEvent.idempotency_key == key)
+            .first()
+        )
+        if existing is not None:
+            return existing, False
+        raise
 
 
 def record_usage_event(

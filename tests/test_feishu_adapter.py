@@ -190,12 +190,8 @@ async def test_messages_and_callbacks(adapter, gateway, ctx):
 
     body = json.dumps({"event_id": "evt-1", "event_type": "form.submit",
                        "tenant_id": TENANT, "data": {"record_id": "rec_1"}}).encode("utf-8")
-    event = await adapter.verify_callback(None, {"Content-Type": "application/json"}, body)
-    assert event.event_id == "evt-1" and event.event_type == "form.submit"
-    assert event.tenant_id == TENANT and event.payload["data"] == {"record_id": "rec_1"}
-
-    await _expect_error(adapter.verify_callback(ctx, {}, b"{not-json"),
-                        code="VALIDATION_ERROR", raw_status=400)
+    await _expect_error(adapter.verify_callback(None, {"Content-Type": "application/json"}, body),
+                        code="PLATFORM_AUTH_FAILED", raw_status=401)
 
 
 async def test_callback_signature_verification(ctx):
@@ -207,8 +203,9 @@ async def test_callback_signature_verification(ctx):
                         code="PLATFORM_AUTH_FAILED", raw_status=401)
     await _expect_error(adapter.verify_callback(ctx, {"x-signature": "sha256=deadbeef"}, body),
                         code="PLATFORM_AUTH_FAILED", raw_status=401)
-    event = await adapter.verify_callback(ctx, {"X-Signature": good_sig}, body)
-    assert event.event_id == "evt-2" and event.event_type == "card.action"
+    # Native Feishu callbacks require X-Lark-* headers; the generic HMAC header is rejected.
+    await _expect_error(adapter.verify_callback(ctx, {"X-Signature": good_sig}, body),
+                        code="PLATFORM_AUTH_FAILED", raw_status=401)
 
 
 # --- approvals --------------------------------------------------------------

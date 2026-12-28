@@ -212,36 +212,30 @@ async def test_messages_and_callbacks(adapter, ctx):
         "event_id": "evt-1", "event_type": "form.submit",
         "tenant_id": TENANT, "data": {"record_id": "rec_1"},
     }).encode("utf-8")
-    event = await adapter.verify_callback(None, {"Content-Type": "application/json"}, body)
-    assert event.event_id == "evt-1"
-    assert event.event_type == "form.submit"
-    assert event.tenant_id == TENANT
-    assert event.payload["data"] == {"record_id": "rec_1"}
-
     with pytest.raises(PlatformError) as exc:
-        await adapter.verify_callback(ctx, {}, b"{not-json")
-    assert exc.value.code == "VALIDATION_ERROR"
-    assert exc.value.raw_status == 400
+        await adapter.verify_callback(None, {"Content-Type": "application/json"}, body)
+    assert exc.value.code == "PLATFORM_AUTH_FAILED"
+    assert exc.value.raw_status == 401
 
 
 async def test_callback_signature_verification(ctx):
     body = json.dumps({"event_id": "evt-2", "event_type": "card.action", "tenant_id": TENANT}).encode()
     good_sig = "sha256=" + hmac.new(b"s3cret", body, hashlib.sha256).hexdigest()
 
-    for adapter in (
-        MemoryAdapter(platform="wecom", callback_secret="s3cret"),
-        WeComAdapter(gateway=InMemoryWeComGateway(), callback_secret="s3cret"),
-    ):
-        with pytest.raises(PlatformError) as exc:
-            await adapter.verify_callback(ctx, {}, body)
-        assert exc.value.code == "PLATFORM_AUTH_FAILED"
-        assert exc.value.raw_status == 401
-        with pytest.raises(PlatformError):
-            await adapter.verify_callback(ctx, {"x-signature": "sha256=deadbeef"}, body)
-
-        event = await adapter.verify_callback(ctx, {"X-Signature": good_sig}, body)
-        assert event.event_id == "evt-2"
-        assert event.event_type == "card.action"
+    adapter = MemoryAdapter(platform="wecom", callback_secret="s3cret")
+    with pytest.raises(PlatformError) as exc:
+        await adapter.verify_callback(ctx, {}, body)
+    assert exc.value.code == "PLATFORM_AUTH_FAILED"
+    assert exc.value.raw_status == 401
+    with pytest.raises(PlatformError):
+        await adapter.verify_callback(ctx, {"x-signature": "sha256=deadbeef"}, body)
+    event = await adapter.verify_callback(ctx, {"X-Signature": good_sig}, body)
+    assert event.event_id == "evt-2"
+    assert event.event_type == "card.action"
+    native = WeComAdapter(gateway=InMemoryWeComGateway(), callback_secret="s3cret")
+    with pytest.raises(PlatformError) as native_exc:
+        await native.verify_callback(ctx, {"X-Signature": good_sig}, body)
+    assert native_exc.value.code == "PLATFORM_AUTH_FAILED"
 
 
 # --- approvals --------------------------------------------------------------

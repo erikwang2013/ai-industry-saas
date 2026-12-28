@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v2.10.0); must match pyproject version with a v prefix"
+        description: "Release tag (e.g. v2.11.0); must match pyproject version with a v prefix"
         required: true
         type: string
 
@@ -47,6 +47,32 @@ jobs:
     name: Verify, test and SBOM
     needs: prepare
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: aiis_test
+          POSTGRES_USER: aiis
+          POSTGRES_PASSWORD: aiis_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aiis -d aiis_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      AIIS_TEST_DATABASE_URL: postgresql+psycopg://aiis:aiis_ci_password@localhost:5432/aiis_test
+      AIIS_TEST_REDIS_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,6 +81,10 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements-dev.txt ruff cyclonedx-bom
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
       - name: Compile check
         run: python -m compileall -q app tests scripts alembic
       - name: Lint (syntax and undefined names)
@@ -62,7 +92,7 @@ jobs:
       - name: Migration chain guard
         run: python scripts/migration_guard.py check
       - name: Run test suite
-        run: pytest -q
+        run: pytest -q -rs
       - name: Generate CycloneDX SBOM
         run: |
           mkdir -p sbom

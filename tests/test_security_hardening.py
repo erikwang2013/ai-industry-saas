@@ -289,10 +289,11 @@ def test_api_payload_encryption_roundtrip_require_and_callback_exempt(tmp_path):
                           json={"data": "not-valid-ciphertext"}, headers=headers)
         assert bad.status_code == 400 and bad.json()["code"] == "VALIDATION_ERROR"
 
-        # platform callbacks are exempt from the require flag
+        # platform callbacks are exempt from the require flag (fail closed at signature check)
         cb = client.post("/api/v1/platform/dingtalk/callback",
                          json={"event_id": "evt-plain", "event_type": "form.submit"})
-        assert cb.status_code == 200, cb.text
+        assert cb.status_code == 401, cb.text
+        assert cb.json()["code"] == "PLATFORM_AUTH_FAILED"
 
 
 # ---------------------------------------------------------------------------

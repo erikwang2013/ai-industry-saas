@@ -61,10 +61,35 @@ class NonceReplayGuard:
         self._seen: dict[str, float] = {}
         self._lock = threading.Lock()
         self._max_entries = max_entries
+        self._redis = None
+        self._redis_url = ""
+
+    def configure(self, redis_url: str = "") -> None:
+        self._redis_url = str(redis_url or "")
+        self._redis = None
+        if not self._redis_url:
+            return
+        try:
+            import redis  # type: ignore[import-not-found]
+            self._redis = redis.Redis.from_url(
+                self._redis_url, socket_timeout=0.5, socket_connect_timeout=0.5,
+            )
+        except Exception:  # noqa: BLE001 - optional dependency / bad URL
+            self._redis = None
 
     def check(self, nonce: str, ttl_seconds: float, now: Optional[float] = None) -> None:
         now = time.time() if now is None else now
         key = str(nonce)
+        ttl = max(1, int(ttl_seconds))
+        if self._redis is not None:
+            try:
+                added = self._redis.set(f"aiis:callback:nonce:{key}", "1", nx=True, ex=ttl)
+            except Exception:  # noqa: BLE001 - fallback to memory on outage
+                self._redis = None
+            else:
+                if not added:
+                    raise _auth_failed("callback replay detected")
+                return
         with self._lock:
             if len(self._seen) > self._max_entries:
                 self._seen = {k: v for k, v in self._seen.items() if v > now}
@@ -83,6 +108,10 @@ _replay_guard = NonceReplayGuard()
 
 def replay_guard() -> NonceReplayGuard:
     return _replay_guard
+
+
+def configure_replay_guard(redis_url: str = "") -> None:
+    _replay_guard.configure(redis_url)
 
 
 def reset_replay_guard() -> None:

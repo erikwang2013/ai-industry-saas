@@ -380,11 +380,12 @@ code, pre, kbd { font-family: var(--mono); }
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   opacity: 0;
+  visibility: hidden;
   transform: translateY(18px) scale(0.9);
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease, visibility 0.2s;
 }
-.to-top.is-visible { opacity: 1; transform: none; pointer-events: auto; }
+.to-top.is-visible { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
 .to-top:hover { background: var(--honey-deep); animation: pet-bob 1.2s ease-in-out infinite; }
 .to-top img { width: 100%; height: 100%; object-fit: contain; padding: 3px; }
 

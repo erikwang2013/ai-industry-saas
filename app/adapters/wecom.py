@@ -265,24 +265,13 @@ class WeComAdapter(PlatformAdapter):
 
     async def verify_callback(self, ctx: AdapterContext | None, headers: dict[str, str],
                               body: bytes) -> CallbackEvent:
-        """Verify WeCom callbacks.
-
-        Native path (``msg_signature`` present): sha1 signature over sorted
-        token/timestamp/nonce/encrypt + AES-256-CBC XML/JSON body decryption.
-        ``callback_token`` / ``encoding_aes_key`` configure the pair; when only
-        ``callback_secret`` is set, a 43-char secret is also used as the AES
-        key and the secret doubles as the token for sandbox use. Otherwise
-        falls back to the shared placeholder HMAC parser.
-        """
-        lookup = {str(k).lower() for k in (headers or {})}
-        if "msg_signature" in lookup:
-            from app.v1.flow.callback_security import verify_wecom_callback
-            token = self.callback_token or self.callback_secret or ""
-            aes_key = self.encoding_aes_key or ""
-            if not aes_key and self.callback_secret and len(self.callback_secret) == 43:
-                aes_key = self.callback_secret
-            return verify_wecom_callback(token, aes_key, headers, body, ctx)
-        return parse_callback_event(self.callback_secret, headers, body, ctx)
+        """Verify WeCom callbacks using native msg_signature + AES-CBC decryption."""
+        from app.v1.flow.callback_security import verify_wecom_callback
+        token = self.callback_token or self.callback_secret or ""
+        aes_key = self.encoding_aes_key or ""
+        if not aes_key and self.callback_secret and len(self.callback_secret) == 43:
+            aes_key = self.callback_secret
+        return verify_wecom_callback(token, aes_key, headers, body, ctx)
 
     # --- ApprovalAdapter ------------------------------------------------
     async def create_approval(self, ctx: AdapterContext, spec: ApprovalSpec) -> ApprovalRef:

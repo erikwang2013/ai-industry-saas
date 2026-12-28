@@ -55,16 +55,17 @@ class JsonFormatter(logging.Formatter):
 
 def configure_logging(level: str = "INFO", json_logs: bool = False,
                       logger_name: str = "ai-industry-saas") -> logging.Logger:
-    """Set application logger level and attach one idempotent JSON handler."""
+    """Set application logger level and attach one idempotent stdout handler."""
     logger = logging.getLogger(logger_name)
     logger.setLevel(getattr(logging, str(level or "INFO").upper(), logging.INFO))
-    if not json_logs:
-        return logger
-    marker = "_aiis_json_handler"
+    marker = "_aiis_json_handler" if json_logs else "_aiis_text_handler"
     if any(getattr(handler, marker, False) for handler in logger.handlers):
         return logger
     handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(JsonFormatter())
+    if json_logs:
+        handler.setFormatter(JsonFormatter())
+    else:
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
     setattr(handler, marker, True)
     logger.addHandler(handler)
     logger.propagate = False

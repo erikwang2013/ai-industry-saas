@@ -1,6 +1,6 @@
 # /app/data 持久卷示例（快照、控制面备份、SQLite 场景）。
 # 多副本共享需 ReadWriteMany 的 StorageClass（如 NFS/CephFS/EFS）；
-# 单副本部署可改为 ReadWriteOnce。请把 storageClassName 替换为集群实际值。
+# 单副本部署可改为 ReadWriteOnce。默认使用集群默认 StorageClass，按需补充 storageClassName。
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -13,7 +13,6 @@ metadata:
 spec:
   accessModes:
     - ReadWriteMany
-  storageClassName: replace-me-rwx-storageclass
   resources:
     requests:
       storage: 10Gi

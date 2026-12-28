@@ -31,9 +31,10 @@
     <p class="muted">{{ message or '输入问题，由管理层 Agent 基于当前行业包数据回答；回答附主对象与记录依据。' }}</p>
     {% if access %}
     <p class="muted">当前用户：{{ access.user.user_id }} · 角色：{{ access.user.roles|join('、') }}</p>
+    <label for="question" class="muted">问题</label>
     <textarea id="question" placeholder="例如：当前有哪些延期风险？"></textarea>
     <button id="ask" type="button">提问</button>
-    <div id="result"></div>
+    <div id="result" role="status" aria-live="polite"></div>
     {% endif %}
   </div>
 </main>
@@ -71,7 +72,7 @@ var API_BASE = {{ (api_base_url or '')|tojson }};
   }
   btn.addEventListener('click', function () {
     var q = input.value.trim();
-    if (!q) return;
+    if (!q) { out.textContent = '请输入问题'; input.focus(); return; }
     btn.disabled = true; out.textContent = '思考中…';
     fetch(API_BASE + '/api/v1/qa/ask', {
       method: 'POST',

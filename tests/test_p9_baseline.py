@@ -59,8 +59,9 @@ def test_package_version_matches_pyproject():
 def test_production_settings_validation_fails_closed(tmp_path):
     base = {
         "database_url": f"sqlite:///{tmp_path / 'prod.db'}",
-        "adapter_mode": "memory",
+        "adapter_mode": "dingtalk",
         "app_env": "production",
+        "db_auto_init": True,
         "secret_key": "prod-secret-key-0123456789",
         "bootstrap_admin_password": "AdminPass123",
         "snapshot_encryption_key": "prod-snapshot-key",

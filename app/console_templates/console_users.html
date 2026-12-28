@@ -87,15 +87,15 @@
           </form>
         </td>
         <td>
-          <form class="inline" method="post" action="/console/users/{{ u.id }}/reset-password">
+          <form class="inline" method="post" action="/console/users/{{ u.id }}/reset-password" onsubmit="return confirm('确认重置该用户密码？')">
             <label class="field">重置密码<input name="password" type="password" required placeholder="至少 8 位" autocomplete="new-password"></label>
             <button type="submit">重置密码</button>
           </form>
-          <form method="post" action="/console/users/{{ u.id }}/reset-mfa" style="margin-top:8px;">
+          <form method="post" action="/console/users/{{ u.id }}/reset-mfa" style="margin-top:8px;" onsubmit="return confirm('确认重置该用户 MFA？')">
             <button type="submit">重置 MFA</button>
           </form>
           {% if u.status == 'active' %}
-          <form method="post" action="/console/users/{{ u.id }}/disable" style="margin-top:8px;">
+          <form method="post" action="/console/users/{{ u.id }}/disable" style="margin-top:8px;" onsubmit="return confirm('确认停用该用户？')">
             <button type="submit">停用</button>
           </form>
           {% else %}

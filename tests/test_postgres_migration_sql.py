@@ -31,11 +31,11 @@ def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[s
     )
 
 
-def test_alembic_single_head_is_0011():
+def test_alembic_single_head_is_0012():
     proc = _run_alembic("heads", database_url="sqlite:///:memory:")
     assert proc.returncode == 0, proc.stderr
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    assert lines == ["0011 (head)"], proc.stdout
+    assert lines == ["0012 (head)"], proc.stdout
 
 
 def test_sqlite_upgrade_head_creates_schema(tmp_path):
@@ -69,11 +69,12 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         "idx_hosted_form_nonce_expires",
         "idx_retention_run_created", "idx_audit_archive_tenant",
         "idx_audit_archive_created", "idx_runtime_audit_chain_seq",
+        "uq_runtime_audit_tenant_chain_seq",
         "idx_prompt_template_agent_status", "idx_ai_eval_case_agent",
         "idx_ai_eval_run_agent_created", "idx_ai_feedback_agent_type",
         "idx_mfa_recovery_user", "idx_mfa_challenge_user", "idx_mfa_challenge_expires",
     } <= indexes
-    assert version == ("0011",)
+    assert version == ("0012",)
 
 
 def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
@@ -139,6 +140,8 @@ def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
     assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN entry_hash" in sql
     assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN chain_seq" in sql
     assert "UPDATE alembic_version SET version_num='0011'" in sql
+    assert "UPDATE alembic_version SET version_num='0012'" in sql
+    assert "uq_runtime_audit_tenant_chain_seq" in sql
     assert "CREATE TABLE erik_impersonation_grant" in sql
     assert "CREATE TABLE erik_hosted_token_revocation" in sql
     assert "CREATE TABLE erik_hosted_form_nonce" in sql

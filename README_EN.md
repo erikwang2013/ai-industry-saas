@@ -8,7 +8,7 @@
 
 ## Introduction
 
-This project is a **collaborative management solution with a runnable service implementation (v2.10.0)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
+This project is a **collaborative management solution with a runnable service implementation (v2.11.0)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
 
 - **Universal Base**: tenants and organizations, roles and permissions, audit, notifications, approvals, Agent tool gateway and runtime, pack engine, universal tables B1-B20, admin Console, plus **admin industry onboarding** and **controlled industry switch/upgrade**.
 - **Industry Packs**: declaratively define the industry's main object, tables, state machine flows, roles, forms, automations, Agents, dashboards, dictionaries/coding and poka-yoke rules. A tenant chooses an industry once during onboarding; the system previews, validates and applies it automatically. Later industry switches or pack upgrades follow controlled flows (freeze → snapshot/archive → install → verify → activate → audit).
@@ -104,6 +104,7 @@ All 7 pack definitions have landed under `packs/{text,cons,chgr,light,furn,dsgn,
 | SLO, drills & incident runbooks | `app/slo.py` provides HTTP/scheduler/notification/backup SLIs, error budgets and burn-rate, env config and missing-data degradation; `/metrics aiis_slo_*`, `GET /admin/api/v1/ops/slo`, CLI `slo report` and alert dedupe; `db drill` runs backup→verify→restore→integrity check in an isolated temp SQLite DB with RPO/RTO JSON, `drill fault` covers DB unavailable/scheduler error/notification failure; monitoring adds 10 alert rules and panels 26–29 plus 7 `docs/runbooks/` incident guides |
 | Helm & blue-green release | `deploy/helm/ai-industry-saas/` production chart (non-root/read-only rootfs/seccomp/probes/resources/NetworkPolicy/PDB/HPA/TLS Ingress/built-in or external PostgreSQL·Redis/Secret refs/`values.schema.json`); `scripts/deploy_blue_green.py` supports dry-run, target slot clone/update, health/metrics/smoke gates, traffic switch, observation and automatic rollback with JSON audit report; `scripts/rotate_secrets.py` read-only validate/plan rotation tool |
 | Service-hosted fallback | Capabilities missing or restricted on a platform fall back to hosted H5/Web forms, read-only dashboards, Q&A pages, message center, approval actions and scheduled scans without changing pack trigger semantics or acceptance criteria; WeCom smart-sheet creation restrictions are covered by template generation / import validation / takeover wizard |
+| Security & reliability audit hardening (v2.11.0) | Fail-closed platform callback verification (unsigned fallbacks removed); production rejects `REPLACE_ME` placeholders and memory adapter mode; hosted form data scope/frozen-tenant read denial; compliance deletion matches identity/business-key fields only; backup export errors block verification/restore; Alembic 0012 unique audit-chain sequence + PostgreSQL lock; scheduled automations use WriteGate; tenant-scoped automation dedupe; dual-factor MFA and atomic challenges; atomic quota/restore tokens; outbox version claims; tenant-free `/metrics` blocked at ingress; PostgreSQL client + PGPASSWORD; Compose/Helm/K8s migration Jobs and `/livez` probes; real-service CI/Release tests |
 
 ### LLM Providers & Console Configuration (International + Chinese)
 
@@ -302,7 +303,7 @@ Stop local background service: `kill $(cat data/server.pid)`; logs: `data/server
 - Python 3.12+ (`uv` recommended for virtualenv management)
 - SQLite (default, zero-config) or PostgreSQL 16 (recommended for production / Docker)
 - Optional: Docker + Docker Compose
-- Default `ADAPTER_MODE=memory`: no DingTalk / WeCom / Feishu account is needed to exercise pack install, activation and business flows
+- Local dev/test defaults to `ADAPTER_MODE=memory` (production rejects memory): no DingTalk / WeCom / Feishu account is needed to exercise pack install, activation and business flows
 
 ### 2. Local Installation
 
@@ -333,7 +334,7 @@ Key settings:
 | `DATABASE_URL` | `sqlite:///./data/runtime.db` | Runtime control-plane DB; production example `postgresql+psycopg://aiis:aiis@localhost:5432/aiis` |
 | `SECRET_KEY` | `change-me-in-production` | Session/signature secret; must be changed in production |
 | `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` | `admin` / `admin123456` | Platform admin created on first startup; change immediately |
-| `ADAPTER_MODE` | `memory` | `memory` in-memory adapter / `dingtalk` DingTalk / `feishu` Feishu / `wecom` WeCom adapter |
+| `ADAPTER_MODE` | `memory` (dev/test; rejected in production) | `memory` in-memory adapter / `dingtalk` DingTalk / `feishu` Feishu / `wecom` WeCom adapter |
 | `LLM_PROVIDER` | `anthropic` | LLM provider preset (`openai`/`anthropic`/`gemini`/`deepseek`/`qwen`/`zhipu`/`moonshot`/`doubao`/`hunyuan`/`ernie`/`ollama` etc.; see Console `/console/llm`; console config wins when enabled) |
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | empty | LLM endpoint base URL, model and API key (`env:NAME` supported; provider-specific env vars such as `DEEPSEEK_API_KEY` / `DASHSCOPE_API_KEY` also work) |
 | `FEATURE_*_ENABLED` / `RETENTION_ENABLED` | `true` | Nine business kill switches and retention cleanup settings (see configuration notes below) |
@@ -341,10 +342,10 @@ Key settings:
 ### 3. Start and Verify
 
 ```bash
-# Run the full test suite (968 tests: 960 passed + 8 skipped locally without AIIS_TEST_*; set AIIS_TEST_DATABASE_URL to enable PostgreSQL 16 integration cases; GitHub Actions triggered manually)
-.venv/bin/pytest -q
+# Run the full test suite (pytest -q -rs; CI runs on push/PR with Helm and PostgreSQL/Redis service containers; Release verify uses the same real services)
+.venv/bin/pytest -q -rs
 
-# Control-plane database migrations (Alembic 0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix + 0005 scheduler_task_queue + 0006 runtime_feature_switches + 0007 billing + 0008 security + 0009 mfa + 0010 compliance + 0011 ai_governance; SQLite by default)
+# Control-plane database migrations (Alembic 0001..0011 + 0012 audit_chain_unique; SQLite by default)
 .venv/bin/alembic upgrade head
 
 # Start the service (default http://127.0.0.1:8000)
@@ -482,9 +483,9 @@ Open `http://127.0.0.1:8000/console/login` after startup, or use the CLI/HTTP AP
 ### 7. Configuration and Adapters
 
 - Environment variables are listed in [`.env.example`](.env.example): `DATABASE_URL`, `SECRET_KEY`, `CONFIRM_TOKEN_TTL_SECONDS`, platform credential references, `ADAPTER_MODE`, `LLM_PROVIDER`, etc.
-- `ADAPTER_MODE=memory` (default): local in-memory adapter for development/testing/demo; tenant data is namespace-isolated.
+- `ADAPTER_MODE=memory` (dev/test default; rejected in production): local in-memory adapter for development/testing/demo; tenant data is namespace-isolated.
 - `ADAPTER_MODE=dingtalk|feishu|wecom`: the corresponding platform adapter (all provide injectable InMemory/HTTP gateways and pass the same S9 contract suite, including `update_field`/`update_table`; all three HTTP gateways implement paginated `inspect_assets` inspection: core tables/fields/opt-in records failures surface as `ADAPTER_INSPECTION_FAILED`, optional views/forms/permissions/users/departments/automations/dashboards/approvals failures are recorded in `snapshot.errors` and reported as `ADAPTER_INSPECTION_PARTIAL` without false missing assets; records are fetched on demand and reconcile only fetches the outbox; real open-platform endpoints, signing/event encryption and credentials must be verified against the P0 capability matrix and live sandboxes).
-- Production config validation & container hardening: with `APP_ENV=production` startup fails fast when `SECRET_KEY` (>=16 chars, not the default), `BOOTSTRAP_ADMIN_PASSWORD` (non-default, >=8 chars, not all digits), `SNAPSHOT_ENCRYPTION_KEY` (when automatic backups are enabled) or `API_ENCRYPTION_KEY` (when `API_ENCRYPTION_ENABLED` is on) are missing/weak; the Dockerfile runs as non-root user `app` with write-restricted app directories; `docker-compose.yml` requires explicit `POSTGRES_PASSWORD`/`SECRET_KEY`/`BOOTSTRAP_ADMIN_PASSWORD`/`SNAPSHOT_ENCRYPTION_KEY`/`REDIS_PASSWORD` and enables Redis AOF persistence + `requirepass`.
+- Production config validation & container hardening: with `APP_ENV=production` startup fails fast when `SECRET_KEY` (>=16 chars, not default, not a REPLACE_ME placeholder), `BOOTSTRAP_ADMIN_PASSWORD` (non-default, >=8 chars, not all digits/placeholder), `SNAPSHOT_ENCRYPTION_KEY`, `API_ENCRYPTION_KEY` or a real `ADAPTER_MODE` (memory rejected) are missing/weak; Compose/Helm/K8s run a migration Job with `DB_AUTO_INIT=false`, and probes use `/livez` plus `/healthz`; the Dockerfile runs as non-root user `app` with write-restricted app directories; `docker-compose.yml` requires explicit `POSTGRES_PASSWORD`/`SECRET_KEY`/`BOOTSTRAP_ADMIN_PASSWORD`/`SNAPSHOT_ENCRYPTION_KEY`/`REDIS_PASSWORD` and enables Redis AOF persistence + `requirepass`.
 - Structured logging & request metrics: `LOG_LEVEL` (default `INFO`), `LOG_FORMAT=text|json` (production compose defaults to `json`; JSON lines include `request_id/method/path/status/duration_ms`), `LOG_REQUESTS` (default `true`); `/healthz` returns app `version` and `core_version`; `/metrics` adds `aiis_http_request_duration_seconds_sum`/`aiis_http_request_duration_seconds_count`.
 - Production scheduler & maintenance locks: `SCHEDULER_ENABLED` (default `true`), `SCHEDULER_INTERVAL_SECONDS` (default `0`, falls back to `SCHEDULER_SCAN_INTERVAL_MINUTES × 60`, default 600s), `SCHEDULER_LOCK_TTL_SECONDS` (default `1800`); the scheduler worker runs notification dispatch, automation scans, approval timeout checks and drift inspection per tenant with automatic lease heartbeat; `/healthz` exposes `scheduler` status/loop counts and `/metrics` exposes `aiis_scheduler_running`/`aiis_scheduler_loops_total`/`aiis_feature_enabled` etc.; CLI `scheduler run`/`scheduler status`/`scheduler tasks`/`scheduler retry`; backup/retention maintenance uses a `maintenance:global` lock with heartbeat.
 - Scheduler task queue: `SCHEDULER_TENANT_CONCURRENCY` (default `1`), `SCHEDULER_MAX_ATTEMPTS` (default `3`), `SCHEDULER_RETRY_BASE_SECONDS` (default `30`), `SCHEDULER_TASK_TIMEOUT_SECONDS` (default `60`), `SCHEDULER_TASK_LEASE_TTL_SECONDS` (default `300`), `SCHEDULER_DEDUPE_BUCKET_SECONDS` (default `60`); table `erik_scheduler_task`, statuses `pending/running/succeeded/failed/dead`, dead letters set `alert_flag`.
@@ -544,3 +545,5 @@ This project's code and documentation are open-sourced under [Apache-2.0](LICENS
 - Third-party dependencies follow their respective licenses.
 - The project pet "Leilei" asset set (`assets/pet/`) is original artwork for this project and is open-sourced with the project.
 - **Commercial licensing**: for commercial licensing, enterprise customisation and SLA support, contact **erik@erik.xyz**.
+
+> v2.11.0 (2026-12-28): security and reliability audit hardening covering fail-closed callback verification, production config fail-fast, Alembic 0012 audit-chain uniqueness, migration Jobs, PostgreSQL client/PGPASSWORD, hosted form data scope, deletion protection, atomic quota/restore tokens and real-service CI/Release tests; see `docs/实现进度.md` and the release page.

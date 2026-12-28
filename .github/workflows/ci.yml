@@ -1,6 +1,9 @@
 name: CI
 
 on:
+  push:
+    branches: [main, dev]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -91,8 +94,12 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements-dev.txt pytest-cov
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
       - name: Run test suite with coverage
-        run: pytest -q --cov=app --cov-report=term-missing --cov-fail-under=80
+        run: pytest -q -rs --cov=app --cov-report=term-missing --cov-fail-under=80
 
   docker:
     runs-on: ubuntu-latest

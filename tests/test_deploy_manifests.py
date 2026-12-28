@@ -56,7 +56,7 @@ def test_k8s_yaml_all_parse_and_kustomization_references_valid():
     assert {
         "Namespace", "ServiceAccount", "ConfigMap", "Secret", "PersistentVolumeClaim",
         "Deployment", "Service", "Ingress", "NetworkPolicy", "PodDisruptionBudget",
-        "HorizontalPodAutoscaler",
+        "HorizontalPodAutoscaler", "Job",
     } <= kinds
 
 
@@ -80,9 +80,9 @@ def test_deployment_security_fields_probes_and_volumes():
 
     ports = {p["name"]: p["containerPort"] for p in container["ports"]}
     assert ports["http"] == 8000
-    for probe in ("livenessProbe", "readinessProbe"):
+    for probe in ("livenessProbe", "readinessProbe", "startupProbe"):
         http_get = container[probe]["httpGet"]
-        assert http_get["path"] == "/healthz"
+        assert http_get["path"] == ("/healthz" if probe == "readinessProbe" else "/livez")
         assert http_get["port"] in (8000, "http")
 
     resources = container["resources"]
@@ -188,6 +188,9 @@ def test_networkpolicy_pdb_hpa_and_serviceaccount():
 
 def test_ci_workflow_keeps_existing_jobs_and_adds_security_gates():
     ci = _workflow("ci.yml")
+    triggers = ci["on"]
+    assert "push" in triggers and "pull_request" in triggers
+    assert "main" in triggers["push"]["branches"]
     jobs = ci["jobs"]
     assert {"quality", "test", "docker", "security"} <= set(jobs)
 
@@ -238,8 +241,11 @@ def test_release_workflow_triggers_permissions_and_steps():
     assert "pytest" in verify_runs
     assert "migration_guard.py check" in verify_runs
     assert "cyclonedx-py requirements requirements.txt -o sbom/requirements.cdx.json" in verify_runs
+    assert "AIIS_TEST_DATABASE_URL" in (jobs["verify"].get("env") or {})
+    assert "postgres" in (jobs["verify"].get("services") or {})
     verify_uses = _uses(jobs["verify"]["steps"])
     assert any(uses.startswith("actions/upload-artifact@") for uses in verify_uses)
+    assert any(uses.startswith("azure/setup-helm@") for uses in verify_uses)
 
     publish = jobs["publish"]
     assert publish["permissions"]["contents"] == "write"

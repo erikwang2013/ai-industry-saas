@@ -81,8 +81,12 @@
   var panels = Array.prototype.slice.call(document.querySelectorAll(".diagram-panel"));
   tabs.forEach(function (tab) {
     tab.addEventListener("click", function () {
-      tabs.forEach(function (t) { t.setAttribute("aria-selected", "false"); });
+      tabs.forEach(function (t) {
+        t.setAttribute("aria-selected", "false");
+        t.tabIndex = -1;
+      });
       tab.setAttribute("aria-selected", "true");
+      tab.tabIndex = 0;
       panels.forEach(function (p) {
         p.classList.toggle("is-active", p.id === tab.dataset.diagram);
       });
@@ -188,7 +192,7 @@
   }
 
   /* 图片点击弹框放大：支持缩放按钮、点击切换、滚轮与拖拽平移 */
-  var zoomables = document.querySelectorAll(".diagram-frame img, .pet-state img, .mood-stage img, .nf-pet, .doc img, .pet-stage__pet img, .expression img, .donate-card img, .pet-callout img, .section-cameo img");
+  var zoomables = document.querySelectorAll(".diagram-frame img, .pet-state img, .mood-stage img, .nf-pet, .doc img, .pet-stage__pet img, .donate-card img, .pet-callout img, .section-cameo img");
   if (zoomables.length && "HTMLDialogElement" in window) {
     var dlg = document.createElement("dialog");
     dlg.className = "lightbox";
@@ -334,7 +338,7 @@
     var sd = document.createElement("dialog");
     sd.className = "search-dialog";
     sd.setAttribute("aria-label", t.placeholder);
-    sd.innerHTML = '<div class="search-panel"><div class="search-bar"><input type="search" autocomplete="off" placeholder="' + t.placeholder + '" aria-label="' + t.placeholder + '"><button class="search-close" type="button" aria-label="' + t.close + '">×</button></div><p class="search-status"></p><ul class="search-results"></ul><p class="search-hint"><span class="search-kbd">/</span> ' + t.hint + '</p></div>';
+    sd.innerHTML = '<div class="search-panel"><div class="search-bar"><input type="search" autocomplete="off" placeholder="' + t.placeholder + '" aria-label="' + t.placeholder + '"><button class="search-close" type="button" aria-label="' + t.close + '">×</button></div><p class="search-status" role="status" aria-live="polite"></p><ul class="search-results"></ul><p class="search-hint"><span class="search-kbd">/</span> ' + t.hint + '</p></div>';
     document.body.appendChild(sd);
     var sInput = sd.querySelector("input");
     var sStatus = sd.querySelector(".search-status");

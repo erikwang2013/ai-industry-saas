@@ -7,9 +7,9 @@
 - Pod/容器非 root（`runAsNonRoot: true`，UID/GID 1000）、`seccompProfile: RuntimeDefault`
 - `readOnlyRootFilesystem: true`、`allowPrivilegeEscalation: false`、`privileged: false`、`capabilities.drop: [ALL]`
 - `automountServiceAccountToken: false`
-- `startupProbe` / `readinessProbe` / `livenessProbe` 均指向 `/healthz`
+- `startupProbe` / `livenessProbe` 指向 `/livez`（不查库），`readinessProbe` 指向 `/healthz`（查库）
 - CPU/内存 requests 与 limits、`terminationGracePeriodSeconds: 30`
-- Ingress 默认 TLS + HTTPS 强制跳转（`cert-manager.io/cluster-issuer` 可改）
+- Ingress 默认 TLS + HTTPS 强制跳转（`cert-manager.io/cluster-issuer` 可改），并用 server-snippet 屏蔽外网 `/metrics`
 - NetworkPolicy（入站仅 Ingress 控制器/监控命名空间，出站仅 DNS、同命名空间 PostgreSQL/Redis 与外部 HTTPS）、PodDisruptionBudget、HPA（autoscaling/v2）
 - Secret 仅引用现有 Secret 或渲染占位符（`REPLACE_ME_*`），不包含任何真实密钥
 
@@ -24,6 +24,7 @@ deploy/helm/ai-industry-saas/
 └── templates/
     ├── _helpers.tpl
     ├── deployment.yaml
+    ├── migrate-job.yaml      # pre-install/pre-upgrade Alembic 迁移 Job
     ├── service.yaml
     ├── ingress.yaml
     ├── configmap.yaml
@@ -62,6 +63,7 @@ deploy/helm/ai-industry-saas/
    | `LLM_API_KEY` / 平台凭据 | 按需 | 支持 `env:NAME` 引用 |
    | `POSTGRES_PASSWORD` | `database.builtin.enabled=true` 时必需 | 内置 PostgreSQL StatefulSet 密码；Deployment 据此拼装 `DATABASE_URL` |
    | `REDIS_PASSWORD` | `redis.builtin.enabled=true` 时必需 | 内置 Redis StatefulSet 密码；Deployment 据此拼装 `REDIS_URL` |
+   | `DINGTALK_CALLBACK_SECRET` / `FEISHU_CALLBACK_SECRET` / `WECOM_CALLBACK_TOKEN` / `WECOM_ENCODING_AES_KEY` | 接入平台回调时必需 | 平台回调验签密钥；缺失时回调 fail-closed |
 
    ```bash
    kubectl create namespace ai-industry-saas
@@ -91,7 +93,7 @@ deploy/helm/ai-industry-saas/
    # values-prod.yaml
    image:
      repository: ghcr.io/erikwang2013/ai-industry-saas
-     tag: "2.10.0"
+     tag: "2.11.0"
      digest: "sha256:<64-hex>"     # 设置后优先于 tag
    ingress:
      enabled: true
@@ -140,7 +142,7 @@ helm upgrade --install ai-industry-saas deploy/helm/ai-industry-saas -n ai-indus
 | `image.digest` | `""` | 设置 `sha256:<64 hex>` 后镜像使用 `repo@digest` |
 | `config` | 见 `values.yaml` | 非敏感环境变量（`APP_ENV=production`、`LOG_FORMAT=json`、`SCHEDULER_*`、`BACKUP_*`、`CONTROL_PLANE_BACKUP_*`、`RETENTION_*`、`RATE_LIMIT_*` 等） |
 | `secret.existingSecret` | `""` | 空则引用 `<fullname>-secrets`；与 `secret.create=true` 互斥 |
-| `probes.*` | `/healthz` | startup/readiness/liveness 参数可调 |
+| `probes.*` | startup/liveness `/livez`，readiness `/healthz` | 探针路径与参数可调 |
 | `persistence.*` | RWX 10Gi | `existingClaim` 可接已有 PVC |
 | `networkPolicy.*` | 开启 | 入站命名空间白名单、DNS/PostgreSQL/Redis/HTTPS 出站开关与 `extraEgress` |
 | `podDisruptionBudget.minAvailable` | `1` | `policy/v1` |
@@ -159,14 +161,15 @@ python scripts/migration_guard.py check
 kubectl -n ai-industry-saas exec deploy/ai-industry-saas -- \
   python -m app.cli db backup --output /app/data/control-plane-backups/pre-release.dump
 
-# 3. 执行 Alembic 迁移（单实例执行一次）
+# 3. v2.11.0 起 pre-upgrade Job 自动执行 alembic upgrade head（含 0012）；
+#    如使用旧版本 Chart 或手动升级，可执行一次：
 kubectl -n ai-industry-saas exec deploy/ai-industry-saas -- alembic upgrade head
 
 # 4. 升级 Chart（建议固定 image.digest）
 helm upgrade ai-industry-saas deploy/helm/ai-industry-saas \
   -n ai-industry-saas -f values-prod.yaml
 kubectl -n ai-industry-saas rollout status deploy/ai-industry-saas
-curl -fsS https://aiis.example.com/healthz
+curl -fsS https://aiis.example.com/livez
 ```
 
 ## 回滚
@@ -250,3 +253,9 @@ pytest -q tests/test_helm_and_release.py tests/test_helm_render.py \
 ```
 
 无 `helm` 环境时，`tests/test_helm_and_release.py` 仍执行结构/默认值/Schema/模板静态校验，`tests/test_blue_green_deploy.py` 与 `tests/test_secret_rotation.py` 通过伪 kubectl 与本地 HTTP 服务完整覆盖蓝绿发布/自动回滚与密钥轮换计划；`tests/test_helm_render.py` 在检测到 `helm` 可执行文件（或 `HELM_BIN`）时额外执行 `helm lint` 与 `helm template` 渲染校验（含 `values.schema.json` 拒绝不安全配置的断言），否则自动跳过。
+
+## v2.11.0 变更说明
+
+- 生产默认拒绝 `REPLACE_ME_*` 占位符与 `ADAPTER_MODE=memory`；ConfigMap 默认 `DB_AUTO_INIT=false`，由 `migrate-job.yaml` 在 pre-install/pre-upgrade 执行 `alembic upgrade head`。
+- 启动/存活探针使用 `/livez`，就绪探针使用 `/healthz`；Ingress 默认屏蔽 `/metrics` 外网访问。
+- `config.RATE_LIMIT_TRUST_FORWARDED_FOR=true` 与 `RATE_LIMIT_TRUSTED_PROXY_HOPS=1` 使 ingress 后按真实客户端 IP 限流。

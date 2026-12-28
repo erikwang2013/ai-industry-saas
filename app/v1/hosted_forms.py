@@ -451,6 +451,7 @@ class HostedFormService:
         if binding is None:
             raise AppError(ErrorCode.CONFLICT, "租户尚未绑定行业包", 409,
                            {"tenant_code": tenant.tenant_code})
+        validate_binding(get_tenant_status(tenant), get_binding_status(binding))
         pack = (self.db.query(PackRegistry)
                 .filter(PackRegistry.pack_id == binding.pack_id,
                         PackRegistry.version == binding.pack_version).first())
@@ -739,6 +740,9 @@ class HostedFormService:
             table = await self._entity_table(ctx, entity_key)
             raw = await self._call(ctx.adapter.get_record(ctx.adapter_ctx, table, str(record_id)))
             record = record_to_dict(raw)
+            if not self._apply_data_scope(ctx, [record]):
+                raise AppError(ErrorCode.FORBIDDEN, "当前角色无权访问该记录", 403,
+                               {"record_id": str(record_id)})
             if sm is not None and record.get("status") is not None:
                 try:
                     allowed_actions = sm.allowed_actions(record["status"], context=record,
@@ -1173,9 +1177,18 @@ class HostedFormService:
         forms = [f for f in _list_items(ctx.definitions.get("forms"), "forms")
                  if f.get("entity") == entity]
         if not forms:
-            if not ctx.roles:
-                raise AppError(ErrorCode.FORBIDDEN, "当前角色无权查询该实体", 403)
-            return
+            raise AppError(ErrorCode.FORBIDDEN, "当前角色无权查询该实体", 403,
+                           {"entity": entity, "roles": sorted(ctx.roles)})
+        claimed = ctx.user.get("form_code")
+        if claimed:
+            claimed_form = next(
+                (f for f in _list_items(ctx.definitions.get("forms"), "forms")
+                 if f.get("key") == claimed),
+                None,
+            )
+            if claimed_form is None or claimed_form.get("entity") != entity:
+                raise AppError(ErrorCode.FORBIDDEN, "表单令牌与查询实体不匹配", 403,
+                               {"form_code": claimed, "entity": entity})
         for form in forms:
             allowed = _form_roles(form)
             if not allowed or "*" in allowed or ctx.roles.intersection(allowed):
@@ -1183,33 +1196,70 @@ class HostedFormService:
         raise AppError(ErrorCode.FORBIDDEN, "当前角色无权查询该实体", 403,
                        {"entity": entity, "roles": sorted(ctx.roles)})
 
+    @staticmethod
+    def _scope_match_value(value: Any) -> str | None:
+        if isinstance(value, Mapping):
+            value = value.get("id") or value.get("user_id") or value.get("value")
+        if value is None:
+            return None
+        return str(value)
+
     def _apply_data_scope(self, ctx: _Ctx, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not records:
             return records
         role_defs = self._role_defs(ctx)
-        scopes = []
+        scopes: list[Mapping[str, Any]] = []
         for rkey in ctx.roles:
             definition = role_defs.get(rkey) or {}
             raw = definition.get("data_scope")
-            scopes.append(str(raw.get("type") or "all") if isinstance(raw, Mapping) else "all")
-        # shortcut: dept scope treated as all + own scope skipped when no owner field exists
-        if not scopes or any(scope != "own" for scope in scopes):
-            return records
-        owner_fields = ("owner", "assignee", "created_by", "uploaded_by", "applicant")
-        present = [f for f in owner_fields if any(f in r for r in records)]
-        if not present:
+            if isinstance(raw, Mapping):
+                scopes.append(raw)
+        if any(str(scope.get("type") or "").lower() in ("all", "*") for scope in scopes):
             return records
         uid = str(ctx.user.get("user_id") or "")
-        filtered = []
-        for rec in records:
-            for field in present:
-                value = rec.get(field)
-                if isinstance(value, Mapping):
-                    value = value.get("id") or value.get("user_id")
-                if value is not None and str(value) == uid:
-                    filtered.append(rec)
-                    break
-        return filtered
+        own_fields = ("owner", "assignee", "created_by", "uploaded_by", "applicant")
+        group_fields = ("dept", "dept_id", "department", "department_id", "group", "group_id", "team", "team_id")
+        participated_fields = ("participants", "members", "owner", "assignee", "created_by", "applicant")
+        matched_ids: set[int] = set()
+        recognized = False
+        for scope in scopes:
+            stype = str(scope.get("type") or "").lower()
+            explicit_fields = scope.get("fields") or scope.get("field")
+            if isinstance(explicit_fields, str):
+                explicit_fields = [explicit_fields]
+            if stype == "own":
+                recognized = True
+                fields = list(explicit_fields) if isinstance(explicit_fields, list) and explicit_fields else list(own_fields)
+                for idx, rec in enumerate(records):
+                    if any(self._scope_match_value(rec.get(fname)) == uid for fname in fields):
+                        matched_ids.add(idx)
+            elif stype in ("dept", "group", "department", "team"):
+                recognized = True
+                user_values = {
+                    str(ctx.user.get(key)) for key in (
+                        "dept", "dept_id", "department", "department_id", "group", "group_id", "team", "team_id",
+                    ) if ctx.user.get(key) not in (None, "")
+                }
+                if not user_values:
+                    continue
+                fields = list(explicit_fields) if isinstance(explicit_fields, list) and explicit_fields else list(group_fields)
+                for idx, rec in enumerate(records):
+                    if any(self._scope_match_value(rec.get(fname)) in user_values for fname in fields):
+                        matched_ids.add(idx)
+            elif stype == "participated":
+                recognized = True
+                fields = list(explicit_fields) if isinstance(explicit_fields, list) and explicit_fields else list(participated_fields)
+                for idx, rec in enumerate(records):
+                    for fname in fields:
+                        raw_value = rec.get(fname)
+                        values = raw_value if isinstance(raw_value, (list, tuple, set)) else [raw_value]
+                        if any(self._scope_match_value(item) == uid for item in values):
+                            matched_ids.add(idx)
+                            break
+            # Unknown/external scopes fail closed and grant nothing.
+        if not recognized:
+            return []
+        return [rec for idx, rec in enumerate(records) if idx in matched_ids]
 
     async def lookup_entity(self, tenant_code: str | None, entity: str,
                             user_ctx: Mapping[str, Any] | None, *, field: str | None = None,

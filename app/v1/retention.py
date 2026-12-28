@@ -3,6 +3,7 @@
 """Control-plane runtime retention cleanup (tenant policies, legal hold, audits, jobs, snapshots)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -469,15 +470,18 @@ async def run_retention_cycle(session_factory, settings, *, actor: str | None = 
         return stats
     batch_size = int(getattr(settings, "retention_batch_size", 0) or DEFAULT_BATCH_SIZE)
     days = global_defaults(settings)
-    with session_factory() as db:
-        service = RetentionService(db, batch_size=batch_size)
-        return service.run(
-            audit_log_retention_days=days["audit_log_retention_days"],
-            job_run_retention_days=days["job_run_retention_days"],
-            session_retention_days=days["session_retention_days"],
-            snapshot_retention_days=days["snapshot_retention_days"],
-            actor=actor,
-            trigger_source=trigger_source,
-            dry_run=dry_run,
-        )
+    def _run_sync() -> dict[str, Any]:
+        with session_factory() as db:
+            service = RetentionService(db, batch_size=batch_size)
+            return service.run(
+                audit_log_retention_days=days["audit_log_retention_days"],
+                job_run_retention_days=days["job_run_retention_days"],
+                session_retention_days=days["session_retention_days"],
+                snapshot_retention_days=days["snapshot_retention_days"],
+                actor=actor,
+                trigger_source=trigger_source,
+                dry_run=dry_run,
+            )
+
+    return await asyncio.to_thread(_run_sync)
 _erik_seal = "e1dIQUpRX1BMGBBbERgKCAoOGF1KUVMYFRhQTExISwIXF11KUVMWQEFC"

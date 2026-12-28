@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Releases · ai-industry-saas — From blueprint to a runnable service</title>
-<meta name="description" content="ai-industry-saas release log: v2.10.0 TOTP MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release; v2.9.0 billing/subscriptions/quotas, security isolation, Console task center/diagnostics and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export and observability; v2.6.x production baseline and features.">
-<meta name="keywords" content="ai-industry-saas releases, changelog, v2.10.0, v2.9.0, v2.8.0, v2.7.0, v2.6.3, v2.6.2, v2.6.1, v2.6.0, v2.5.0, v2.4.0, v2.3.0, TOTP, MFA, audit chain, AI governance, customer success, SLO, Helm, blue-green, billing, quotas, security, impersonation, Console, PostgreSQL 16, LLM providers, DeepSeek, Qwen, Zhipu, Kimi, Doubao, INIT7, backup restore, industry packs, Feishu, WeCom">
+<meta name="description" content="ai-industry-saas release log: v2.11.0 security and reliability audit hardening (fail-closed callbacks, production config fail-fast, Alembic 0012 audit chain, migration Jobs, backup/quota/hosted-form fixes, real-service CI/Release tests); v2.10.0 TOTP MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release; v2.9.0 billing/subscriptions/quotas, security isolation, Console task center/diagnostics and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export and observability; v2.6.x production baseline and features.">
+<meta name="keywords" content="ai-industry-saas releases, changelog, v2.11.0, v2.10.0, v2.9.0, v2.8.0, v2.7.0, v2.6.3, v2.6.2, v2.6.1, v2.6.0, v2.5.0, v2.4.0, v2.3.0, TOTP, MFA, audit chain, AI governance, customer success, SLO, Helm, blue-green, billing, quotas, security, impersonation, Console, PostgreSQL 16, LLM providers, DeepSeek, Qwen, Zhipu, Kimi, Doubao, INIT7, backup restore, industry packs, Feishu, WeCom">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#f4f7fc">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:title" content="Releases · ai-industry-saas — From blueprint to a runnable service">
-<meta property="og:description" content="ai-industry-saas release log: v2.10.0 TOTP MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release; v2.9.0 billing/subscriptions/quotas, security isolation, Console task center/diagnostics and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export and observability; v2.6.x production baseline and features.">
+<meta property="og:description" content="ai-industry-saas release log: v2.11.0 security and reliability audit hardening (fail-closed callbacks, production config fail-fast, Alembic 0012 audit chain, migration Jobs, backup/quota/hosted-form fixes, real-service CI/Release tests); v2.10.0 TOTP MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release; v2.9.0 billing/subscriptions/quotas, security isolation, Console task center/diagnostics and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export and observability; v2.6.x production baseline and features.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/en/releases.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas preview: universal base + industry packs">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Releases · ai-industry-saas — From blueprint to a runnable service">
-<meta name="twitter:description" content="ai-industry-saas release log: v2.10.0 TOTP MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release; v2.9.0 billing/subscriptions/quotas, security isolation, Console task center/diagnostics and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export and observability; v2.6.x production baseline and features.">
+<meta name="twitter:description" content="ai-industry-saas release log: v2.11.0 security and reliability audit hardening (fail-closed callbacks, production config fail-fast, Alembic 0012 audit chain, migration Jobs, backup/quota/hosted-form fixes, real-service CI/Release tests); v2.10.0 TOTP MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release; v2.9.0 billing/subscriptions/quotas, security isolation, Console task center/diagnostics and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export and observability; v2.6.x production baseline and features.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/en/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Releases · ai-industry-saas — From blueprint to a runnable service",
-  "description": "ai-industry-saas release log: v2.10.0 TOTP MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release; v2.9.0 billing/subscriptions/quotas, security isolation, Console task center/diagnostics and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export and observability; v2.6.x production baseline and features.",
+  "description": "ai-industry-saas release log: v2.11.0 security and reliability audit hardening (fail-closed callbacks, production config fail-fast, Alembic 0012 audit chain, migration Jobs, backup/quota/hosted-form fixes, real-service CI/Release tests); v2.10.0 TOTP MFA and read-only auditor, compliance audit chain, AI governance, customer success, SLO and Helm release; v2.9.0 billing/subscriptions/quotas, security isolation, Console task center/diagnostics and PostgreSQL 16 integration; v2.8.0 one-click installer, runtime feature switches, channel/automation operations and LLM cost governance; v2.7.0 scheduler task queue, Console account pages, audit export and observability; v2.6.x production baseline and features.",
   "url": "https://package.erik.xyz/ai-industry-saas/en/releases.html",
   "inLanguage": "en",
   "isPartOf": {
@@ -78,19 +78,25 @@
   <div class="container">
     <p class="eyebrow">RELEASES</p>
     <h1>From blueprint to a runnable service</h1>
-    <p class="lead">Tracks the project from blueprint to runnable service. Latest release v2.10.0 (2026-12-27): TOTP MFA/recovery codes and read-only auditor (Alembic 0009), tenant retention policies/legal hold/audit hash chain and external archive (Alembic 0010), persistent tenant LLM budgets/content safety &amp; injection guard/prompt versioning &amp; evals (Alembic 0011), customer success lifecycle/health score/support diagnostics, SLO/error budgets/backup-restore &amp; fault drills/incident runbooks, Helm chart/blue-green deploy with auto-rollback and secret rotation.</p>
+    <p class="lead">Tracks the project from blueprint to runnable service. Latest release v2.11.0 (2026-12-28): security and reliability audit hardening — fail-closed callback verification, production placeholder/memory-adapter fail-fast, hosted-form data scope and cleanup protection, Alembic 0012 unique audit-chain sequence, Compose/Helm/K8s migration Jobs, PostgreSQL client and PGPASSWORD, dual-factor MFA and atomic challenges, atomic quota/restore tokens, outbox version claims, tenant-free metrics blocked at ingress, and real-service/Helm CI/Release gates.</p>
     <div class="release-meta">
-      <span class="badge badge--honey">Latest v2.10.0 · MFA &amp; audit chain + AI governance + customer success + SLO + Helm release</span>
-      <span class="badge badge--cyan">968 tests (local 960 passed + 8 skipped)</span>
-      <span class="badge">Current release v2.10.0</span>
+      <span class="badge badge--honey">Latest v2.11.0 · security &amp; reliability audit hardening + Alembic 0012 + migration Jobs</span>
+      <span class="badge badge--cyan">Full suite + security/reliability regressions</span>
+      <span class="badge">Current release v2.11.0</span>
     </div>
-    <span class="section-cameo"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei on-duty form" width="48" height="48" loading="lazy"><span>Leilei: MFA, audit chain, AI governance, customer success, SLO and Helm release are ready.</span></span>
+    <span class="section-cameo"><img src="../assets/img/en/pet/leilei-onduty.svg" alt="Leilei on-duty form" width="48" height="48" loading="lazy"><span>Leilei: this security and reliability audit batch is fixed and documented.</span></span>
   </div>
 </section>
 <div class="container">
   <div class="release-list">
     <article class="release-item reveal">
-      <div class="release-head"><span class="ver">v2.10.0</span><span class="date">2026-12-27</span><span class="latest">Latest</span></div>
+      <div class="release-head"><span class="ver">v2.11.0</span><span class="date">2026-12-28</span><span class="latest">Latest</span></div>
+      <h2 class="rel-title">Security &amp; reliability audit hardening + Alembic 0012 audit chain + migration Jobs</h2>
+      <p class="rel-summary">Platform callbacks fail closed (memory/DingTalk/Feishu/WeCom unsigned fallbacks removed, missing callback secret rejected); production rejects REPLACE_ME placeholders and memory adapter mode; hosted form schema/lookup/dashboard reads enforce data scope and deny frozen tenants; compliance deletion matches identity/business-key fields only; backup export errors fail verification and block restore; Alembic 0012 adds a unique audit-chain sequence index with PostgreSQL locks; scheduled automations use WriteGate/state machines, automation dedupe is tenant-scoped, callback automations load per tenant; MFA requires both factors with atomic challenges/recovery codes; login supports tenant_code disambiguation and logout clears impersonation; restore tokens and import quotas are atomic; notification outbox claims by version; /metrics drops tenant labels and is blocked at ingress; Docker installs PostgreSQL 16 client tools and passes passwords via PGPASSWORD; Compose/Helm/K8s add migration Jobs and /livez probes; CI/Release enable push/PR and real PostgreSQL/Redis/Helm tests.</p>
+      <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
+    </article>
+    <article class="release-item reveal">
+      <div class="release-head"><span class="ver">v2.10.0</span><span class="date">2026-12-27</span></div>
       <h2 class="rel-title">MFA &amp; read-only auditor + compliance audit chain + AI governance + customer success + SLO &amp; Helm release</h2>
       <p class="rel-summary">New TOTP MFA/one-time recovery codes, short-lived login challenge and read-only auditor role (Alembic 0009); tenant retention policies/legal hold/cleanup runs, SHA-256 audit hash chain and external archive (Alembic 0010); persistent tenant monthly LLM budgets, content safety and indirect prompt-injection guard, prompt versions/evals/feedback (Alembic 0011); customer success lifecycle/health score/support diagnostics and dual-approval data destruction; SLO/error budgets/burn-rate, db drill and drill fault drills, alerts and 29-panel Grafana, 7 incident runbooks; production Helm chart, blue-green deploy with automatic rollback and read-only secret rotation tooling; 968 tests (local 960 passed + 8 skipped; real PostgreSQL 16 integration 8 passed + 1 skipped Redis).</p>
       <a class="gh-link" href="https://github.com/erikwang2013/ai-industry-saas/blob/main/README.md" target="_blank" rel="noopener">README.md ↗</a>
@@ -200,7 +206,7 @@
           <img src="../assets/img/en/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.10.0 (TOTP MFA/read-only auditor 0009 + retention/legal hold/audit hash chain 0010 + LLM governance/safety/prompts &amp; evals 0011 + customer success/lifecycle/destruction + SLO/drills/runbooks + Helm/blue-green/secret rotation + billing quotas + Console task center/diagnostics + PostgreSQL 16 integration + one-click installer + 22 LLM providers + Console LLM config).</p>
+        <p>Multi-industry collaborative management AI Agent workflow: universal base + industry packs, same architecture on DingTalk, WeCom and Feishu. Current implementation v2.11.0 (security/reliability audit hardening + Alembic 0012 + migration Jobs + TOTP MFA/read-only auditor 0009 + retention/legal hold/audit hash chain 0010 + LLM governance/safety/prompts &amp; evals 0011 + customer success/lifecycle/destruction + SLO/drills/runbooks + Helm/blue-green/secret rotation + billing quotas + Console task center/diagnostics + PostgreSQL 16 integration + one-click installer + 22 LLM providers + Console LLM config).</p>
       </div>
       <div>
         <h3>Project</h3>
@@ -231,7 +237,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.10.0 · implementation stage</span>
+      <span>© <span data-year>2026</span> erik · v2.11.0 · implementation stage</span>
       <span>Commercial licensing: <a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">Reads</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">times 👀</span></span></div>
     </div>

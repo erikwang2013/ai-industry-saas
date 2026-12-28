@@ -10,7 +10,8 @@ metadata:
 data:
   # 非敏感配置示例；密钥、数据库连接串、管理员密码等一律放在 Secret 中。
   APP_ENV: "production"
-  ADAPTER_MODE: "memory" # 生产接入平台时改为 dingtalk / feishu / wecom，并在 Secret 中提供平台凭据环境变量
+  DB_AUTO_INIT: "false"
+  ADAPTER_MODE: "dingtalk" # 可改为 feishu / wecom；生产禁止 memory，需在 Secret 提供平台凭据
   BOOTSTRAP_ADMIN_USERNAME: "admin"
   PLATFORM_CALLBACK_BASE: "https://aiis.example.com"
 
@@ -40,4 +41,6 @@ data:
 
   # 入站限流与安全开关（API_ENCRYPTION_ENABLED=true 时必须在 Secret 提供 API_ENCRYPTION_KEY）。
   RATE_LIMIT_ENABLED: "true"
+  RATE_LIMIT_TRUST_FORWARDED_FOR: "true"
+  RATE_LIMIT_TRUSTED_PROXY_HOPS: "1"
   API_ENCRYPTION_ENABLED: "false"

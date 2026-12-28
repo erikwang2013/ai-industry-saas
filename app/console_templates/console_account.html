@@ -64,20 +64,20 @@
     <button class="primary" type="submit">启用 MFA</button>
   </form>
   {% elif mfa.enabled %}
-  <p class="muted">关闭或重绑 MFA、重新生成恢复码前，请输入当前密码或当前验证码/恢复码进行二次确认。</p>
+  <p class="muted">关闭或重绑 MFA、重新生成恢复码前，请同时输入当前密码和当前验证码/恢复码进行二次确认。</p>
   <form class="inline" method="post" action="/console/account/mfa/disable" style="margin-bottom:10px;">
-    <label class="field">当前密码<input name="password" type="password" autocomplete="current-password"></label>
-    <label class="field">或验证码 / 恢复码<input name="code" autocomplete="one-time-code"></label>
+    <label class="field">当前密码<input name="password" type="password" autocomplete="current-password" required></label>
+    <label class="field">验证码 / 恢复码<input name="code" autocomplete="one-time-code" required></label>
     <button type="submit">关闭 MFA</button>
   </form>
   <form class="inline" method="post" action="/console/account/mfa/rebind" style="margin-bottom:10px;">
-    <label class="field">当前密码<input name="password" type="password" autocomplete="current-password"></label>
-    <label class="field">或验证码 / 恢复码<input name="code" autocomplete="one-time-code"></label>
+    <label class="field">当前密码<input name="password" type="password" autocomplete="current-password" required></label>
+    <label class="field">验证码 / 恢复码<input name="code" autocomplete="one-time-code" required></label>
     <button type="submit">重绑 MFA</button>
   </form>
   <form class="inline" method="post" action="/console/account/mfa/recovery-codes">
-    <label class="field">当前密码<input name="password" type="password" autocomplete="current-password"></label>
-    <label class="field">或验证码 / 恢复码<input name="code" autocomplete="one-time-code"></label>
+    <label class="field">当前密码<input name="password" type="password" autocomplete="current-password" required></label>
+    <label class="field">验证码 / 恢复码<input name="code" autocomplete="one-time-code" required></label>
     <button type="submit">重新生成恢复码</button>
   </form>
   {% else %}

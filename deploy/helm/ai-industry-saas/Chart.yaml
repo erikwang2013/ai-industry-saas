@@ -2,8 +2,8 @@ apiVersion: v2
 name: ai-industry-saas
 description: Multi-platform industrial SaaS control plane (API, scheduler, console, backups)
 type: application
-version: 2.10.0
-appVersion: "2.10.0"
+version: 2.11.0
+appVersion: "2.11.0"
 kubeVersion: ">=1.27.0-0"
 home: https://github.com/erikwang2013/ai-industry-saas
 sources:

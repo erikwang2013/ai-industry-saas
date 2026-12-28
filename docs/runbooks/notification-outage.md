@@ -47,3 +47,8 @@ env | grep -E '^(SMTP_|SMS_|FEATURE_NOTIFICATIONS_)' | sed -E 's/(PASSWORD|KEY|S
 
 - 统计失败渠道、时间窗、失败原因分布、积压与重放结果、SLO 错误预算消耗。
 - 行动项示例：渠道健康探测、失败率分级告警阈值、重放限速与幂等、凭据轮换演练。
+
+## v2.11.0 补充检查
+
+- 通知 outbox 发送前按版本原子占用为 `sending`，并发 worker 遇到冲突会跳过；`sending` 超过 5 分钟会在下一轮按 `pending` 回收，可据此判断是否有 worker 中途崩溃。
+- 每轮 outbox 扫描上限为 100 页（每页 100 条），积压超限时下一轮会继续处理；先恢复通道健康，必要时在 Console 重放失败记录。

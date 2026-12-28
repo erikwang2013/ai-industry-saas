@@ -635,7 +635,7 @@ class NotificationService:
     async def _list_all(self, ref: TableRef) -> list[Record]:
         items: list[Record] = []
         cursor: str | None = None
-        for _ in range(1000):
+        for _ in range(100):
             page = await self.adapter.list_records(
                 self.ctx, ref, QuerySpec(filters={}, limit=100, cursor=cursor)
             )
@@ -1286,9 +1286,21 @@ class NotificationService:
         now_dt = _now_aware(now)
         max_retries = max(1, int(max_retries))
         records = await self._list_all(outbox)
+        stale_before = now_dt - timedelta(seconds=300)
         for record in records:
             fields = record.fields or {}
             status = str(fields.get("status") or "").lower()
+            if status == "sending":
+                updated = getattr(record, "updated_at", None)
+                if isinstance(updated, str):
+                    updated = _parse_dt(updated)
+                if not isinstance(updated, datetime):
+                    continue
+                if updated.tzinfo is None:
+                    updated = updated.replace(tzinfo=timezone.utc)
+                if updated > stale_before:
+                    continue
+                status = "pending"
             if status not in ("pending", "failed"):
                 continue
             retry_count = _to_int(fields.get("retry_count"), 0)
@@ -1301,8 +1313,15 @@ class NotificationService:
                 next_retry = _parse_dt(fields.get("next_retry_at"))
                 if next_retry is not None and next_retry > now_dt:
                     continue
+            try:
+                claimed = await self.adapter.update_record(
+                    self.ctx, outbox, record.id, {"status": "sending"},
+                    version=getattr(record, "version", None),
+                )
+            except Exception:  # noqa: BLE001 - another worker claimed or record vanished
+                continue
             summary["processed"] += 1
-            outcomes = await self._dispatch_one(record, now_dt, max_retries)
+            outcomes = await self._dispatch_one(claimed, now_dt, max_retries)
             for outcome in outcomes:
                 summary["results"].append(outcome)
                 if outcome.get("is_fallback"):

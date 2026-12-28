@@ -23,11 +23,14 @@ _KEY_ALIASES: dict[str, dict[str, str]] = {
     "dingtalk": {
         "app_key": "app_key", "appkey": "app_key",
         "app_secret": "app_secret", "appsecret": "app_secret", "secret": "app_secret",
+        "callback_secret": "callback_secret", "callbacksecret": "callback_secret",
     },
     "feishu": {
         "app_id": "app_id", "appid": "app_id",
         "app_secret": "app_secret", "appsecret": "app_secret", "secret": "app_secret",
         "app_token": "app_token", "apptoken": "app_token",
+        "callback_secret": "callback_secret", "callbacksecret": "callback_secret",
+        "encrypt_key": "callback_secret",
     },
     "wecom": {
         "corp_id": "corp_id", "corpid": "corp_id",
@@ -90,7 +93,9 @@ def build_adapter_from_credentials(db: Session, tenant: Tenant, settings: Any = 
             app_key=credentials.get("app_key"), app_secret=credentials.get("app_secret"),
             settings=settings,
         )
-        return DingTalkAdapter(gateway)
+        return DingTalkAdapter(
+            gateway, callback_secret=credentials.get("callback_secret"),
+        )
     if platform == "feishu":
         from app.adapters.feishu import FeishuAdapter
         from app.adapters.feishu_gateway import HttpFeishuGateway
@@ -103,7 +108,10 @@ def build_adapter_from_credentials(db: Session, tenant: Tenant, settings: Any = 
             app_id=credentials.get("app_id"), app_secret=credentials.get("app_secret"),
             settings=settings,
         )
-        return FeishuAdapter(gateway, app_token=credentials.get("app_token"))
+        return FeishuAdapter(
+            gateway, callback_secret=credentials.get("callback_secret"),
+            app_token=credentials.get("app_token"),
+        )
     if platform == "wecom":
         from app.adapters.wecom import WeComAdapter
         from app.adapters.wecom_gateway import HttpWeComGateway

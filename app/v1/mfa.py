@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.audit import audit_action
@@ -142,35 +143,77 @@ def _verify_reauth(
     recovery_code: str | None = None,
     now=None,
 ) -> str:
-    """Verify at least one re-auth factor; all supplied factors must be valid."""
+    """Require current password plus a fresh MFA factor for MFA re-authentication."""
     now = now or utcnow()
+    if user.mfa_enabled and (
+        not (password is not None and str(password) != "")
+        or not ((code is not None and str(code).strip() != "")
+                or (recovery_code is not None and str(recovery_code).strip() != ""))
+    ):
+        raise AppError(ErrorCode.VALIDATION_ERROR, "需要同时提供当前密码和 MFA 验证码/恢复码", 400)
     methods: list[str] = []
+    password_ok = False
     if password is not None and str(password) != "":
         if not verify_password(str(password), user.password_hash):
             raise AppError(ErrorCode.VALIDATION_ERROR, "当前密码错误", 400)
+        password_ok = True
         methods.append("password")
+    factor_methods: list[str] = []
     if code is not None and str(code).strip() != "":
         if not user.mfa_enabled or not user.mfa_secret:
             raise AppError(ErrorCode.VALIDATION_ERROR, "MFA 未开启", 400)
         raw = str(code).strip()
-        if verify_totp_step(user.mfa_secret, raw, now=now) is not None:
-            methods.append("totp")
+        matched_step = verify_totp_step(user.mfa_secret, raw, now=now)
+        if matched_step is not None:
+            if user.mfa_last_used_step is not None and matched_step <= int(user.mfa_last_used_step):
+                raise AppError(ErrorCode.VALIDATION_ERROR, "验证码已使用，请等待下一个验证码", 400)
+            claimed = (
+                db.query(ConsoleUser)
+                .filter(
+                    ConsoleUser.id == user.id,
+                    or_(
+                        ConsoleUser.mfa_last_used_step.is_(None),
+                        ConsoleUser.mfa_last_used_step < matched_step,
+                    ),
+                )
+                .update({ConsoleUser.mfa_last_used_step: matched_step}, synchronize_session=False)
+            )
+            if claimed != 1:
+                raise AppError(ErrorCode.VALIDATION_ERROR, "验证码已使用，请等待下一个验证码", 400)
+            user.mfa_last_used_step = matched_step
+            factor_methods.append("totp")
         else:
             row = _find_unused_recovery_code(db, user, raw)
             if row is None:
                 raise AppError(ErrorCode.VALIDATION_ERROR, "验证码或恢复码错误", 400)
-            row.used_at = now
-            methods.append("recovery_code")
+            claimed = (
+                db.query(MfaRecoveryCode)
+                .filter(MfaRecoveryCode.id == row.id, MfaRecoveryCode.used_at.is_(None))
+                .update({MfaRecoveryCode.used_at: now}, synchronize_session=False)
+            )
+            if claimed != 1:
+                raise AppError(ErrorCode.VALIDATION_ERROR, "验证码或恢复码错误", 400)
+            factor_methods.append("recovery_code")
     if recovery_code is not None and str(recovery_code).strip() != "":
         if not user.mfa_enabled:
             raise AppError(ErrorCode.VALIDATION_ERROR, "MFA 未开启", 400)
         row = _find_unused_recovery_code(db, user, str(recovery_code))
         if row is None:
             raise AppError(ErrorCode.VALIDATION_ERROR, "恢复码无效或已使用", 400)
-        row.used_at = now
-        methods.append("recovery_code")
-    if not methods:
-        raise AppError(ErrorCode.VALIDATION_ERROR, "请输入当前密码或 MFA 验证码", 400)
+        claimed = (
+            db.query(MfaRecoveryCode)
+            .filter(MfaRecoveryCode.id == row.id, MfaRecoveryCode.used_at.is_(None))
+            .update({MfaRecoveryCode.used_at: now}, synchronize_session=False)
+        )
+        if claimed != 1:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "恢复码无效或已使用", 400)
+        factor_methods.append("recovery_code")
+    if user.mfa_enabled:
+        if not password_ok or not factor_methods:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "需要同时提供当前密码和 MFA 验证码/恢复码", 400)
+        methods.extend(factor_methods)
+    elif not password_ok:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "请输入当前密码", 400)
     return "+".join(dict.fromkeys(methods))
 
 
@@ -179,6 +222,9 @@ def _clear_mfa_state(db: Session, user: ConsoleUser) -> None:
     user.mfa_secret = None
     user.mfa_pending_secret = None
     user.mfa_last_used_step = None
+    db.query(ConsoleUser).filter(ConsoleUser.id == user.id).update(
+        {ConsoleUser.mfa_last_used_step: None}, synchronize_session=False,
+    )
     db.query(MfaRecoveryCode).filter(MfaRecoveryCode.user_id == user.id).delete(
         synchronize_session=False,
     )
@@ -417,6 +463,7 @@ def verify_login_challenge(
         )
 
     matched_step: int | None = None
+    recovery_row: MfaRecoveryCode | None = None
     if recovery_val:
         method = "recovery_code"
         recovery_row = _find_unused_recovery_code(db, user, recovery_val)
@@ -427,7 +474,6 @@ def verify_login_challenge(
                 error_code=ErrorCode.UNAUTHORIZED, method=method,
                 request_id=request_id, now=now,
             )
-        recovery_row.used_at = now
     else:
         compact = "".join(code_val.split())
         if len(compact) == TOTP_DIGITS and compact.isdigit():
@@ -460,11 +506,41 @@ def verify_login_challenge(
                     error_code=ErrorCode.UNAUTHORIZED, method=method,
                     request_id=request_id, now=now,
                 )
-            recovery_row.used_at = now
 
+    # Single-use claims are conditional updates so concurrent requests cannot both win.
+    if recovery_row is not None:
+        claimed = (
+            db.query(MfaRecoveryCode)
+            .filter(MfaRecoveryCode.id == recovery_row.id,
+                    MfaRecoveryCode.used_at.is_(None))
+            .update({MfaRecoveryCode.used_at: now}, synchronize_session=False)
+        )
+        if claimed != 1:
+            db.rollback()
+            raise AppError(ErrorCode.UNAUTHORIZED, "恢复码无效或已使用", 401)
     if method == "totp" and matched_step is not None:
-        user.mfa_last_used_step = matched_step
-    challenge.consumed_at = now
+        claimed = (
+            db.query(ConsoleUser)
+            .filter(
+                ConsoleUser.id == user.id,
+                or_(
+                    ConsoleUser.mfa_last_used_step.is_(None),
+                    ConsoleUser.mfa_last_used_step < matched_step,
+                ),
+            )
+            .update({ConsoleUser.mfa_last_used_step: matched_step}, synchronize_session=False)
+        )
+        if claimed != 1:
+            db.rollback()
+            raise AppError(ErrorCode.UNAUTHORIZED, "验证码已使用，请等待下一个验证码", 401)
+    claimed = (
+        db.query(MfaChallenge)
+        .filter(MfaChallenge.id == challenge.id, MfaChallenge.consumed_at.is_(None))
+        .update({MfaChallenge.consumed_at: now}, synchronize_session=False)
+    )
+    if claimed != 1:
+        db.rollback()
+        raise AppError(ErrorCode.UNAUTHORIZED, "MFA 验证已失效，请重新登录", 401)
     reset_failed_login(user)
     user.last_login_at = now
     session_token = generate_session_token()

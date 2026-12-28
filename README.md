@@ -8,7 +8,7 @@
 
 ## 简介
 
-本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.10.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
+本项目是一套面向多行业的**通用协同管理方案与可运行服务实现（v2.11.0）**，包含总体方案、可开发级详细功能设计，以及 FastAPI 服务实现、7 个行业包定义、国内外主流大模型适配与钉钉 / 飞书 / 企业微信适配器，采用「**通用底座 + 行业包**」架构：
 
 - **通用底座**：租户与组织、角色权限、审计、通知、审批、Agent 工具网关与运行时、行业包引擎、通用数据表 B1-B20、管理后台 Console，以及**后台选行业初始化**与**受控行业切换/升级**机制。
 - **行业包**：声明式定义该行业的主对象、数据表、状态机流程、角色、表单、自动化、Agent、看板、字典/编码与防呆规则。租户在后台初始化时选择一次行业，系统预览校验后自动套用；后续切换行业或升级行业包走受控流程（冻结→快照/归档→安装→校验→激活→审计）。
@@ -102,6 +102,7 @@
 | SLO、演练与事故 runbook | `app/slo.py` 提供 HTTP/调度/通知/备份 SLI、错误预算与 burn-rate、环境变量配置与缺失数据降级；`/metrics aiis_slo_*`、`GET /admin/api/v1/ops/slo`、CLI `slo report` 与告警去重；`db drill` 隔离执行备份→校验→恢复→完整性检查并输出 RPO/RTO JSON，`drill fault` 覆盖数据库不可用/调度异常/通知失败；监控资产新增 10 条告警与 26–29 面板，7 份 `docs/runbooks/` 事故处置手册 |
 | Helm 与蓝绿发布 | `deploy/helm/ai-industry-saas/` 生产 Chart（非 root/只读根文件系统/seccomp/探针/资源/NetworkPolicy/PDB/HPA/TLS Ingress/内置或外部 PostgreSQL·Redis/Secret 引用/`values.schema.json`）；`scripts/deploy_blue_green.py` 支持干跑、目标槽克隆/更新、健康/指标/冒烟门禁、流量切换、观察与失败自动回滚、JSON 审计报告；`scripts/rotate_secrets.py` 只读 validate/plan 密钥轮换工具 |
 | 服务托管兜底 | 平台缺失或受限能力由服务托管 H5/Web 表单、只读看板、问答页、消息中心、审批动作与定时扫描兜底，不改变行业包触发语义与验收结果；企业微信智能表格创建受限时提供模板生成/导入校验/确认接管向导 |
+| 安全与可靠性审计加固（v2.11.0） | 平台回调验签 fail-closed（移除无签名回退）；生产拒绝 `REPLACE_ME` 占位符与 memory 适配器；托管表单数据范围/冻结租户读取限制；合规删除仅匹配身份/业务编号字段；备份错误表校验阻断恢复；Alembic 0012 审计链唯一序号 + PostgreSQL 锁；调度自动化走 WriteGate；自动化去重租户隔离；MFA 双因子与原子挑战；限额/恢复令牌原子化；通知 outbox 版本占用；`/metrics` 去租户标签并经 ingress 屏蔽；PostgreSQL 客户端与 PGPASSWORD；Compose/Helm/K8s 迁移 Job 与 `/livez` 探针；CI/Release 真实服务与 Helm 测试 |
 
 ### 大模型支持与配置（国内外主流）
 
@@ -300,7 +301,7 @@ cd ai-industry-saas
 - Python 3.12+（推荐使用 `uv` 管理虚拟环境）
 - SQLite（默认，零配置）或 PostgreSQL 16（生产 / Docker 推荐）
 - 可选：Docker + Docker Compose
-- 默认 `ADAPTER_MODE=memory`，无需钉钉 / 企业微信 / 飞书账号即可跑通行业包安装、激活与业务流程
+- 本地开发/测试默认 `ADAPTER_MODE=memory`（生产环境拒绝 memory），无需钉钉 / 企业微信 / 飞书账号即可跑通行业包安装、激活与业务流程
 
 ### 2. 本地安装
 
@@ -331,7 +332,7 @@ mkdir -p data
 | `DATABASE_URL` | `sqlite:///./data/runtime.db` | 运行态库；生产示例 `postgresql+psycopg://aiis:aiis@localhost:5432/aiis` |
 | `SECRET_KEY` | `change-me-in-production` | 会话与签名密钥，生产环境必须替换 |
 | `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` | `admin` / `admin123456` | 首次启动创建的平台管理员，请立即修改 |
-| `ADAPTER_MODE` | `memory` | `memory` 内存适配器 / `dingtalk` 钉钉 / `feishu` 飞书 / `wecom` 企业微信适配器 |
+| `ADAPTER_MODE` | `memory`（开发/测试；生产拒绝） | `memory` 内存适配器 / `dingtalk` 钉钉 / `feishu` 飞书 / `wecom` 企业微信适配器 |
 | `LLM_PROVIDER` | `anthropic` | 大模型供应商预设（`openai`/`anthropic`/`gemini`/`deepseek`/`qwen`/`zhipu`/`moonshot`/`doubao`/`hunyuan`/`ernie`/`ollama` 等，见 Console `/console/llm`；与控制台配置同时存在时控制台优先） |
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | 空 | 大模型接口地址、模型与密钥（密钥支持 `env:变量名`；也可使用供应商专属环境变量如 `DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY`） |
 | `FEATURE_*_ENABLED` / `RETENTION_ENABLED` | `true` | 9 项业务关停开关与保留期清理配置（详见下方配置说明） |
@@ -339,10 +340,10 @@ mkdir -p data
 ### 3. 启动与验证
 
 ```bash
-# 运行全量测试（968 项：本地未设置 AIIS_TEST_* 时 960 passed + 8 skipped；设置 AIIS_TEST_DATABASE_URL 后启用 PostgreSQL 16 集成用例；GitHub Actions 手动触发）
-.venv/bin/pytest -q
+# 运行全量测试（pytest -q -rs；CI 随 push/PR 自动运行，安装 Helm 并启动 PostgreSQL/Redis 服务；Release verify 同样启用真实服务测试）
+.venv/bin/pytest -q -rs
 
-# 控制面数据库迁移（Alembic 0001 初始 + 0002 pack_archive + 0003 llm_config + 0004 erik_ 表前缀 + 0005 scheduler_task_queue + 0006 runtime_feature_switches + 0007 billing + 0008 security + 0009 mfa + 0010 compliance + 0011 ai_governance；SQLite 默认）
+# 控制面数据库迁移（Alembic 0001..0011 + 0012 audit_chain_unique；SQLite 默认）
 .venv/bin/alembic upgrade head
 
 # 启动服务（默认 http://127.0.0.1:8000）
@@ -480,9 +481,9 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 ### 7. 配置与适配器
 
 - 环境变量见 [`.env.example`](.env.example)：`DATABASE_URL`、`SECRET_KEY`、`CONFIRM_TOKEN_TTL_SECONDS`、平台凭据引用、`ADAPTER_MODE`、`LLM_PROVIDER` 等。
-- `ADAPTER_MODE=memory`（默认）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
+- `ADAPTER_MODE=memory`（开发/测试默认；生产拒绝）：本地内存适配器，用于开发/测试/演示；租户数据按命名空间隔离。
 - `ADAPTER_MODE=dingtalk|feishu|wecom`：对应平台适配器（均提供可注入 InMemory/HTTP 网关并通过同一 S9 契约测试，支持 `update_field`/`update_table`；三平台 HTTP 网关均已实现 `inspect_assets` 分页巡检：核心分节 tables/fields/按需 records 失败向上传播为 `ADAPTER_INSPECTION_FAILED`，可选分节 views/forms/permissions/users/departments/automations/dashboards/approvals 失败写入 `snapshot.errors` 并由 Drift/health 报 `ADAPTER_INSPECTION_PARTIAL`（不误报缺失）；records 默认按需拉取，对账仅拉 outbox；真实开放平台 API 端点、签名/事件加密与凭据需按 P0 能力矩阵与沙箱核实后配置）。
-- 生产配置校验与容器安全：`APP_ENV=production` 启动时 fail-fast 校验 `SECRET_KEY`（≥16 位且非默认）、`BOOTSTRAP_ADMIN_PASSWORD`（非默认、≥8 位且非纯数字）、启用自动备份时的 `SNAPSHOT_ENCRYPTION_KEY`、启用 `API_ENCRYPTION_ENABLED` 时的 `API_ENCRYPTION_KEY`；Dockerfile 以非 root 用户 `app` 运行并收紧应用目录写权限；`docker-compose.yml` 要求显式提供 `POSTGRES_PASSWORD`/`SECRET_KEY`/`BOOTSTRAP_ADMIN_PASSWORD`/`SNAPSHOT_ENCRYPTION_KEY`/`REDIS_PASSWORD`，Redis 启用 AOF 持久化与 `requirepass`。
+- 生产配置校验与容器安全：`APP_ENV=production` 启动时 fail-fast 校验 `SECRET_KEY`（≥16 位非默认且非 `REPLACE_ME` 占位符）、`BOOTSTRAP_ADMIN_PASSWORD`（非默认、≥8 位且非纯数字/占位符）、启用自动备份时的 `SNAPSHOT_ENCRYPTION_KEY`、启用 `API_ENCRYPTION_ENABLED` 时的 `API_ENCRYPTION_KEY`、真实 `ADAPTER_MODE`（拒绝 memory）；Compose/Helm/K8s 通过迁移 Job 执行 Alembic（`DB_AUTO_INIT=false`），探针使用 `/livez` 与 `/healthz`；Dockerfile 以非 root 用户 `app` 运行并收紧应用目录写权限；`docker-compose.yml` 要求显式提供 `POSTGRES_PASSWORD`/`SECRET_KEY`/`BOOTSTRAP_ADMIN_PASSWORD`/`SNAPSHOT_ENCRYPTION_KEY`/`REDIS_PASSWORD`，Redis 启用 AOF 持久化与 `requirepass`。
 - 结构化日志与请求指标：`LOG_LEVEL`（默认 `INFO`）、`LOG_FORMAT=text|json`（生产 compose 默认 `json`，JSON 行含 `request_id/method/path/status/duration_ms`）、`LOG_REQUESTS`（默认 `true`）；`/healthz` 返回应用 `version` 与 `core_version`，`/metrics` 增加 `aiis_http_request_duration_seconds_sum`/`aiis_http_request_duration_seconds_count`。
 - 生产调度与维护锁：`SCHEDULER_ENABLED`（默认 `true`）、`SCHEDULER_INTERVAL_SECONDS`（默认 `0`，回退 `SCHEDULER_SCAN_INTERVAL_MINUTES × 60`，默认 600s）、`SCHEDULER_LOCK_TTL_SECONDS`（默认 `1800`）；调度 Worker 按租户执行通知外发、自动化扫描、审批超时与漂移巡检，租约 heartbeat 自动续期；`/healthz` 暴露 `scheduler` 状态与循环计数，`/metrics` 提供 `aiis_scheduler_running`/`aiis_scheduler_loops_total`/`aiis_feature_enabled` 等；CLI `scheduler run`/`scheduler status`/`scheduler tasks`/`scheduler retry`；备份/预留期维护循环使用 `maintenance:global` 全局锁与租约 heartbeat。
 - 调度任务队列：`SCHEDULER_TENANT_CONCURRENCY`（默认 `1`）、`SCHEDULER_MAX_ATTEMPTS`（默认 `3`）、`SCHEDULER_RETRY_BASE_SECONDS`（默认 `30`）、`SCHEDULER_TASK_TIMEOUT_SECONDS`（默认 `60`）、`SCHEDULER_TASK_LEASE_TTL_SECONDS`（默认 `300`）、`SCHEDULER_DEDUPE_BUCKET_SECONDS`（默认 `60`）；表 `erik_scheduler_task`，状态 `pending/running/succeeded/failed/dead`，死信 `dead` 置 `alert_flag`。
@@ -542,3 +543,5 @@ docker run -d --name aiis -p 8000:8000 --env-file .env -v aiis-data:/app/data ai
 - 第三方依赖遵循各自许可证。
 - 项目宠物「垒垒」图集（`assets/pet/`）为本项目原创绘制，随项目一同开源。
 - **商业授权**：商业授权、企业定制与 SLA 支持请联系 **erik@erik.xyz**。
+
+> v2.11.0（2026-12-28）：安全与可靠性审计加固，包含回调验签 fail-closed、生产配置 fail-fast、Alembic 0012 审计链唯一序号、迁移 Job、PG 客户端/PGPASSWORD、托管表单数据范围、删除保护、配额/恢复令牌原子化与 CI/Release 真实服务测试；详见 `docs/实现进度.md` 与版本日志。

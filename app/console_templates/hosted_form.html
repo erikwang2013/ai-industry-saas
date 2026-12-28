@@ -20,7 +20,7 @@
   .field label { font-size:13px; color:var(--ink); font-weight:500; }
   .field .req { color:var(--bad); margin-left:2px; }
   .field .hint { color:var(--muted); font-size:12px; }
-  input, select, textarea { width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:9px 10px; font-size:15px; background:#fff; color:var(--ink); font-family:inherit; }
+  input, select, textarea { width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:9px 10px; font-size:16px; background:#fff; color:var(--ink); font-family:inherit; }
   textarea { min-height:88px; resize:vertical; }
   input[disabled], select[disabled], textarea[disabled] { background:#f3f4f6; color:#6b7280; }
   .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; }
@@ -47,25 +47,25 @@
   <div class="card">
     <h1>{{ form.name }}</h1>
     <div class="sub">租户：{{ schema.tenant.name }}（{{ tenant_code }}） · 表单：{{ form_code }}{% if record %} · 记录：{{ record.record_id }}{% endif %}</div>
-    {% if error %}<div class="error">{{ error }}</div>{% endif %}
-    <div id="msg" class="msg"></div>
+    {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+    <div id="msg" class="msg" role="status" aria-live="polite"></div>
     <form id="hosted-form" novalidate>
       {% for f in schema.fields %}
       {% set val = record.get(f.key) if record and f.key in record else f.default %}
       <div class="field" data-field-wrap="{{ f.key }}">
         <label for="f-{{ f.key }}">{{ f.label }}{% if f.required %}<span class="req">*</span>{% endif %}</label>
         {% if f.type in ('text', 'textarea') %}
-        <textarea id="f-{{ f.key }}" data-field="{{ f.key }}" data-type="{{ f.type }}" {% if f.readonly %}disabled{% endif %} placeholder="{{ f.placeholder or '' }}">{{ '' if val is none else val }}</textarea>
+        <textarea id="f-{{ f.key }}" data-field="{{ f.key }}" data-type="{{ f.type }}" {% if f.readonly %}disabled{% endif %}{% if f.required and not f.readonly %} required{% endif %} placeholder="{{ f.placeholder or '' }}">{{ '' if val is none else val }}</textarea>
         {% elif f.type in ('integer', 'decimal', 'number') %}
-        <input id="f-{{ f.key }}" type="number" step="{{ '1' if f.type == 'integer' else 'any' }}" data-field="{{ f.key }}" data-type="{{ f.type }}" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %} placeholder="{{ f.placeholder or '' }}">
+        <input id="f-{{ f.key }}" type="number" step="{{ '1' if f.type == 'integer' else 'any' }}" data-field="{{ f.key }}" data-type="{{ f.type }}" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %}{% if f.required and not f.readonly %} required{% endif %} placeholder="{{ f.placeholder or '' }}">
         {% elif f.type == 'boolean' %}
-        <select id="f-{{ f.key }}" data-field="{{ f.key }}" data-type="boolean" {% if f.readonly %}disabled{% endif %}>
+        <select id="f-{{ f.key }}" data-field="{{ f.key }}" data-type="boolean" {% if f.readonly %}disabled{% endif %}{% if f.required and not f.readonly %} required{% endif %}>
           <option value="">请选择</option>
           <option value="true" {% if val is sameas true %}selected{% endif %}>是</option>
           <option value="false" {% if val is sameas false %}selected{% endif %}>否</option>
         </select>
         {% elif f.options %}
-        <select id="f-{{ f.key }}" data-field="{{ f.key }}" data-type="{{ f.type }}" {% if f.readonly %}disabled{% endif %}>
+        <select id="f-{{ f.key }}" data-field="{{ f.key }}" data-type="{{ f.type }}" {% if f.readonly %}disabled{% endif %}{% if f.required and not f.readonly %} required{% endif %}>
           {% if not f.required %}<option value="">请选择</option>{% endif %}
           {% for opt in f.options %}
           <option value="{{ opt.value }}" {% if val is not none and val|string == opt.value|string %}selected{% endif %}>{{ opt.label }}</option>
@@ -73,16 +73,16 @@
         </select>
         {% elif f.type == 'attachment' %}
         <div class="upload-row">
-          <input id="f-{{ f.key }}" type="text" data-field="{{ f.key }}" data-type="attachment" value="{{ '' if val is none else (val if val is string else val|tojson) }}" {% if f.readonly %}disabled{% endif %} placeholder="附件地址或上传结果">
+          <input id="f-{{ f.key }}" type="text" data-field="{{ f.key }}" data-type="attachment" value="{{ '' if val is none else (val if val is string else val|tojson) }}" {% if f.readonly %}disabled{% endif %}{% if f.required and not f.readonly %} required{% endif %} placeholder="附件地址或上传结果">
           {% if not f.readonly %}<input type="file" data-upload="{{ f.key }}" aria-label="上传{{ f.label }}">{% endif %}
         </div>
         <span class="hint">可先保存记录再上传附件（不超过 20MB）</span>
         {% elif f.type == 'date' %}
-        <input id="f-{{ f.key }}" type="date" data-field="{{ f.key }}" data-type="date" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %}>
+        <input id="f-{{ f.key }}" type="date" data-field="{{ f.key }}" data-type="date" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %}{% if f.required and not f.readonly %} required{% endif %}>
         {% elif f.type == 'datetime' %}
-        <input id="f-{{ f.key }}" type="datetime-local" data-field="{{ f.key }}" data-type="datetime" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %}>
+        <input id="f-{{ f.key }}" type="datetime-local" data-field="{{ f.key }}" data-type="datetime" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %}{% if f.required and not f.readonly %} required{% endif %}>
         {% else %}
-        <input id="f-{{ f.key }}" type="text" data-field="{{ f.key }}" data-type="{{ f.type }}" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %} placeholder="{{ f.placeholder or '' }}">
+        <input id="f-{{ f.key }}" type="text" data-field="{{ f.key }}" data-type="{{ f.type }}" value="{{ '' if val is none else val }}" {% if f.readonly %}disabled{% endif %}{% if f.required and not f.readonly %} required{% endif %} placeholder="{{ f.placeholder or '' }}">
         {% endif %}
         {% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}
       </div>
@@ -135,7 +135,7 @@
     try { body = await res.json(); } catch (e) {}
     if (!res.ok || !body || body.code !== 0) {
       const detail = body && body.details && body.details.errors ? JSON.stringify(body.details.errors) : '';
-      throw new Error((body && body.message) || ('请求失败: ' + res.status) + (detail ? ' ' + detail : ''));
+      throw new Error(((body && body.message) || ('请求失败: ' + res.status)) + (detail ? ' ' + detail : ''));
     }
     return body.data;
   }

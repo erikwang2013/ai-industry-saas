@@ -550,28 +550,36 @@ class CallbackService:
                         pass
 
         # Built-in: automation / form submit / card action routing.
-        if kind in ("form_submit", "card_action", "automation_event", "directory_change") \
-                and self.automation_engine is not None:
-            try:
-                defs = self.automation_definitions
-                if defs is None and binding is not None:
-                    snap = binding.get("config_snapshot") if isinstance(binding, Mapping) \
-                        else getattr(binding, "config_snapshot", None)
-                    if isinstance(snap, Mapping):
-                        defs = snap.get("automations") or snap.get("rules") or snap.get("definitions")
-                routed = await self.automation_engine.handle_event(
-                    event, tenant, binding, defs, adapter, adapter_ctx, now=context["now"]
-                )
-                results.append({"handler": "automation", "status": "succeeded",
-                                "result": _json_safe(routed)})
-                if primary_result is None:
-                    primary_result = routed
-            except Exception as exc:
-                error_text = f"{type(exc).__name__}: {exc}"
-                results.append({"handler": "automation", "status": "failed",
-                                "error": error_text})
-                if primary_result is None:
-                    primary_result = {"error": error_text}
+        automation_unavailable = False
+        automation_result: Any = None
+        if kind in ("form_submit", "card_action", "automation_event", "directory_change"):
+            engine = self._automation_engine_for(
+                tenant, binding, adapter, adapter_ctx, table_refs, context,
+            )
+            if engine is None:
+                automation_unavailable = tenant is not None
+            else:
+                try:
+                    defs = self.automation_definitions
+                    if defs is None and binding is not None:
+                        snap = binding.get("config_snapshot") if isinstance(binding, Mapping) \
+                            else getattr(binding, "config_snapshot", None)
+                        if isinstance(snap, Mapping):
+                            defs = snap.get("automations") or snap.get("rules") or snap.get("definitions")
+                    if defs is None:
+                        defs = (engine.definitions or {}).get("automations")
+                    routed = await engine.handle_event(
+                        event, tenant, binding, defs, adapter, adapter_ctx, now=context["now"]
+                    )
+                    if routed.get("matched") or routed.get("results") or routed.get("executed"):
+                        automation_result = routed
+                        results.append({"handler": "automation", "status": "succeeded",
+                                        "result": _json_safe(routed)})
+                except Exception as exc:
+                    error_text = f"{type(exc).__name__}: {exc}"
+                    automation_result = {"error": error_text}
+                    results.append({"handler": "automation", "status": "failed",
+                                    "error": error_text})
 
         # Built-in: message receipt updates B9.
         if kind == "message_receipt":
@@ -589,7 +597,68 @@ class CallbackService:
                     and primary_result is None:
                 primary_result = outcome["result"]
 
+        if automation_unavailable and not any(
+            item.get("status") == "succeeded" for item in results
+        ):
+            error_text = "automation engine unavailable for callback target"
+            results.append({"handler": "automation", "status": "failed", "error": error_text})
+            if primary_result is None:
+                primary_result = {"error": error_text}
+        elif primary_result is None and automation_result is not None:
+            primary_result = automation_result
+
         return results, primary_result, propagated_error
+
+    def _automation_engine_for(self, tenant, binding, adapter, adapter_ctx,
+                               table_refs, context):
+        if self.automation_engine is not None:
+            return self.automation_engine
+        if tenant is None or binding is None or adapter is None or adapter_ctx is None:
+            return None
+        from app.models import PackRegistry
+        from app.v1.flow.automation import AutomationEngine, DefinitionRecordService
+        from app.v1.pack.registry import PackRegistryService
+
+        binding_pack = (
+            binding.get("pack_id") if isinstance(binding, Mapping) else getattr(binding, "pack_id", None)
+        )
+        binding_version = (
+            binding.get("pack_version") if isinstance(binding, Mapping)
+            else getattr(binding, "pack_version", None)
+        )
+        pack_row = (
+            self.db.query(PackRegistry)
+            .filter(PackRegistry.pack_id == binding_pack,
+                    PackRegistry.version == binding_version)
+            .order_by(PackRegistry.id.desc()).first()
+            if binding_pack and binding_version else None
+        )
+        engine_defs = dict(PackRegistryService.get_definitions(pack_row)) if pack_row is not None else {}
+        definitions = self.automation_definitions
+        if definitions is None:
+            snap = binding.get("config_snapshot") if isinstance(binding, Mapping) \
+                else getattr(binding, "config_snapshot", None)
+            if isinstance(snap, Mapping):
+                definitions = snap.get("automations") or snap.get("rules") or snap.get("definitions")
+        if isinstance(definitions, Mapping) and any(
+            key in definitions for key in ("entities", "states", "forms")
+        ):
+            engine_defs.update(definitions)
+            automations = engine_defs.get("automations")
+        else:
+            automations = definitions if definitions is not None else engine_defs.get("automations")
+            if automations is not None:
+                engine_defs["automations"] = automations
+        engine = AutomationEngine(
+            adapter=adapter, ctx=adapter_ctx, definitions=automations, table_refs=table_refs,
+            notification=self.notification_service, approval_service=self.approval_service,
+            db=self.db,
+            record_service=DefinitionRecordService(
+                adapter, adapter_ctx, tenant, binding, engine_defs, table_refs,
+            ),
+        )
+        self.automation_engine = engine
+        return engine
 
     # -- main entry -------------------------------------------------------
     async def handle(self, platform: str, headers: Any, raw_body: Any) -> dict[str, Any]:

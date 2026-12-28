@@ -34,11 +34,12 @@ from app.v1.api.deps import (
     get_db, get_settings_from_app, is_auditor, is_platform_admin, resolve_session_user,
 )
 from app.v1.api.utils import error_envelope, get_request_id
+from app.client_ip import resolve_client_ip
 from app.config import Settings, get_settings
 from app.crypto import PayloadCryptoMiddleware
 from app.ratelimit import RateLimiter
 from app.v1.hosted_forms import HostedFormService
-from app.v1.impersonation import IMPERSONATION_COOKIE, resolve_impersonation
+from app.v1.impersonation import IMPERSONATION_COOKIE, resolve_impersonation, stop_grant
 from app.v1.console_lifecycle import register_console_lifecycle_routes
 from app.v1.console_import import register_console_import_routes
 from app.v1.console_admin import register_console_admin_routes
@@ -161,7 +162,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        init_db(engine)
+        auto_init = settings.db_auto_init
+        if auto_init is True or (auto_init is None and settings.app_env != "production"):
+            init_db(engine)
         with session_factory() as db:
             seed_default_capabilities(db)
             seed_default_plans(db)
@@ -215,6 +218,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         "interval_seconds": None,
     }
     app.state.rate_limiter = RateLimiter(settings.redis_url)
+    from app.v1.flow.callback_security import configure_replay_guard
+    configure_replay_guard(settings.redis_url)
     HostedFormService.configure_dashboard_cache(
         redis_url=settings.redis_url,
         ttl_jitter=settings.cache_ttl_jitter,
@@ -259,22 +264,20 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             )
             return HTMLResponse(body, status_code=403, headers=headers)
         # 入站防刷：普通 API 与登录接口使用独立固定窗口桶；探针/指标端点不参与限流。
-        if settings.rate_limit_enabled and path not in ("/healthz", "/metrics"):
-            client = request.client.host if request.client else "unknown"
-            if settings.rate_limit_trust_forwarded_for:
-                forwarded = request.headers.get("x-forwarded-for", "")
-                if forwarded.strip():
-                    client = forwarded.split(",")[0].strip()
+        if settings.rate_limit_enabled and path not in ("/healthz", "/livez", "/metrics"):
+            client = resolve_client_ip(request, settings)
             if (
                 path.endswith("/auth/login") or path.endswith("/auth/mfa/verify")
                 or path == "/console/login" or path == "/console/login/mfa"
             ):
-                result = app.state.rate_limiter.check(
+                result = await asyncio.to_thread(
+                    app.state.rate_limiter.check,
                     f"auth:{client}", settings.rate_limit_auth_requests,
                     settings.rate_limit_auth_window_seconds,
                 )
             else:
-                result = app.state.rate_limiter.check(
+                result = await asyncio.to_thread(
+                    app.state.rate_limiter.check,
                     f"api:{client}", settings.rate_limit_requests,
                     settings.rate_limit_window_seconds,
                 )
@@ -560,6 +563,10 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         return data
 
     # ------------------------------------------------------------ health / metrics
+    @app.get("/livez")
+    def livez(request: Request):
+        return JSONResponse({"status": "ok"}, headers={"X-Request-ID": get_request_id(request) or ""})
+
     @app.get("/healthz")
     def healthz(request: Request, db: Session = Depends(get_db)):
         from app.v1.scheduler_runner import get_scheduler_status
@@ -619,13 +626,13 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     @app.post("/console/login", response_class=HTMLResponse, include_in_schema=False)
     def console_login_submit(
         request: Request, username: str = Form(...), password: str = Form(...),
-        db: Session = Depends(get_db),
+        tenant_code: str = Form(""), db: Session = Depends(get_db),
     ):
         s = get_settings_from_app(request)
-        ip = request.client.host if request.client else None
+        ip = resolve_client_ip(request, s)
         try:
             user, token, challenge_token, expires_in = begin_login(
-                db, s, username, password, ip=ip,
+                db, s, username, password, ip=ip, tenant_code=tenant_code or None,
             )
         except AppError as exc:
             status = exc.status_code if exc.status_code in (401, 423) else 400
@@ -650,7 +657,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         recovery_code: str = Form(""), db: Session = Depends(get_db),
     ):
         s = get_settings_from_app(request)
-        ip = request.client.host if request.client else None
+        ip = resolve_client_ip(request, s)
         token_input = (challenge_token or "").strip()
         try:
             user, token, _method = verify_login_challenge(
@@ -683,6 +690,12 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     @app.post("/console/logout", include_in_schema=False)
     def console_logout(request: Request, db: Session = Depends(get_db)):
         s = get_settings_from_app(request)
+        impersonation_token = request.cookies.get(IMPERSONATION_COOKIE)
+        if impersonation_token:
+            try:
+                stop_grant(db, impersonation_token, request_id=get_request_id(request))
+            except AppError:
+                db.rollback()
         token = request.cookies.get(s.session_cookie_name)
         if token:
             row = db.query(ConsoleSession).filter(ConsoleSession.token_hash == hash_token(token)).first()
@@ -690,6 +703,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                 db.delete(row)
                 db.commit()
         response = RedirectResponse("/console/login", status_code=303)
+        if impersonation_token:
+            response.delete_cookie(key=IMPERSONATION_COOKIE, path="/")
         clear_session_cookie(response, s)
         return response
 

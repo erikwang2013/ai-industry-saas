@@ -1062,7 +1062,7 @@ class SwitchService:
 
     async def cleanup(self, archive_id: int, actor: str) -> dict:
         archive = self._load_archive(archive_id)
-        if archive.status != "cleanup_approved":
+        if archive.status not in ("cleanup_approved", "cleanup_failed"):
             raise AppError(ErrorCode.PACK_CLEANUP_NOT_APPROVED,
                            "archive cleanup has not been approved", 403,
                            details={"archive_id": archive_id, "status": archive.status})
@@ -1143,25 +1143,35 @@ class SwitchService:
             if adapter is None:
                 retained.append({"asset_type": asset.asset_type, "asset_key": asset.asset_key,
                                  "reason": "adapter_unavailable"})
-                asset.status = "cleaned"
                 continue
+            cleaned = False
             try:
                 await adapter.delete_asset(ctx, asset.asset_type, asset.platform_ref or {})
                 deleted += 1
+                cleaned = True
             except PlatformError as exc:
                 if exc.code == "NOT_FOUND" or exc.raw_status == 404:
                     deleted += 1
+                    cleaned = True
                 else:
                     retained.append({"asset_type": asset.asset_type, "asset_key": asset.asset_key,
                                      "reason": str(exc)})
             except Exception as exc:  # noqa: BLE001 - retained in proof
                 retained.append({"asset_type": asset.asset_type, "asset_key": asset.asset_key,
                                  "reason": str(exc)})
-            asset.status = "cleaned"
+            if cleaned:
+                asset.status = "cleaned"
         archive = self._load_archive(archive_id)
         proof = {"deleted": deleted, "retained": retained, "snapshot_id": cleanup_snapshot_id}
-        archive.status = "cleaned"
-        archive.cleaned_at = utcnow()
+        blocking_retained = [
+            item for item in retained if item.get("reason") != "service_side_only"
+        ]
+        if not blocking_retained:
+            archive.status = "cleaned"
+            archive.cleaned_at = utcnow()
+        else:
+            archive.status = "cleanup_failed"
+            archive.cleaned_at = None
         archive.proof_json = json_safe(proof)
         self._audit("pack.archive.cleanup", archive.tenant_id, actor, "pack_archive", str(archive.id),
                     after={"archive_id": archive.id, **proof},

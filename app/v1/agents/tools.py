@@ -1263,20 +1263,27 @@ class ToolGateway:
         eq_filters: Mapping[str, Any] | None = None,
         order_by: Sequence[str] | None = None,
         max_scan: int | None = None,
-    ) -> list[Any]:
+        *,
+        return_meta: bool = False,
+    ) -> Any:
         cap = max_scan or self.aggregate_scan_limit
         items: list[Any] = []
         cursor: str | None = None
+        truncated = False
         while len(items) < cap:
             page = await self._list_records(ref, QuerySpec(
                 filters=dict(eq_filters or {}), order_by=list(order_by or []),
                 limit=min(500, cap - len(items)), cursor=cursor,
             ))
             items.extend(page.items)
-            if not page.next_cursor or page.next_cursor == cursor:
+            next_cursor = getattr(page, "next_cursor", None)
+            if len(items) >= cap and next_cursor and next_cursor != cursor:
+                truncated = True
+            if not next_cursor or next_cursor == cursor:
                 break
-            cursor = page.next_cursor
-        return items[:cap]
+            cursor = next_cursor
+        result = items[:cap]
+        return (result, truncated) if return_meta else result
 
     # --- evidence ------------------------------------------------------
     def _evidence_key(self, run_id: str | None) -> str:
@@ -1591,7 +1598,13 @@ class ToolGateway:
         eq_filters, dsl = self._normalize_filters(entity, filters)
         time_filter = self._parse_time_filter(entity, time_spec)
 
-        scanned = await self._scan(ref, eq_filters)
+        scanned, truncated = await self._scan(ref, eq_filters, return_meta=True)
+        if truncated:
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR,
+                f"query too large to aggregate safely (scan limit {self.aggregate_scan_limit}); narrow filters",
+                422,
+            )
         matched: list[dict[str, Any]] = []
         for raw in scanned:
             fields = _record_fields(raw)

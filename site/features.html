@@ -78,7 +78,7 @@
   <div class="container">
     <p class="eyebrow">功能迭代</p>
     <h1>从底座到行业包，<br>从能力到落地</h1>
-    <p class="lead">14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、9 步选行业初始化 INIT1-INIT9、10 步受控切换 SW1-SW10、10 项工具网关 S1-S10，以及 7 个行业包配置规模。当前实现 v2.10.0：7 个行业包、三平台适配器、运行时功能开关、计费订阅与配额、安全隔离与受控运维、TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布、Console 任务中心/诊断、调度任务队列、可观测性与一键安装。</p>
+    <p class="lead">14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、9 步选行业初始化 INIT1-INIT9、10 步受控切换 SW1-SW10、10 项工具网关 S1-S10，以及 7 个行业包配置规模。当前实现 v2.11.0：7 个行业包、三平台适配器、运行时功能开关、计费订阅与配额、安全隔离与受控运维、TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布、Console 任务中心/诊断、调度任务队列、可观测性与一键安装。</p>
     <div class="doc-actions">
       <a class="btn" href="releases.html">看版本日志</a>
       <a class="btn btn--ghost" href="intro.html">看项目介绍</a>
@@ -86,7 +86,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-switch.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 切换形态</b><p>同包升级走 IP7（预览 → 快照 → 迁移 → 校验 → 回滚），跨包切换走 SW1-SW10（申请 → 影响报告 → 审批 → 冻结 → 快照/导出 → 归档只读 → 安装新包 → 数据映射 → 校验激活 → 审计与清理）；每一步都幂等可重试，失败按回滚点恢复；v2.10.0 已实现覆盖层 B20（含平台字段/表标签真实更新）、同包升级 IP7（含字段元数据更新与资源回滚复活）、受控切换 SW1-SW10、归档清理、初始导入、备份恢复、真实通知通道与安全基线，以及计费订阅与配额、TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布；共 968 项测试覆盖（本地 960 passed + 8 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）。</p></div></aside>
+<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-switch.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 切换形态</b><p>同包升级走 IP7（预览 → 快照 → 迁移 → 校验 → 回滚），跨包切换走 SW1-SW10（申请 → 影响报告 → 审批 → 冻结 → 快照/导出 → 归档只读 → 安装新包 → 数据映射 → 校验激活 → 审计与清理）；每一步都幂等可重试，失败按回滚点恢复；v2.11.0 已实现覆盖层 B20（含平台字段/表标签真实更新）、同包升级 IP7（含字段元数据更新与资源回滚复活）、受控切换 SW1-SW10、归档清理、初始导入、备份恢复、真实通知通道与安全基线，以及计费订阅与配额、TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布；共 968 项测试覆盖（本地 960 passed + 8 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）。</p></div></aside>
 <article class="doc">
 
 <h2 id="map">1. 功能地图</h2>
@@ -189,6 +189,13 @@
   <li><strong>可观测性与 PostgreSQL 16</strong>：适配器耗时/错误/限流/熔断、通知送达/重放/积压、备份、调度队列/死信/延迟、错误计数与结构化脱敏错误日志；告警规则与 25 面板 Grafana；PostgreSQL 连接池参数 <code>DB_POOL_*</code> 与真实 PostgreSQL 16 集成测试（Alembic 升降级、并发锁/租约、JSON/时区、retention SQL、QueuePool）；migration head <code>0008</code>。</li>
 </ul>
 <h2 id="v2100">5.9 MFA、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布（v2.10.0）</h2>
+<h2 id="v2110">5.10 安全与可靠性审计加固（v2.11.0）</h2>
+<ul>
+  <li><strong>回调与前端安全</strong>：平台回调验签 fail-closed（移除 memory/钉钉/飞书/企微无签名回退，回调密钥缺失拒绝）；托管表单 schema/lookup/看板执行数据范围校验，冻结租户/绑定读接口同样拒绝；LLM base_url 禁止内网/链路本地与凭据，管理端自定义地址不再继承环境变量 API Key；登录支持租户编码消歧，重复用户名不再跨租户联动锁定；impersonation Cookie 随退出失效。</li>
+  <li><strong>认证与并发一致性</strong>：MFA 关闭/重绑/恢复码需同时校验当前密码与 MFA 因子，TOTP 步骤防重放，登录挑战/恢复码使用条件 UPDATE 原子占用；审计链新增 Alembic 0012 唯一序号索引与 PostgreSQL advisory lock；恢复确认令牌与导入配额检查改原子占用；通知 outbox 发送前版本占用，重试不再重复发送。</li>
+  <li><strong>数据与自动化完整性</strong>：数据删除请求仅按身份/业务编号字段匹配，禁止任意字段命中；备份导出错误写入校验问题并阻断恢复；定时自动化走 WriteGate/状态机，自动化去重键按租户隔离，回调自动化引擎按租户懒加载；补丁级聚合超限显式报错而非返回部分值。</li>
+  <li><strong>部署与运维</strong>：生产环境拒绝 REPLACE_ME 占位符与 memory 适配器；Docker 镜像安装 PostgreSQL 16 客户端且备份密码仅经 PGPASSWORD 传递；Compose/Helm/K8s 增加 Alembic 迁移 Job，Helm/K8s 存活探针改 /livez；同步 I/O 移至线程，维护/调度循环启动后短延迟首跑；/metrics 去租户标签并通过 ingress 屏蔽外网；CI/Release 启用 push/PR 与真实 PostgreSQL/Redis/Helm 测试。</li>
+</ul>
 <ul>
   <li><strong>企业登录与审计员只读</strong>：Alembic 0009 为 <code>erik_console_user</code> 增加 MFA 字段并新增 <code>erik_mfa_recovery_code</code>/<code>erik_mfa_challenge</code>；标准库 RFC 6238 TOTP（±1 步窗口、防重放）、一次性恢复码（哈希存储）、登录短时挑战 <code>/admin/api/v1/auth/mfa/verify</code>；Console <code>/console/account</code> 绑定/重绑/禁用/恢复码与管理员 MFA 重置（撤销会话、审计）；新增 <code>auditor</code> 审计员只读角色（审计/任务/诊断只读与合规报告/导出，写操作拒绝）。</li>
   <li><strong>租户保留、法务保留与审计链</strong>：Alembic 0010 新增 <code>erik_tenant_retention_policy</code>、<code>erik_retention_run</code>、<code>erik_audit_archive</code> 与 <code>erik_runtime_audit_log</code> 链字段（<code>prev_hash</code>/<code>entry_hash</code>/<code>chain_seq</code>）；租户策略覆盖全局保留天数、dry-run、法务保留（原因/操作人/审批号/到期时间）；审计写入按租户追加 SHA-256 哈希链，提供校验 API/CLI 与不可覆盖外部归档 + manifest；合规报告扩展保留策略/链条/归档摘要。</li>
@@ -220,7 +227,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.10.0（通用底座 + 7 个行业包 + 三平台适配 + 计费订阅与配额 + MFA/合规审计链 + AI 治理 + 客户成功 + SLO/Helm 发布 + Console 任务中心/诊断 + 一键安装）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.11.0（通用底座 + 7 个行业包 + 三平台适配 + 计费订阅与配额 + MFA/合规审计链 + AI 治理 + 客户成功 + SLO/Helm 发布 + Console 任务中心/诊断 + 一键安装）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -251,7 +258,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.10.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.11.0 · 实现阶段</span>
       <span>商业授权联系：<a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
       <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>

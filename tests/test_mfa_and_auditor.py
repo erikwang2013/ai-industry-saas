@@ -338,7 +338,9 @@ def test_api_recovery_codes_and_mfa_management_lifecycle(app, client):
 
     bad_regen = client.post(f"{BASE}/auth/mfa/recovery-codes", json={"password": "wrong-pass"})
     assert bad_regen.status_code == 400
-    regen = client.post(f"{BASE}/auth/mfa/recovery-codes", json={"password": "AdminPass123"})
+    regen = client.post(f"{BASE}/auth/mfa/recovery-codes", json={
+        "password": "AdminPass123", "code": totp_code(secret),
+    })
     assert regen.status_code == 200, regen.text
     new_codes = regen.json()["data"]["recovery_codes"]
     assert len(new_codes) == 8 and not set(new_codes) & set(codes)
@@ -365,7 +367,9 @@ def test_api_recovery_codes_and_mfa_management_lifecycle(app, client):
     assert wrong_pass.status_code == 400
     assert client.get(f"{BASE}/auth/mfa/status").json()["data"]["mfa_enabled"] is True
 
-    rebind = client.post(f"{BASE}/auth/mfa/rebind", json={"password": "AdminPass123"})
+    rebind = client.post(f"{BASE}/auth/mfa/rebind", json={
+        "password": "AdminPass123", "recovery_code": new_codes[0],
+    })
     assert rebind.status_code == 200, rebind.text
     rdata = rebind.json()["data"]
     new_secret = rdata["secret"]
@@ -388,7 +392,9 @@ def test_api_recovery_codes_and_mfa_management_lifecycle(app, client):
         })
         assert denied.status_code == 401
 
-    disabled = client.post(f"{BASE}/auth/mfa/disable", json={"password": "AdminPass123"})
+    disabled = client.post(f"{BASE}/auth/mfa/disable", json={
+        "password": "AdminPass123", "code": totp_code(new_secret),
+    })
     assert disabled.status_code == 200, disabled.text
     ddata = disabled.json()["data"]
     assert ddata["disabled"] is True and ddata["was_enabled"] is True
@@ -581,15 +587,16 @@ def test_console_account_mfa_flow_and_guards(app, client):
                             follow_redirects=False)
     assert bad_regen.status_code == 303 and "error=" in bad_regen.headers["location"]
     regen = client.post("/console/account/mfa/recovery-codes",
-                        data={"code": totp_code(secret)}, headers=ORIGIN)
+                        data={"password": "AdminPass123", "code": totp_code(secret)},
+                        headers=ORIGIN)
     assert regen.status_code == 200, regen.text
     new_codes = RECOVERY_RE.findall(regen.text)
     assert len(new_codes) == 8 and not set(new_codes) & set(codes)
     assert "恢复码已重新生成" in regen.text
 
     rebind = client.post("/console/account/mfa/rebind",
-                         data={"password": "AdminPass123"}, headers=ORIGIN,
-                         follow_redirects=False)
+                         data={"password": "AdminPass123", "recovery_code": new_codes[0]},
+                         headers=ORIGIN, follow_redirects=False)
     assert rebind.status_code == 303
     assert rebind.headers["location"].startswith("/console/account?mfa_setup=1")
     new_setup_page = client.get(rebind.headers["location"])
@@ -603,8 +610,8 @@ def test_console_account_mfa_flow_and_guards(app, client):
     assert len(third_codes) == 8
 
     disabled = client.post("/console/account/mfa/disable",
-                           data={"password": "AdminPass123"}, headers=ORIGIN,
-                           follow_redirects=False)
+                           data={"password": "AdminPass123", "code": totp_code(new_secret)},
+                           headers=ORIGIN, follow_redirects=False)
     assert disabled.status_code == 303, disabled.text
     assert disabled.headers["location"].startswith("/console/account?message=")
     after = client.get(disabled.headers["location"])
@@ -935,7 +942,7 @@ def test_migration_0009_upgrade_downgrade(tmp_path):
         ).fetchone()[0]
     finally:
         con.close()
-    assert version == ("0011",)
+    assert version == ("0012",)
     assert {"mfa_enabled", "mfa_secret", "mfa_pending_secret", "mfa_last_used_step"} <= user_cols
     assert {"erik_mfa_recovery_code", "erik_mfa_challenge"} <= tables
     assert {"user_id", "code_hash", "used_at", "created_at"} <= recovery_cols
@@ -963,7 +970,7 @@ def test_migration_0009_upgrade_downgrade(tmp_path):
     alembic("upgrade", "head")
     con = sqlite3.connect(db_path)
     try:
-        assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0011",)
+        assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0012",)
         tables = {row[0] for row in con.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}

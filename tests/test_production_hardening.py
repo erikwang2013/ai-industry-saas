@@ -63,12 +63,14 @@ def test_security_headers_and_csrf_origin_guard(tmp_path):
         )
         assert good.status_code == 303
 
-        # Platform callbacks are cross-origin by design and are not CSRF-blocked here.
+        # Platform callbacks are cross-origin by design and are not CSRF-blocked here,
+        # but unsigned callbacks must fail closed.
         callback = client.post(
             "/api/v1/platform/memory/callback", json={},
             headers={"Origin": "https://platform.example"},
         )
-        assert callback.status_code != 403 or callback.json().get("code") != ErrorCode.CSRF_FAILED
+        assert callback.status_code == 401
+        assert callback.json()["code"] == ErrorCode.PLATFORM_AUTH_FAILED
 
 
 def test_production_security_headers_include_hsts(tmp_path):
@@ -76,6 +78,8 @@ def test_production_security_headers_include_hsts(tmp_path):
         tmp_path, app_env="production",
         secret_key="prod-hardening-secret-0123456789",
         snapshot_encryption_key="prod-snapshot-key",
+        allow_memory_adapter_in_production=True,
+        db_auto_init=True,
     )
     with TestClient(create_app(settings)) as client:
         resp = client.get("/healthz")

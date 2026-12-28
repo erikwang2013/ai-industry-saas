@@ -524,6 +524,145 @@ def _action_error(result: Any) -> str:
     return f"action failed: {result!r}"
 
 
+def _definition_items(definitions: Any, key: str) -> list[dict[str, Any]]:
+    if not isinstance(definitions, Mapping):
+        return []
+    raw = definitions.get(key)
+    if isinstance(raw, Mapping):
+        inner = raw.get(key)
+        if isinstance(inner, list):
+            return [dict(item) for item in inner if isinstance(item, Mapping)]
+        return [dict(raw)] if raw else []
+    if isinstance(raw, list):
+        return [dict(item) for item in raw if isinstance(item, Mapping)]
+    return []
+
+
+class DefinitionRecordService:
+    """Automation bridge that builds a per-entity RecordService from pack definitions."""
+
+    def __init__(self, adapter, ctx, tenant, binding, definitions, table_refs):
+        self.adapter = adapter
+        self.ctx = ctx
+        self.tenant = tenant
+        self.binding = binding
+        self.definitions = definitions if isinstance(definitions, Mapping) else {}
+        self.table_refs = dict(table_refs or {})
+
+    def _entity_def(self, entity_key: str) -> dict[str, Any]:
+        for entity in _definition_items(self.definitions, "entities"):
+            if entity.get("key") == entity_key:
+                return entity
+        return {}
+
+    def _form_spec(self, entity_key: str, form_key: str | None) -> dict[str, Any] | None:
+        entity_def = self._entity_def(entity_key)
+        entity_fields = {
+            str(field["key"]): dict(field)
+            for field in (entity_def.get("fields") or [])
+            if isinstance(field, Mapping) and field.get("key")
+        }
+        form = None
+        for candidate in _definition_items(self.definitions, "forms"):
+            if form_key and candidate.get("key") == form_key:
+                form = candidate
+                break
+            if not form_key and candidate.get("entity") == entity_key:
+                form = candidate
+                break
+        if form is None and not entity_fields:
+            return None
+        raw_fields = (form or {}).get("fields")
+        if isinstance(raw_fields, list):
+            entries = raw_fields
+        elif isinstance(raw_fields, Mapping):
+            entries = list(raw_fields.items())
+        else:
+            entries = list(entity_fields.keys())
+        fields: list[dict[str, Any]] = []
+        for entry in entries:
+            if isinstance(entry, Mapping):
+                fields.append(dict(entry))
+            elif isinstance(entry, tuple) and len(entry) == 2:
+                key = str(entry[0])
+                spec = dict(entry[1]) if isinstance(entry[1], Mapping) else {}
+                spec["key"] = key
+                fields.append(spec)
+            elif isinstance(entry, str):
+                fields.append({"key": entry})
+        merged = []
+        seen: set[str] = set()
+        for spec in fields:
+            key = str(spec.get("key") or "")
+            if not key or key in seen:
+                continue
+            combined = dict(entity_fields.get(key, {}))
+            combined.update(spec)
+            combined["key"] = key
+            if entity_fields.get(key, {}).get("required") is True:
+                combined["required"] = True
+            merged.append(combined)
+            seen.add(key)
+        spec_doc: dict[str, Any] = {
+            "key": form_key or entity_key,
+            "entity": entity_key,
+            "fields": merged,
+            "roles": list((form or {}).get("roles") or []),
+            "required": [],
+            "allow_extra": bool((form or {}).get("allow_extra")),
+        }
+        for key in ("rules", "guards", "validators", "readonly", "read_only", "computed"):
+            if form is not None and form.get(key) is not None:
+                spec_doc[key] = form[key]
+        return spec_doc if merged else None
+
+    def _state_machine(self, entity_key: str) -> StateMachine | None:
+        for raw in _definition_items(self.definitions, "states"):
+            body = raw.get("state_machine") if isinstance(raw.get("state_machine"), Mapping) else raw
+            if body.get("entity") != entity_key:
+                continue
+            try:
+                return StateMachine(body)
+            except AppError:
+                return None
+        return None
+
+    def _record_service(self, entity_key: str, form_key: str | None = None) -> RecordService:
+        from app.v1.flow.records import RecordService
+
+        spec = self._form_spec(entity_key, form_key)
+        forms: dict[str, Any] = {}
+        if spec is not None:
+            forms[entity_key] = spec
+            if form_key:
+                forms[form_key] = spec
+        return RecordService(
+            self.adapter, self.ctx, self.tenant, self.binding,
+            state_machine=self._state_machine(entity_key), forms=forms,
+            tables=self.table_refs,
+            audit_table_ref=self.table_refs.get("base_operation_log"),
+        )
+
+    async def submit_form(self, entity_key: str, payload: dict, *, form_key: str | None = None,
+                          record_id: str | None = None, actor: dict | None = None,
+                          request_id: str | None = None, idempotency_key: str | None = None) -> dict:
+        service = self._record_service(entity_key, form_key)
+        return await service.submit_form(
+            entity_key, payload, form_key=form_key, record_id=record_id,
+            actor=actor, request_id=request_id, idempotency_key=idempotency_key,
+        )
+
+    async def action(self, entity_key: str, record_id: str, action: str,
+                     payload: dict | None = None, *, actor: dict | None = None,
+                     context: dict | None = None, request_id: str | None = None,
+                     idempotency_key: str | None = None) -> dict:
+        service = self._record_service(entity_key)
+        return await service.action(
+            entity_key, record_id, action, payload, actor=actor, context=context,
+            request_id=request_id, idempotency_key=idempotency_key,
+        )
+
+
 class AutomationEngine:
     def __init__(self, *, action_executor: Callable[[dict, dict], Any] | None = None,
                  executor: Callable[[dict, dict], Any] | None = None,
@@ -1293,8 +1432,8 @@ class AutomationEngine:
             if not self._rule_matches_event(rule, event_type, entity, action_name):
                 continue
             matched_count += 1
-            dedupe_key = (f"rule:{rule_key}:object:{object_id_str}:date:{date_str}"
-                          f":type:{event_type_norm}")
+            dedupe_key = (f"tenant:{_tenant_id(tenant)}:rule:{rule_key}:object:{object_id_str}"
+                          f":date:{date_str}:type:{event_type_norm}")
             prior = self._lookup_run(dedupe_key)
             if prior is not None:
                 duplicates += 1
@@ -1644,8 +1783,8 @@ class AutomationEngine:
                     if not isinstance(record_data, Mapping):
                         record_data = {}
                     obj_entity = obj.get("entity") or entity
-                    dedupe_key = (f"rule:{rule_key}:object:{object_id}:date:{date_str}"
-                                  f":type:{scan_type or 'schedule'}")
+                    dedupe_key = (f"tenant:{_tenant_id(tenant)}:rule:{rule_key}:object:{object_id}"
+                                  f":date:{date_str}:type:{scan_type or 'schedule'}")
                     prior = self._lookup_run(dedupe_key)
                     if prior is not None:
                         rule_skipped += 1

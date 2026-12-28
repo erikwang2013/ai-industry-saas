@@ -56,15 +56,18 @@ def test_postgres_backup_uses_pg_dump_and_hides_failure_detail(monkeypatch, tmp_
         stdout = ""
 
     def fake_run(args, **kwargs):
-        calls.append(args)
+        calls.append((args, kwargs))
         return Result()
 
     monkeypatch.setattr("app.db_backup.subprocess.run", fake_run)
     target = tmp_path / "pg.dump"
     result = backup_database("postgresql+psycopg://u:secret@localhost/db", target)
     assert result == {"backend": "postgresql", "path": str(target)}
-    assert calls and "--format=custom" in calls[0]
-    assert "postgresql://u:secret@localhost/db" in calls[0][1]
+    args, kwargs = calls[0]
+    assert "--format=custom" in args
+    assert "postgresql://u@localhost/db" in args[1]
+    assert "secret" not in " ".join(args)
+    assert kwargs["env"]["PGPASSWORD"] == "secret"
 
 
 def test_cli_db_backup(tmp_path, monkeypatch, capsys):

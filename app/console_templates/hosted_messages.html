@@ -22,7 +22,7 @@
   .title { font-size:14.5px; }
   .tag { flex:none; border-radius:999px; padding:2px 9px; font-size:11.5px; }
   .tag.unread-tag { background:#dbeafe; color:#1d4ed8; }
-  .tag.read { background:#f3f4f6; color:var(--muted); }
+  .tag.read { background:#f3f4f6; color:#4b5563; }
   .body { margin:8px 0 4px; white-space:pre-wrap; line-height:1.5; }
   .meta { margin:0; font-size:11.5px; color:var(--muted); word-break:break-all; }
   .read-btn { margin-top:10px; padding:6px 14px; border:0; border-radius:8px; background:var(--brand); color:#fff; font:inherit; font-size:12.5px; cursor:pointer; }
@@ -38,7 +38,7 @@
     {% if error %}<div class="error">{{ error }}</div>{% endif %}
     {% if user %}
     <p class="muted">当前用户：{{ user.user_id }} · 角色：{{ user.roles|join('、') or '无' }} · 未读：<span id="unread-count">{{ unread_count }}</span></p>
-    <div id="notice" class="notice" hidden></div>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
     {% if items %}
     <ul class="list">
       {% for item in items %}
@@ -90,6 +90,9 @@ var API_BASE = {{ (api_base_url or '')|tojson }};
           if (tag) { tag.className = 'tag read'; tag.textContent = '已读'; }
         }
         btn.remove();
+        var next = document.querySelector('.read-btn:not([disabled])');
+        if (next) { next.focus(); }
+        else if (item) { item.setAttribute('tabindex', '-1'); item.focus(); }
         var left = Math.max(0, parseInt(counter.textContent || '0', 10) - 1);
         counter.textContent = String(left);
       }).catch(function () {

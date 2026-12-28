@@ -10,11 +10,13 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.audit import audit_action
+from app.client_ip import resolve_client_ip
 from app.config import Settings
 from app.db import utcnow
 from app.constants import ADMIN_API_PREFIX
 from app.errors import AppError, ErrorCode
-from app.models import ConsoleSession, ConsoleUser
+from app.models import ConsoleSession, ConsoleUser, Tenant
+from app.v1.impersonation import IMPERSONATION_COOKIE, stop_grant
 from app.security import (
     as_utc, generate_session_token, hash_password, hash_token, is_locked,
     lock_remaining_seconds, record_failed_login, reset_failed_login,
@@ -74,13 +76,19 @@ def clear_session_cookie(response: Response, settings: Settings) -> None:
     response.delete_cookie(key=settings.session_cookie_name, path="/")
 
 
-def _verify_credentials(db: Session, username: str, password: str) -> ConsoleUser:
+def _verify_credentials(db: Session, username: str, password: str,
+                        tenant_code: str | None = None) -> ConsoleUser:
     username = (username or "").strip()
-    users = (
-        db.query(ConsoleUser)
-        .filter(ConsoleUser.username == username, ConsoleUser.status == "active")
-        .all()
+    query = db.query(ConsoleUser).filter(
+        ConsoleUser.username == username, ConsoleUser.status == "active",
     )
+    if tenant_code and str(tenant_code).strip():
+        tenant = db.query(Tenant).filter(Tenant.tenant_code == str(tenant_code).strip()).first()
+        if tenant is None:
+            verify_password(password, _DUMMY_HASH)
+            raise AppError(ErrorCode.UNAUTHORIZED, "用户名或密码错误", 401)
+        query = query.filter(ConsoleUser.tenant_id == tenant.id)
+    users = query.all()
     invalid = AppError(ErrorCode.UNAUTHORIZED, "用户名或密码错误", 401)
     if not users:
         verify_password(password, _DUMMY_HASH)
@@ -101,9 +109,11 @@ def _verify_credentials(db: Session, username: str, password: str) -> ConsoleUse
                 ErrorCode.UNAUTHORIZED, "账号已锁定，请稍后再试", 423,
                 headers={"Retry-After": str(max(remaining, 1))},
             )
-        for user in unlocked:
-            record_failed_login(user, now)
-        db.commit()
+        ambiguous = len(users) > 1 and not (tenant_code and str(tenant_code).strip())
+        if not ambiguous:
+            for user in unlocked:
+                record_failed_login(user, now)
+            db.commit()
         audit_action(
             db, actor=username, action="auth.login", object_type="console_user",
             object_id=username, result="failed", reason="invalid_credentials",
@@ -137,8 +147,9 @@ def _issue_session(
 
 def begin_login(
     db: Session, settings: Settings, username: str, password: str, ip: str | None = None,
+    tenant_code: str | None = None,
 ) -> tuple[ConsoleUser, str | None, str | None, int | None]:
-    user = _verify_credentials(db, username, password)
+    user = _verify_credentials(db, username, password, tenant_code=tenant_code)
     if user.mfa_enabled:
         challenge, raw_token = create_login_challenge(db, user, settings, ip=ip)
         audit_action(
@@ -151,9 +162,10 @@ def begin_login(
     return user, _issue_session(db, settings, user, ip=ip), None, None
 
 
-def authenticate(db: Session, settings: Settings, username: str, password: str, ip: str | None = None) -> tuple[ConsoleUser, str]:
+def authenticate(db: Session, settings: Settings, username: str, password: str, ip: str | None = None,
+                 tenant_code: str | None = None) -> tuple[ConsoleUser, str]:
     """Authenticate a non-MFA user; MFA users must use begin_login + verify."""
-    user = _verify_credentials(db, username, password)
+    user = _verify_credentials(db, username, password, tenant_code=tenant_code)
     if user.mfa_enabled:
         raise AppError(
             ErrorCode.UNAUTHORIZED, "需要完成 MFA 验证", 401,
@@ -165,14 +177,15 @@ def authenticate(db: Session, settings: Settings, username: str, password: str, 
 class LoginRequest(BaseModel):
     username: str
     password: str
+    tenant_code: str | None = None
 
 
 @router.post("/login")
 def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     settings = get_settings_from_app(request)
-    ip = request.client.host if request.client else None
+    ip = resolve_client_ip(request, settings)
     user, token, challenge_token, expires_in = begin_login(
-        db, settings, body.username, body.password, ip=ip,
+        db, settings, body.username, body.password, ip=ip, tenant_code=body.tenant_code,
     )
     if challenge_token:
         return api_ok(request, {
@@ -205,7 +218,7 @@ def verify_mfa(
     db: Session = Depends(get_db),
 ):
     settings = get_settings_from_app(request)
-    ip = request.client.host if request.client else None
+    ip = resolve_client_ip(request, settings)
     challenge_token = body.challenge_token or body.challenge_id or body.token
     code = body.code or body.otp or body.totp_code or body.mfa_code
     user, token, _method = verify_login_challenge(
@@ -306,6 +319,13 @@ def mfa_recovery_codes_api(
 def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     settings = get_settings_from_app(request)
     token = request.cookies.get(settings.session_cookie_name)
+    impersonation_token = request.cookies.get(IMPERSONATION_COOKIE)
+    if impersonation_token:
+        try:
+            stop_grant(db, impersonation_token, request_id=get_request_id(request))
+        except AppError:
+            db.rollback()
+        response.delete_cookie(key=IMPERSONATION_COOKIE, path="/")
     user = None
     if token:
         row = db.query(ConsoleSession).filter(ConsoleSession.token_hash == hash_token(token)).first()

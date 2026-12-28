@@ -10,7 +10,7 @@ from app.config import Settings
 from app.main import create_app
 
 VERSION_PREFIXES = ("/api/v1/", "/admin/api/v1/")
-UNVERSIONED_ALLOWLIST = {"/healthz", "/metrics"}
+UNVERSIONED_ALLOWLIST = {"/healthz", "/livez", "/metrics"}
 HTML_PREFIXES = ("/console", "/f/", "/dashboard/", "/qa/")
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 

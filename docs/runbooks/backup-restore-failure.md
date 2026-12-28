@@ -48,3 +48,10 @@ python -m app.cli db backup --output /var/backups/aiis/runtime-manual.db
 
 - 记录失败步骤、最近可用备份时间、实际 RPO/RTO（来自演练报告与恢复日志）。
 - 行动项示例：备份异地/加密、磁盘告警、定期 `db drill` 与 `drill fault` 演练排期。
+
+## v2.11.0 补充检查
+
+- 生产镜像已安装 PostgreSQL 16 客户端（`pg_dump`/`pg_restore`），PostgreSQL 密码只通过 `PGPASSWORD` 环境变量传递，不出现在命令行参数。
+- 备份导出若某表失败会写入 `TABLE_EXPORT_FAILED`，`verify_backup` 返回 `ok=false` 并阻止恢复；修复平台/适配器问题后重新导出，不要绕过校验直接恢复。
+- 恢复确认令牌改为条件 UPDATE 原子占用，重复提交只允许一个请求成功；失败后需重新 dry-run 获取新令牌。
+- 生产启动默认 `DB_AUTO_INIT=false`，部署/升级前确认 Compose migrate 服务或 Helm/K8s `migrate-job` 已执行 `alembic upgrade head`（含 0012）。

@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     core_version: str = "1.0.0"
 
     database_url: str = "sqlite:///./data/runtime.db"
+    # Explicit schema bootstrap switch. None = auto-create in dev/test, never in production.
+    db_auto_init: bool | None = None
     # PostgreSQL connection pool (ignored for SQLite URLs).
     db_pool_size: int = 5
     db_max_overflow: int = 10
@@ -102,6 +104,7 @@ class Settings(BaseSettings):
 
     # "memory" keeps the service runnable without platform accounts (tests/dev/demo).
     adapter_mode: str = "memory"
+    allow_memory_adapter_in_production: bool = False
 
     # Bootstrap admin for first local run (change on first login).
     bootstrap_admin_username: str = "admin"
@@ -117,6 +120,8 @@ class Settings(BaseSettings):
     rate_limit_auth_requests: int = 60
     rate_limit_auth_window_seconds: int = 60
     rate_limit_trust_forwarded_for: bool = False
+    # Number of trusted proxies that append to X-Forwarded-For (1 = ingress-nginx).
+    rate_limit_trusted_proxy_hops: int = 1
 
     # Shared cache / rate-limit backend. Empty = in-process memory backend.
     redis_url: str = ""
@@ -124,6 +129,11 @@ class Settings(BaseSettings):
 
     # Callback replay protection window (SEC2).
     callback_max_skew_seconds: int = 300
+    dingtalk_callback_secret_ref: str = "env:DINGTALK_CALLBACK_SECRET"
+    feishu_callback_secret_ref: str = "env:FEISHU_CALLBACK_SECRET"
+    wecom_callback_secret_ref: str = ""
+    wecom_callback_token_ref: str = "env:WECOM_CALLBACK_TOKEN"
+    wecom_encoding_aes_key_ref: str = "env:WECOM_ENCODING_AES_KEY"
 
     # API payload envelope encryption (AES-256-GCM). Opt-in via
     # X-Payload-Encryption: aes-256-gcm; require it on protected API routes
@@ -218,20 +228,39 @@ class Settings(BaseSettings):
     def _normalize_cors_origins(cls, value):
         return ",".join(parse_cors_origins(value))
 
+    @staticmethod
+    def _is_placeholder(value: str) -> bool:
+        upper = str(value or "").upper()
+        return any(marker in upper for marker in ("REPLACE_ME", "CHANGE_ME", "CHANGEME"))
+
     def validate_production(self) -> None:
-        """Fail fast when production starts with dev defaults or unencrypted backups."""
+        """Fail fast when production starts with dev defaults, placeholders or unsafe modes."""
         if str(self.app_env or "").lower() != "production":
             return
         secret = str(self.secret_key or "")
-        if secret in {"", "dev-change-me-in-production", "change-me-in-production", "changeme"} or len(secret) < 16:
-            raise RuntimeError("production requires a strong SECRET_KEY (>=16 chars, not the default)")
+        if (
+            secret in {"", "dev-change-me-in-production", "change-me-in-production", "changeme"}
+            or len(secret) < 16 or self._is_placeholder(secret)
+        ):
+            raise RuntimeError("production requires a strong non-placeholder SECRET_KEY (>=16 chars)")
         password = str(self.bootstrap_admin_password or "")
-        if password == "admin123456" or len(password) < 8 or not password.strip() or password.isdigit():
-            raise RuntimeError("production requires a non-default BOOTSTRAP_ADMIN_PASSWORD (>=8 chars, not numeric)")
-        if self.backup_enabled and float(self.backup_interval_seconds or 0) > 0 and not self.snapshot_encryption_key:
-            raise RuntimeError("production with automatic backups requires SNAPSHOT_ENCRYPTION_KEY")
-        if self.api_encryption_enabled and not self.api_encryption_key:
-            raise RuntimeError("production with API_ENCRYPTION_ENABLED requires API_ENCRYPTION_KEY")
+        if (
+            password == "admin123456" or len(password) < 8 or not password.strip()
+            or password.isdigit() or self._is_placeholder(password)
+        ):
+            raise RuntimeError("production requires a non-default, non-placeholder BOOTSTRAP_ADMIN_PASSWORD")
+        if self.backup_enabled and float(self.backup_interval_seconds or 0) > 0:
+            if not self.snapshot_encryption_key or self._is_placeholder(self.snapshot_encryption_key):
+                raise RuntimeError("production with automatic backups requires a real SNAPSHOT_ENCRYPTION_KEY")
+        if self.api_encryption_enabled and (
+            not self.api_encryption_key or self._is_placeholder(self.api_encryption_key)
+        ):
+            raise RuntimeError("production with API_ENCRYPTION_ENABLED requires a real API_ENCRYPTION_KEY")
+        if str(self.adapter_mode or "").lower() == "memory" and not self.allow_memory_adapter_in_production:
+            raise RuntimeError(
+                "production requires a real ADAPTER_MODE (dingtalk/feishu/wecom); "
+                "set ALLOW_MEMORY_ADAPTER_IN_PRODUCTION=true only for controlled demos"
+            )
 
 
 @lru_cache

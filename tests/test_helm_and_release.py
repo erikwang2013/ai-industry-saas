@@ -216,7 +216,7 @@ def test_values_defaults_are_production_safe():
     assert values["terminationGracePeriodSeconds"] >= 30
     for probe in ("startup", "readiness", "liveness"):
         item = values["probes"][probe]
-        assert item["path"] == "/healthz"
+        assert item["path"] == ("/healthz" if probe == "readiness" else "/livez")
         for field in ("initialDelaySeconds", "periodSeconds", "timeoutSeconds", "failureThreshold"):
             assert item[field] >= 0
     for section in ("requests", "limits"):

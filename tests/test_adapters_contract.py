@@ -226,16 +226,10 @@ async def test_messages_and_callbacks(adapter, ctx):
         "event_id": "evt-1", "event_type": "form.submit",
         "tenant_id": TENANT, "data": {"record_id": "rec_1"},
     }).encode("utf-8")
-    event = await adapter.verify_callback(None, {"Content-Type": "application/json"}, body)
-    assert event.event_id == "evt-1"
-    assert event.event_type == "form.submit"
-    assert event.tenant_id == TENANT
-    assert event.payload["data"] == {"record_id": "rec_1"}
-
-    with pytest.raises(PlatformError) as exc:
-        await adapter.verify_callback(ctx, {}, b"{not-json")
-    assert exc.value.code == "VALIDATION_ERROR"
-    assert exc.value.raw_status == 400
+    with pytest.raises(PlatformError) as unsigned:
+        await adapter.verify_callback(None, {"Content-Type": "application/json"}, body)
+    assert unsigned.value.code == "PLATFORM_AUTH_FAILED"
+    assert unsigned.value.raw_status == 401
 
 
 async def test_callback_signature_verification(ctx):
@@ -245,8 +239,6 @@ async def test_callback_signature_verification(ctx):
     for adapter in (
         MemoryAdapter(platform="dingtalk", callback_secret="s3cret"),
         DingTalkAdapter(gateway=InMemoryDingTalkGateway(), callback_secret="s3cret"),
-        FeishuAdapter(gateway=InMemoryFeishuGateway(), callback_secret="s3cret"),
-        WeComAdapter(gateway=InMemoryWeComGateway(), callback_secret="s3cret"),
     ):
         with pytest.raises(PlatformError) as exc:
             await adapter.verify_callback(ctx, {}, body)
@@ -258,6 +250,20 @@ async def test_callback_signature_verification(ctx):
         event = await adapter.verify_callback(ctx, {"X-Signature": good_sig}, body)
         assert event.event_id == "evt-2"
         assert event.event_type == "card.action"
+        with pytest.raises(PlatformError) as bad_json:
+            await adapter.verify_callback(
+                ctx, {"X-Signature": "sha256=" + hmac.new(
+                    b"s3cret", b"{not-json", hashlib.sha256).hexdigest()}, b"{not-json")
+        assert bad_json.value.code == "VALIDATION_ERROR"
+
+    # Native adapters no longer fall back to the unsigned placeholder parser.
+    for adapter in (
+        FeishuAdapter(gateway=InMemoryFeishuGateway(), callback_secret="s3cret"),
+        WeComAdapter(gateway=InMemoryWeComGateway(), callback_secret="s3cret"),
+    ):
+        with pytest.raises(PlatformError) as exc:
+            await adapter.verify_callback(ctx, {"X-Signature": good_sig}, body)
+        assert exc.value.code == "PLATFORM_AUTH_FAILED"
 
 
 # --- approvals --------------------------------------------------------------

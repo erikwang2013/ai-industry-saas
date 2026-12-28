@@ -16,7 +16,7 @@ from app.audit import audit_action
 from app.constants import ADMIN_API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.models import UsageEvent
-from app.v1.billing import ensure_tenant_quota, record_usage_event
+from app.v1.billing import reserve_usage_quota
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["imports"])
 
@@ -86,25 +86,34 @@ async def import_tenant(
     idem_key = body.idempotency_key or idempotency_key_header
     if not idem_key:
         raise AppError(ErrorCode.VALIDATION_ERROR, "缺少幂等键（idempotency_key 或 Idempotency-Key）", 422)
-    # Billing extension point: enforce the tenant write quota and meter successful imports.
+    # Billing extension point: atomically reserve quota and meter successful imports.
     usage_key = f"import:{tenant_id}:{idem_key}"
     if len(usage_key) > 160:
         usage_key = f"import:{tenant_id}:{hashlib.sha256(idem_key.encode('utf-8')).hexdigest()}"
-    # A replay of an already-metered import must not consume quota twice.
-    already_metered = db.query(UsageEvent.id).filter_by(
-        tenant_id=tenant_id, idempotency_key=usage_key,
-    ).first() is not None
-    if not already_metered:
-        ensure_tenant_quota(db, tenant_id, "platform_writes", quantity=len(body.rows))
-    summary = await _service(request, db).import_rows(
-        tenant_id, body.entity, body.rows, idem_key, user.username,
-    )
-    # Replays of an earlier failed job return a failed summary without raising; only meter success.
-    if summary.get("status") == "succeeded" and body.rows:
-        record_usage_event(
+    reservation = None
+    created_reservation = False
+    if body.rows:
+        reservation, created_reservation = reserve_usage_quota(
             db, tenant_id=tenant_id, metric="platform_writes", quantity=len(body.rows),
             idempotency_key=usage_key,
-            metadata={"source": "tenant_import", "entity": body.entity, "job_id": summary.get("job_id")},
+            metadata={"source": "tenant_import", "entity": body.entity},
         )
+    try:
+        summary = await _service(request, db).import_rows(
+            tenant_id, body.entity, body.rows, idem_key, user.username,
+        )
+    except Exception:
+        if created_reservation and reservation is not None:
+            db.query(UsageEvent).filter(UsageEvent.id == reservation.id).delete(
+                synchronize_session=False,
+            )
+            db.commit()
+        raise
+    # Failed/replayed imports must not consume quota; remove a fresh reservation on failure.
+    if summary.get("status") != "succeeded" and created_reservation and reservation is not None:
+        db.query(UsageEvent).filter(UsageEvent.id == reservation.id).delete(
+            synchronize_session=False,
+        )
+        db.commit()
     return api_ok(request, summary)
 _erik_seal = "NhoFDAccEh0BVV0WXFVHRUdDVRAHHB5VWFUdAQEFBk9aWhAHHB5bDQwP"

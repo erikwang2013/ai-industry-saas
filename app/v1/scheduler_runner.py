@@ -396,9 +396,14 @@ async def _run_tenant_task(session_factory, tenant_id: int | None, task_type: st
                 approval_service = ApprovalService(
                     adapter, actx, table_refs, notification=notification_service)
             if task_type == "automation":
+                from app.v1.flow.automation import DefinitionRecordService
+
                 automation_engine = AutomationEngine(
                     adapter=adapter, ctx=actx, definitions=definitions, table_refs=table_refs,
                     notification=notification_service, approval_service=approval_service, db=db,
+                    record_service=DefinitionRecordService(
+                        adapter, actx, tenant, binding, definitions, table_refs,
+                    ),
                 )
         except Exception as exc:  # noqa: BLE001
             db.rollback()
@@ -610,8 +615,9 @@ async def auto_scheduler_loop(app) -> None:
     status["interval_seconds"] = interval
     status["running"] = True
     try:
+        initial_delay = interval if getattr(settings, "app_env", "") == "test" else min(5.0, interval)
+        await asyncio.sleep(initial_delay)
         while True:
-            await asyncio.sleep(interval)
             started = utcnow()
             error_text: str | None = None
             result: dict[str, Any] | None = None
@@ -648,6 +654,7 @@ async def auto_scheduler_loop(app) -> None:
             status["last_finished_at"] = utcnow().isoformat()
             status["last_error"] = error_text
             status["last_result"] = result
+            await asyncio.sleep(interval)
     except asyncio.CancelledError:
         raise
     finally:

@@ -13,6 +13,7 @@ audit logs only expose masked/configured flags.
 """
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import re
@@ -61,7 +62,7 @@ def _env_first(keys: tuple[str, ...] | list[str]) -> str | None:
     return None
 
 
-def _validate_base_url(value: Any) -> str | None:
+def _validate_base_url(value: Any, provider: str | None = None) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str):
@@ -76,6 +77,23 @@ def _validate_base_url(value: Any) -> str | None:
         raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 必须是 http(s) 地址", 422)
     if parsed.username or parsed.password:
         raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 不允许包含凭据", 422)
+    hostname = (parsed.hostname or "").strip().lower().rstrip(".")
+    allow_local = str(provider or "").lower() in ("ollama", "custom")
+    if not hostname:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 缺少主机名", 422)
+    if hostname in {"localhost", "localhost.localdomain", "metadata.google.internal"} or \
+            hostname.endswith(".localhost") or hostname.endswith(".local"):
+        if not allow_local or hostname != "localhost":
+            raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 不允许指向本机或元数据地址", 422)
+    try:
+        addr = ipaddress.ip_address(hostname.strip("[]"))
+    except ValueError:
+        addr = None
+    if addr is not None:
+        if addr.is_link_local or addr.is_multicast or addr.is_unspecified:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 不允许指向保留/链路本地地址", 422)
+        if (addr.is_private or addr.is_loopback) and not (allow_local and addr.is_loopback):
+            raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 不允许指向内网地址", 422)
     return text.rstrip("/")
 
 
@@ -213,6 +231,8 @@ class LlmConfigService:
             key_source = row_key_source
         elif has_row_key and row_enabled:
             key_source = row_key_source  # ref missing / decrypt failed
+        elif row_enabled and row is not None and row.base_url:
+            key_source = "none"  # never pair an admin-supplied URL with an env key
         else:
             key_source = _configured_fallback_key(settings, canonical)
         key_configured = row_key is not None or (
@@ -308,7 +328,7 @@ class LlmConfigService:
         preset = get_provider_preset(row.provider)
 
         if "base_url" in payload:
-            row.base_url = _validate_base_url(payload["base_url"])
+            row.base_url = _validate_base_url(payload["base_url"], row.provider)
         if "model" in payload:
             row.model = _validate_model(payload["model"])
         if "timeout_seconds" in payload:
@@ -376,11 +396,19 @@ class LlmConfigService:
             base = dict(vars(self.settings)) if hasattr(self.settings, "__dict__") else {}
         row_key, _source = self.resolve_row_key(row)
         has_row_key = bool(row.api_key_ref or row.api_key_enc)
+        custom_base = bool(row.base_url)
+        if has_row_key:
+            effective_key = row_key
+        elif custom_base:
+            # An admin-supplied endpoint cannot inherit a server-side environment key.
+            effective_key = ""
+        else:
+            effective_key = base.get("llm_api_key")
         base.update({
             "llm_provider": row.provider,
             "llm_base_url": row.base_url or base.get("llm_base_url"),
             "llm_model": row.model or base.get("llm_model"),
-            "llm_api_key": (row_key if has_row_key else base.get("llm_api_key")),
+            "llm_api_key": effective_key,
             "llm_timeout_seconds": (
                 row.timeout_seconds if row.timeout_seconds is not None
                 else base.get("llm_timeout_seconds")
