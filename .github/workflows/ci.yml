@@ -110,7 +110,7 @@ jobs:
       - name: Smoke check image
         run: docker run --rm --entrypoint python aiis:ci -c "import app; print(app.__version__)"
       - name: Trivy image vulnerability scan (HIGH/CRITICAL, fixed only)
-        uses: aquasecurity/trivy-action@v0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: aiis:ci
