@@ -21,8 +21,12 @@ import logging
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 from uuid import uuid4
+
+if TYPE_CHECKING:
+    from app.v1.flow.records import RecordService
+    from app.v1.flow.state_machine import StateMachine
 
 from app.adapters.base import AdapterContext, CallbackEvent, PlatformAdapter, QuerySpec, Record, TableRef
 from app.constants import ACTIVE_BINDING_STATUSES, TRIGGER_OWNERS

@@ -296,7 +296,6 @@ def main(argv: list[str] | None = None) -> int:
                     list_retention_runs, serialize_policy,
                 )
                 from app.models import TenantRetentionPolicy
-                from app.v1.tenants import list_tenants
 
                 if args.retention_command == "run":
                     stats = asyncio.run(run_retention_cycle(
