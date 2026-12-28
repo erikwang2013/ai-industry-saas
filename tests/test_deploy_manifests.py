@@ -210,7 +210,7 @@ def test_ci_workflow_keeps_existing_jobs_and_adds_security_gates():
     docker_steps = jobs["docker"]["steps"]
     trivy = [
         step for step in docker_steps
-        if str(step.get("uses", "")).startswith("aquasecurity/trivy-action@0.28.0")
+        if str(step.get("uses", "")).startswith("aquasecurity/trivy-action@v0.36.0")
     ]
     assert len(trivy) == 1
     params = trivy[0]["with"]
