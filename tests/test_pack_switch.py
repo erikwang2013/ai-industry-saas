@@ -371,6 +371,18 @@ async def test_rollback_after_archive_and_target_install(db, tmp_path):
     actions = {r.action for r in db.query(RuntimeAuditLog).filter_by(tenant_id=tenant.id).all()}
     assert "pack.switch.rollback" in actions
 
+    # Hosted forms must keep resolving the active (older) binding, never the
+    # newest archived row left behind by the rolled-back switch.
+    from app.v1.hosted_forms import HostedFormService, dev_user_context
+
+    hosted = HostedFormService(
+        db, adapter_factory=lambda platform: adapter, secret="switch-test-secret")
+    resolved = await hosted._resolve(
+        tenant.tenant_code, dev_user_context(tenant.id, tenant.tenant_code, "u1", ["R1"]),
+    )
+    assert resolved.binding.binding_status == "active"
+    assert resolved.binding.pack_id == "OLD"
+
 
 async def test_rollback_before_archive_restores_binding(db, tmp_path):
     svc, adapter, tenant = await prepared(db, tmp_path)

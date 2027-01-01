@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import pathlib
 import sqlite3
 
 import pytest
@@ -57,6 +58,9 @@ def test_postgres_backup_uses_pg_dump_and_hides_failure_detail(monkeypatch, tmp_
 
     def fake_run(args, **kwargs):
         calls.append((args, kwargs))
+        for arg in args:
+            if str(arg).startswith("--file="):
+                pathlib.Path(str(arg).split("=", 1)[1]).write_bytes(b"PGDMP fake")
         return Result()
 
     monkeypatch.setattr("app.db_backup.subprocess.run", fake_run)

@@ -370,6 +370,9 @@ def test_tasks_and_diagnostics_api_helper_endpoints(app, client):
     assert any(f["key"] == "notifications" for f in body["features"]["items"])
     assert body["backups"]["control_plane"]["exists"] is False
     assert body["backups"]["control_plane"]["missing"] is True
+    callbacks = body["callbacks"]
+    assert callbacks["base"]
+    assert callbacks["urls"]["dingtalk"] == callbacks["base"] + "/api/v1/platform/dingtalk/callback"
 
     with TestClient(app) as non_admin:
         _api_login(non_admin, "ux-api-tenant", "UserPass123")

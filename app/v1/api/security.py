@@ -21,6 +21,7 @@ from app.v1.impersonation import (
     IMPERSONATION_COOKIE, create_grant, list_grants, revoke_grant, serialize_grant,
     start_grant, stop_grant,
 )
+from app import i18n as _i18n
 
 router = APIRouter(prefix=f"{ADMIN_API_PREFIX}/security", tags=["security"])
 
@@ -150,7 +151,7 @@ def revoke_hosted_token(
         try:
             claims = decode_form_token(settings.secret_key, raw, check_expiry=False)
         except AppError as exc:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"令牌无效: {exc.message}", 422) from exc
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('令牌无效: {0}', exc.message), 422) from exc
     purge_expired_revocations(db)
     row, created = revoke_form_token(
         db, jti=jti, token=raw, claims=claims, reason=reason,

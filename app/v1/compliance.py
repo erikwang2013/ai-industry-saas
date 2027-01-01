@@ -97,6 +97,7 @@ def _audit(db: Session, *, action: str, tenant_id: int, actor: str | None, objec
         actor_type="human" if actor else "system", actor_id=actor or "system",
         object_id=object_id, after=after, result=result, reason=reason,
     )
+    db.commit()
 
 
 def _table_ref(asset: PackInstalledAsset) -> TableRef:
@@ -330,6 +331,11 @@ class DataRequestService:
             raise AppError(ErrorCode.VALIDATION_ERROR, "executor is required", 422)
         if actor == fields.get("approver_id"):
             raise AppError(ErrorCode.VALIDATION_ERROR, "executor must differ from approver", 422)
+        from app.v1.retention_policy import tenant_legal_hold_active
+
+        if tenant_legal_hold_active(self.db, tenant_id):
+            raise AppError(ErrorCode.CONFLICT,
+                           "tenant is under legal hold; data request execution is blocked", 409)
         request_type = fields.get("request_type")
         subject_ref = str(fields.get("subject_ref") or "")
         explicit_subject_fields = fields.get("subject_fields")
@@ -670,17 +676,17 @@ class BackupService:
             if row.id in referenced or as_utc(row.expires_at) > now:
                 continue
             snapshot_id, tenant_id, expires_at = row.id, row.tenant_id, row.expires_at
-            try:
-                Path(row.storage_path).unlink(missing_ok=True)
-            except OSError as exc:
-                errors.append({"snapshot_id": snapshot_id, "error": str(exc)})
-                continue
+            storage_path = row.storage_path
             self.db.delete(row)
             self.db.commit()
-            removed_ids.append(snapshot_id)
             _audit(self.db, action="tenant.backup.prune", tenant_id=tenant_id, actor=actor,
                    object_type="pack_snapshot", object_id=str(snapshot_id),
                    after={"snapshot_id": snapshot_id, "expires_at": _iso(expires_at)})
+            removed_ids.append(snapshot_id)
+            try:
+                Path(storage_path).unlink(missing_ok=True)
+            except OSError as exc:
+                errors.append({"snapshot_id": snapshot_id, "error": str(exc)})
         return {"removed": len(removed_ids), "removed_ids": removed_ids, "errors": errors}
 
     # --- verify -----------------------------------------------------------

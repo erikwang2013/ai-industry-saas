@@ -28,6 +28,7 @@ from app.models import JobRunState, SchedulerTask
 from app.slo import collect_slo
 from app.v1.api.deps import get_db
 from app.v1.console_diagnostics import collect_diagnostics
+from app import i18n as _i18n
 
 FAULT_SCENARIOS = ("db_unavailable", "scheduler_error", "notification_failure")
 FAULT_DESCRIPTIONS = {
@@ -417,7 +418,7 @@ def run_fault_drill(scenarios: Any = None, *, dry_run: bool = False,
     if unknown:
         raise AppError(
             ErrorCode.VALIDATION_ERROR,
-            f"未知故障演练场景: {', '.join(unknown)}（可选: {', '.join(FAULT_SCENARIOS)}）",
+            _i18n.L('未知故障演练场景: {0}（可选: {1}）', ', '.join(unknown), ', '.join(FAULT_SCENARIOS)),
             422,
         )
     started_at = utcnow().isoformat()

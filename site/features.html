@@ -52,6 +52,7 @@
 <link rel="stylesheet" href="assets/css/base.css">
 <link rel="stylesheet" href="assets/css/components.css">
 <link rel="stylesheet" href="assets/css/search.css">
+<noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 </head>
 <body>
 <a class="skip-link" href="#main">跳到正文</a>
@@ -78,7 +79,7 @@
   <div class="container">
     <p class="eyebrow">功能迭代</p>
     <h1>从底座到行业包，<br>从能力到落地</h1>
-    <p class="lead">14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、9 步选行业初始化 INIT1-INIT9、10 步受控切换 SW1-SW10、10 项工具网关 S1-S10，以及 7 个行业包配置规模。当前实现 v2.11.0：7 个行业包、三平台适配器、运行时功能开关、计费订阅与配额、安全隔离与受控运维、TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布、Console 任务中心/诊断、调度任务队列、可观测性与一键安装。</p>
+    <p class="lead">14 个通用底座模块 W1-W14、12 项行业包机制 IP1-IP12、9 步选行业初始化 INIT1-INIT9、10 步受控切换 SW1-SW10、10 项工具网关 S1-S10，以及 14 个行业包配置规模。当前实现 v2.12.0：14 个行业包、三平台适配器、运行时功能开关、计费订阅与配额、安全隔离与受控运维、TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布、Console 任务中心/诊断、调度任务队列、可观测性与一键安装。</p>
     <div class="doc-actions">
       <a class="btn" href="releases.html">看版本日志</a>
       <a class="btn btn--ghost" href="intro.html">看项目介绍</a>
@@ -86,11 +87,11 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-switch.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 切换形态</b><p>同包升级走 IP7（预览 → 快照 → 迁移 → 校验 → 回滚），跨包切换走 SW1-SW10（申请 → 影响报告 → 审批 → 冻结 → 快照/导出 → 归档只读 → 安装新包 → 数据映射 → 校验激活 → 审计与清理）；每一步都幂等可重试，失败按回滚点恢复；v2.11.0 已实现覆盖层 B20（含平台字段/表标签真实更新）、同包升级 IP7（含字段元数据更新与资源回滚复活）、受控切换 SW1-SW10、归档清理、初始导入、备份恢复、真实通知通道与安全基线，以及计费订阅与配额、TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布；共 968 项测试覆盖（本地 960 passed + 8 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）。</p></div></aside>
+<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-switch.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 切换形态</b><p>同包升级走 IP7（预览 → 快照 → 迁移 → 校验 → 回滚），跨包切换走 SW1-SW10（申请 → 影响报告 → 审批 → 冻结 → 快照/导出 → 归档只读 → 安装新包 → 数据映射 → 校验激活 → 审计与清理）；每一步都幂等可重试，失败按回滚点恢复；v2.12.0 已实现覆盖层 B20（含平台字段/表标签真实更新）、同包升级 IP7（含字段元数据更新与资源回滚复活）、受控切换 SW1-SW10、归档清理、初始导入、备份恢复、真实通知通道与安全基线，以及计费订阅与配额、TOTP MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布；共 976+ 项测试覆盖（含真实 PostgreSQL 16 / Redis 集成，按环境跳过）。</p></div></aside>
 <article class="doc">
 
 <h2 id="map">1. 功能地图</h2>
-<figure class="diagram-frame reveal"><img src="assets/img/zh/diagrams/features.svg" alt="ai-industry-saas 功能地图：通用底座、行业包引擎、流程与 AI、7 个行业包与三平台适配" width="980" height="760" loading="lazy"><figcaption class="diagram-caption">功能地图：通用底座（W1-W14）、行业包引擎（IP1-IP12 / INIT1-INIT9 / SW1-SW10）、流程与 AI 适配、7 个行业包与平台适配层 S9。</figcaption></figure>
+<figure class="diagram-frame reveal"><img src="assets/img/zh/diagrams/features.svg" alt="ai-industry-saas 功能地图：通用底座、行业包引擎、流程与 AI、14 个行业包与三平台适配" width="980" height="760" loading="lazy"><figcaption class="diagram-caption">功能地图：通用底座（W1-W14）、行业包引擎（IP1-IP12 / INIT1-INIT9 / SW1-SW10）、流程与 AI 适配、14 个行业包与平台适配层 S9。</figcaption></figure>
 
 <h2 id="base">2. 通用底座模块 W1-W14</h2>
 <table>
@@ -165,7 +166,7 @@
   <li><strong>可观测性基线</strong>：结构化 JSON 日志（<code>request_id</code>/<code>trace_id</code>/请求耗时）、W3C <code>traceparent</code> 与 <code>X-Trace-ID</code>；<code>/metrics</code> 覆盖请求/错误/耗时、build info、进程启动、任务/告警、快照、审计、调度时间、功能开关与 LLM token/成本/预算指标；Prometheus 告警规则与 Grafana 面板。</li>
   <li><strong>控制面自动备份与校验</strong>：<code>backup_control_plane</code> 在 <code>maintenance:global</code> 锁内按保留期自动备份；<code>verify_database_backup</code> 与 CLI <code>db verify --input</code> 校验 SQLite <code>integrity_check</code> / PostgreSQL <code>pg_restore --list</code>；失败与租户备份、保留期清理互相隔离。</li>
 </ul>
-<h2 id="v270">5.6 调度队列、审计导出与运营资产（v2.8.0）</h2>
+<h2 id="v270">5.6 调度队列、审计导出与运营资产（v2.7.0）</h2>
 <ul>
   <li><strong>持久调度任务队列</strong>：<code>erik_scheduler_task</code>（Alembic 0005）支持去重入队、租户并发限制、租约领取/心跳、超时与异常隔离、指数退避重试、死信 <code>dead + alert_flag</code>；CLI <code>scheduler tasks</code>/<code>scheduler retry</code>，平台管理员 API <code>GET /admin/api/v1/scheduler-tasks</code>、<code>POST /admin/api/v1/scheduler-tasks/{id}/retry</code>；终态任务纳入保留期清理。</li>
   <li><strong>Console 账号与用户管理页面</strong>：<code>/console/account</code>、<code>/console/users</code>，导航按角色显示；复用后端校验、最后管理员/自停用保护与审计。</li>
@@ -196,6 +197,16 @@
   <li><strong>数据与自动化完整性</strong>：数据删除请求仅按身份/业务编号字段匹配，禁止任意字段命中；备份导出错误写入校验问题并阻断恢复；定时自动化走 WriteGate/状态机，自动化去重键按租户隔离，回调自动化引擎按租户懒加载；补丁级聚合超限显式报错而非返回部分值。</li>
   <li><strong>部署与运维</strong>：生产环境拒绝 REPLACE_ME 占位符与 memory 适配器；Docker 镜像安装 PostgreSQL 16 客户端且备份密码仅经 PGPASSWORD 传递；Compose/Helm/K8s 增加 Alembic 迁移 Job，Helm/K8s 存活探针改 /livez；同步 I/O 移至线程，维护/调度循环启动后短延迟首跑；/metrics 去租户标签并通过 ingress 屏蔽外网；CI/Release 启用 push/PR 与真实 PostgreSQL/Redis/Helm 测试。</li>
 </ul>
+<h2 id="v2120">5.11 安全/一致性/运维审计修复与持久幂等（v2.12.0）</h2>
+<ul>
+  <li><strong>自动化与回调</strong>：自动化 create_record 不再沿用触发记录 ID，saga 失败只回滚本次新建记录；平台回调按 PackInstalledAsset 重建表引用（快照回退），审批/回执回调解析失败标记失败，失败事件允许平台重试；自动化去重键统一摘要避免长键截断。</li>
+  <li><strong>审批与记录锁</strong>：审批提交校验实体角色/表单声明/记录存在与数据范围；锁行条件更新串行化 approve/withdraw/transfer，管理员可通过 <code>DELETE /admin/api/v1/tenants/{id}/record-locks/{entity_key}/{record_id}?confirm=true</code> 解锁；审批路由改用服务端持久化记录字段；记录锁下沉 RecordService 覆盖自动化与调度写入，软删/硬删/合规删除/销毁检查法务保留。</li>
+  <li><strong>删除与审计</strong>：管理员记录删除拒绝 base_* 系统表；所有删除二次确认；硬删除权限/确认拒绝、管理员删除拒绝与成功提交审批均写正确结果审计；硬删除审计失败闭合。</li>
+  <li><strong>持久幂等与数据库</strong>：Alembic 0014 控制面账号唯一索引 <code>uq_console_user_tenant_username</code>，0015 持久幂等记录 <code>erik_idempotency_record</code>；托管表单/审批/通知 outbox 去重使用数据库幂等占用（跨 worker），幂等作用域区分用户，nonce 与幂等重试兼容；清理顺序与线程 Session 修复；调度队列按租户行锁串行并分页防饿死；客户成功 GET 不再写状态。</li>
+  <li><strong>部署与监控</strong>：Compose 加载 <code>.env</code>；Helm 默认单副本 RWO/Recreate/关闭 HPA·PDB 并修复 migrate Job 网络策略标签、启动等待迁移、内置 Redis 密码改配置文件、SMTP 587/465 出站；告警修复 SLO/LLM 预算/备份陈旧表达式并新增 <code>aiis_db_ok</code>、<code>aiis_job_run_state_recent_failed</code> 与 <code>aiis_http_server_errors_total</code>；异地备份失败计入失败指标、审计与诊断 <code>backups.control_plane.offsite</code>。</li>
+  <li><strong>交互与前端</strong>：托管表单展示字段校验错误并高亮、必填布尔空值不再默认 false、上传错误容错；控制台停用用户二次确认、英文语言 POST 后保持、<code>Cache-Control: no-store</code>、HTML 429/403/503/HTML 错误页多语言、CSP 增加 object-src/base-uri；站点统计与版本文案同步。</li>
+</ul>
+
 <ul>
   <li><strong>企业登录与审计员只读</strong>：Alembic 0009 为 <code>erik_console_user</code> 增加 MFA 字段并新增 <code>erik_mfa_recovery_code</code>/<code>erik_mfa_challenge</code>；标准库 RFC 6238 TOTP（±1 步窗口、防重放）、一次性恢复码（哈希存储）、登录短时挑战 <code>/admin/api/v1/auth/mfa/verify</code>；Console <code>/console/account</code> 绑定/重绑/禁用/恢复码与管理员 MFA 重置（撤销会话、审计）；新增 <code>auditor</code> 审计员只读角色（审计/任务/诊断只读与合规报告/导出，写操作拒绝）。</li>
   <li><strong>租户保留、法务保留与审计链</strong>：Alembic 0010 新增 <code>erik_tenant_retention_policy</code>、<code>erik_retention_run</code>、<code>erik_audit_archive</code> 与 <code>erik_runtime_audit_log</code> 链字段（<code>prev_hash</code>/<code>entry_hash</code>/<code>chain_seq</code>）；租户策略覆盖全局保留天数、dry-run、法务保留（原因/操作人/审批号/到期时间）；审计写入按租户追加 SHA-256 哈希链，提供校验 API/CLI 与不可覆盖外部归档 + manifest；合规报告扩展保留策略/链条/归档摘要。</li>
@@ -227,7 +238,7 @@
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.11.0（通用底座 + 7 个行业包 + 三平台适配 + 计费订阅与配额 + MFA/合规审计链 + AI 治理 + 客户成功 + SLO/Helm 发布 + Console 任务中心/诊断 + 一键安装）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.12.0（通用底座 + 14 个行业包 + 三平台适配 + 计费订阅与配额 + MFA/合规审计链 + AI 治理 + 客户成功 + SLO/Helm 发布 + Console 任务中心/诊断 + 一键安装）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -258,9 +269,9 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.11.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.12.0 · 实现阶段</span>
       <span>商业授权联系：<a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
-      <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
+      <div class="footer-info" id="busuanzi"><script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js" referrerpolicy="no-referrer"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>
   </div>
 </footer>
@@ -270,6 +281,5 @@
 </button>
 
 <script src="assets/js/site.js" defer></script>
-<script type="module" src="assets/js/three-bg.js"></script>
 </body>
 </html>

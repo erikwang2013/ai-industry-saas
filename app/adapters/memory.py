@@ -3,6 +3,7 @@
 """In-memory PlatformAdapter reference implementation (tests/dev/demo)."""
 from __future__ import annotations
 
+import asyncio
 import copy
 import hashlib
 import hmac
@@ -287,6 +288,7 @@ class MemoryAdapter(PlatformAdapter):
 
     # --- TableAdapter ---------------------------------------------------
     async def create_table(self, ctx: AdapterContext, spec: TableSpec) -> TableRef:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("create_table")
             ns = self._ns(ctx)
@@ -298,6 +300,7 @@ class MemoryAdapter(PlatformAdapter):
             return TableRef(table_id=table_id, name=table.name, key=table.key)
 
     async def update_table(self, ctx: AdapterContext, table_ref: TableRef, label: str) -> TableRef:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("update_table")
             ns = self._ns(ctx)
@@ -306,6 +309,7 @@ class MemoryAdapter(PlatformAdapter):
             return TableRef(table_id=table.table_id, name=table.name, key=table.key)
 
     async def delete_table(self, ctx: AdapterContext, ref: TableRef) -> None:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("delete_table")
             ns = self._ns(ctx)
@@ -321,6 +325,7 @@ class MemoryAdapter(PlatformAdapter):
                         del ns.tables[tid]
 
     async def create_fields(self, ctx: AdapterContext, table_ref: TableRef, fields: list[FieldSpec]) -> dict[str, FieldRef]:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("create_fields")
             ns = self._ns(ctx)
@@ -333,6 +338,7 @@ class MemoryAdapter(PlatformAdapter):
 
     async def update_field(self, ctx: AdapterContext, table_ref: TableRef, field_id: str,
                            spec: FieldSpec) -> FieldRef:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("update_field")
             ns = self._ns(ctx)
@@ -349,6 +355,7 @@ class MemoryAdapter(PlatformAdapter):
             return FieldRef(field_id=info["field_id"], key=info["key"], name=info["name"])
 
     async def list_records(self, ctx: AdapterContext, table_ref: TableRef, query: QuerySpec) -> Page:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("list_records")
             ns = self._ns(ctx)
@@ -380,6 +387,7 @@ class MemoryAdapter(PlatformAdapter):
             return Page(items=[self._copy_record(r) for r in items], next_cursor=next_cursor, total=total)
 
     async def get_record(self, ctx: AdapterContext, table_ref: TableRef, record_id: str) -> Record:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("get_record")
             ns = self._ns(ctx)
@@ -390,6 +398,7 @@ class MemoryAdapter(PlatformAdapter):
             return self._copy_record(record)
 
     async def create_record(self, ctx: AdapterContext, table_ref: TableRef, data: dict[str, Any]) -> Record:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("create_record")
             ns = self._ns(ctx)
@@ -407,6 +416,7 @@ class MemoryAdapter(PlatformAdapter):
 
     async def update_record(self, ctx: AdapterContext, table_ref: TableRef, record_id: str,
                             data: dict[str, Any], version: Optional[int] = None) -> Record:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("update_record")
             ns = self._ns(ctx)
@@ -422,6 +432,7 @@ class MemoryAdapter(PlatformAdapter):
             return self._copy_record(record)
 
     async def delete_record(self, ctx: AdapterContext, table_ref: TableRef, record_id: str) -> None:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("delete_record")
             ns = self._ns(ctx)
@@ -430,6 +441,7 @@ class MemoryAdapter(PlatformAdapter):
 
     # --- ViewFormAdapter ------------------------------------------------
     async def create_view(self, ctx: AdapterContext, table_ref: TableRef, spec: ViewSpec) -> dict[str, Any]:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("create_view")
             ns = self._ns(ctx)
@@ -447,6 +459,7 @@ class MemoryAdapter(PlatformAdapter):
             return copy.deepcopy(entry)
 
     async def create_form(self, ctx: AdapterContext, table_ref: TableRef, spec: FormSpec) -> dict[str, Any]:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("create_form")
             ns = self._ns(ctx)
@@ -466,6 +479,7 @@ class MemoryAdapter(PlatformAdapter):
 
     async def set_permissions(self, ctx: AdapterContext, resource_ref: dict[str, Any],
                               role_specs: list[RoleSpec]) -> None:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("set_permissions")
             ns = self._ns(ctx)
@@ -485,6 +499,7 @@ class MemoryAdapter(PlatformAdapter):
     # --- MessageAdapter -------------------------------------------------
     async def send_card(self, ctx: AdapterContext, recipient: str, template: str,
                         data: dict[str, Any], actions: Optional[list[dict]] = None) -> SendResult:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("send_card")
             ns = self._ns(ctx)
@@ -499,6 +514,7 @@ class MemoryAdapter(PlatformAdapter):
 
     async def send_app_message(self, ctx: AdapterContext, recipient: str, template: str,
                                data: dict[str, Any]) -> SendResult:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("send_app_message")
             ns = self._ns(ctx)
@@ -511,6 +527,7 @@ class MemoryAdapter(PlatformAdapter):
             return SendResult(message_id=message_id, delivered=True, detail=detail)
 
     async def register_callback(self, ctx: AdapterContext, callback_url: str) -> None:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("register_callback")
             ns = self._ns(ctx)
@@ -518,12 +535,14 @@ class MemoryAdapter(PlatformAdapter):
 
     async def verify_callback(self, ctx: AdapterContext | None, headers: dict[str, str],
                               body: bytes) -> CallbackEvent:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("verify_callback")
             return parse_callback_event(self.callback_secret, headers, body, ctx)
 
     # --- ApprovalAdapter ------------------------------------------------
     async def create_approval(self, ctx: AdapterContext, spec: ApprovalSpec) -> ApprovalRef:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("create_approval")
             ns = self._ns(ctx)
@@ -543,6 +562,7 @@ class MemoryAdapter(PlatformAdapter):
                                business_id=spec.business_id)
 
     async def cancel_approval(self, ctx: AdapterContext, ref: ApprovalRef, reason: str = "") -> None:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("cancel_approval")
             ns = self._ns(ctx)
@@ -554,6 +574,7 @@ class MemoryAdapter(PlatformAdapter):
             entry["updated_at"] = _now()
 
     async def query_approval(self, ctx: AdapterContext, ref: ApprovalRef) -> ApprovalStatus:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("query_approval")
             ns = self._ns(ctx)
@@ -570,6 +591,7 @@ class MemoryAdapter(PlatformAdapter):
 
     # --- IdentityAdapter ------------------------------------------------
     async def list_users(self, ctx: AdapterContext, query: Optional[str] = None) -> list[dict[str, Any]]:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("list_users")
             ns = self._ns(ctx)
@@ -584,6 +606,7 @@ class MemoryAdapter(PlatformAdapter):
             return users
 
     async def get_user(self, ctx: AdapterContext, user_id: str) -> dict[str, Any]:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("get_user")
             ns = self._ns(ctx)
@@ -593,6 +616,7 @@ class MemoryAdapter(PlatformAdapter):
             return copy.deepcopy(user)
 
     async def assign_roles(self, ctx: AdapterContext, user_id: str, roles: list[str]) -> None:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("assign_roles")
             ns = self._ns(ctx)
@@ -602,6 +626,7 @@ class MemoryAdapter(PlatformAdapter):
             user["roles"] = list(roles)
 
     async def sync_departments(self, ctx: AdapterContext) -> list[dict[str, Any]]:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("sync_departments")
             ns = self._ns(ctx)
@@ -609,6 +634,7 @@ class MemoryAdapter(PlatformAdapter):
 
     # --- AutomationAdapter ----------------------------------------------
     async def create_automation(self, ctx: AdapterContext, spec: AutomationSpec) -> dict[str, Any]:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("create_automation")
             ns = self._ns(ctx)
@@ -626,6 +652,7 @@ class MemoryAdapter(PlatformAdapter):
             return copy.deepcopy(entry)
 
     async def enable_automation(self, ctx: AdapterContext, ref: dict[str, Any], enabled: bool) -> None:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("enable_automation")
             ns = self._ns(ctx)
@@ -640,6 +667,7 @@ class MemoryAdapter(PlatformAdapter):
 
     # --- DashboardAdapter -----------------------------------------------
     async def create_dashboard(self, ctx: AdapterContext, spec: DashboardSpec) -> dict[str, Any]:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("create_dashboard")
             ns = self._ns(ctx)
@@ -655,6 +683,7 @@ class MemoryAdapter(PlatformAdapter):
 
     # --- generic cleanup for rollback ------------------------------------
     async def delete_asset(self, ctx: AdapterContext, asset_type: str, platform_ref: dict[str, Any]) -> None:
+        await asyncio.sleep(0)
         with self._lock:
             self._faults.check("delete_asset")
             ns = self._ns(ctx)
@@ -712,6 +741,7 @@ class MemoryAdapter(PlatformAdapter):
 
     # --- capability discovery --------------------------------------------
     async def capabilities(self, ctx: AdapterContext) -> dict[str, str]:
+        await asyncio.sleep(0)
         platform = self.platform
         if platform not in DEFAULT_CAPABILITY_MATRIX:
             ctx_platform = ctx.platform if ctx else None
@@ -726,6 +756,7 @@ class MemoryAdapter(PlatformAdapter):
         *,
         record_table_keys: Any = None,
     ) -> dict[str, Any]:
+        await asyncio.sleep(0)
         """Snapshot tenant state; records are opt-in via include_records or
         record_table_keys (only tables with those keys). ``errors`` mirrors the
         HTTP gateway snapshot shape and is always empty in memory.

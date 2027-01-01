@@ -40,14 +40,14 @@ python -m app.cli db backup --output /var/backups/aiis/runtime-manual.db
 2. 在隔离环境执行 `python -m app.cli db drill` 验证可通过；保留报告 JSON 归档。
 3. 生产恢复（仅当确认数据损坏）：
    - SQLite：`python -m app.cli db restore --input <backup.db> --target-url "sqlite:///data/runtime.db" --confirm-restore --allow-overwrite`
-   - PostgreSQL：`python -m app.cli db restore --input <backup.dump> --target-url 'postgresql://...' --confirm-restore`
+   - PostgreSQL：`python -m app.cli db restore --input <backup.dump> --target-url 'postgresql://...' --confirm-restore --allow-overwrite`
    - 恢复前确保源备份已 `db verify` 通过，恢复后检查 `/healthz`、诊断 `database.status=ok`、关键表与租户抽样。
 4. 重新开启自动备份与调度，观察下一条 `aiis_backup_control_plane_total{result="success"}` 与 `AiisBackupControlPlaneStale` 消除。
 
 ## 复盘要点
 
 - 记录失败步骤、最近可用备份时间、实际 RPO/RTO（来自演练报告与恢复日志）。
-- 行动项示例：备份异地/加密、磁盘告警、定期 `db drill` 与 `drill fault` 演练排期。
+- 行动项示例：配置 `CONTROL_PLANE_BACKUP_OFFSITE_CMD` 做异地拷贝并验证 `control_plane_backup.offsite`、磁盘告警、定期 `db drill` 与 `drill fault` 演练排期；容灾/PITR/降级见 [disaster-recovery.md](disaster-recovery.md)。
 
 ## v2.11.0 补充检查
 
@@ -55,3 +55,8 @@ python -m app.cli db backup --output /var/backups/aiis/runtime-manual.db
 - 备份导出若某表失败会写入 `TABLE_EXPORT_FAILED`，`verify_backup` 返回 `ok=false` 并阻止恢复；修复平台/适配器问题后重新导出，不要绕过校验直接恢复。
 - 恢复确认令牌改为条件 UPDATE 原子占用，重复提交只允许一个请求成功；失败后需重新 dry-run 获取新令牌。
 - 生产启动默认 `DB_AUTO_INIT=false`，部署/升级前确认 Compose migrate 服务或 Helm/K8s `migrate-job` 已执行 `alembic upgrade head`（含 0012）。
+
+## v2.12.0 补充检查
+
+- 异地备份钩子失败会写入 `aiis_backup_control_plane_total{result="failure"}` 并记录 `backup.offsite` 审计，诊断 API `backups.control_plane.offsite` 可查看最近状态；`CONTROL_PLANE_BACKUP_OFFSITE_CMD` 已接入 Compose `.env` 与 Helm/K8s ConfigMap。
+- 清理过期快照/归档改为先删除记录提交再删文件；PostgreSQL 恢复命令已补 `--allow-overwrite`。

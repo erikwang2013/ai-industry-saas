@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,14 +14,34 @@ from app.audit import audit_action
 from app.constants import PLATFORMS
 from app.errors import AppError, ErrorCode
 from app.models import ConsoleUser, PackOperationRecord, Tenant
-from app.security import hash_password
+from app.security import as_utc, hash_password
+from app import i18n as _i18n
 
 TENANT_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.@-]{2,64}$")
 
 
+def tenant_zone(name: str | None) -> ZoneInfo:
+    """Return the tenant timezone; empty or unknown names fall back to UTC."""
+    try:
+        return ZoneInfo(str(name or "").strip() or "UTC")
+    except Exception:  # noqa: BLE001 - bad tz names must not break requests
+        return ZoneInfo("UTC")
+
+
+def to_tenant_local(value: datetime, tz_name: str | None) -> datetime:
+    """Convert a UTC/naive-UTC datetime into the tenant's local timezone."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(tenant_zone(tz_name))
+
+
+def tenant_date_str(value: datetime, tz_name: str | None) -> str:
+    return to_tenant_local(value, tz_name).strftime("%Y-%m-%d")
+
+
 def _iso(dt: datetime | None) -> str | None:
-    return dt.isoformat() if dt else None
+    return as_utc(dt).isoformat() if dt else None
 
 
 def serialize_tenant(tenant: Tenant) -> dict:
@@ -71,13 +92,13 @@ def create_tenant(db: Session, payload: dict, actor: str | None = None) -> Tenan
         ("platform", platform), ("platform_tenant_key", platform_tenant_key),
     ):
         if not value:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"缺少必填字段: {field}", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('缺少必填字段: {0}', field), 422)
     if not TENANT_CODE_RE.match(tenant_code):
         raise AppError(ErrorCode.VALIDATION_ERROR, "tenant_code 仅支持 2-32 位字母、数字、下划线或连字符", 422)
     if platform not in PLATFORMS:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的平台: {platform}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的平台: {0}', platform), 422)
     if db.query(Tenant).filter(Tenant.tenant_code == tenant_code).first():
-        raise AppError(ErrorCode.CONFLICT, f"租户编码已存在: {tenant_code}", 409)
+        raise AppError(ErrorCode.CONFLICT, _i18n.L('租户编码已存在: {0}', tenant_code), 409)
     if (
         db.query(Tenant)
         .filter(Tenant.platform == platform, Tenant.platform_tenant_key == platform_tenant_key)
@@ -134,6 +155,7 @@ def create_tenant(db: Session, payload: dict, actor: str | None = None) -> Tenan
         db, actor=actor, action="tenant.create", object_type="tenant",
         object_id=str(tenant.id), tenant_id=tenant.id, after=after,
     )
+    db.commit()
     return tenant
 
 
@@ -162,6 +184,7 @@ def update_pack_params(db: Session, tenant_id: int, params: dict, actor: str | N
         before={"pack_params": previous}, after={"pack_params": merged},
         pack_id=op.to_pack_id, pack_version=op.to_version,
     )
+    db.commit()
     return {
         "operation_id": op.id,
         "pack_id": op.to_pack_id,

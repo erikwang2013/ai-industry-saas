@@ -17,12 +17,13 @@ from app.security import (
 )
 from app.v1.api.auth import serialize_user
 from app.v1.api.deps import get_current_user, get_db, get_settings_from_app, require_roles
-from app.v1.api.utils import api_ok, get_request_id
+from app.v1.api.utils import api_ok, get_request_id, require_double_confirmation
 from app.v1.console_admin import ConsoleAdminService
 from app.v1.console_tasks import ConsoleTasksService
 from app.v1.mfa import reset_user_mfa
 from app.v1.runtime_switches import RuntimeSwitchService
 from app.v1.tenants import USERNAME_RE
+from app import i18n as _i18n
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["console-admin"])
 
@@ -135,6 +136,7 @@ def delete_credential(
     db: Session = Depends(get_db),
     user=Depends(require_roles("platform_admin")),
 ):
+    require_double_confirmation(request, hard=True, target=str(credential_id))
     data = _service(request, db).delete_credential(
         credential_id, user, request_id=get_request_id(request),
     )
@@ -172,6 +174,7 @@ def reset_feature_switch(
     db: Session = Depends(get_db),
     user=Depends(require_roles("platform_admin")),
 ):
+    require_double_confirmation(request)
     data = _runtime_switch_service(request, db).clear_override(
         key, user, request_id=get_request_id(request),
     )
@@ -341,7 +344,7 @@ def _username_taken(
 
 def _validate_user_scope(db: Session, role: str, tenant_id: int | None) -> None:
     if role not in CONSOLE_ROLES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的角色: {role}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的角色: {0}', role), 422)
     if role == "platform_admin":
         if tenant_id is not None:
             raise AppError(ErrorCode.VALIDATION_ERROR, "平台管理员不能关联租户", 422)
@@ -353,7 +356,7 @@ def _validate_user_scope(db: Session, role: str, tenant_id: int | None) -> None:
     if tenant_id is None:
         raise AppError(ErrorCode.VALIDATION_ERROR, "租户管理员必须关联租户", 422)
     if db.get(Tenant, tenant_id) is None:
-        raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+        raise AppError(ErrorCode.NOT_FOUND, _i18n.L('租户不存在: {0}', tenant_id), 404)
 
 
 def _other_active_platform_admins(db: Session, exclude_id: int) -> int:
@@ -380,9 +383,9 @@ def list_console_users(
     user=Depends(require_roles("platform_admin")),
 ):
     if role is not None and role not in CONSOLE_ROLES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的角色: {role}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的角色: {0}', role), 422)
     if status is not None and status not in CONSOLE_USER_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的用户状态: {status}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的用户状态: {0}', status), 422)
     if limit < 1 or limit > 500:
         raise AppError(ErrorCode.VALIDATION_ERROR, "limit 必须在 1..500 之间", 422)
     if offset < 0:
@@ -440,6 +443,7 @@ def create_console_user(
         object_id=str(row.id), tenant_id=row.tenant_id, after=serialize_user(row),
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, serialize_user(row))
 
 
@@ -463,9 +467,9 @@ def update_console_user(
             raise AppError(ErrorCode.VALIDATION_ERROR, "name 不能为空", 422)
         fields["name"] = _clean_user_name(fields["name"], target.username)
     if "status" in fields and fields["status"] not in CONSOLE_USER_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的用户状态: {fields['status']}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的用户状态: {0}', fields['status']), 422)
     if "role" in fields and fields["role"] not in CONSOLE_ROLES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的角色: {fields['role']}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的角色: {0}', fields['role']), 422)
 
     effective_role = fields.get("role", target.role)
     effective_status = fields.get("status", target.status)
@@ -532,6 +536,7 @@ def update_console_user(
             object_id=str(target.id), tenant_id=target.tenant_id,
             before=before, after=after, request_id=get_request_id(request),
         )
+        db.commit()
     if reset_mfa:
         outcome = reset_user_mfa(
             db, target, actor=user, request_id=get_request_id(request),
@@ -560,13 +565,8 @@ def reset_console_user_mfa(
     return api_ok(request, data)
 
 
-@router.delete("/console-users/{user_id}")
-def disable_console_user(
-    user_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-    user=Depends(require_roles("platform_admin")),
-):
+def _apply_disable_console_user(user_id: int, request: Request, db: Session, user) -> dict:
+    """Shared disable implementation; callers must enforce second confirmation."""
     target = db.get(ConsoleUser, user_id)
     if target is None:
         raise AppError(ErrorCode.NOT_FOUND, "用户不存在", 404)
@@ -589,8 +589,20 @@ def disable_console_user(
         object_id=str(target.id), tenant_id=target.tenant_id,
         before=before, after=after, request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, {
         "id": target.id, "status": target.status, "disabled": True,
         "revoked_sessions": revoked,
     })
+
+
+@router.delete("/console-users/{user_id}")
+def disable_console_user(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("platform_admin")),
+):
+    require_double_confirmation(request)
+    return _apply_disable_console_user(user_id, request, db, user)
 _erik_seal = "a0dYUVpBT0BcCABLAQgaGBoeCE1aQUMIBQhAXFxYWxIHB01aQUMGUFFS"

@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.audit import write_runtime_audit
 from app.config import Settings
@@ -14,6 +15,7 @@ from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import RetentionRun, Tenant, TenantRetentionPolicy
 from app.security import as_utc
+from app import i18n as _i18n
 
 DAY_FIELDS = (
     "audit_log_retention_days", "job_run_retention_days",
@@ -40,9 +42,9 @@ def _parse_datetime(value: Any, field: str) -> datetime | None:
         try:
             dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
         except ValueError:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 不是有效的 ISO 时间", 422) from None
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 不是有效的 ISO 时间', field), 422) from None
     else:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 不是有效的 ISO 时间", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 不是有效的 ISO 时间', field), 422)
     return as_utc(dt)
 
 
@@ -52,6 +54,19 @@ def legal_hold_active(policy: TenantRetentionPolicy | None, now: datetime | None
     if policy.legal_hold_until is None:
         return True
     return as_utc(policy.legal_hold_until) > as_utc(now or utcnow())
+
+
+def tenant_legal_hold_active(db: Session, tenant_id: int | None, *,
+                             now: datetime | None = None) -> bool:
+    """True when the tenant's retention policy has an active legal hold."""
+    if db is None or tenant_id is None:
+        return False
+    policy = (
+        db.query(TenantRetentionPolicy)
+        .filter(TenantRetentionPolicy.tenant_id == int(tenant_id))
+        .first()
+    )
+    return legal_hold_active(policy, now)
 
 
 def global_defaults(settings: Settings) -> dict[str, int]:
@@ -120,12 +135,13 @@ def _validate_days(field: str, value: Any) -> int | None:
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, int):
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 必须是整数天数或 null", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须是整数天数或 null', field), 422)
     if value < 0 or value > MAX_RETENTION_DAYS:
-        raise AppError(
-            ErrorCode.VALIDATION_ERROR,
-            f"{field} 必须在 0..{MAX_RETENTION_DAYS} 之间（0 表示不清理）", 422,
-        )
+        if field == "session_retention_days":
+            msg = _i18n.L('{0} 必须在 0..{1} 之间（0 仅清理已过期会话）', field, MAX_RETENTION_DAYS)
+        else:
+            msg = _i18n.L('{0} 必须在 0..{1} 之间（0 表示不清理）', field, MAX_RETENTION_DAYS)
+        raise AppError(ErrorCode.VALIDATION_ERROR, msg, 422)
     return value
 
 
@@ -161,7 +177,7 @@ class RetentionPolicyService:
         if unknown:
             raise AppError(
                 ErrorCode.VALIDATION_ERROR,
-                f"不支持的保留策略字段: {', '.join(sorted(unknown))}", 422,
+                _i18n.L('不支持的保留策略字段: {0}', ', '.join(sorted(unknown))), 422,
             )
         cleaned: dict[str, Any] = {}
         for field in DAY_FIELDS:
@@ -171,23 +187,23 @@ class RetentionPolicyService:
             if field in data:
                 value = data[field]
                 if not isinstance(value, bool):
-                    raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 必须是布尔值", 422)
+                    raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须是布尔值', field), 422)
                 cleaned[field] = value
         for field in TEXT_FIELDS:
             if field in data:
                 value = data[field]
                 if value is not None and not isinstance(value, str):
-                    raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 必须是字符串", 422)
+                    raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须是字符串', field), 422)
                 value = value.strip() if isinstance(value, str) else None
                 if field == "legal_hold_reason" and value and len(value) > REASON_MAX_LEN:
                     raise AppError(
                         ErrorCode.VALIDATION_ERROR,
-                        f"legal_hold_reason 不能超过 {REASON_MAX_LEN} 字符", 422,
+                        _i18n.L('legal_hold_reason 不能超过 {0} 字符', REASON_MAX_LEN), 422,
                     )
                 if field == "legal_hold_approval_ref" and value and len(value) > APPROVAL_REF_MAX_LEN:
                     raise AppError(
                         ErrorCode.VALIDATION_ERROR,
-                        f"legal_hold_approval_ref 不能超过 {APPROVAL_REF_MAX_LEN} 字符", 422,
+                        _i18n.L('legal_hold_approval_ref 不能超过 {0} 字符', APPROVAL_REF_MAX_LEN), 422,
                     )
                 cleaned[field] = value or None
         if "legal_hold_until" in data:
@@ -233,7 +249,14 @@ class RetentionPolicyService:
             row.legal_hold_set_at = row.legal_hold_set_at or self.now
         row.updated_by = actor
         self.db.add(row)
-        self.db.commit()
+        try:
+            self.db.flush()
+        except IntegrityError:
+            # Concurrent first-time create: reload the winner row and re-apply the update.
+            self.db.rollback()
+            if created:
+                return self.update_policy(tenant_id, data, actor=actor, request_id=request_id)
+            raise
         self.db.refresh(row)
         after = serialize_policy(row, tenant_id, self.settings, self.now)
         write_runtime_audit(
@@ -250,6 +273,7 @@ class RetentionPolicyService:
             result="ok",
             reason=after["legal_hold"]["reason"] if after["legal_hold"]["enabled"] else None,
         )
+        self.db.commit()
         return after
 
 

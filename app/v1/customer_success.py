@@ -15,6 +15,7 @@ from app.models import BillingPlan, Tenant, TenantSubscription
 from app.security import as_utc
 from app.v1.billing_support import parse_datetime, seed_default_plans
 from app.v1.tenants import get_tenant
+from app import i18n as _i18n
 
 LIFECYCLE_STATUSES = ("trial", "active", "grace", "suspended", "terminated")
 LIFECYCLE_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -78,6 +79,9 @@ def apply_lifecycle_expiry(
 ) -> str:
     """Lazy TTL sweep: trial expired -> grace -> suspended; commits audit rows."""
     now = as_utc(now or utcnow())
+    from app.v1.billing import _lock_tenant_row
+
+    _lock_tenant_row(db, tenant.id)
     sub = _subscription(db, tenant.id)
     if sub is None or tenant.status == "terminated":
         return _derive_status(tenant, sub)
@@ -95,6 +99,7 @@ def apply_lifecycle_expiry(
                          object_id=str(tenant.id), tenant_id=tenant.id, before=before,
                          after=_snapshot(tenant, sub), reason="trial_expired",
                          request_id=request_id)
+            db.commit()
             continue
         if sub.status == "grace" and sub.period_end and as_utc(sub.period_end) <= now:
             before = _snapshot(tenant, sub)
@@ -107,6 +112,7 @@ def apply_lifecycle_expiry(
                          object_id=str(tenant.id), tenant_id=tenant.id, before=before,
                          after=_snapshot(tenant, sub), reason="grace_expired",
                          request_id=request_id)
+            db.commit()
             continue
         break
     return _derive_status(tenant, sub)
@@ -185,7 +191,7 @@ def transition_lifecycle(
     """Move tenant lifecycle along the legal matrix; same-state call is an idempotent no-op."""
     target = str(to_status or "").strip().lower()
     if target not in LIFECYCLE_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的生命周期状态: {to_status}", 422,
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的生命周期状态: {0}', to_status), 422,
                        details={"allowed": list(LIFECYCLE_STATUSES)})
     clean_reason = str(reason or "").strip()
     if not clean_reason:
@@ -195,6 +201,9 @@ def transition_lifecycle(
     wanted_expiry = parse_datetime(expires_at, field="expires_at") if expires_at is not None else None
     now = as_utc(now or utcnow())
     tenant = get_tenant(db, tenant_id)
+    from app.v1.billing import _lock_tenant_row
+
+    _lock_tenant_row(db, tenant.id)
     current = apply_lifecycle_expiry(db, tenant, now=now, request_id=request_id)
     if current == target:
         return {"changed": False, "idempotent": True,
@@ -202,7 +211,7 @@ def transition_lifecycle(
     allowed = LIFECYCLE_TRANSITIONS.get(current, ())
     if target not in allowed:
         raise AppError(
-            ErrorCode.INVALID_TRANSITION, f"不允许从 {current} 迁移到 {target}", 409,
+            ErrorCode.INVALID_TRANSITION, _i18n.L('不允许从 {0} 迁移到 {1}', current, target), 409,
             details={"from": current, "to": target, "allowed": list(allowed)},
         )
     before = _snapshot(tenant, _subscription(db, tenant.id))
@@ -223,6 +232,7 @@ def transition_lifecycle(
         object_id=str(tenant.id), tenant_id=tenant.id, before=before, after=_snapshot(tenant, sub),
         reason=clean_reason, request_id=request_id,
     )
+    db.commit()
     return {"changed": True, "idempotent": False,
             **build_lifecycle_state(db, tenant, now=now, apply_expiry=False)}
 
@@ -244,7 +254,7 @@ async def list_customer_success(
     tenant_id: int | None = None,
 ) -> dict:
     if lifecycle_status is not None and lifecycle_status not in LIFECYCLE_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的生命周期状态: {lifecycle_status}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的生命周期状态: {0}', lifecycle_status), 422)
     from app.v1.customer_success_insights import compute_health_score
 
     now = as_utc(now or utcnow())
@@ -253,7 +263,7 @@ async def list_customer_success(
         query = query.filter(Tenant.id == tenant_id)
     rows: list[tuple[tuple, dict]] = []
     for tenant in query.all():
-        state = build_lifecycle_state(db, tenant, now=now, request_id=request_id)
+        state = build_lifecycle_state(db, tenant, now=now, request_id=request_id, apply_expiry=False)
         if lifecycle_status and state["lifecycle_status"] != lifecycle_status:
             continue
         health = None

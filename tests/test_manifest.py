@@ -437,3 +437,16 @@ def test_validate_never_raises_for_bad_dirs_and_files(tmp_path):
     gone = write_pack(tmp_path / "gone")
     (gone / "agents.yaml").unlink()
     assert "PACK_LOAD_ERROR" in error_codes(validate_pack_dir(gone))
+
+
+def test_validate_rejects_invalid_cron_expression(tmp_path):
+    docs = default_docs()
+    docs["automations"] = {"automations": [
+        {"key": "A1", "name": "bad cron",
+         "trigger": {"type": "schedule", "cron": "0 0 9 * * ?", "entity": "test_project"},
+         "actions": ["notify"], "notify_roles": ["R1"], "capabilities": ["robot.card"]},
+    ]}
+    path = write_pack(tmp_path / "pack-bad-cron", docs_overrides=docs)
+    report = validate_pack_dir(path)
+    assert not report["valid"]
+    assert "AUTOMATION_INVALID" in error_codes(report)

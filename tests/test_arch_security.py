@@ -82,7 +82,7 @@ def test_impersonation_lifecycle_audit_and_target_identity(app, client, tmp_path
     for body in ({"target_user_id": admin_id, "reason": "x"},
                  {"target_username": "admin", "reason": "x"}):
         resp = client.post(f"{SEC}/impersonation-grants", json=body)
-        assert resp.status_code == 403 and "禁止" in resp.json()["message"]
+        assert resp.status_code == 403 and "forbidden" in resp.json()["message"]
     assert client.post(f"{SEC}/impersonation-grants", json={
         "target_username": "ghost", "reason": "x"}).status_code == 404
     with TestClient(app) as owner:
@@ -258,7 +258,7 @@ def test_hosted_token_jti_revocation_expiry_and_cleanup(app, client, settings, t
             kwargs["json"] = body
         resp = getattr(client, method)(path, **kwargs)
         assert resp.status_code == 401, (path, resp.text)
-        assert resp.json()["code"] == ErrorCode.UNAUTHORIZED and "撤销" in resp.json()["message"]
+        assert resp.json()["code"] == ErrorCode.UNAUTHORIZED and "revoked" in resp.json()["message"]
     page = client.get("/f/acme/F1", headers=_auth(token))
     assert page.status_code == 401 and "撤销" in page.text
     assert client.get("/messages/acme", headers=_auth(token)).status_code == 401
@@ -282,7 +282,7 @@ def test_hosted_token_jti_revocation_expiry_and_cleanup(app, client, settings, t
     assert legacy not in _blob(app)
     expired = _token(settings, acme, user_id="u1", roles=("R1",), ttl=-5)
     exp_resp = client.get("/api/v1/forms/F1/schema", headers=_auth(expired))
-    assert exp_resp.status_code == 401 and "过期" in exp_resp.json()["message"]
+    assert exp_resp.status_code == 401 and "expired" in exp_resp.json()["message"]
     expired_rows = [r for r in _audit(app, action="hosted_token.rejected", result="denied")
                     if r["reason"] == "expired"]
     assert expired_rows and expired_rows[-1]["after"]["jti"] == \
@@ -494,3 +494,26 @@ def test_hosted_cross_tenant_denials_are_audited(app, client, settings, tmp_path
     qa_row = find("tenant.access_denied", requested_tenant_code="beta", path="/api/v1/qa/ask")
     assert qa_row["actor_id"] == "u003" and qa_row["tenant_id"] == acme["id"]
     assert qa_row["after"]["token_tenant_code"] == "acme"
+
+
+def test_impersonation_cannot_manage_target_mfa(app, client, tmp_path):
+    tenants = _setup(client, tmp_path, "acme")
+    acme = tenants["acme"]
+    owner_id = _add_user(app, "owner-mfa", "tenant_owner", acme["id"])
+    created = client.post(f"{SEC}/impersonation-grants", json={
+        "target_user_id": owner_id, "reason": "排查工单", "ttl_seconds": 600})
+    assert created.status_code == 200, created.text
+    grant = created.json()["data"]
+    started = client.post(f"{SEC}/impersonation-grants/{grant['grant_id']}/start",
+                          json={"token": grant["token"]})
+    assert started.status_code == 200, started.text
+    setup = client.post(f"{BASE}/auth/mfa/setup")
+    assert setup.status_code == 403
+    assert setup.json()["code"] == "FORBIDDEN"
+    enable = client.post(f"{BASE}/auth/mfa/enable", json={"code": "123456"})
+    assert enable.status_code == 403
+    with app.state.session_factory() as db:
+        target = db.get(ConsoleUser, owner_id)
+        assert not target.mfa_enabled and not target.mfa_pending_secret
+    client.cookies.delete(IMPERSONATION_COOKIE)
+    assert client.post(f"{BASE}/auth/mfa/setup").status_code == 200

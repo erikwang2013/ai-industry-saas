@@ -186,7 +186,7 @@ def test_migration_upgrade_backfills_chain_and_downgrade(tmp_path, monkeypatch):
             tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         finally:
             con.close()
-        assert version == ("0012",)
+        assert version == ("0015",)
         assert {"prev_hash", "entry_hash", "chain_seq"} <= columns
         assert {"erik_tenant_retention_policy", "erik_retention_run", "erik_audit_archive"} <= tables
 
@@ -810,6 +810,7 @@ def test_cli_audit_and_retention_commands(tmp_path, monkeypatch, capsys):
     factory = make_session_factory(engine)
     with factory() as db:
         write_runtime_audit(db, action="cli.test", object_type="test", actor_id="u")
+        db.commit()
     engine.dispose()
     monkeypatch.setattr("app.cli.get_settings", lambda: settings)
 

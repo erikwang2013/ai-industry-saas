@@ -1267,6 +1267,6 @@ def test_error_envelopes_404_validation_app_error_and_500(app):
         boom = c.get("/api/v1/_boom")
         assert boom.status_code == 500
         body = boom.json()
-        assert body["code"] == "INTERNAL_ERROR" and body["message"] == "服务器内部错误"
+        assert body["code"] == "INTERNAL_ERROR" and body["message"] == "Internal server error"
         assert "Traceback" not in boom.text and "Hunter2" not in boom.text
         assert "/srv/secret" not in boom.text and "/home/" not in boom.text

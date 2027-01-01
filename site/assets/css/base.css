@@ -450,7 +450,7 @@ code, pre, kbd { font-family: var(--mono); }
   .pet-stage { display: none; }
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 980px) {
   :root { --header-h: 64px; }
   .container { width: min(var(--max), calc(100% - 28px)); }
   .nav-toggle { display: block; }
@@ -485,3 +485,6 @@ code, pre, kbd { font-family: var(--mono); }
   .reveal { opacity: 1; transform: none; }
   .pet-stage__pet { animation: none; }
 }
+/* 访客计数：脚本被拦截/尚未加载时不显示 0 */
+#busuanzi_container_page_pv { display: none; }
+#busuanzi_container_page_pv.is-ready { display: inline; }

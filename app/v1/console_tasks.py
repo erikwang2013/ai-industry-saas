@@ -20,6 +20,7 @@ from app.v1.scheduler_queue import (
     SCHEDULER_TASK_STATUSES, SCHEDULER_TASK_TYPES, list_tasks as queue_list_tasks,
     retry_task as queue_retry_task, serialize_scheduler_task,
 )
+from app import i18n as _i18n
 
 TASK_PAGE_LIMIT_DEFAULT = 50
 TASK_PAGE_LIMIT_MAX = 200
@@ -42,15 +43,15 @@ def parse_task_ids(values) -> list[int]:
             try:
                 value = int(text)
             except ValueError:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的任务 ID: {text}", 422) from None
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的任务 ID: {0}', text), 422) from None
             if value <= 0:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的任务 ID: {text}", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的任务 ID: {0}', text), 422)
             if value not in ids:
                 ids.append(value)
     if not ids:
         raise AppError(ErrorCode.VALIDATION_ERROR, "请选择至少一条任务", 422)
     if len(ids) > TASK_BATCH_MAX:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"批量重试最多 {TASK_BATCH_MAX} 条", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('批量重试最多 {0} 条', TASK_BATCH_MAX), 422)
     return ids
 
 
@@ -91,6 +92,7 @@ class ConsoleTasksService:
             object_id=str(row.id), tenant_id=row.tenant_id, before=before, after=after,
             reason=row.task_type, request_id=request_id,
         )
+        self.db.commit()
         return after
 
     def retry_batch(self, task_ids, user, *, request_id: str | None = None,

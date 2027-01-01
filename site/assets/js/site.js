@@ -14,11 +14,29 @@
     el.textContent = String(new Date().getFullYear());
   });
 
-  /* 当前页导航高亮 */
-  var page = location.pathname.split("/").pop() || "index.html";
+  /* 访客计数：脚本未加载或被拦截时不显示“0 次” */
+  var pvWrap = document.getElementById("busuanzi_container_page_pv");
+  if (pvWrap) {
+    var pvTries = 0;
+    var pvTimer = window.setInterval(function () {
+      pvTries += 1;
+      var el = document.getElementById("busuanzi_value_page_pv");
+      var text = el ? String(el.textContent || "").trim() : "";
+      if (text && text !== "0") {
+        pvWrap.classList.add("is-ready");
+        window.clearInterval(pvTimer);
+      } else if (pvTries > 20) {
+        window.clearInterval(pvTimer);
+      }
+    }, 300);
+  }
+
+  /* 当前页导航高亮（按解析后的 pathname 比较，避免语言切换链接被误标） */
   document.querySelectorAll(".nav a[href]").forEach(function (a) {
-    var href = a.getAttribute("href");
-    if (href === page || href === "../" + page) a.setAttribute("aria-current", "page");
+    try {
+      var target = new URL(a.href, location.href);
+      if (target.pathname === location.pathname) a.setAttribute("aria-current", "page");
+    } catch (err) { /* ignore malformed href */ }
   });
 
   /* 头部滚动阴影 + 返回顶部显隐 */
@@ -35,28 +53,28 @@
   var toggle = document.querySelector(".nav-toggle");
   var nav = document.getElementById("site-nav");
   if (toggle && nav) {
-    toggle.addEventListener("click", function () {
-      var open = nav.classList.toggle("is-open");
+    var navLabels = isEn
+      ? { open: "Open navigation", close: "Close navigation" }
+      : { open: "打开导航", close: "关闭导航" };
+    var setNavOpen = function (open) {
+      nav.classList.toggle("is-open", open);
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.setAttribute("aria-label", open ? navLabels.close : navLabels.open);
+    };
+    toggle.addEventListener("click", function () {
+      setNavOpen(!nav.classList.contains("is-open"));
     });
     nav.addEventListener("click", function (e) {
-      if (e.target.closest("a")) {
-        nav.classList.remove("is-open");
-        toggle.setAttribute("aria-expanded", "false");
-      }
+      if (e.target.closest("a")) setNavOpen(false);
     });
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && nav.classList.contains("is-open")) {
-        nav.classList.remove("is-open");
-        toggle.setAttribute("aria-expanded", "false");
+        setNavOpen(false);
         toggle.focus();
       }
     });
     window.addEventListener("resize", function () {
-      if (window.innerWidth > 1200 && nav.classList.contains("is-open")) {
-        nav.classList.remove("is-open");
-        toggle.setAttribute("aria-expanded", "false");
-      }
+      if (window.innerWidth > 980 && nav.classList.contains("is-open")) setNavOpen(false);
     });
   }
 
@@ -172,7 +190,7 @@
 
   /* 代码块复制 */
   if (navigator.clipboard) {
-    document.querySelectorAll(".doc pre").forEach(function (pre) {
+    document.querySelectorAll(".doc pre, .quick-card pre").forEach(function (pre) {
       var btn = document.createElement("button");
       btn.className = "copy-btn";
       btn.type = "button";
@@ -192,7 +210,7 @@
   }
 
   /* 图片点击弹框放大：支持缩放按钮、点击切换、滚轮与拖拽平移 */
-  var zoomables = document.querySelectorAll(".diagram-frame img, .pet-state img, .mood-stage img, .nf-pet, .doc img, .pet-stage__pet img, .donate-card img, .pet-callout img, .section-cameo img");
+  var zoomables = document.querySelectorAll(".diagram-frame img, .pet-state img, .mood-stage img, .expression img, .nf-pet, .doc img, .pet-stage__pet img, .donate-card img, .pet-callout img, .section-cameo img");
   if (zoomables.length && "HTMLDialogElement" in window) {
     var dlg = document.createElement("dialog");
     dlg.className = "lightbox";
@@ -355,14 +373,20 @@
     }
     function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
     function highlight(s, terms) {
-      var out = esc(s);
+      var raw = String(s);
       var seen = {};
-      terms.slice().sort(function (a, b) { return b.length - a.length; }).forEach(function (term) {
+      var valid = [];
+      terms.forEach(function (term) {
         if (!term || seen[term]) return;
         seen[term] = true;
-        out = out.replace(new RegExp("(" + escRe(esc(term)) + ")", "gi"), "<mark>$1</mark>");
+        valid.push(escRe(term));
       });
-      return out;
+      if (!valid.length) return esc(raw);
+      valid.sort(function (a, b) { return b.length - a.length; });
+      var re = new RegExp("(" + valid.join("|") + ")", "gi");
+      return raw.split(re).map(function (part, i) {
+        return i % 2 === 1 ? "<mark>" + esc(part) + "</mark>" : esc(part);
+      }).join("");
     }
     function termsFor(q) {
       q = q.toLowerCase().trim();
@@ -390,20 +414,25 @@
       var end = Math.min(text.length, at + 125);
       return highlight((start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : ""), terms);
     }
+    var indexPromise = null;
     function loadIndex() {
       if (searchIndex || searchError) return Promise.resolve(searchIndex || []);
+      if (indexPromise) return indexPromise;
       sStatus.textContent = t.loading;
-      return fetch(base + "search-index.json").then(function (r) {
+      indexPromise = fetch(base + "search-index.json").then(function (r) {
         if (!r.ok) throw new Error("http " + r.status);
         return r.json();
       }).then(function (data) {
-        searchIndex = data.filter(function (e) { return e.lang === lang; });
+        searchIndex = data.filter(function (e) {
+          return e.lang === lang && !/404\.html$/.test(e.url);
+        });
         return searchIndex;
       }).catch(function () {
         searchError = true;
         sStatus.textContent = t.error;
         return [];
       });
+      return indexPromise;
     }
     function render() {
       var q = sInput.value.trim();
@@ -416,7 +445,7 @@
       }
       var terms = termsFor(q);
       var lower = q.toLowerCase();
-      var scored = (searchIndex || []).map(function (e) {
+      var all = (searchIndex || []).map(function (e) {
         var title = (e.title + " " + e.page).toLowerCase();
         var text = e.text.toLowerCase();
         var score = 0;
@@ -427,14 +456,18 @@
           if (text.indexOf(term) >= 0) score += 1;
         });
         return { e: e, score: score };
-      }).filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 20);
+      }).filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; });
+      var total = all.length;
+      var scored = all.slice(0, 20);
       matches = scored.map(function (x) { return x.e; });
       if (!matches.length) {
         sResults.innerHTML = "";
         sStatus.textContent = t.none;
         return;
       }
-      sStatus.textContent = matches.length + " " + t.count;
+      sStatus.textContent = total > matches.length
+        ? "top " + matches.length + " / " + total + " " + t.count
+        : matches.length + " " + t.count;
       sResults.innerHTML = matches.map(function (e, i) {
         return '<li class="search-result"><a href="' + base + esc(e.url) + '" data-i="' + i + '"><span class="sr-page">' + esc(e.page) + '</span><span class="sr-title">' + highlight(e.title, terms) + '</span><span class="sr-snippet">' + snippet(e.text, lower, terms) + '</span></a></li>';
       }).join("");

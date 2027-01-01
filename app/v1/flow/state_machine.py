@@ -458,10 +458,10 @@ class GuardEvaluator:
             return _to_datetime(args[0]) > _to_datetime(args[1])
         if name == "now":
             arity(0)
-            return datetime.now()
+            return datetime.now(timezone.utc).replace(tzinfo=None)
         if name == "today":
             arity(0)
-            return date.today()
+            return datetime.now(timezone.utc).date()
         if name == "min":
             if not args:
                 raise GuardError("min() expects at least one argument")

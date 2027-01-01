@@ -22,6 +22,7 @@ from app.v1.compliance import BackupService, DataRequestService
 from app.v1.compliance_audit import build_audit_export, build_compliance_report
 from app.v1.retention import run_retention_cycle
 from app.v1.retention_policy import RetentionPolicyService, list_retention_runs
+from app import i18n as _i18n
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["compliance"])
 
@@ -384,7 +385,7 @@ def create_audit_archive_endpoint(
     if body.archive_type not in ARCHIVE_TYPES:
         raise AppError(
             ErrorCode.VALIDATION_ERROR,
-            f"archive_type 必须是 {'/'.join(ARCHIVE_TYPES)}", 422,
+            _i18n.L('archive_type 必须是 {0}', '/'.join(ARCHIVE_TYPES)), 422,
         )
     service = _archive_service(request, db)
     request_id = get_request_id(request)

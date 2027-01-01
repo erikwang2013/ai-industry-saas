@@ -31,11 +31,11 @@ def _run_alembic(*args: str, database_url: str) -> subprocess.CompletedProcess[s
     )
 
 
-def test_alembic_single_head_is_0012():
+def test_alembic_single_head_is_0015():
     proc = _run_alembic("heads", database_url="sqlite:///:memory:")
     assert proc.returncode == 0, proc.stderr
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    assert lines == ["0012 (head)"], proc.stdout
+    assert lines == ["0015 (head)"], proc.stdout
 
 
 def test_sqlite_upgrade_head_creates_schema(tmp_path):
@@ -57,7 +57,8 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         "erik_impersonation_grant", "erik_hosted_token_revocation", "erik_hosted_form_nonce",
         "erik_tenant_retention_policy", "erik_retention_run", "erik_audit_archive",
         "erik_prompt_template", "erik_ai_eval_case", "erik_ai_eval_run", "erik_ai_feedback",
-        "erik_mfa_recovery_code", "erik_mfa_challenge",
+        "erik_mfa_recovery_code", "erik_mfa_challenge", "erik_record_lock",
+        "erik_idempotency_record",
     } <= tables
     assert "idx_archive_tenant_status" in indexes
     assert {"idx_scheduler_task_due", "idx_scheduler_task_tenant_type"} <= indexes
@@ -73,8 +74,10 @@ def test_sqlite_upgrade_head_creates_schema(tmp_path):
         "idx_prompt_template_agent_status", "idx_ai_eval_case_agent",
         "idx_ai_eval_run_agent_created", "idx_ai_feedback_agent_type",
         "idx_mfa_recovery_user", "idx_mfa_challenge_user", "idx_mfa_challenge_expires",
+        "uq_console_user_tenant_username", "idx_record_lock_ref",
+        "idx_idempotency_record_updated",
     } <= indexes
-    assert version == ("0012",)
+    assert version == ("0015",)
 
 
 def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
@@ -140,7 +143,7 @@ def test_postgres_offline_sql_contains_both_migrations(monkeypatch):
     assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN entry_hash" in sql
     assert "ALTER TABLE erik_runtime_audit_log ADD COLUMN chain_seq" in sql
     assert "UPDATE alembic_version SET version_num='0011'" in sql
-    assert "UPDATE alembic_version SET version_num='0012'" in sql
+    assert "UPDATE alembic_version SET version_num='0013'" in sql
     assert "uq_runtime_audit_tenant_chain_seq" in sql
     assert "CREATE TABLE erik_impersonation_grant" in sql
     assert "CREATE TABLE erik_hosted_token_revocation" in sql

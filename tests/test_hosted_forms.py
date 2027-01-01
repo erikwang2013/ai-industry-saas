@@ -64,6 +64,11 @@ def _pack_docs() -> dict:
     docs["roles"] = {"roles": docs["roles"]["roles"] + [
         {"key": "R3", "name": "问答用户", "permissions": ["qa.ask"], "data_scope": {"type": "all"}},
     ]}
+    # F9 lets an own-scope role (R2) work with test_project, to exercise data_scope.
+    docs["forms"] = {"forms": docs["forms"]["forms"] + [
+        {"key": "F9", "name": "操作员项目", "entity": "test_project", "roles": ["R2"],
+         "fields": ["test_no", "title", "owner"]},
+    ]}
     docs["dashboards"] = {"dashboards": [
         {
             "key": "D1", "name": "项目看板",
@@ -638,8 +643,8 @@ def test_meta_lookup_calendar_dashboard_and_pages(client, settings, app, tmp_pat
     meta_r2 = client.get("/api/v1/meta/manifest", headers=_auth(r2))
     assert meta_r2.status_code == 200, meta_r2.text
     m2 = meta_r2.json()["data"]
-    assert [f["key"] for f in m2["forms"]] == ["F2"]
-    assert [e["key"] for e in m2["entities"]] == ["test_item"]
+    assert [f["key"] for f in m2["forms"]] == ["F2", "F9"]
+    assert [e["key"] for e in m2["entities"]] == ["test_project", "test_item"]
     assert [r["key"] for r in m2["roles"]] == ["R2"]
 
     # dictionaries
@@ -687,10 +692,13 @@ def test_meta_lookup_calendar_dashboard_and_pages(client, settings, app, tmp_pat
     limited = client.get("/api/v1/lookup/test_project", headers=_auth(token), params={"limit": 2})
     assert limited.json()["data"]["total"] == 4
     assert len(limited.json()["data"]["items"]) == 2
-    assert client.get("/api/v1/lookup/test_project", headers=_auth(r2)).status_code == 403
+    r2_look = client.get("/api/v1/lookup/test_project", headers=_auth(r2))
+    assert r2_look.status_code == 200
+    # own-scope R2 sees none of R1's records
+    assert r2_look.json()["data"]["total"] == 0
     item_look = client.get("/api/v1/lookup/test_item", headers=_auth(r2))
     assert item_look.status_code == 200
-    assert client.get("/api/v1/lookup/nope", headers=_auth(token)).status_code == 404
+    assert client.get("/api/v1/lookup/nope", headers=_auth(token)).status_code == 403
 
     # dashboard aggregation
     dash = client.get("/api/v1/dashboards/D1/data", headers=_auth(token))
@@ -752,3 +760,52 @@ def test_meta_lookup_calendar_dashboard_and_pages(client, settings, app, tmp_pat
     qa_ok = client.get("/qa/acme", params={"token": qa_token})
     assert qa_ok.status_code == 200, qa_ok.text
     assert "u-qa" in qa_ok.text
+
+
+def test_hosted_write_and_attachment_paths_enforce_data_scope(client, settings, tmp_path):
+    tenant = _setup(client, tmp_path)
+    r1 = _token(settings, tenant, ["R1"], user_id="u1")
+    r2 = _token(settings, tenant, ["R2"], user_id="u2")
+    created = _create_project(client, r1, {"test_no": "TP-DS1", "title": "A 的项目", "owner": "u1"})
+    rid = created["record"]["record_id"]
+    own = _create_project(client, r1, {"test_no": "TP-DS2", "title": "B 的项目", "owner": "u2"})
+    own_rid = own["record"]["record_id"]
+
+    # R2 (own scope) cannot edit/transition u1's record through the write path.
+    denied_edit = client.post("/api/v1/forms/F9/submit", headers=_auth(r2),
+                              json={"tenant_code": "acme", "record_id": rid,
+                                    "data": {"title": "hacked"}})
+    assert denied_edit.status_code == 403, denied_edit.text
+    assert denied_edit.json()["code"] == "FORBIDDEN"
+    denied_action = client.post("/api/v1/forms/F9/actions/start", headers=_auth(r2),
+                                json={"tenant_code": "acme", "record_id": rid})
+    assert denied_action.status_code == 403, denied_action.text
+
+    # Its own record still works.
+    ok_edit = client.post("/api/v1/forms/F9/submit", headers=_auth(r2),
+                          json={"tenant_code": "acme", "record_id": own_rid,
+                                "data": {"title": "B 更新"}})
+    assert ok_edit.status_code == 200, ok_edit.text
+    assert ok_edit.json()["data"]["record"]["title"] == "B 更新"
+
+    # Attachment on u1's record: R2 is allowed by F3's role list but out of data scope.
+    up = client.post("/api/v1/attachments", headers=_auth(r1),
+                     data={"tenant_code": "acme", "form_code": "F1", "business_type": "test_project",
+                           "business_id": rid, "field_code": "files"},
+                     files={"file": ("plan.txt", b"secret plan", "text/plain")})
+    assert up.status_code == 200, up.text
+    att_id = up.json()["data"]["id"]
+    denied_dl = client.get(f"/api/v1/attachments/{att_id}/download", headers=_auth(r2))
+    assert denied_dl.status_code == 403, denied_dl.text
+    assert client.get(f"/api/v1/attachments/{att_id}/download", headers=_auth(r1)).status_code == 200
+
+    # Attachments whose business_type has no form are readable only by the uploader.
+    up2 = client.post("/api/v1/attachments", headers=_auth(r1),
+                      data={"tenant_code": "acme", "form_code": "F1",
+                            "business_type": "no_form_entity", "business_id": "x1",
+                            "field_code": "files"},
+                      files={"file": ("loose.txt", b"loose", "text/plain")})
+    assert up2.status_code == 200, up2.text
+    att2 = up2.json()["data"]["id"]
+    assert client.get(f"/api/v1/attachments/{att2}/download", headers=_auth(r2)).status_code == 403
+    assert client.get(f"/api/v1/attachments/{att2}/download", headers=_auth(r1)).status_code == 200

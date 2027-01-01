@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 
 from app.errors import AppError, ErrorCode
+from app import i18n as _i18n
 
 
 @dataclass(frozen=True)
@@ -101,7 +102,7 @@ def ensure_feature_enabled(settings, key: str) -> None:
     if not is_feature_enabled(settings, key):
         raise AppError(
             ErrorCode.FEATURE_DISABLED,
-            f"{feature.label}已关停",
+            _i18n.L('{0}已关停', feature.label),
             503,
             details={"feature": key, "setting": feature.setting},
             headers={"Retry-After": "60"},

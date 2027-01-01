@@ -14,7 +14,7 @@ from app.v1.ai_governance import AGENT_CODE_RE, AiGovernanceService
 from app.v1.api.deps import (
     ensure_tenant_access, get_current_user, get_db, get_settings_from_app, require_roles,
 )
-from app.v1.api.utils import api_ok, get_request_id
+from app.v1.api.utils import api_ok, get_request_id, require_double_confirmation
 
 router = APIRouter(prefix=f"{ADMIN_API_PREFIX}/ai-governance", tags=["ai-governance"])
 
@@ -151,6 +151,7 @@ def delete_eval_case(
     db: Session = Depends(get_db),
     user=Depends(require_roles("platform_admin")),
 ):
+    require_double_confirmation(request, hard=True, target=str(case_id))
     data = _service(request, db).delete_eval_case(
         user, case_id, request_id=get_request_id(request),
     )

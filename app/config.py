@@ -150,8 +150,9 @@ class Settings(BaseSettings):
     platform_circuit_breaker_threshold: int = 5
     platform_circuit_breaker_recovery_seconds: float = 30.0
 
-    # Per-tenant/platform API quotas (0 disables). Tenant buckets are in-process;
-    # the platform global quota uses the shared Redis/memory RateLimiter.
+    # Per-tenant/platform API quotas (0 disables). With REDIS_URL set, tenant
+    # token buckets and the global window quota are shared through Redis
+    # (in-process fallback on outage).
     platform_tenant_rate_limit_rps: float = 0.0
     platform_tenant_rate_limit_burst: int = 10
     platform_global_quota_per_minute: int = 0
@@ -173,6 +174,9 @@ class Settings(BaseSettings):
     control_plane_backup_enabled: bool = False
     control_plane_backup_dir: str = ""
     control_plane_backup_retention_days: int = 30
+    # Optional shell command run after each successful control-plane backup (offsite copy).
+    # Env: AIIS_BACKUP_FILE, AIIS_BACKUP_BACKEND. Non-zero exit is reported as offsite failure.
+    control_plane_backup_offsite_cmd: str = ""
 
     # Structured logging / request telemetry.
     log_level: str = "INFO"
@@ -260,6 +264,12 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 "production requires a real ADAPTER_MODE (dingtalk/feishu/wecom); "
                 "set ALLOW_MEMORY_ADAPTER_IN_PRODUCTION=true only for controlled demos"
+            )
+        if self._is_placeholder(self.database_url):
+            raise RuntimeError("production requires a real DATABASE_URL (placeholder detected)")
+        if self._is_placeholder(self.redis_url):
+            raise RuntimeError(
+                "production requires a real REDIS_URL or leave it empty (placeholder detected)"
             )
 
 

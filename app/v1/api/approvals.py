@@ -16,6 +16,7 @@ from app.v1.api.utils import api_ok, get_request_id
 from app.v1.flow.approval import ApprovalService
 from app.v1.flow.notifications import NotificationService
 from app.v1.hosted_forms import HostedFormService
+from app import i18n as _i18n
 
 router = APIRouter(tags=["hosted-approvals"])
 
@@ -40,17 +41,20 @@ class ApprovalActionBody(BaseModel):
     idempotency_key: str | None = Field(default=None, max_length=128)
 
 
-def _notification_service(ctx: Any) -> NotificationService:
+def _notification_service(ctx: Any, *, db: Any = None) -> NotificationService:
+    from app.v1.flow.write_gate import DbIdempotencyGuard
+
     return NotificationService(
         ctx.adapter, ctx.adapter_ctx, ctx.table_refs,
         tenant=ctx.tenant, binding=ctx.binding, channel_senders={},
+        dedupe_guard=DbIdempotencyGuard.for_session(db),
     )
 
 
-def _approval_service(ctx: Any) -> ApprovalService:
+def _approval_service(ctx: Any, *, db: Any = None) -> ApprovalService:
     return ApprovalService(
         ctx.adapter, ctx.adapter_ctx, ctx.table_refs,
-        notification=_notification_service(ctx),
+        notification=_notification_service(ctx, db=db), db=db,
     )
 
 
@@ -108,11 +112,11 @@ async def approval_detail(
     user = _api_user(request, query_token=token)
     code = _tenant_code(user, tenant_code, request=request)
     ctx = await service.resolve_context(code, user, request_id=get_request_id(request))
-    approval = _approval_service(ctx)
+    approval = _approval_service(ctx, db=service.db)
     state = await approval.get_state(business_type, business_id)
     if state is None:
         raise AppError(ErrorCode.NOT_FOUND,
-                       f"审批不存在: {business_type}/{business_id}", 404,
+                       _i18n.L('审批不存在: {0}/{1}', business_type, business_id), 404,
                        {"business_type": business_type, "business_id": business_id})
     user_id = ctx.user["user_id"]
     if not _can_view(ctx, state, user_id):
@@ -136,6 +140,49 @@ async def approval_detail(
 # Actions
 # ---------------------------------------------------------------------------
 
+class ApprovalSubmitBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tenant_code: str | None = None
+    token: str | None = Field(default=None, max_length=4096)
+    title: str | None = Field(default=None, max_length=500)
+    impact_summary: str | None = Field(default=None, max_length=2000)
+    fields: dict[str, Any] | None = None
+    related_ids: list[str] | str | None = Field(default=None, max_length=500)
+
+
+@router.post(API_PREFIX + "/approvals/{business_type}/{business_id}/submit")
+async def approval_submit(
+    business_type: str, business_id: str, request: Request,
+    body: ApprovalSubmitBody | None = Body(default=None),
+    tenant_code: str | None = Query(default=None),
+    token: str | None = Query(default=None),
+    service: HostedFormService = Depends(_service),
+):
+    """Submit an approval request for a business record (locks the record while pending)."""
+    data = body or ApprovalSubmitBody()
+    user = _api_user(request, body_token=data.token, query_token=token)
+    code = _tenant_code(user, _body_tenant(data, tenant_code), request=request)
+    ctx = await service.resolve_context(code, user, request_id=get_request_id(request))
+    await service.authorize_business_record(ctx, business_type, business_id)
+    approval = _approval_service(ctx, db=service.db)
+    result = await approval.submit(
+        business_type, business_id, ctx.user["user_id"],
+        title=(data.title or "").strip() or f"{business_type} {business_id}",
+        fields=data.fields or {},
+        impact_summary=data.impact_summary,
+        related_ids=data.related_ids,
+    )
+    _hosted_audit(
+        request, action="approval.submit", object_type="approval",
+        object_id=f"{business_type}/{business_id}", tenant_id=ctx.tenant.id,
+        actor_id=ctx.user["user_id"], reason="submitted",
+        after={"approval_id": result.get("approval_id"),
+               "title": result.get("title")},
+        db=service.db, result="ok",
+    )
+    return api_ok(request, result)
+
+
 @router.post(API_PREFIX + "/approvals/{business_type}/{business_id}/{action}")
 async def approval_action(
     business_type: str, business_id: str, action: str, request: Request,
@@ -151,7 +198,7 @@ async def approval_action(
 
     act = _HTTP_ACTIONS.get(str(action or "").strip().lower())
     if act is None:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的审批动作: {action}", 422,
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的审批动作: {0}', action), 422,
                        {"action": action, "allowed_actions": sorted(_HTTP_ACTIONS)})
 
     comment = (data.comment or "").strip()
@@ -177,7 +224,7 @@ async def approval_action(
                        {"errors": {"idempotency_key": "max 128 chars"}})
     guard = service.idempotency
     scoped = (
-        f"{ctx.tenant.id}:approval:{business_type}:{business_id}:{act}:{raw_key}"
+        f"{ctx.tenant.id}:{ctx.user['user_id']}:approval:{business_type}:{business_id}:{act}:{raw_key}"
         if raw_key and guard is not None else None
     )
     if scoped:
@@ -188,7 +235,7 @@ async def approval_action(
             raise AppError(ErrorCode.IDEMPOTENCY_CONFLICT, "duplicate request is in progress", 409,
                            {"idempotency_key": raw_key})
 
-    approval = _approval_service(ctx)
+    approval = _approval_service(ctx, db=service.db)
     try:
         result = await approval.handle_action(
             act, ctx.user["user_id"], comment,

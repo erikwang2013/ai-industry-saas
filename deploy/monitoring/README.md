@@ -23,14 +23,16 @@ scrape_configs:
 | Metric | Meaning |
 | --- | --- |
 | `aiis_up` | Service up indicator (always `1` when `/metrics` responds) |
-| `aiis_http_requests_total`, `aiis_http_errors_total` | HTTP request and error counters |
+| `aiis_http_requests_total`, `aiis_http_errors_total`, `aiis_http_server_errors_total` | HTTP request counters and 4xx+/5xx+ error counters |
 | `aiis_http_request_duration_seconds_sum`, `aiis_http_request_duration_seconds_count` | HTTP duration sum/count (average latency) |
 | `aiis_build_info{version,core_version}` | Application and core version info |
 | `aiis_process_start_time_seconds` | Process start time (unix seconds) |
 | `aiis_feature_enabled{feature}` | Business feature switch state (`1` enabled, `0` disabled) |
 | `aiis_scheduler_running`, `aiis_scheduler_loops_total` | Scheduler loop state and executed cycles |
 | `aiis_scheduler_last_run_timestamp_seconds`, `aiis_scheduler_last_finish_timestamp_seconds` | Scheduler last cycle start/finish (unix seconds, `0` when absent) |
+| `aiis_db_ok` | `1` when DB-derived metric queries succeeded, `0` on partial query failure |
 | `aiis_job_run_state_total{status}` | `JobRunState` rows grouped by status |
+| `aiis_job_run_state_recent_failed` | Failed `JobRunState` rows whose last attempt was within 24 hours |
 | `aiis_job_alert_total` | `JobRunState` rows with `alert_flag=true` |
 | `aiis_pack_snapshot_total`, `aiis_pack_snapshot_bytes` | Stored snapshot count and total size |
 | `aiis_runtime_audit_log_total` | Runtime audit log entries |
@@ -124,3 +126,9 @@ keep dedupe counters current. Read-only API and `/metrics` scrapes never mutate 
 ## Security note (v2.11.0)
 
 `/metrics` is an internal scrape endpoint. The Helm/K8s ingress blocks `/metrics` from public traffic via nginx `server-snippet`; scrape it from the cluster (Service/Pod) or port-forward. LLM persistent monthly metrics are aggregated by month only and no longer carry `tenant_id` labels. Full Kubernetes NetworkPolicy/scrape guidance lives in `deploy/k8s/README.md` and `deploy/helm/ai-industry-saas/README.md`.
+
+## v2.12.0 监控变更说明
+
+- 修复 SLO 错误预算/快速/慢速燃烧告警标签匹配、LLM token/成本预算告警向量匹配、`AiisBackupControlPlaneStale` 无成功备份时永不触发的问题。
+- 新增 `aiis_db_ok`（部分 DB 查询失败为 0）、`aiis_job_run_state_recent_failed`（近 24h 失败任务数）与 `aiis_http_server_errors_total`（仅 5xx，蓝绿门禁优先使用）。
+- `AiisDatabaseUnavailable` 同时检查 `aiis_db_ok == 0`；`AiisJobRunFailed` 改为近 24h 失败任务指标；蓝绿发布非 dry-run 强制 `--service-url`，观察阶段使用 Service URL。

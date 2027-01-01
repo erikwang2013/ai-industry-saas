@@ -46,12 +46,15 @@ class _Proc:
         self.stderr = stderr
 
 
-def _patch_pg_restore(monkeypatch, *, restore_returncode=0, restore_stderr=""):
+def _patch_pg_restore(monkeypatch, *, restore_returncode=0, restore_stderr="",
+                      table_count=0, psql_returncode=0):
     calls = []
-    monkeypatch.setattr("app.db_backup.shutil.which", lambda name: "/usr/bin/pg_restore")
+    monkeypatch.setattr("app.db_backup.shutil.which", lambda name: f"/usr/bin/{name}")
 
     def fake_run(args, **kwargs):
         calls.append((args, kwargs))
+        if args and args[0] == "psql":
+            return _Proc(psql_returncode, stdout=f"{table_count}\n")
         if "--list" in args:
             return _Proc(0, stdout="1; 0 0 TABLE public t postgres\n")
         return _Proc(restore_returncode, stderr=restore_stderr)
@@ -174,14 +177,41 @@ def test_postgres_restore_passes_args_and_password_env(tmp_path, monkeypatch):
     assert "sup3r-secret" not in json.dumps(result)
 
     restore_calls = [(args, kwargs) for args, kwargs in calls if "--list" not in args]
-    assert len(restore_calls) == 1
-    args, kwargs = restore_calls[0]
+    assert len(restore_calls) == 2
+    psql_args, psql_kwargs = restore_calls[0]
+    assert psql_args[0] == "psql"
+    assert "--dbname=postgresql://ops@localhost:5432/appdb" in psql_args
+    assert "sup3r-secret" not in " ".join(psql_args)
+    assert psql_kwargs["env"]["PGPASSWORD"] == "sup3r-secret"
+    args, kwargs = restore_calls[1]
     assert args[:4] == ["pg_restore", "--clean", "--if-exists", "--no-owner"]
-    assert args[4] == "--dbname=postgresql://ops@localhost:5432/appdb"
-    assert args[5] == str(dump)
+    assert "--single-transaction" in args and "--exit-on-error" in args
+    assert "--dbname=postgresql://ops@localhost:5432/appdb" in args
+    assert args[-1] == str(dump)
     assert "sup3r-secret" not in " ".join(args)
     assert kwargs["env"]["PGPASSWORD"] == "sup3r-secret"
     assert kwargs["env"] is not None
+
+
+def test_postgres_restore_refuses_nonempty_target_and_allows_overwrite(tmp_path, monkeypatch):
+    dump = _make_pg_dump(tmp_path)
+    calls = _patch_pg_restore(monkeypatch, table_count=3)
+    with pytest.raises(AppError) as exc:
+        restore_database(
+            dump, "postgresql+psycopg://ops:sup3r-secret@localhost:5432/appdb",
+            confirm_restore=True,
+        )
+    assert exc.value.code == ErrorCode.CONFLICT
+    assert exc.value.status_code == 409
+    assert not [c for c in calls if c[0] and c[0][0] == "pg_restore" and "--list" not in c[0]]
+
+    calls = _patch_pg_restore(monkeypatch, table_count=3)
+    result = restore_database(
+        dump, "postgresql+psycopg://ops:sup3r-secret@localhost:5432/appdb",
+        confirm_restore=True, allow_overwrite=True,
+    )
+    assert result["restored"] is True
+    assert any(c[0][0] == "pg_restore" and "--single-transaction" in c[0] for c in calls)
 
 
 def test_postgres_restore_failure_does_not_leak_password(tmp_path, monkeypatch):

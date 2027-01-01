@@ -390,11 +390,15 @@ async def _run_tenant_task(session_factory, tenant_id: int | None, task_type: st
                               request_id=f"scheduler:{tenant.id}")
         notification_service = approval_service = automation_engine = None
         try:
+            from app.v1.flow.write_gate import DbIdempotencyGuard
+
             notification_service = NotificationService(
-                adapter, actx, table_refs, tenant=tenant, binding=binding)
+                adapter, actx, table_refs, tenant=tenant, binding=binding,
+                dedupe_guard=DbIdempotencyGuard.for_session(db),
+            )
             if task_type != "notification":
                 approval_service = ApprovalService(
-                    adapter, actx, table_refs, notification=notification_service)
+                    adapter, actx, table_refs, notification=notification_service, db=db)
             if task_type == "automation":
                 from app.v1.flow.automation import DefinitionRecordService
 
@@ -402,7 +406,7 @@ async def _run_tenant_task(session_factory, tenant_id: int | None, task_type: st
                     adapter=adapter, ctx=actx, definitions=definitions, table_refs=table_refs,
                     notification=notification_service, approval_service=approval_service, db=db,
                     record_service=DefinitionRecordService(
-                        adapter, actx, tenant, binding, definitions, table_refs,
+                        adapter, actx, tenant, binding, definitions, table_refs, db=db,
                     ),
                 )
         except Exception as exc:  # noqa: BLE001
@@ -482,6 +486,9 @@ async def _run_cycle(session_factory, settings, adapter_factory=None, *, now=Non
             session_factory, SCHEDULER_JOB_KEY, owner_prefix="scheduler",
             ttl_seconds=_lock_ttl(settings),
         )
+        if lock["state"] == "unavailable":
+            stats["skipped"] = "scheduler_unavailable"
+            return stats
         if lock["state"] != "acquired":
             stats["skipped"] = "scheduler_locked"
             return stats
@@ -649,11 +656,18 @@ async def auto_scheduler_loop(app) -> None:
             except Exception as exc:  # noqa: BLE001 - keep the scheduler process alive
                 error_text = _error_text(exc)
                 logger.exception("scheduled tenant cycle failed")
-            status["loops"] = _as_int(status.get("loops")) + 1
-            status["last_run_at"] = started.isoformat()
-            status["last_finished_at"] = utcnow().isoformat()
-            status["last_error"] = error_text
-            status["last_result"] = result
+            skipped = result.get("skipped") if isinstance(result, Mapping) else None
+            if skipped:
+                # Another replica holds the global lock: this replica did no work, so
+                # do not advance loop/last-run counters (keeps alerts meaningful).
+                status["last_skipped"] = skipped
+                status["last_skipped_at"] = utcnow().isoformat()
+            else:
+                status["loops"] = _as_int(status.get("loops")) + 1
+                status["last_run_at"] = started.isoformat()
+                status["last_finished_at"] = utcnow().isoformat()
+                status["last_error"] = error_text
+                status["last_result"] = result
             await asyncio.sleep(interval)
     except asyncio.CancelledError:
         raise

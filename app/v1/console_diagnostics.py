@@ -16,7 +16,7 @@ from app.db import utcnow
 from app.db_backup import list_backups
 from app.errors import AppError, ErrorCode
 from app.feature_switches import FEATURE_SWITCHES, feature_status
-from app.models import JobRunState, PackSnapshot, SchedulerTask, Tenant
+from app.models import JobRunState, PackSnapshot, RuntimeAuditLog, SchedulerTask, Tenant
 from app.v1.api.deps import get_db, get_settings_from_app, is_auditor, is_platform_admin
 from app.v1.api.utils import get_request_id
 from app.v1.console_ops import ConsoleOpsService
@@ -185,6 +185,19 @@ def _backups_section(db: Session, settings: Settings) -> dict:
     except Exception as exc:
         control["error"] = _error_text(exc)
         errors.append(control["error"])
+    try:
+        offsite_row = (
+            db.query(RuntimeAuditLog)
+            .filter(RuntimeAuditLog.action == "backup.offsite")
+            .order_by(RuntimeAuditLog.id.desc()).first()
+        )
+        if offsite_row is not None and isinstance(offsite_row.after_json, dict):
+            control["offsite"] = dict(offsite_row.after_json)
+            control["offsite"]["recorded_at"] = (
+                offsite_row.created_at.isoformat() if offsite_row.created_at else None
+            )
+    except Exception as exc:  # noqa: BLE001 - diagnostics stays available
+        control["offsite_error"] = _error_text(exc)
     snapshots: dict = {
         "dir": settings.snapshot_dir or "data/snapshots", "dir_exists": False,
         "count": 0, "latest": None,
@@ -231,6 +244,16 @@ def _safe_sync(db: Session, fn) -> dict:
         return {"status": "error", "error": _error_text(exc)}
 
 
+def _callbacks_section(settings) -> dict:
+    """Platform callback URLs built from PLATFORM_CALLBACK_BASE for console setup."""
+    base = str(getattr(settings, "platform_callback_base", "") or "").rstrip("/")
+    urls = {
+        platform: f"{base}/api/v1/platform/{platform}/callback"
+        for platform in ("dingtalk", "feishu", "wecom")
+    }
+    return {"status": "ok", "base": base, "urls": urls}
+
+
 async def collect_diagnostics(request: Request, db: Session, *, user=None,
                               request_id: str | None = None) -> dict:
     settings = get_settings_from_app(request)
@@ -247,9 +270,11 @@ async def collect_diagnostics(request: Request, db: Session, *, user=None,
             pass
         channels = {"status": "error", "items": [], "total": 0, "error": _error_text(exc)}
     backups = _safe_sync(db, lambda: _backups_section(db, settings))
+    callbacks = _safe_sync(db, lambda: _callbacks_section(settings))
     sections = {
         "database": database, "versions": versions, "scheduler": scheduler,
         "features": features, "channels": channels, "backups": backups,
+        "callbacks": callbacks,
     }
     degraded = any(section.get("status") != "ok" for section in sections.values())
     return {

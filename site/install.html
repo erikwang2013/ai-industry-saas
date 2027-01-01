@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>安装文档 · ai-industry-saas — 本地启动、测试与三平台接入</title>
-<meta name="description" content="ai-industry-saas v2.11.0 安装文档：一键安装脚本（本地/Docker）、手动安装与启动、数据库迁移、关键配置、三平台接入、验证与运维命令。">
+<meta name="description" content="ai-industry-saas v2.12.0 安装文档：一键安装脚本（本地/Docker）、手动安装与启动、数据库迁移、关键配置、三平台接入、验证与运维命令。">
 <meta name="keywords" content="ai-industry-saas 安装文档, 本地启动, Python 3.12, FastAPI, Alembic, Docker, 钉钉, 飞书, 企业微信, 行业包安装">
 <meta name="author" content="erik">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -18,7 +18,7 @@
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="安装文档 · ai-industry-saas — 本地启动、测试与三平台接入">
-<meta property="og:description" content="ai-industry-saas v2.11.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
+<meta property="og:description" content="ai-industry-saas v2.12.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
 <meta property="og:url" content="https://package.erik.xyz/ai-industry-saas/install.html">
 <meta property="og:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <meta property="og:image:width" content="1280">
@@ -26,14 +26,14 @@
 <meta property="og:image:alt" content="ai-industry-saas 项目预览：通用底座 + 行业包">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="安装文档 · ai-industry-saas — 本地启动、测试与三平台接入">
-<meta name="twitter:description" content="ai-industry-saas v2.11.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
+<meta name="twitter:description" content="ai-industry-saas v2.12.0 installation guide: one-click installer (local/Docker), manual install/startup, migrations, key configuration, three-platform setup, verification and ops commands.">
 <meta name="twitter:image" content="https://package.erik.xyz/ai-industry-saas/assets/img/zh/og.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "安装文档 · ai-industry-saas — 本地启动、测试与三平台接入",
-  "description": "ai-industry-saas v2.11.0 installation guide: one-click installer, manual install/startup, migrations, configuration and three-platform setup.",
+  "description": "ai-industry-saas v2.12.0 installation guide: one-click installer, manual install/startup, migrations, configuration and three-platform setup.",
   "url": "https://package.erik.xyz/ai-industry-saas/install.html",
   "inLanguage": "zh-CN",
   "isPartOf": {
@@ -52,6 +52,7 @@
 <link rel="stylesheet" href="assets/css/base.css">
 <link rel="stylesheet" href="assets/css/components.css">
 <link rel="stylesheet" href="assets/css/search.css">
+<noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 </head>
 <body>
 <a class="skip-link" href="#main">跳到正文</a>
@@ -78,7 +79,7 @@
   <div class="container">
     <p class="eyebrow">安装文档</p>
     <h1>一键安装服务，<br>跑通行业包与使用</h1>
-    <p class="lead">仓库已包含可运行的 FastAPI 服务（v2.11.0）：通用底座 + 7 个行业包、三平台适配器、22 个国内外主流大模型、运行时功能开关、计费订阅与配额、安全隔离、MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布、Console 任务中心/诊断、调度任务队列、可观测性与一键安装。本页覆盖本地安装、数据库迁移、启动与测试、Docker 部署、首次选行业开通与三平台接入准备。</p>
+    <p class="lead">仓库已包含可运行的 FastAPI 服务（v2.12.0）：通用底座 + 14 个行业包、三平台适配器、22 个国内外主流大模型、运行时功能开关、计费订阅与配额、安全隔离、MFA 与审计员只读、合规审计链、AI 治理、客户成功、SLO 与 Helm 发布、Console 任务中心/诊断、调度任务队列、可观测性与一键安装。本页覆盖本地安装、数据库迁移、启动与测试、Docker 部署、首次选行业开通与三平台接入准备。</p>
     <div class="doc-actions">
       <a class="btn" href="index.html#quickstart">回到快速开始</a>
       <a class="btn btn--ghost" href="usage.html">使用说明</a>
@@ -87,7 +88,7 @@
   </div>
 </section>
 <div class="container">
-<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>本地开发/测试默认 <code>ADAPTER_MODE=memory</code>（生产环境 fail-fast 禁止 memory），无需任何平台账号即可跑通 7 个行业包的预览、安装、自检与激活；968 项测试（本地 960 passed + 8 skipped；真实 PostgreSQL 16 集成 8 passed + 1 skipped Redis）覆盖适配器契约、引擎、流程、P4 生命周期、INIT7 导入、Console 管理、真实通知通道、合规备份恢复、性能、安全基线、计费配额、安全隔离、平台韧性、7 包真实 E2E 与 OpenAPI/迁移契约。真实平台沙箱待凭据后联调；22 个国内外主流大模型已内置并可在 Console <code>/console/llm</code> 配置。</p></div></aside>
+<aside class="pet-callout reveal"><img src="assets/img/zh/pet/leilei-onduty.svg" alt="垒垒（Leilei）项目宠物" width="112" height="112" loading="lazy"><div><b>垒垒 · 值守形态</b><p>本地开发/测试默认 <code>ADAPTER_MODE=memory</code>（生产环境 fail-fast 禁止 memory），无需任何平台账号即可跑通 14 个行业包的预览、安装、自检与激活；976+ 项测试（含真实 PostgreSQL 16 / Redis 集成，按环境跳过）覆盖适配器契约、引擎、流程、P4 生命周期、INIT7 导入、Console 管理、真实通知通道、合规备份恢复、性能、安全基线、计费配额、安全隔离、平台韧性、7 包真实 E2E 与 OpenAPI/迁移契约。真实平台沙箱待凭据后联调；22 个国内外主流大模型已内置并可在 Console <code>/console/llm</code> 配置。</p></div></aside>
 <article class="doc">
 
 <h2 id="oneclick">1. 一键安装（推荐）</h2>
@@ -125,7 +126,7 @@ cd ai-industry-saas
 <table>
 <thead><tr><th>状态</th><th>内容</th></tr></thead>
 <tbody>
-<tr><td><strong>v2.11.0 已实现</strong></td><td>FastAPI 服务与控制面运行态库（Alembic 迁移 0001-0012）、Console 管理后台（概览/租户/行业包/升级切换/覆盖层/审计/平台凭据/大模型配置/任务/Agent 运行/看板问答洞察/初始导入/账号/用户/运行时开关/通知渠道/自动化规则/计费/任务中心/系统诊断/客户成功/帮助中心）、7 个行业包（<code>packs/{text,cons,chgr,light,furn,dsgn,mold}</code>）、钉钉/飞书/企业微信适配器、22 个国内外主流大模型与 Console <code>/console/llm</code> 配置、SaaS 计费订阅与配额、受控 impersonation 与托管 token 撤销、平台适配配额/共享熔断/增量巡检游标、TOTP MFA/恢复码与审计员只读、租户保留策略/法务保留/审计哈希链与外部归档、持久租户 LLM 预算/内容安全与注入防护/Prompt 版本与评测、客户成功生命周期/健康分/支持诊断、SLO/错误预算/备份恢复与故障演练/事故 runbook、Helm Chart/蓝绿发布回滚/密钥轮换、调度任务队列、审计导出/PII 脱敏、备份恢复自动化、扩展可观测性指标/告警/29 面板 Grafana、PostgreSQL 16 连接池与集成验证、K8s/Helm 部署清单与一键安装。</td></tr>
+<tr><td><strong>v2.12.0 已实现</strong></td><td>FastAPI 服务与控制面运行态库（Alembic 迁移 0001-0015）、Console 管理后台（概览/租户/行业包/升级切换/覆盖层/审计/平台凭据/大模型配置/任务/Agent 运行/看板问答洞察/初始导入/账号/用户/运行时开关/通知渠道/自动化规则/计费/任务中心/系统诊断/客户成功/帮助中心）、14 个行业包（<code>packs/{text,cons,chgr,light,furn,dsgn,hw,comp,craft,toy,pkg,med,garm,mold}</code>）、钉钉/飞书/企业微信适配器、22 个国内外主流大模型与 Console <code>/console/llm</code> 配置、SaaS 计费订阅与配额、受控 impersonation 与托管 token 撤销、平台适配配额/共享熔断/增量巡检游标、TOTP MFA/恢复码与审计员只读、租户保留策略/法务保留/审计哈希链与外部归档、持久租户 LLM 预算/内容安全与注入防护/Prompt 版本与评测、客户成功生命周期/健康分/支持诊断、SLO/错误预算/备份恢复与故障演练/事故 runbook、Helm Chart/蓝绿发布回滚/密钥轮换、调度任务队列、审计导出/PII 脱敏、备份恢复自动化、扩展可观测性指标/告警/29 面板 Grafana、PostgreSQL 16 连接池与集成验证、K8s/Helm 部署清单与一键安装。</td></tr>
 <tr><td><strong>三个平台接入</strong></td><td>适配器、回调验签/解密、<code>inspect_assets</code> 巡检与能力矩阵按三平台统一契约实现；真实开放平台端点、scope 与应用授权需按实际沙箱配置平台凭据后核实。</td></tr>
 </tbody>
 </table>
@@ -212,7 +213,7 @@ mkdir -p data
 <h2 id="deliverables">6. 验证与运行检查</h2>
 <ul>
   <li><strong>健康检查</strong>：<code>GET /healthz</code>（DB、调度器、业务开关、应用版本）；<code>GET /metrics</code>（请求/错误/耗时、任务、快照、审计、调度时间、LLM 使用与预算）；Console 登录 <code>/console/login</code>，以及 <code>/console/billing</code>、<code>/console/tasks</code>、<code>/console/diagnostics</code>。</li>
-  <li><strong>功能检查</strong>：租户详情向导 preview → install → health → activate；<code>pack validate</code> 对 7 个行业包均通过；可运行 <code>.venv/bin/pytest -q</code> 做本地自测。</li>
+  <li><strong>功能检查</strong>：租户详情向导 preview → install → health → activate；<code>pack validate</code> 对 14 个行业包均通过；可运行 <code>.venv/bin/pytest -q</code> 做本地自测。</li>
   <li><strong>运维检查</strong>：<code>db backup</code>/<code>db verify</code>/<code>db backups</code>、<code>scheduler tasks</code>、<code>retention run</code>、<code>/console/jobs</code> 与审计查询；详细步骤见运维手册。</li>
 </ul>
 
@@ -236,7 +237,7 @@ mkdir -p data
           <img src="assets/img/zh/pet/leilei-head.svg" alt="" width="52" height="52">
           <div><b>ai-industry-saas</b><small>AI INDUSTRY SAAS</small></div>
         </div>
-        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.11.0（通用底座 + 7 个行业包 + 三平台适配 + 调度队列 + 运行时开关 + MFA/合规审计链 + AI 治理 + 客户成功 + SLO/Helm 发布 + 一键安装）。</p>
+        <p>面向多行业的通用协同管理 AI Agent 工作流：通用底座 + 行业包，钉钉 / 企业微信 / 飞书三平台同构；当前实现 v2.12.0（通用底座 + 14 个行业包 + 三平台适配 + 调度队列 + 运行时开关 + MFA/合规审计链 + AI 治理 + 客户成功 + SLO/Helm 发布 + 一键安装）。</p>
       </div>
       <div>
         <h3>项目</h3>
@@ -267,9 +268,9 @@ mkdir -p data
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span data-year>2026</span> erik · v2.11.0 · 实现阶段</span>
+      <span>© <span data-year>2026</span> erik · v2.12.0 · 实现阶段</span>
       <span>商业授权联系：<a href="mailto:erik@erik.xyz">erik@erik.xyz</a></span>
-      <div class="footer-info" id="busuanzi"><script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
+      <div class="footer-info" id="busuanzi"><script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js" referrerpolicy="no-referrer"></script> <span id="busuanzi_container_page_pv"><span data-i18n="post.readA">阅读</span> <b id="busuanzi_value_page_pv">0</b> <span data-i18n="post.readB">次 👀</span></span></div>
     </div>
   </div>
 </footer>
@@ -279,6 +280,5 @@ mkdir -p data
 </button>
 
 <script src="assets/js/site.js" defer></script>
-<script type="module" src="assets/js/three-bg.js"></script>
 </body>
 </html>

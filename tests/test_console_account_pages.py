@@ -407,7 +407,12 @@ def test_platform_admin_update_disable_and_reset_password(app, client):
             assert row.name == "成员一" and row.role == "tenant_owner"
             assert row.tenant_id == tid_b and row.status == "active"
 
-        disabled = client.post(f"/console/users/{uid}/disable", follow_redirects=False)
+        missing_confirm = client.post(f"/console/users/{uid}/disable", follow_redirects=False)
+        assert missing_confirm.status_code == 303
+        assert missing_confirm.headers["location"].startswith("/console/users?error=")
+        disabled = client.post(
+            f"/console/users/{uid}/disable", data={"confirm": "1"}, follow_redirects=False,
+        )
         assert disabled.status_code == 303
         assert disabled.headers["location"].startswith("/console/users?message=")
         assert "已停用" in client.get(disabled.headers["location"]).text
@@ -506,7 +511,9 @@ def test_platform_admin_self_and_last_admin_protection(app, client):
         assert resp.status_code == 303
         assert resp.headers["location"].startswith("/console/users?error=")
         assert expected in client.get(resp.headers["location"]).text
-    self_disable = client.post(f"/console/users/{admin_id}/disable", follow_redirects=False)
+    self_disable = client.post(
+        f"/console/users/{admin_id}/disable", data={"confirm": "1"}, follow_redirects=False,
+    )
     assert self_disable.status_code == 303
     assert self_disable.headers["location"].startswith("/console/users?error=")
     assert "不能停用当前登录的平台管理员" in client.get(self_disable.headers["location"]).text
@@ -518,13 +525,16 @@ def test_platform_admin_self_and_last_admin_protection(app, client):
 
     with TestClient(app) as second:
         _console_login(second, "admin2", "Admin2Pass123")
-        disabled = second.post(f"/console/users/{admin_id}/disable", follow_redirects=False)
+        disabled = second.post(
+            f"/console/users/{admin_id}/disable", data={"confirm": "1"}, follow_redirects=False,
+        )
         assert disabled.status_code == 303
         assert disabled.headers["location"].startswith("/console/users?message=")
         assert client.get("/admin/api/v1/auth/me").status_code == 401
 
         last_disable = second.post(
-            f"/console/users/{admin2['id']}/disable", follow_redirects=False,
+            f"/console/users/{admin2['id']}/disable", data={"confirm": "1"},
+            follow_redirects=False,
         )
         assert last_disable.status_code == 303
         assert last_disable.headers["location"].startswith("/console/users?error=")

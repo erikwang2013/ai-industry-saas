@@ -52,3 +52,8 @@ env | grep -E '^(SMTP_|SMS_|FEATURE_NOTIFICATIONS_)' | sed -E 's/(PASSWORD|KEY|S
 
 - 通知 outbox 发送前按版本原子占用为 `sending`，并发 worker 遇到冲突会跳过；`sending` 超过 5 分钟会在下一轮按 `pending` 回收，可据此判断是否有 worker 中途崩溃。
 - 每轮 outbox 扫描上限为 100 页（每页 100 条），积压超限时下一轮会继续处理；先恢复通道健康，必要时在 Console 重放失败记录。
+
+## v2.12.0 补充检查
+
+- 通知 outbox 写入使用持久化幂等占用（`erik_idempotency_record`）防止多 worker 并发重复入队；检查 `aiis_backup_control_plane_total` 之外无需额外配置，若出现 `in_progress` 重复跳过属正常去重。
+- 通知渠道真实通道受 NetworkPolicy 出站限制，Helm/K8s 默认已放行 SMTP 587/465；私有 SMTP 中继需配置 `networkPolicy.extraEgress`。

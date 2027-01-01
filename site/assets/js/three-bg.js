@@ -1,11 +1,18 @@
 /* 首屏动态背景：three.js 本地模块，无外部网络请求。
-   底座六边形平台 + 7 个行业包立方体 + 三平台轨道环。
+   底座六边形平台 + 14 个行业包立方体 + 三平台轨道环。
    reduced-motion 或无 WebGL 时连 three.js 都不下载 —— 入口按需动态 import。 */
 const canvas = document.getElementById("base-canvas");
-if (canvas && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && webglOk()) {
+if (canvas && !lightweightMode() && webglOk()) {
   import("./three.module.min.js")
     .then(function (THREE) { init(canvas, THREE); })
     .catch(function () {});
+}
+
+function lightweightMode() {
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    || window.innerWidth < 768
+    || (conn && conn.saveData === true);
 }
 
 function webglOk() {
@@ -42,7 +49,10 @@ function init(canvas, THREE) {
   const amber = 0xffb43b;
   const teal = 0x1d9b8a;
   const pale = 0xc7d8ff;
-  const packColors = [0xf0a81e, 0xe85d8a, 0x2e8fa8, 0x2fa866, 0xf2c94c, 0xb4763f, 0x7d5be0];
+  const packColors = [
+    0xf0a81e, 0xe85d8a, 0x2e8fa8, 0x2fa866, 0xf2c94c, 0xb4763f, 0x7d5be0,
+    0x4f6fd8, 0x9c5bd6, 0xc75a6a, 0x3f9d7a, 0x8b6b3e, 0xd97a3f, 0x5a7ea8
+  ];
 
   /* 底座平台：三层同心六边形线框 + 中央线框二十面体 */
   function hexPoints(radius) {
@@ -69,7 +79,7 @@ function init(canvas, THREE) {
   );
   group.add(core);
 
-  /* 7 个行业包：环绕底座的线框立方体，颜色对应 7 个行业包 */
+  /* 14 个行业包：环绕底座的线框立方体，颜色对应 14 个行业包 */
   const cubes = [];
   const linePositions = new Float32Array(packColors.length * 2 * 3);
   const lineColors = [];

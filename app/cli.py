@@ -128,7 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--input", required=True, help="备份文件路径")
     p.add_argument("--target-url", dest="target_url", required=True, help="目标数据库 URL")
     p.add_argument("--confirm-restore", dest="confirm_restore", action="store_true", help="显式确认执行恢复")
-    p.add_argument("--allow-overwrite", dest="allow_overwrite", action="store_true", help="允许覆盖非空 SQLite 目标文件")
+    p.add_argument("--allow-overwrite", dest="allow_overwrite", action="store_true", help="允许覆盖非空目标数据库（SQLite 文件或 PostgreSQL 库）")
     p = db_sub.add_parser("drill", help="备份→校验→恢复→完整性检查演练（默认隔离临时 SQLite；不触碰生产库）")
     p.add_argument("--target-url", dest="target_url", default=None, help="恢复目标数据库 URL（默认隔离临时 SQLite）")
     p.add_argument("--backup-dir", dest="backup_dir", default=None, help="演练备份输出目录（默认工作目录下 backups）")
@@ -151,6 +151,11 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="启动 HTTP 服务")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument(
+        "--workers", type=int, default=1,
+        help="uvicorn worker 进程数（>1 时从环境变量加载配置；"
+             "共享限流/配额/防重放需配置 REDIS_URL，幂等键仍按进程隔离）",
+    )
     return parser
 
 
@@ -160,6 +165,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "serve":
             import uvicorn
+
+            workers = max(1, int(getattr(args, "workers", 1) or 1))
+            if workers > 1:
+                # uvicorn requires an import string for multiple workers.
+                uvicorn.run("app.main:app", host=args.host, port=args.port, workers=workers)
+                return 0
 
             from app.main import create_app
 
@@ -256,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
                         after={"status": data.get("status"),
                                "manifest_checksum": data.get("manifest_checksum")},
                     )
+                    db.commit()
                     _print(data)
                     return 0
             if args.command == "tenant":
@@ -383,6 +395,7 @@ def main(argv: list[str] | None = None) -> int:
                         tenant_id=row.tenant_id, before=before, after=after,
                         reason=row.task_type,
                     )
+                    db.commit()
                     _print(after)
                     return 0
                 from app.models import JobRunState

@@ -18,7 +18,7 @@ from app.errors import AppError, ErrorCode
 from app.v1.flow.approval import ApprovalService
 from app.v1.flow.callbacks import CallbackService
 from app.v1.flow.notifications import NotificationService
-from app.models import JobRunState, RuntimeAuditLog, Tenant, TenantPackBinding
+from app.models import JobRunState, PackInstalledAsset, RuntimeAuditLog, Tenant, TenantPackBinding
 from app.v1.pack.base_tables import BASE_TABLE_SPECS
 
 SECRET = "callback-secret"
@@ -389,3 +389,35 @@ def test_router_callback_signature_and_webhook_test(db_context):
         assert payload["data"]["event_id"] == "wh-evt-2"
         assert payload["data"]["tenant_id"] is None
         assert payload["data"]["payload"]["value"] == 2
+
+
+async def test_callback_resolves_installed_asset_refs_without_snapshot(db_context):
+    db, _factory, _engine = db_context
+    adapter, ctx, refs = await _adapter_with_refs()
+    tenant, binding = _make_tenant(db, refs=None)
+    for key, ref in refs.items():
+        db.add(PackInstalledAsset(
+            tenant_id=tenant.id, pack_id=binding.pack_id, pack_version=binding.pack_version,
+            asset_type="table", asset_key=key,
+            platform_ref={"table_id": ref.table_id, "name": ref.name, "key": ref.key},
+            status="active",
+        ))
+    db.commit()
+    await adapter.create_record(ctx, refs["base_sys_config"], {
+        "config_key": "approval.route.purchase_order",
+        "value_json": json.dumps({"approver": "u003"}), "version": 1,
+    })
+    approval = ApprovalService(adapter, ctx, refs)
+    await approval.submit("purchase_order", "PO-REF", "u001", context={"amount": 1})
+
+    service = CallbackService(db, adapter_factory=lambda _p: adapter)
+    body = _body(
+        event_id="evt-ref-1", event_type="approval.callback",
+        tenant_key="corp-1", business_type="purchase_order", business_id="PO-REF",
+        action="approve", approver="u003", comment="ok",
+    )
+    res = await service.handle("test", _headers(body), body)
+    assert res["status"] == "succeeded", res
+    assert res["result"]["status"] == "approved"
+    history = await approval.get_history("purchase_order", "PO-REF")
+    assert [h["action"] for h in history] == ["submit", "approve"]

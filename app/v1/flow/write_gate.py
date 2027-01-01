@@ -3,6 +3,8 @@
 """WriteGate S6 validation chain (detailed design 03 §1.1 / §5 S6)."""
 from __future__ import annotations
 
+import json
+import logging
 import math
 import os
 from collections.abc import Mapping
@@ -11,7 +13,10 @@ from datetime import date, datetime, time, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 from app.errors import AppError, ErrorCode
+from app import i18n as _i18n
 from app.v1.flow.state_machine import GuardError, StateMachine, evaluate_guard
 
 DELETED_RECORD_STATUSES = frozenset({"cancelled", "voided"})
@@ -154,7 +159,13 @@ def validate_actor(actor: Any, allowed_roles: list[str] | None) -> None:
 # ---------------------------------------------------------------------------
 
 def _validation_error(errors: dict[str, str], message: str = "field validation failed") -> AppError:
-    return AppError(ErrorCode.VALIDATION_ERROR, message, 422, {"errors": errors})
+    if message == "field validation failed":
+        localized = _i18n.L('字段校验失败')
+    elif message == "validation rule failed":
+        localized = _i18n.L('校验规则未通过')
+    else:
+        localized = message
+    return AppError(ErrorCode.VALIDATION_ERROR, localized, 422, {"errors": errors})
 
 
 def _normalize_type(raw: Any) -> str | None:
@@ -855,9 +866,12 @@ class IdempotencyGuard:
     shortcut: process-local only; back with B18 job_run_state in multi-instance deployments.
     """
 
-    def __init__(self) -> None:
+    MAX_COMPLETED = 4096
+
+    def __init__(self, max_completed: int | None = None) -> None:
         self._in_flight: set[str] = set()
         self._completed: dict[str, Any] = {}
+        self._max_completed = max(1, int(max_completed or self.MAX_COMPLETED))
 
     def claim(self, key: str | None) -> bool:
         if not key:
@@ -871,7 +885,10 @@ class IdempotencyGuard:
         if not key:
             return
         self._in_flight.discard(key)
+        self._completed.pop(key, None)
         self._completed[key] = result
+        while len(self._completed) > self._max_completed:
+            self._completed.pop(next(iter(self._completed)))
 
     def release(self, key: str | None) -> None:
         if key:
@@ -895,6 +912,161 @@ class IdempotencyGuard:
         return self._completed.get(key, default) if key else default
 
     get_result = get
+
+
+class DbIdempotencyGuard(IdempotencyGuard):
+    """Control-plane DB backed idempotency guard shared by all workers.
+
+    In-flight claims expire after ``inflight_ttl_seconds`` so a crashed worker
+    cannot block retries forever; completed results persist for replay.
+    """
+
+    def __init__(self, session_factory: Any, *, inflight_ttl_seconds: float = 300.0,
+                 completed_ttl_seconds: float = 30 * 86400.0) -> None:
+        super().__init__()
+        self.session_factory = session_factory
+        self.inflight_ttl = float(inflight_ttl_seconds)
+        self.completed_ttl = float(completed_ttl_seconds)
+
+    @classmethod
+    def for_session(cls, db: Any) -> "DbIdempotencyGuard | None":
+        if db is None:
+            return None
+        try:
+            bind = db.get_bind()
+            if bind is None:
+                return None
+            from sqlalchemy.orm import sessionmaker
+
+            factory = sessionmaker(bind=bind, expire_on_commit=False, autoflush=False)
+            return cls(factory)
+        except Exception:  # noqa: BLE001
+            return None
+
+    @staticmethod
+    def _json_safe_result(result: Any) -> Any:
+        return json.loads(json.dumps(result, default=str, ensure_ascii=False))
+
+    def lookup(self, key: str | None) -> tuple[bool, Any]:
+        if not key or self.session_factory is None:
+            return False, None
+        try:
+            from app.models import IdempotencyRecord
+
+            with self.session_factory() as db:
+                row = db.query(IdempotencyRecord).filter(IdempotencyRecord.key == key).first()
+                if row is not None and row.status == "completed":
+                    return True, row.result_json
+                return False, None
+        except Exception:  # noqa: BLE001 - DB outage falls back to process memory
+            logger.warning("db idempotency lookup failed; using memory guard", exc_info=True)
+            return super().lookup(key)
+
+    def claim(self, key: str | None) -> bool:
+        if not key:
+            return True
+        if not key or self.session_factory is None:
+            return super().claim(key)
+        from datetime import datetime, timedelta, timezone as _tz
+
+        now = datetime.now(_tz.utc)
+        try:
+            from app.models import IdempotencyRecord
+
+            with self.session_factory() as db:
+                row = db.query(IdempotencyRecord).filter(IdempotencyRecord.key == key).first()
+                if row is not None:
+                    if row.status == "completed":
+                        return False
+                    updated = row.updated_at
+                    if updated is not None:
+                        if updated.tzinfo is None:
+                            updated = updated.replace(tzinfo=_tz.utc)
+                        if (now - updated).total_seconds() < self.inflight_ttl:
+                            return False
+                    row.updated_at = now
+                    db.commit()
+                    return True
+                row = IdempotencyRecord(key=key, status="in_flight", created_at=now, updated_at=now)
+                db.add(row)
+                try:
+                    db.commit()
+                except Exception:  # noqa: BLE001 - unique conflict => another worker claimed
+                    db.rollback()
+                    return False
+                return True
+        except Exception:  # noqa: BLE001 - DB outage falls back to process memory
+            logger.warning("db idempotency claim failed; using memory guard", exc_info=True)
+            return super().claim(key)
+
+    def complete(self, key: str | None, result: Any) -> None:
+        if not key:
+            return
+        if self.session_factory is None:
+            super().complete(key, result)
+            return
+        try:
+            from app.models import IdempotencyRecord
+            from app.db import utcnow
+            from datetime import timedelta
+
+            payload = self._json_safe_result(result)
+            with self.session_factory() as db:
+                row = db.query(IdempotencyRecord).filter(IdempotencyRecord.key == key).first()
+                if row is None:
+                    row = IdempotencyRecord(key=key, status="completed", result_json=payload,
+                                            created_at=utcnow(), updated_at=utcnow())
+                    db.add(row)
+                else:
+                    row.status = "completed"
+                    row.result_json = payload
+                    row.updated_at = utcnow()
+                cutoff = utcnow() - timedelta(seconds=self.completed_ttl)
+                db.query(IdempotencyRecord).filter(
+                    IdempotencyRecord.updated_at < cutoff,
+                    IdempotencyRecord.status == "completed",
+                ).delete(synchronize_session=False)
+                db.commit()
+        except Exception:  # noqa: BLE001
+            logger.warning("db idempotency complete failed; using memory guard", exc_info=True)
+            super().complete(key, result)
+
+    def release(self, key: str | None) -> None:
+        if not key:
+            return
+        if self.session_factory is None:
+            super().release(key)
+            return
+        try:
+            from app.models import IdempotencyRecord
+
+            with self.session_factory() as db:
+                db.query(IdempotencyRecord).filter(
+                    IdempotencyRecord.key == key,
+                    IdempotencyRecord.status == "in_flight",
+                ).delete(synchronize_session=False)
+                db.commit()
+        except Exception:  # noqa: BLE001
+            logger.warning("db idempotency release failed; using memory guard", exc_info=True)
+            super().release(key)
+
+    def is_completed(self, key: str | None) -> bool:
+        return self.lookup(key)[0]
+
+    def in_flight(self, key: str | None) -> bool:
+        if not key or self.session_factory is None:
+            return super().in_flight(key)
+        try:
+            from app.models import IdempotencyRecord
+
+            with self.session_factory() as db:
+                row = db.query(IdempotencyRecord).filter(IdempotencyRecord.key == key).first()
+                return bool(row is not None and row.status == "in_flight")
+        except Exception:  # noqa: BLE001
+            return super().in_flight(key)
+
+    def seen(self, key: str | None) -> bool:
+        return self.is_completed(key) or self.in_flight(key)
 
 
 @dataclass

@@ -18,7 +18,7 @@ groups:
           summary: "Prometheus target ai-industry-saas is down"
           description: "Prometheus cannot scrape the ai-industry-saas target for 1 minute."
       - alert: AiisDatabaseUnavailable
-        expr: absent(aiis_tenants_total) and on() (aiis_up == 1)
+        expr: aiis_db_ok == 0 or (absent(aiis_tenants_total) and on() (aiis_up == 1))
         for: 2m
         labels:
           severity: critical
@@ -56,26 +56,26 @@ groups:
   - name: aiis-scheduler
     rules:
       - alert: AiisSchedulerStopped
-        expr: aiis_scheduler_running == 0
+        expr: absent(aiis_scheduler_running) or max(aiis_scheduler_running) == 0
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "Scheduler loop is stopped"
-          description: "aiis_scheduler_running has been 0 for 5 minutes."
+          description: "No replica reports a running scheduler loop (metric missing or 0) for 5 minutes."
       - alert: AiisSchedulerLoopStalled
-        expr: aiis_scheduler_running == 1 and increase(aiis_scheduler_loops_total[30m]) == 0
+        expr: sum(increase(aiis_scheduler_loops_total[30m])) == 0 or absent(aiis_scheduler_loops_total)
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Scheduler loop is not progressing"
-          description: "Scheduler is running but no loop cycle completed in the last 30 minutes."
+          description: "No scheduler replica completed a work cycle in the last 30 minutes."
       - alert: AiisSchedulerStale
         expr: |
-          aiis_scheduler_running == 1
-          and aiis_scheduler_last_run_timestamp_seconds > 0
-          and time() - aiis_scheduler_last_run_timestamp_seconds > 3600
+          max(aiis_scheduler_running) == 1
+          and max(aiis_scheduler_last_run_timestamp_seconds) > 0
+          and time() - max(aiis_scheduler_last_run_timestamp_seconds) > 3600
         for: 5m
         labels:
           severity: warning
@@ -94,13 +94,13 @@ groups:
           summary: "Job runs flagged for alert"
           description: "One or more JobRunState rows are flagged with alert_flag=true."
       - alert: AiisJobRunFailed
-        expr: aiis_job_run_state_total{status="failed"} > 0
+        expr: aiis_job_run_state_recent_failed > 0
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Failed job runs present"
-          description: "One or more JobRunState rows are in failed status for 5 minutes."
+          summary: "Recent failed job runs present"
+          description: "One or more JobRunState rows failed within the last 24 hours."
 
   - name: aiis-features-backup
     rules:
@@ -145,8 +145,8 @@ groups:
           description: "More than 10% of LLM completion calls failed over 5 minutes."
       - alert: AiisLlmTokenBudgetNearLimit
         expr: |
-          aiis_llm_budget_tokens > 0
-          and (sum(aiis_llm_monthly_tokens) / aiis_llm_budget_tokens) > 0.8
+          max(aiis_llm_budget_tokens) > 0
+          and (sum(aiis_llm_monthly_tokens) / max(aiis_llm_budget_tokens)) > 0.8
         for: 5m
         labels:
           severity: warning
@@ -155,8 +155,8 @@ groups:
           description: "Current-month LLM token usage exceeds 80% of aiis_llm_budget_tokens."
       - alert: AiisLlmTokenBudgetExceeded
         expr: |
-          aiis_llm_budget_tokens > 0
-          and (sum(aiis_llm_monthly_tokens) >= aiis_llm_budget_tokens)
+          max(aiis_llm_budget_tokens) > 0
+          and (sum(aiis_llm_monthly_tokens) >= max(aiis_llm_budget_tokens))
         for: 1m
         labels:
           severity: critical
@@ -165,8 +165,8 @@ groups:
           description: "Current-month LLM token usage reached the configured aiis_llm_budget_tokens; new LLM calls are rejected."
       - alert: AiisLlmCostBudgetNearLimit
         expr: |
-          aiis_llm_budget_cost_usd > 0
-          and (sum(aiis_llm_monthly_cost_usd) / aiis_llm_budget_cost_usd) > 0.8
+          max(aiis_llm_budget_cost_usd) > 0
+          and (sum(aiis_llm_monthly_cost_usd) / max(aiis_llm_budget_cost_usd)) > 0.8
         for: 5m
         labels:
           severity: warning
@@ -175,8 +175,8 @@ groups:
           description: "Current-month LLM cost exceeds 80% of aiis_llm_budget_cost_usd."
       - alert: AiisLlmCostBudgetExceeded
         expr: |
-          aiis_llm_budget_cost_usd > 0
-          and (sum(aiis_llm_monthly_cost_usd) >= aiis_llm_budget_cost_usd)
+          max(aiis_llm_budget_cost_usd) > 0
+          and (sum(aiis_llm_monthly_cost_usd) >= max(aiis_llm_budget_cost_usd))
         for: 1m
         labels:
           severity: critical
@@ -258,8 +258,7 @@ groups:
           description: "At least one control-plane backup attempt failed in the last hour."
       - alert: AiisBackupControlPlaneStale
         expr: |
-          aiis_backup_control_plane_last_success_timestamp_seconds > 0
-          and time() - aiis_backup_control_plane_last_success_timestamp_seconds > 86400
+          time() - aiis_backup_control_plane_last_success_timestamp_seconds > 86400
         for: 10m
         labels:
           severity: warning
@@ -321,8 +320,7 @@ groups:
     rules:
       - alert: AiisSloErrorBudgetExhausted
         expr: |
-          aiis_slo_error_budget_enabled == 1
-          and aiis_slo_data_available == 1
+          aiis_slo_data_available == 1
           and aiis_slo_current < aiis_slo_target
           and aiis_slo_error_budget_remaining_ratio == 0
         for: 5m
@@ -333,8 +331,7 @@ groups:
           description: "{{ $labels.slo }} is below target with zero remaining error budget for 5 minutes."
       - alert: AiisSloFastBurn
         expr: |
-          aiis_slo_error_budget_enabled == 1
-          and aiis_slo_burn_rate >= 14.4
+          aiis_slo_burn_rate >= 14.4
         for: 5m
         labels:
           severity: critical
@@ -343,8 +340,7 @@ groups:
           description: "{{ $labels.slo }} error budget burn rate is >= 14.4x for 5 minutes."
       - alert: AiisSloSlowBurn
         expr: |
-          aiis_slo_error_budget_enabled == 1
-          and aiis_slo_burn_rate >= 6
+          aiis_slo_burn_rate >= 6
           and aiis_slo_burn_rate < 14.4
         for: 15m
         labels:

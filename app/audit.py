@@ -69,7 +69,9 @@ def write_runtime_audit(
         reason=reason,
     )
     db.add(row)
-    db.commit()
+    # Flush only: callers commit the audit row together with their business changes.
+    # (Call sites that relied on audit_action committing add their own db.commit().)
+    db.flush()
     return row
 
 
@@ -150,7 +152,8 @@ def audit_cross_tenant_denial(
         payload.setdefault("target_tenant_code", target_tenant_code)
     if object_id is None and target_tenant_id is not None:
         object_id = str(target_tenant_id)
-    return write_runtime_audit(
+    # Denials raise right after this call, so commit the audit row here.
+    row = write_runtime_audit(
         db,
         action=action,
         object_type=object_type,
@@ -163,6 +166,8 @@ def audit_cross_tenant_denial(
         result="denied",
         reason=reason,
     )
+    db.commit()
+    return row
 
 
 _erik_seal = "ZEhXXlVOQE9TBw9EDgcVFxURB0JVTkwHCgdPU1NXVB0ICEJVTkwJX15d"

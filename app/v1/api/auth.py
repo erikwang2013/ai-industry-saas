@@ -93,6 +93,12 @@ def _verify_credentials(db: Session, username: str, password: str,
     if not users:
         verify_password(password, _DUMMY_HASH)
         raise invalid
+    if len(users) > 1 and not (tenant_code and str(tenant_code).strip()):
+        # Same username exists in several tenants. Require tenant_code rather than
+        # skipping failed-attempt accounting (which allowed unlimited guessing).
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR, "该用户名在多个租户中存在，请填写租户编码", 400,
+        )
     now = utcnow()
     matched: ConsoleUser | None = None
     for user in users:
@@ -109,15 +115,14 @@ def _verify_credentials(db: Session, username: str, password: str,
                 ErrorCode.UNAUTHORIZED, "账号已锁定，请稍后再试", 423,
                 headers={"Retry-After": str(max(remaining, 1))},
             )
-        ambiguous = len(users) > 1 and not (tenant_code and str(tenant_code).strip())
-        if not ambiguous:
-            for user in unlocked:
-                record_failed_login(user, now)
-            db.commit()
+        for user in unlocked:
+            record_failed_login(user, now)
+        db.commit()
         audit_action(
             db, actor=username, action="auth.login", object_type="console_user",
             object_id=username, result="failed", reason="invalid_credentials",
         )
+        db.commit()
         raise invalid
     reset_failed_login(matched)
     return matched
@@ -142,6 +147,7 @@ def _issue_session(
         db, actor=user, action="auth.login", object_type="console_user",
         object_id=str(user.id), tenant_id=user.tenant_id, result="ok", reason=reason,
     )
+    db.commit()
     return token
 
 
@@ -157,6 +163,7 @@ def begin_login(
             object_id=str(user.id), tenant_id=user.tenant_id, result="mfa_required",
             reason="mfa_challenge_issued",
         )
+        db.commit()
         ttl = max(0, int((as_utc(challenge.expires_at) - utcnow()).total_seconds()))
         return user, None, raw_token, ttl
     return user, _issue_session(db, settings, user, ip=ip), None, None
@@ -338,6 +345,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
                     db, actor=user, action="auth.logout", object_type="console_user",
                     object_id=str(user.id), tenant_id=user.tenant_id,
                 )
+                db.commit()
     clear_session_cookie(response, settings)
     return api_ok(request, {"logged_out": True})
 
@@ -367,6 +375,7 @@ def change_password(
             object_id=str(user.id), tenant_id=user.tenant_id, result="failed",
             reason="invalid_current_password", request_id=get_request_id(request),
         )
+        db.commit()
         raise AppError(ErrorCode.VALIDATION_ERROR, "当前密码错误", 400)
     validate_password_strength(body.new_password, current_password=body.current_password)
     user.password_hash = hash_password(body.new_password)
@@ -381,6 +390,7 @@ def change_password(
         after={"password_changed": True, "revoked_sessions": revoked},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, serialize_user(user))
 
 
@@ -428,5 +438,6 @@ def revoke_other_sessions(
         object_id=str(user.id), tenant_id=user.tenant_id,
         after={"revoked_sessions": revoked}, request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, {"revoked": revoked, "kept_current": True})
 _erik_seal = "JwsUHRYNAwwQREwHTURWVFZSRAEWDQ9ESUQMEBAUF15LSwEWDQ9KHB0e"

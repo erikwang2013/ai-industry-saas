@@ -59,6 +59,22 @@ spec:
         - protocol: TCP
           port: 6379
     {{- end }}
+    {{- with .Values.networkPolicy.databaseCidr }}
+    - to:
+        - ipBlock:
+            cidr: {{ . | quote }}
+      ports:
+        - protocol: TCP
+          port: 5432
+    {{- end }}
+    {{- with .Values.networkPolicy.redisCidr }}
+    - to:
+        - ipBlock:
+            cidr: {{ . | quote }}
+      ports:
+        - protocol: TCP
+          port: 6379
+    {{- end }}
     {{- if .Values.networkPolicy.allowHttpsEgress }}
     - to:
         - ipBlock:
@@ -70,6 +86,10 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+        - protocol: TCP
+          port: 587
+        - protocol: TCP
+          port: 465
     {{- end }}
     {{- with .Values.networkPolicy.extraEgress }}
     {{- toYaml . | nindent 4 }}

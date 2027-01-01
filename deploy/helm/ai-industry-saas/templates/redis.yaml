@@ -38,13 +38,21 @@ spec:
           command:
             - sh
             - -c
-            - exec redis-server --appendonly yes --requirepass "$REDIS_PASSWORD"
+            - |
+              umask 077
+              printf 'appendonly yes\nrequirepass %s\n' "$REDIS_PASSWORD" > /tmp/redis.conf
+              exec redis-server /tmp/redis.conf
           ports:
             - name: redis
               containerPort: 6379
               protocol: TCP
           env:
             - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ai-industry-saas.secretName" . }}
+                  key: REDIS_PASSWORD
+            - name: REDISCLI_AUTH
               valueFrom:
                 secretKeyRef:
                   name: {{ include "ai-industry-saas.secretName" . }}
@@ -64,7 +72,7 @@ spec:
               command:
                 - sh
                 - -c
-                - redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG
+                - redis-cli ping | grep -q PONG
             initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 5
@@ -74,7 +82,7 @@ spec:
               command:
                 - sh
                 - -c
-                - redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG
+                - redis-cli ping | grep -q PONG
             initialDelaySeconds: 30
             periodSeconds: 20
             timeoutSeconds: 5

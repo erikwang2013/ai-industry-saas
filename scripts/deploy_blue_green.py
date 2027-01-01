@@ -199,8 +199,8 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
             raise ValueError("--interval must be > 0")
         if args.request_timeout <= 0:
             raise ValueError("--request-timeout must be > 0")
-        if args.observe_seconds < 0:
-            raise ValueError("--observe-seconds must be >= 0")
+        if args.observe_seconds <= 0:
+            raise ValueError("--observe-seconds must be > 0")
         if not 0 <= args.max_error_rate <= 1:
             raise ValueError("--max-error-rate must be between 0 and 1")
         if args.replicas is not None and args.replicas < 1:
@@ -216,7 +216,7 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
         image = resolve_image(args.image, args.tag)
         args.rollback_image = resolve_image(args.rollback_image, None) if args.rollback_image else None
         if not args.dry_run and args.service_url is None:
-            args.service_url = args.health_url
+            raise ValueError("--service-url is required for non-dry-run deploys (post-switch Service URL)")
         return image
     except ValueError as exc:
         parser.error(str(exc))
@@ -238,7 +238,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--rollback-image", default=None, help="Optional image to restore on rollback deployment")
     parser.add_argument("--color-key", default=DEFAULT_COLOR_KEY, help="Service selector / pod label key for color")
     parser.add_argument("--health-url", required=True, help="Target-color base URL for /healthz and /metrics")
-    parser.add_argument("--service-url", default=None, help="Post-switch Service base URL (default: --health-url)")
+    parser.add_argument("--service-url", default=None, help="Post-switch Service base URL (required unless --dry-run)")
     parser.add_argument(
         "--smoke-path", dest="smoke_paths", action="append", default=[],
         help="Extra HTTP smoke path (repeatable, 2xx)",

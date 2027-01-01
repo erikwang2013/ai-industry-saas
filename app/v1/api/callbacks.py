@@ -23,6 +23,7 @@ from app.v1.api.deps import (
 from app.v1.api.utils import api_ok, error_envelope, get_request_id
 from app.constants import API_PREFIX
 from app.errors import AppError, ErrorCode
+from app.i18n import resolve_request_lang
 from app.v1.flow.callbacks import CallbackService, verify_platform_callback
 
 router = APIRouter(prefix=f"{API_PREFIX}/platform", tags=["callbacks"])
@@ -73,7 +74,7 @@ def _error_response(request: Request, exc: AppError) -> JSONResponse:
     headers = {**exc.headers, "X-Request-ID": rid or ""}
     return JSONResponse(
         status_code=exc.status_code,
-        content=error_envelope(exc.code, exc.message, rid, exc.details or None),
+        content=error_envelope(exc.code, exc.message, rid, exc.details or None, lang=resolve_request_lang(request)),
         headers=headers,
     )
 
@@ -85,12 +86,16 @@ def _platform_error_response(request: Request, exc: PlatformError) -> JSONRespon
     headers = {"X-Request-ID": rid or ""}
     if exc.code == "PLATFORM_RATE_LIMITED":
         status = 429
+        retry_after = getattr(exc, "retry_after", None)
+        headers["Retry-After"] = str(max(1, int(retry_after))) if retry_after else "5"
+    elif exc.code == "PLATFORM_CIRCUIT_OPEN":
+        status = 503
         headers["Retry-After"] = "5"
     elif exc.code == "PLATFORM_AUTH_FAILED":
         status = 401
     return JSONResponse(
         status_code=status,
-        content=error_envelope(code, exc.message or exc.code, rid, {"raw_status": exc.raw_status}),
+        content=error_envelope(code, exc.message or exc.code, rid, {"raw_status": exc.raw_status}, lang=resolve_request_lang(request)),
         headers=headers,
     )
 
@@ -108,7 +113,14 @@ async def platform_callback(platform: str, request: Request,
         return _error_response(request, exc)
     except PlatformError as exc:
         return _platform_error_response(request, exc)
-    return JSONResponse(status_code=200, content=result)
+    status_code = 200
+    if isinstance(result, dict):
+        if result.get("status") == "failed":
+            # Non-2xx so the platform retries failed deliveries.
+            status_code = 500
+        elif result.get("duplicate") and result.get("status") in ("pending", "running"):
+            status_code = 409
+    return JSONResponse(status_code=status_code, content=result)
 
 
 @router.post("/{platform}/webhook/test")

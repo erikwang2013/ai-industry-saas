@@ -702,7 +702,8 @@ def test_auditor_role_creation_validation_and_labels(app, client):
         "username": "aud-bad", "password": "UserPass123", "role": "auditor",
         "tenant_id": tid, "name": "bad",
     })
-    assert with_tenant.status_code == 422 and "审计员不能关联租户" in with_tenant.text
+    assert with_tenant.status_code == 422
+    assert "auditors cannot be associated with a tenant" in with_tenant.text
     assert client.put(
         f"{BASE}/console-users/{auditor['id']}", json={"tenant_id": tid},
     ).status_code == 422
@@ -942,7 +943,7 @@ def test_migration_0009_upgrade_downgrade(tmp_path):
         ).fetchone()[0]
     finally:
         con.close()
-    assert version == ("0012",)
+    assert version == ("0015",)
     assert {"mfa_enabled", "mfa_secret", "mfa_pending_secret", "mfa_last_used_step"} <= user_cols
     assert {"erik_mfa_recovery_code", "erik_mfa_challenge"} <= tables
     assert {"user_id", "code_hash", "used_at", "created_at"} <= recovery_cols
@@ -970,7 +971,7 @@ def test_migration_0009_upgrade_downgrade(tmp_path):
     alembic("upgrade", "head")
     con = sqlite3.connect(db_path)
     try:
-        assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0012",)
+        assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0015",)
         tables = {row[0] for row in con.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}

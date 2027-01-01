@@ -14,6 +14,7 @@ from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import ConsoleUser, ImpersonationGrant
 from app.security import as_utc, generate_session_token, hash_token
+from app import i18n as _i18n
 
 IMPERSONATION_COOKIE = "aiis_impersonation"
 GRANT_STATUSES = ("active", "revoked", "expired", "stopped")
@@ -22,7 +23,7 @@ MAX_TTL_SECONDS = 3600
 
 
 def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+    return as_utc(value).isoformat() if value else None
 
 
 def _grant_meta(row: ImpersonationGrant) -> dict:
@@ -77,6 +78,7 @@ def _audit_grant(
         reason=reason,
         request_id=request_id,
     )
+    db.commit()
 
 
 def expire_grant_if_needed(
@@ -152,7 +154,7 @@ def create_grant(
     if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) \
             or ttl_seconds < 1 or ttl_seconds > MAX_TTL_SECONDS:
         raise AppError(ErrorCode.VALIDATION_ERROR,
-                       f"ttl_seconds 必须在 1..{MAX_TTL_SECONDS} 之间", 422)
+                       _i18n.L('ttl_seconds 必须在 1..{0} 之间', MAX_TTL_SECONDS), 422)
     target = _resolve_target(db, target_user_id, target_username)
     _validate_target(target)
     token = generate_session_token()
@@ -306,6 +308,7 @@ def resolve_impersonation(
         after=meta,
         request_id=request_id,
     )
+    db.commit()
     target._impersonation = meta
     return target, meta
 
@@ -320,7 +323,7 @@ def list_grants(
 ) -> list[dict]:
     expire_stale_grants(db, request_id=request_id)
     if status is not None and status not in GRANT_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的授权状态: {status}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的授权状态: {0}', status), 422)
     query = db.query(ImpersonationGrant)
     if status is not None:
         query = query.filter(ImpersonationGrant.status == status)

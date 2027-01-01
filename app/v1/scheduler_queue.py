@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 import uuid
 from collections.abc import Mapping
 from contextlib import suppress
@@ -18,6 +19,7 @@ from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import SchedulerTask
 from app.security import as_utc
+from app import i18n as _i18n
 
 logger = logging.getLogger("ai-industry-saas")
 
@@ -30,6 +32,9 @@ TASK_ERROR_LABELS = {
     "drift": "drift",
 }
 _MAX_ERROR_LENGTH = 2000
+# Serialize claims within the process so the per-tenant running-count check and
+# the claim UPDATE cannot interleave between threads.
+_CLAIM_LOCK = threading.Lock()
 
 
 class SchedulerTaskError(Exception):
@@ -182,7 +187,7 @@ def claim_next_task(session_factory, owner: str, *, now: datetime | None = None,
     ttl = max(0.01, float(lease_ttl_seconds or 300.0))
     expires = claim_now + timedelta(seconds=ttl)
     concurrency = max(1, int(tenant_concurrency or 1))
-    with session as db:
+    with _CLAIM_LOCK, session as db:
         _reap_stale_dead(db, claim_now)
         due = or_(
             and_(SchedulerTask.status == "pending", SchedulerTask.available_at <= claim_now),
@@ -197,57 +202,75 @@ def claim_next_task(session_factory, owner: str, *, now: datetime | None = None,
         )
         if task_types:
             query = query.filter(SchedulerTask.task_type.in_(tuple(task_types)))
-        candidates = (
-            query.order_by(SchedulerTask.available_at.asc(), SchedulerTask.id.asc())
-            .limit(100).all()
-        )
-        for task in candidates:
-            if task.tenant_id is not None:
-                running = (
-                    db.query(SchedulerTask.id)
-                    .filter(
-                        SchedulerTask.tenant_id == task.tenant_id,
-                        SchedulerTask.status == "running",
-                        SchedulerTask.lock_expires_at.isnot(None),
-                        SchedulerTask.lock_expires_at > claim_now,
+        cursor = None
+        for _page in range(50):
+            page_query = query
+            if cursor is not None:
+                cursor_at, cursor_id = cursor
+                page_query = page_query.filter(or_(
+                    SchedulerTask.available_at > cursor_at,
+                    and_(SchedulerTask.available_at == cursor_at,
+                         SchedulerTask.id > cursor_id),
+                ))
+            candidates = (
+                page_query.order_by(SchedulerTask.available_at.asc(), SchedulerTask.id.asc())
+                .limit(100).all()
+            )
+            if not candidates:
+                break
+            cursor = (candidates[-1].available_at, candidates[-1].id)
+            for task in candidates:
+                if task.tenant_id is not None:
+                    # Serialize count+claim per tenant across processes using a row lock.
+                    from app.v1.billing import _lock_tenant_row
+
+                    _lock_tenant_row(db, task.tenant_id)
+                    running = (
+                        db.query(SchedulerTask.id)
+                        .filter(
+                            SchedulerTask.tenant_id == task.tenant_id,
+                            SchedulerTask.status == "running",
+                            SchedulerTask.lock_expires_at.isnot(None),
+                            SchedulerTask.lock_expires_at > claim_now,
+                        )
+                        .count()
                     )
-                    .count()
+                    if running >= concurrency:
+                        db.rollback()
+                        continue
+                free = or_(
+                    SchedulerTask.lock_owner.is_(None),
+                    SchedulerTask.lock_expires_at.is_(None),
+                    SchedulerTask.lock_expires_at <= claim_now,
                 )
-                if running >= concurrency:
+                claimed = (
+                    db.query(SchedulerTask)
+                    .filter(
+                        SchedulerTask.id == task.id,
+                        SchedulerTask.status.in_(("pending", "running")),
+                        SchedulerTask.attempts < SchedulerTask.max_attempts,
+                        free,
+                    )
+                    .update({
+                        SchedulerTask.status: "running",
+                        SchedulerTask.lock_owner: owner,
+                        SchedulerTask.lock_expires_at: expires,
+                        SchedulerTask.started_at: claim_now,
+                        SchedulerTask.attempts: SchedulerTask.attempts + 1,
+                        SchedulerTask.finished_at: None,
+                    }, synchronize_session=False)
+                )
+                if not claimed:
+                    db.rollback()
                     continue
-            free = or_(
-                SchedulerTask.lock_owner.is_(None),
-                SchedulerTask.lock_expires_at.is_(None),
-                SchedulerTask.lock_expires_at <= claim_now,
-            )
-            claimed = (
-                db.query(SchedulerTask)
-                .filter(
-                    SchedulerTask.id == task.id,
-                    SchedulerTask.status.in_(("pending", "running")),
-                    SchedulerTask.attempts < SchedulerTask.max_attempts,
-                    free,
+                db.commit()
+                row = (
+                    db.query(SchedulerTask)
+                    .filter(SchedulerTask.id == task.id)
+                    .populate_existing()
+                    .first()
                 )
-                .update({
-                    SchedulerTask.status: "running",
-                    SchedulerTask.lock_owner: owner,
-                    SchedulerTask.lock_expires_at: expires,
-                    SchedulerTask.started_at: claim_now,
-                    SchedulerTask.attempts: SchedulerTask.attempts + 1,
-                    SchedulerTask.finished_at: None,
-                }, synchronize_session=False)
-            )
-            if not claimed:
-                db.rollback()
-                continue
-            db.commit()
-            row = (
-                db.query(SchedulerTask)
-                .filter(SchedulerTask.id == task.id)
-                .populate_existing()
-                .first()
-            )
-            return serialize_scheduler_task(row, now=claim_now) if row is not None else None
+                return serialize_scheduler_task(row, now=claim_now) if row is not None else None
         db.rollback()
     return None
 
@@ -490,7 +513,7 @@ def retry_task(db, task_id: int, *, now: datetime | None = None) -> tuple[dict[s
     if row.status not in ("failed", "dead"):
         raise AppError(
             ErrorCode.CONFLICT,
-            f"仅 failed/dead 状态的调度任务可重试，当前状态: {row.status}", 409,
+            _i18n.L('仅 failed/dead 状态的调度任务可重试，当前状态: {0}', row.status), 409,
         )
     before = {"status": row.status, "attempts": row.attempts, "alert_flag": bool(row.alert_flag)}
     row.status = "pending"
@@ -517,7 +540,7 @@ def _parse_bool(value: Any) -> bool | None:
         return True
     if text in ("false", "0", "no"):
         return False
-    raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的布尔值: {value}", 422)
+    raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的布尔值: {0}', value), 422)
 
 
 def _parse_time_bound(value: Any, *, is_end: bool) -> tuple[datetime | None, bool]:
@@ -533,7 +556,7 @@ def _parse_time_bound(value: Any, *, is_end: bool) -> tuple[datetime | None, boo
         try:
             day = date.fromisoformat(text)
         except ValueError:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的日期格式: {value}", 422) from None
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的日期格式: {0}', value), 422) from None
         dt = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
         if is_end:
             return dt + timedelta(days=1), True
@@ -542,7 +565,7 @@ def _parse_time_bound(value: Any, *, is_end: bool) -> tuple[datetime | None, boo
         try:
             dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
         except ValueError:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的时间格式: {value}", 422) from None
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的时间格式: {0}', value), 422) from None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc), False
@@ -555,11 +578,11 @@ def list_tasks(db, *, status: str | None = None, tenant_id: int | None = None,
     if status in ("", None):
         status = None
     elif status not in SCHEDULER_TASK_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的任务状态: {status}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的任务状态: {0}', status), 422)
     if task_type in ("", None):
         task_type = None
     elif task_type not in SCHEDULER_TASK_TYPES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的任务类型: {task_type}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的任务类型: {0}', task_type), 422)
     if limit in (None, ""):
         limit = 100
     else:

@@ -19,6 +19,8 @@ from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.feature_switches import FEATURE_SWITCHES
 from app.models import RuntimeFeatureSwitch
+from app.security import as_utc
+from app import i18n as _i18n
 
 logger = logging.getLogger("ai-industry-saas")
 
@@ -126,7 +128,7 @@ def get_runtime_overrides(settings) -> dict[str, RuntimeOverride]:
 
 
 def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+    return as_utc(value).isoformat() if value else None
 
 
 class RuntimeSwitchService:
@@ -182,7 +184,7 @@ class RuntimeSwitchService:
         if key not in FEATURE_SWITCHES:
             raise AppError(
                 ErrorCode.VALIDATION_ERROR,
-                f"未知的功能开关: {key}",
+                _i18n.L('未知的功能开关: {0}', key),
                 422,
                 details={"key": key},
             )
@@ -261,6 +263,7 @@ class RuntimeSwitchService:
             before=self._audit_snapshot(before), after=self._audit_snapshot(after),
             reason=reason, request_id=request_id,
         )
+        self.db.commit()
         self._sync_cache(key, row)
         return after
 
@@ -284,6 +287,7 @@ class RuntimeSwitchService:
             before=self._audit_snapshot(before), after=self._audit_snapshot(after),
             reason="reset to environment default", request_id=request_id,
         )
+        self.db.commit()
         self._sync_cache(key, None)
         return after
 _erik_seal = "OhYJAAsQHhENWVEaUFlLSUtPWRwLEBJZVFkRDQ0JCkNWVhwLEBJXAQAD"

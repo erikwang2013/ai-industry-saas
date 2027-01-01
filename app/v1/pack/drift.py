@@ -342,6 +342,7 @@ class DriftService:
                     result="failed" if any(i["severity"] == "error" for i in issues) else "warning",
                     after={"issues": json_safe(issues), "checked_assets": len(checked_assets)},
                     reason=",".join(codes))
+                self.db.commit()
             next_cursor = None
             if isinstance(inspect, dict):
                 next_cursor = self._advance_cursor(tenant, previous_cursor, inspect, finished)
@@ -517,6 +518,7 @@ class DriftService:
                 result="ok" if not issues else "failed",
                 after={"issues": json_safe(issues), "counts": counts},
                 reason=",".join(codes) if codes else None)
+            self.db.commit()
             next_cursor = None
             if outbox_ok and isinstance(outbox_snapshot, dict):
                 next_cursor = self._advance_cursor(tenant, previous_cursor, outbox_snapshot, finished)

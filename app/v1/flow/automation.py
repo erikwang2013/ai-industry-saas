@@ -15,6 +15,7 @@ Design points (detailed design 03 §2):
 """
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import logging
@@ -31,6 +32,9 @@ if TYPE_CHECKING:
 from app.adapters.base import AdapterContext, CallbackEvent, PlatformAdapter, QuerySpec, Record, TableRef
 from app.constants import ACTIVE_BINDING_STATUSES, TRIGGER_OWNERS
 from app.errors import AppError, ErrorCode
+from app.security import as_utc
+from app.v1.tenants import tenant_date_str, to_tenant_local
+from app import i18n as _i18n
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +133,7 @@ def _now_aware(value: Any = None) -> datetime:
 
 
 def _iso(dt: datetime | None) -> str | None:
-    return dt.isoformat() if dt is not None else None
+    return as_utc(dt).isoformat() if dt is not None else None
 
 
 def _json_safe(value: Any) -> Any:
@@ -522,6 +526,14 @@ def _action_failed(result: Any) -> bool:
     return False
 
 
+def _dedupe_db_key(dedupe_key: str) -> str:
+    """Stable <=160 char storage key for JobRunState.idempotency_key."""
+    key = str(dedupe_key)
+    if len(key) <= 160:
+        return key
+    return "sha256:" + hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
 def _action_error(result: Any) -> str:
     if isinstance(result, Mapping):
         return str(result.get("error") or result.get("message") or "action failed")
@@ -545,13 +557,14 @@ def _definition_items(definitions: Any, key: str) -> list[dict[str, Any]]:
 class DefinitionRecordService:
     """Automation bridge that builds a per-entity RecordService from pack definitions."""
 
-    def __init__(self, adapter, ctx, tenant, binding, definitions, table_refs):
+    def __init__(self, adapter, ctx, tenant, binding, definitions, table_refs, db=None):
         self.adapter = adapter
         self.ctx = ctx
         self.tenant = tenant
         self.binding = binding
         self.definitions = definitions if isinstance(definitions, Mapping) else {}
         self.table_refs = dict(table_refs or {})
+        self.db = db
 
     def _entity_def(self, entity_key: str) -> dict[str, Any]:
         for entity in _definition_items(self.definitions, "entities"):
@@ -645,6 +658,7 @@ class DefinitionRecordService:
             state_machine=self._state_machine(entity_key), forms=forms,
             tables=self.table_refs,
             audit_table_ref=self.table_refs.get("base_operation_log"),
+            db=self.db,
         )
 
     async def submit_form(self, entity_key: str, payload: dict, *, form_key: str | None = None,
@@ -716,7 +730,8 @@ class AutomationEngine:
         try:
             from app.models import JobRunState
 
-            row = self.db.query(JobRunState).filter(JobRunState.idempotency_key == dedupe_key).first()
+            db_key = _dedupe_db_key(dedupe_key)
+            row = self.db.query(JobRunState).filter(JobRunState.idempotency_key == db_key).first()
             if row is None:
                 return None
             return {
@@ -732,6 +747,68 @@ class AutomationEngine:
                 pass
             return None
 
+    def _reserve_run(self, dedupe_key: str, *, tenant: Any, rule_key: str, job_key: str,
+                     event_id: str, event_type: str | None = None,
+                     object_id: str | None = None, scan_type: str | None = None,
+                     cursor: Mapping[str, Any] | None = None) -> bool:
+        """Claim a dedupe key before actions run (unique JobRunState insert)."""
+        if dedupe_key in self.runs:
+            return False
+        run_meta = {"rule_key": rule_key, "event_id": event_id, "event_type": event_type,
+                    "object_id": object_id, "scan_type": scan_type}
+        if self.db is None:
+            self.runs[dedupe_key] = {"status": "running", **run_meta}
+            return True
+        try:
+            from app.models import JobRunState
+
+            row = JobRunState(
+                tenant_id=_tenant_id(tenant),
+                job_key=str(job_key)[:128],
+                run_id=uuid4().hex,
+                idempotency_key=_dedupe_db_key(dedupe_key),
+                platform_event_id=None,
+                status="running",
+                retries=0,
+                last_run_at=_now_aware(None),
+                cursor=_json_safe(cursor),
+                payload_summary=_json_safe(run_meta),
+                error=None,
+                alert_flag=False,
+            )
+            self.db.add(row)
+            self.db.commit()
+            return True
+        except Exception:
+            try:
+                self.db.rollback()
+            except Exception:
+                pass
+            return False
+
+    def _release_run(self, dedupe_key: str) -> None:
+        """Drop a pending reservation when action execution aborted unexpectedly."""
+        entry = self.runs.get(dedupe_key)
+        if isinstance(entry, dict) and entry.get("status") == "running":
+            self.runs.pop(dedupe_key, None)
+        if self.db is None:
+            return
+        try:
+            from app.models import JobRunState
+
+            row = self.db.query(JobRunState).filter(
+                JobRunState.idempotency_key == _dedupe_db_key(dedupe_key),
+                JobRunState.status == "running",
+            ).first()
+            if row is not None:
+                self.db.delete(row)
+                self.db.commit()
+        except Exception:
+            try:
+                self.db.rollback()
+            except Exception:
+                pass
+
     def _store_run(self, run: dict[str, Any]) -> None:
         dedupe_key = str(run.get("dedupe_key"))
         self.runs[dedupe_key] = run
@@ -740,7 +817,9 @@ class AutomationEngine:
         try:
             from app.models import JobRunState
 
-            row = self.db.query(JobRunState).filter(JobRunState.idempotency_key == dedupe_key).first()
+            row = self.db.query(JobRunState).filter(
+                JobRunState.idempotency_key == _dedupe_db_key(dedupe_key)
+            ).first()
             status = run.get("status") or "succeeded"
             db_status = "failed" if status == "dead" else status
             if db_status == "duplicate":
@@ -760,7 +839,7 @@ class AutomationEngine:
                     tenant_id=_tenant_id(run.get("tenant_id")),
                     job_key=str(run.get("job_key") or f"automation:{run.get('rule_key')}")[:128],
                     run_id=str(run.get("run_id") or uuid4().hex),
-                    idempotency_key=dedupe_key[:160],
+                    idempotency_key=_dedupe_db_key(dedupe_key),
                     platform_event_id=None,
                     status=db_status,
                     retries=max(0, int(run.get("attempts") or 1) - 1),
@@ -888,7 +967,12 @@ class AutomationEngine:
             adapter = context.get("adapter")
             actx = context.get("adapter_ctx")
             if adapter is not None and actx is not None:
-                self.notification = NotificationService(adapter, actx, refs)
+                from app.v1.flow.write_gate import DbIdempotencyGuard
+
+                self.notification = NotificationService(
+                    adapter, actx, refs,
+                    dedupe_guard=DbIdempotencyGuard.for_session(getattr(self, "db", None)),
+                )
                 return self.notification
         return None
 
@@ -907,9 +991,12 @@ class AutomationEngine:
         if not actions:
             return "succeeded", [], None, 0
         final_results: list[dict[str, Any]] = []
+        undo: list[Any] = []
         attempts_used = 0
         for idx, action in enumerate(actions):
             if not isinstance(action, Mapping):
+                if undo:
+                    await self._compensate_undo(undo, final_results)
                 return "dead", final_results, "invalid action definition", max(1, attempts_used)
             tries = 0
             last_error: str | None = None
@@ -919,7 +1006,8 @@ class AutomationEngine:
                 tries = attempt
                 attempts_used = max(attempts_used, attempt)
                 try:
-                    result = await self._dispatch_action(action, {**context, "action_index": idx})
+                    result = await self._dispatch_action(
+                        action, {**context, "action_index": idx, "_undo": undo})
                     if _action_failed(result):
                         raise RuntimeError(_action_error(result))
                     last_result = result
@@ -937,6 +1025,8 @@ class AutomationEngine:
                     "index": idx, "type": action.get("type"), "status": "failed",
                     "attempts": tries, "error": last_error or "action failed",
                 })
+                if undo:
+                    await self._compensate_undo(undo, final_results)
                 return "dead", final_results, last_error or "action failed", max(1, attempts_used)
         return "succeeded", final_results, None, max(1, attempts_used)
 
@@ -946,8 +1036,12 @@ class AutomationEngine:
         raw_entity = action.get("entity") or context.get("entity")
         entity = _resolve_value(raw_entity, context) if isinstance(raw_entity, str) \
             and raw_entity.startswith("$") else raw_entity
-        raw_record_id = action.get("record_id") or action.get("target_record_id") \
-            or context.get("record_id")
+        if raw_type in ("create_record", "create"):
+            # A create action must never inherit the triggering record's id.
+            raw_record_id = None
+        else:
+            raw_record_id = action.get("record_id") or action.get("target_record_id") \
+                or context.get("record_id")
         record_id = _resolve_value(raw_record_id, context) if isinstance(raw_record_id, str) \
             and raw_record_id.startswith("$") else raw_record_id
         adapter: PlatformAdapter | None = context.get("adapter")
@@ -1004,6 +1098,57 @@ class AutomationEngine:
             return {"status": "skipped", "reason": f"{raw_type} is handled by scheduler"}
         return {"status": "skipped", "reason": f"unsupported action type: {raw_type or 'empty'}"}
 
+    # -- saga compensation (roll back prior record actions on failure) ----
+    @staticmethod
+    def _register_undo(context: Mapping[str, Any], func: Any) -> None:
+        undo = context.get("_undo") if isinstance(context, Mapping) else None
+        if isinstance(undo, list):
+            undo.append(func)
+
+    async def _undo_context(self, context: Mapping[str, Any], entity_key: str,
+                            record_id: Any, action: Mapping[str, Any], *,
+                            record_service: Any = None):
+        """Snapshot the previous record so a failed downstream action can restore it."""
+        adapter = context.get("adapter") or getattr(record_service, "adapter", None)
+        actx = context.get("adapter_ctx") or getattr(record_service, "ctx", None)
+        if adapter is None or actx is None or record_id is None:
+            return None
+        table_ref = self._table_ref_for(entity_key, context, action)
+        if table_ref is None:
+            return None
+        try:
+            record = await adapter.get_record(actx, table_ref, str(record_id))
+        except Exception:  # noqa: BLE001 - best-effort snapshot
+            return None
+        return adapter, actx, table_ref, _record_dict(record)
+
+    @staticmethod
+    def _restore_undo(adapter: Any, actx: Any, table_ref: Any, record_id: Any,
+                      previous: Mapping[str, Any], keys: list[str]):
+        async def _undo() -> None:
+            restore = {key: previous.get(key) for key in keys}
+            if restore:
+                await adapter.update_record(actx, table_ref, str(record_id), restore)
+        return _undo
+
+    @staticmethod
+    def _delete_undo(adapter: Any, actx: Any, table_ref: Any, record_id: Any):
+        async def _undo() -> None:
+            await adapter.delete_record(actx, table_ref, str(record_id))
+        return _undo
+
+    async def _compensate_undo(self, undo: list[Any], results: list[dict[str, Any]]) -> None:
+        for func in reversed(undo):
+            try:
+                outcome = func()
+                if inspect.isawaitable(outcome):
+                    await outcome
+                results.append({"type": "compensation", "status": "reverted"})
+            except Exception as exc:  # noqa: BLE001 - best-effort rollback
+                logger.warning("automation compensation failed", exc_info=True)
+                results.append({"type": "compensation", "status": "failed",
+                                "error": f"{type(exc).__name__}: {exc}"})
+
     async def _write_record(self, mode: str, entity: Any, record_id: Any, fields: dict[str, Any],
                             context: Mapping[str, Any], action: Mapping[str, Any]) -> Any:
         entity_key = str(entity or "").strip()
@@ -1014,36 +1159,63 @@ class AutomationEngine:
         actor = context.get("actor")
         idem = action.get("idempotency_key") or context.get("dedupe_key")
         record_service = self.record_service
+        previous = None
+        if mode == "update":
+            previous = await self._undo_context(context, entity_key, record_id, action,
+                                                record_service=record_service)
+        result: Any
         if record_service is not None and hasattr(record_service, "submit_form"):
             kwargs: dict[str, Any] = {
                 "actor": actor,
                 "request_id": context.get("request_id"),
                 "idempotency_key": idem,
             }
-            if mode == "update":
-                kwargs["record_id"] = str(record_id)
-            elif record_id:
+            if mode == "update" and record_id:
                 kwargs["record_id"] = str(record_id)
             if action.get("form_key"):
                 kwargs["form_key"] = action.get("form_key")
             result = record_service.submit_form(entity_key, fields, **kwargs)
             if inspect.isawaitable(result):
                 result = await result
-            return result
-        if adapter is None or actx is None:
-            raise ValueError("no adapter available for record action")
-        table_ref = self._table_ref_for(entity_key, context, action)
-        if table_ref is None:
-            raise ValueError(f"no table ref configured for entity '{entity_key}'")
+        else:
+            if adapter is None or actx is None:
+                raise ValueError("no adapter available for record action")
+            table_ref = self._table_ref_for(entity_key, context, action)
+            if table_ref is None:
+                raise ValueError(f"no table ref configured for entity '{entity_key}'")
+            if mode == "create":
+                record = await adapter.create_record(actx, table_ref, fields)
+                rec_dict = _record_dict(record)
+                result = {"record_id": rec_dict.get("record_id"), "record": rec_dict,
+                          "fields": fields}
+            else:
+                if record_id is None or str(record_id).strip() == "":
+                    raise ValueError("update_record requires record_id")
+                record = await adapter.update_record(actx, table_ref, str(record_id), fields)
+                rec_dict = _record_dict(record)
+                result = {"record_id": rec_dict.get("record_id"), "record": rec_dict,
+                          "fields": fields}
         if mode == "create":
-            record = await adapter.create_record(actx, table_ref, fields)
-            rec_dict = _record_dict(record)
-            return {"record_id": rec_dict.get("record_id"), "record": rec_dict, "fields": fields}
-        if record_id is None or str(record_id).strip() == "":
-            raise ValueError("update_record requires record_id")
-        record = await adapter.update_record(actx, table_ref, str(record_id), fields)
-        rec_dict = _record_dict(record)
-        return {"record_id": rec_dict.get("record_id"), "record": rec_dict, "fields": fields}
+            created_id = None
+            if isinstance(result, Mapping):
+                created_id = result.get("record_id")
+                if created_id is None and isinstance(result.get("record"), Mapping):
+                    created_id = result["record"].get("record_id")
+            if created_id is not None:
+                undo_adapter = adapter or getattr(record_service, "adapter", None)
+                undo_actx = actx or getattr(record_service, "ctx", None)
+                undo_table = self._table_ref_for(entity_key, context, action)
+                if undo_adapter is not None and undo_actx is not None and undo_table is not None:
+                    self._register_undo(
+                        context,
+                        self._delete_undo(undo_adapter, undo_actx, undo_table, created_id),
+                    )
+        elif previous is not None:
+            prev_adapter, prev_actx, prev_table, prev_fields = previous
+            self._register_undo(context, self._restore_undo(
+                prev_adapter, prev_actx, prev_table, record_id, prev_fields,
+                list(fields.keys())))
+        return result
 
     async def _transition(self, entity: Any, record_id: Any, action_name: str,
                           payload: dict[str, Any], context: Mapping[str, Any],
@@ -1054,6 +1226,9 @@ class AutomationEngine:
         if record_id is None or str(record_id).strip() == "":
             raise ValueError("transition_state requires record_id")
         record_service = self.record_service
+        previous = await self._undo_context(context, entity_key, record_id, action,
+                                            record_service=record_service)
+        result: Any
         if record_service is not None and hasattr(record_service, "action"):
             result = record_service.action(
                 entity_key, str(record_id), action_name, payload=payload,
@@ -1063,24 +1238,30 @@ class AutomationEngine:
             )
             if inspect.isawaitable(result):
                 result = await result
-            return result
-        adapter = context.get("adapter")
-        actx = context.get("adapter_ctx")
-        if adapter is None or actx is None:
-            raise ValueError("no adapter available for transition action")
-        table_ref = self._table_ref_for(entity_key, context, action)
-        if table_ref is None:
-            raise ValueError(f"no table ref configured for entity '{entity_key}'")
-        target_state = action.get("to") or action.get("target_state") or action.get("status")
-        update_fields = dict(payload)
-        if target_state is not None:
-            update_fields["status"] = _resolve_value(target_state, context)
-        elif "status" not in update_fields:
-            update_fields["status"] = action_name
-        record = await adapter.update_record(actx, table_ref, str(record_id), update_fields)
-        rec_dict = _record_dict(record)
-        return {"record_id": rec_dict.get("record_id"), "record": rec_dict,
-                "from_state": None, "to_state": update_fields.get("status")}
+        else:
+            adapter = context.get("adapter")
+            actx = context.get("adapter_ctx")
+            if adapter is None or actx is None:
+                raise ValueError("no adapter available for transition action")
+            table_ref = self._table_ref_for(entity_key, context, action)
+            if table_ref is None:
+                raise ValueError(f"no table ref configured for entity '{entity_key}'")
+            target_state = action.get("to") or action.get("target_state") or action.get("status")
+            update_fields = dict(payload)
+            if target_state is not None:
+                update_fields["status"] = _resolve_value(target_state, context)
+            elif "status" not in update_fields:
+                update_fields["status"] = action_name
+            record = await adapter.update_record(actx, table_ref, str(record_id), update_fields)
+            rec_dict = _record_dict(record)
+            result = {"record_id": rec_dict.get("record_id"), "record": rec_dict,
+                      "from_state": None, "to_state": update_fields.get("status")}
+        if previous is not None:
+            prev_adapter, prev_actx, prev_table, prev_fields = previous
+            keys = sorted(set(payload.keys()) | {"status"})
+            self._register_undo(context, self._restore_undo(
+                prev_adapter, prev_actx, prev_table, record_id, prev_fields, keys))
+        return result
 
     async def _notify_action(self, action: dict[str, Any], context: dict[str, Any]) -> Any:
         notification = self._get_notification(context)
@@ -1396,7 +1577,9 @@ class AutomationEngine:
             object_data = dict(payload)
         if not event_id:
             event_id = f"{event_type}:{object_id_str}"
-        date_str = str(payload.get("date") or object_data.get("date") or now_dt.strftime("%Y-%m-%d"))
+        tz_name = getattr(tenant, "timezone", None)
+        date_str = str(payload.get("date") or object_data.get("date")
+                       or tenant_date_str(now_dt, tz_name))
         event_type_norm = _norm_event(event_type or f"{entity}.{action_name}" if
                                       (entity and action_name) else event_type or "event")
 
@@ -1458,8 +1641,21 @@ class AutomationEngine:
                 dedupe_key=dedupe_key, tenant=tenant, binding=binding, adapter=adapter, ctx=ctx,
                 table_refs=rule_refs,
             )
+            if not self._reserve_run(
+                dedupe_key, tenant=tenant, rule_key=rule_key,
+                job_key=f"automation:event:{rule_key}", event_id=str(event_id),
+                event_type=event_type, object_id=object_id_str,
+            ):
+                duplicates += 1
+                results.append({"rule_key": rule_key, "status": "skipped", "reason": "duplicate",
+                                "duplicate": True, "dedupe_key": dedupe_key})
+                continue
             started_at = _now_aware(None)
-            status, action_results, error, attempts = await self._run_actions(actions, context)
+            try:
+                status, action_results, error, attempts = await self._run_actions(actions, context)
+            except BaseException:
+                self._release_run(dedupe_key)
+                raise
             finished_at = _now_aware(None)
             run = {
                 "run_id": uuid4().hex,
@@ -1550,17 +1746,26 @@ class AutomationEngine:
     def _cron_matches(expr: str, dt: datetime) -> bool:
         parts = str(expr or "").strip().split()
         if len(parts) != 5:
-            return True
+            return False
         try:
             minute, hour, dom, month, dow = parts
-            values = [dt.minute, dt.hour, dt.day, dt.month, (dt.weekday() + 1) % 7]
-            ranges = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 6)]
-            for field, value, (low, high) in zip((minute, hour, dom, month, dow), values, ranges):
-                if not AutomationEngine._cron_field_matches(field, value, low, high):
-                    return False
-            return True
+            if not AutomationEngine._cron_field_matches(minute, dt.minute, 0, 59):
+                return False
+            if not AutomationEngine._cron_field_matches(hour, dt.hour, 0, 23):
+                return False
+            if not AutomationEngine._cron_field_matches(month, dt.month, 1, 12):
+                return False
+            dom_restricted = dom.strip() not in ("*", "?")
+            dow_restricted = dow.strip() not in ("*", "?")
+            dom_ok = AutomationEngine._cron_field_matches(dom, dt.day, 1, 31)
+            dow_ok = AutomationEngine._cron_field_matches(dow, (dt.weekday() + 1) % 7, 0, 6)
+            # Standard cron: when both day-of-month and day-of-week are restricted,
+            # a day matches if either does.
+            if dom_restricted and dow_restricted:
+                return dom_ok or dow_ok
+            return dom_ok and dow_ok
         except Exception:
-            return True
+            return False
 
     @staticmethod
     def _cron_field_matches(field: str, value: int, low: int, high: int) -> bool:
@@ -1575,6 +1780,8 @@ class AutomationEngine:
             if "/" in part:
                 part, step_text = part.split("/", 1)
                 step = int(step_text)
+                if step <= 0:
+                    raise ValueError("invalid cron step")
             if part in ("*", "?"):
                 start, end = low, high
             elif "-" in part:
@@ -1582,10 +1789,6 @@ class AutomationEngine:
                 start, end = int(a), int(b)
             else:
                 start = end = int(part)
-            if part == "*" or "-" in str(part):
-                pass
-            if part in ("*", "?"):
-                start, end = low, high
             if start <= value <= end and (value - start) % max(1, step) == 0:
                 return True
             if low == 0 and high == 6 and value == 0 and (start == 7 or end == 7):
@@ -1633,7 +1836,9 @@ class AutomationEngine:
         if definitions is None:
             definitions = self.definitions
         now_dt = _now_aware(now)
-        date_str = now_dt.strftime("%Y-%m-%d")
+        tz_name = getattr(tenant, "timezone", None)
+        local_now = to_tenant_local(now_dt, tz_name)
+        date_str = local_now.strftime("%Y-%m-%d")
         incoming_cursor = dict(cursor) if isinstance(cursor, Mapping) else {}
         cursor_out: dict[str, Any] = dict(incoming_cursor)
         rules = normalize_definitions(definitions)
@@ -1684,7 +1889,7 @@ class AutomationEngine:
                 continue
 
             cron = trigger.get("cron") or trigger.get("schedule")
-            if isinstance(cron, str) and cron.strip() and not self._cron_matches(cron, now_dt):
+            if isinstance(cron, str) and cron.strip() and not self._cron_matches(cron, local_now):
                 skipped += 1
                 results.append({"rule_key": rule_key, "status": "skipped", "reason": "not_due"})
                 continue
@@ -1759,7 +1964,7 @@ class AutomationEngine:
                     )
                 else:
                     objects = await self._collect_due_objects(
-                        scan_type, rule, trigger, actions, adapter, ctx, now_dt, rule_refs,
+                        scan_type, rule, trigger, actions, adapter, ctx, local_now, rule_refs,
                     )
                 if objects is None:
                     object_id = str(trigger.get("object_id") or rule.get("object_id") or "scan")
@@ -1811,8 +2016,25 @@ class AutomationEngine:
                         adapter=adapter, ctx=ctx, table_refs=rule_refs,
                         extra_event={"scan_type": scan_type, "due_date": obj.get("due_date")},
                     )
+                    if not self._reserve_run(
+                        dedupe_key, tenant=tenant, rule_key=rule_key,
+                        job_key=f"scan:automation:{rule_key}:tenant:{_tenant_id(tenant)}",
+                        event_id=f"scan:{rule_key}:{object_id}:{date_str}",
+                        event_type=f"{obj_entity or 'scan'}.{scan_type}",
+                        object_id=object_id, scan_type=scan_type,
+                        cursor={rule_key: _iso(now_dt)},
+                    ):
+                        rule_skipped += 1
+                        results.append({"rule_key": rule_key, "object_id": object_id,
+                                        "dedupe_key": dedupe_key, "status": "skipped",
+                                        "reason": "duplicate"})
+                        continue
                     started_at = _now_aware(None)
-                    status, action_results, error, attempts = await self._run_actions(actions, context)
+                    try:
+                        status, action_results, error, attempts = await self._run_actions(actions, context)
+                    except BaseException:
+                        self._release_run(dedupe_key)
+                        raise
                     finished_at = _now_aware(None)
                     run = {
                         "run_id": uuid4().hex,
@@ -1882,7 +2104,7 @@ class AutomationEngine:
         from app.v1.flow.approval import ApprovalService
 
         notification = self.notification
-        return ApprovalService(adapter, ctx, refs, notification=notification)
+        return ApprovalService(adapter, ctx, refs, notification=notification, db=self.db)
 
     async def _collect_due_objects(self, scan_type: str, rule: Mapping[str, Any],
                                    trigger: Mapping[str, Any], actions: list[Any],
@@ -2286,7 +2508,7 @@ def list_tenant_automations(db: Any, tenant_id: int) -> dict[str, Any]:
     from app.models import Tenant
 
     if db.get(Tenant, tenant_id) is None:
-        raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+        raise AppError(ErrorCode.NOT_FOUND, _i18n.L('租户不存在: {0}', tenant_id), 404)
     binding = _ops_active_binding(db, tenant_id)
     if binding is None:
         return {"available": False, "tenant_id": tenant_id, "items": [], "total": 0,
@@ -2321,21 +2543,21 @@ def update_tenant_automation_rule(db: Any, tenant_id: int, rule_code: str, paylo
         reason = reason.strip()
         if len(reason) > AUTOMATION_REASON_MAX:
             raise AppError(ErrorCode.VALIDATION_ERROR,
-                           f"reason 长度不能超过 {AUTOMATION_REASON_MAX}", 422)
+                           _i18n.L('reason 长度不能超过 {0}', AUTOMATION_REASON_MAX), 422)
         if not reason:
             reason = None
     code = str(rule_code or "").strip()
     if not code:
         raise AppError(ErrorCode.VALIDATION_ERROR, "rule_code 不能为空", 422)
     if db.get(Tenant, tenant_id) is None:
-        raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+        raise AppError(ErrorCode.NOT_FOUND, _i18n.L('租户不存在: {0}', tenant_id), 404)
     binding = _ops_active_binding(db, tenant_id)
     if binding is None:
         raise AppError(ErrorCode.NOT_FOUND, "租户尚未激活行业包", 404)
     items, overrides, assets, raw_rules = _ops_collect(db, tenant_id, binding)
     current = next((item for item in items if item["rule_code"] == code), None)
     if current is None:
-        raise AppError(ErrorCode.NOT_FOUND, f"自动化规则不存在: {code}", 404, {"rule_code": code})
+        raise AppError(ErrorCode.NOT_FOUND, _i18n.L('自动化规则不存在: {0}', code), 404, {"rule_code": code})
     existing = overrides.get(code)
     before = {
         "rule_code": code, "enabled": current["enabled"], "reason": current.get("reason"),
@@ -2371,6 +2593,7 @@ def update_tenant_automation_rule(db: Any, tenant_id: int, rule_code: str, paylo
         reason=reason, request_id=request_id,
         pack_id=binding.pack_id, pack_version=binding.pack_version,
     )
+    db.commit()
     raw_rule, raw_index = raw_rules[code]
     updated = _ops_rule_view(raw_rule, raw_index, row, assets.get(code))
     updated["pack_id"] = binding.pack_id

@@ -96,6 +96,7 @@
           </form>
           {% if u.status == 'active' %}
           <form method="post" action="/console/users/{{ u.id }}/disable" style="margin-top:8px;" onsubmit="return confirm('确认停用该用户？')">
+            <label class="muted"><input type="checkbox" name="confirm" value="1" required> 我确认停用</label>
             <button type="submit">停用</button>
           </form>
           {% else %}

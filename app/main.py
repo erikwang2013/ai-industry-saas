@@ -21,6 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__ as app_version
@@ -56,6 +57,7 @@ from app.v1.billing import seed_default_plans
 from app.v1.runtime_switches import bind_runtime_switches
 from app.db import build_engine, init_db, make_session_factory, utcnow
 from app.errors import AppError, ErrorCode
+from app.i18n import resolve_request_lang
 from app.metrics import render_metrics
 from app.observability import configure_logging, parse_traceparent
 from app.feature_switches import disabled_feature_for_request, feature_status
@@ -65,6 +67,7 @@ from app.models import (
 from app.security import as_utc, ensure_bootstrap_admin, hash_token
 from app.v1.mfa import verify_login_challenge
 from app.v1 import tenants as tenant_service
+from app import i18n as _i18n
 
 logger = logging.getLogger("ai-industry-saas")
 
@@ -102,7 +105,7 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
-    "Content-Security-Policy": "frame-ancestors 'none'",
+    "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
 }
 
 
@@ -134,7 +137,7 @@ def _same_origin_request(request: Request) -> bool:
 
 
 def _iso(dt: datetime | None) -> str | None:
-    return dt.isoformat() if dt else None
+    return as_utc(dt).isoformat() if dt else None
 
 
 def _serialize_operation(op: PackOperationRecord) -> dict:
@@ -166,9 +169,16 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         if auto_init is True or (auto_init is None and settings.app_env != "production"):
             init_db(engine)
         with session_factory() as db:
-            seed_default_capabilities(db)
-            seed_default_plans(db)
-            ensure_bootstrap_admin(db, settings)
+            try:
+                seed_default_capabilities(db)
+                seed_default_plans(db)
+                ensure_bootstrap_admin(db, settings)
+            except (ProgrammingError, OperationalError) as exc:
+                # Helm built-in PostgreSQL runs migrations as a post-install hook,
+                # so pods can start before the schema exists; readiness stays 503
+                # until migrations finish instead of crash-looping.
+                db.rollback()
+                logger.warning("database schema not ready at startup (waiting for migrations): %s", exc)
         bind_runtime_switches(settings, session_factory)
         backup_task = None
         backup_active = bool(settings.backup_enabled and settings.backup_interval_seconds > 0)
@@ -205,7 +215,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     app.state.snapshot_dir = settings.snapshot_dir or None
     app.state.validated_pack_dirs = {}
     app.state.metrics = {
-        "http_requests_total": 0, "http_errors_total": 0,
+        "http_requests_total": 0, "http_errors_total": 0, "http_server_errors_total": 0,
         "http_request_duration_seconds_sum": 0.0, "http_request_duration_seconds_count": 0,
     }
     app.state.scheduler_status = {
@@ -252,16 +262,25 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             if path.startswith("/admin/api"):
                 return JSONResponse(
                     status_code=403,
-                    content=error_envelope(ErrorCode.CSRF_FAILED, "跨站请求被拒绝", rid),
+                    content=error_envelope(ErrorCode.CSRF_FAILED, "跨站请求被拒绝", rid, lang=resolve_request_lang(request)),
                     headers=headers,
                 )
-            body = (
-                "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
-                "<title>403 · 跨站请求被拒绝</title></head>"
-                "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
-                "<h1>403</h1><p>跨站请求被拒绝（CSRF_FAILED）。</p>"
-                "<p><a href='/console/'>返回管理后台</a></p></body></html>"
-            )
+            if resolve_request_lang(request) == "en":
+                body = (
+                    "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+                    "<title>403 · Cross-site request rejected</title></head>"
+                    "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+                    "<h1>403</h1><p>Cross-site request rejected (CSRF_FAILED).</p>"
+                    "<p><a href='/console/'>Back to console</a></p></body></html>"
+                )
+            else:
+                body = (
+                    "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+                    "<title>403 · 跨站请求被拒绝</title></head>"
+                    "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+                    "<h1>403</h1><p>跨站请求被拒绝（CSRF_FAILED）。</p>"
+                    "<p><a href='/console/'>返回管理后台</a></p></body></html>"
+                )
             return HTMLResponse(body, status_code=403, headers=headers)
         # 入站防刷：普通 API 与登录接口使用独立固定窗口桶；探针/指标端点不参与限流。
         if settings.rate_limit_enabled and path not in ("/healthz", "/livez", "/metrics"):
@@ -285,19 +304,32 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                 app.state.metrics["http_requests_total"] += 1
                 app.state.metrics["http_errors_total"] += 1
                 _record_http_error(request, ErrorCode.RATE_LIMITED, 429)
-                return JSONResponse(
-                    status_code=429,
-                    content=error_envelope(ErrorCode.RATE_LIMITED, "请求过于频繁，请稍后再试", rid),
-                    headers=_with_security_headers(
-                        {"Retry-After": str(result.retry_after), "X-Request-ID": rid,
-                         "X-Trace-ID": trace_id},
-                        production=production,
-                    ),
+                headers = _with_security_headers(
+                    {"Retry-After": str(result.retry_after), "X-Request-ID": rid,
+                     "X-Trace-ID": trace_id, "Cache-Control": "no-store"},
+                    production=production,
                 )
+                if path.startswith(("/api/", "/admin/api/")):
+                    return JSONResponse(
+                        status_code=429,
+                        content=error_envelope(ErrorCode.RATE_LIMITED, "请求过于频繁，请稍后再试", rid, lang=resolve_request_lang(request)),
+                        headers=headers,
+                    )
+                lang = resolve_request_lang(request)
+                text = ("Too many requests, please try again later." if lang == "en"
+                        else "请求过于频繁，请稍后再试")
+                html_body = (
+                    f"<!doctype html><html lang='{('en' if lang == 'en' else 'zh-CN')}'><head><meta charset='utf-8'>"
+                    f"<title>429 · {text}</title></head>"
+                    "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+                    f"<h1>429</h1><p>{text}（RATE_LIMITED）。</p></body></html>"
+                )
+                return HTMLResponse(html_body, status_code=429, headers=headers)
         feature = disabled_feature_for_request(settings, request.method, path)
         if feature is not None:
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
+            app.state.metrics["http_server_errors_total"] += 1
             _record_http_error(request, ErrorCode.FEATURE_DISABLED, 503)
             headers = _with_security_headers(
                 {"X-Request-ID": rid, "X-Trace-ID": trace_id, "Retry-After": "60"},
@@ -308,25 +340,34 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                     status_code=503,
                     content=error_envelope(
                         ErrorCode.FEATURE_DISABLED,
-                        f"{feature.label}已关停",
+                        _i18n.L('{0}已关停', feature.label),
                         rid,
-                        {"feature": feature.key, "setting": feature.setting},
-                    ),
+                        {"feature": feature.key, "setting": feature.setting}, lang=resolve_request_lang(request)),
                     headers=headers,
                 )
-            body = (
-                "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
-                f"<title>503 · {html.escape(feature.label)}已关停</title></head>"
-                "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
-                f"<h1>503</h1><p>{html.escape(feature.label)}已关停（FEATURE_DISABLED）。</p>"
-                "<p><a href='/console/'>返回管理后台</a></p></body></html>"
-            )
+            if resolve_request_lang(request) == "en":
+                body = (
+                    "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+                    f"<title>503 · {html.escape(feature.key)} disabled</title></head>"
+                    "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+                    f"<h1>503</h1><p>{html.escape(feature.key)} is disabled (FEATURE_DISABLED).</p>"
+                    "<p><a href='/console/'>Back to console</a></p></body></html>"
+                )
+            else:
+                body = (
+                    "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+                    f"<title>503 · {html.escape(feature.label)}已关停</title></head>"
+                    "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+                    f"<h1>503</h1><p>{html.escape(feature.label)}已关停（FEATURE_DISABLED）。</p>"
+                    "<p><a href='/console/'>返回管理后台</a></p></body></html>"
+                )
             return HTMLResponse(body, status_code=503, headers=headers)
         try:
             response = await call_next(request)
         except Exception:
             app.state.metrics["http_requests_total"] += 1
             app.state.metrics["http_errors_total"] += 1
+            app.state.metrics["http_server_errors_total"] += 1
             raise
         duration = time.perf_counter() - started
         app.state.metrics["http_requests_total"] += 1
@@ -334,6 +375,8 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         app.state.metrics["http_request_duration_seconds_count"] += 1
         if response.status_code >= 400:
             app.state.metrics["http_errors_total"] += 1
+            if response.status_code >= 500:
+                app.state.metrics["http_server_errors_total"] += 1
             if not getattr(request.state, "error_recorded", False):
                 _record_http_error(request, "http_status", response.status_code)
         if settings.log_requests:
@@ -349,6 +392,16 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         for key, value in _security_headers(production).items():
             if key not in response.headers:
                 response.headers[key] = value
+        if path.startswith(("/console", "/admin/api/", "/api/", "/f/", "/dashboard/", "/qa/", "/messages/")):
+            response.headers.setdefault("Cache-Control", "no-store")
+            response.headers.setdefault("Pragma", "no-cache")
+        if path.startswith("/console"):
+            query_lang = normalize_lang(request.query_params.get("lang"))
+            if query_lang in ("en", "zh"):
+                response.set_cookie(
+                    "aiis_console_lang", query_lang, max_age=365 * 86400,
+                    httponly=True, samesite="lax", secure=production, path="/",
+                )
         return response
 
     # ------------------------------------------------------------ error handlers
@@ -359,7 +412,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         headers = {**exc.headers, "X-Request-ID": rid or ""}
         return JSONResponse(
             status_code=exc.status_code,
-            content=error_envelope(exc.code, exc.message, rid, exc.details or None),
+            content=error_envelope(exc.code, exc.message, rid, exc.details or None, lang=resolve_request_lang(request)),
             headers=headers,
         )
 
@@ -381,7 +434,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         _record_http_error(request, code, status)
         return JSONResponse(
             status_code=status,
-            content=error_envelope(code, exc.message or exc.code, rid, {"raw_status": exc.raw_status}),
+            content=error_envelope(code, exc.message or exc.code, rid, {"raw_status": exc.raw_status}, lang=resolve_request_lang(request)),
             headers=headers,
         )
 
@@ -393,8 +446,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             status_code=422,
             content=error_envelope(
                 ErrorCode.VALIDATION_ERROR, "请求参数校验失败", rid,
-                {"errors": jsonable_encoder(exc.errors())},
-            ),
+                {"errors": jsonable_encoder(exc.errors())}, lang=resolve_request_lang(request)),
             headers={"X-Request-ID": rid or ""},
         )
 
@@ -408,16 +460,25 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             code = ErrorCode.NOT_FOUND if exc.status_code == 404 else f"HTTP_{exc.status_code}"
             return JSONResponse(
                 status_code=exc.status_code,
-                content=error_envelope(code, str(exc.detail or code), rid),
+                content=error_envelope(code, str(exc.detail or code), rid, lang=resolve_request_lang(request)),
                 headers=headers,
             )
-        body = (
-            "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
-            f"<title>{exc.status_code}</title></head>"
-            "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
-            f"<h1>{exc.status_code}</h1><p>{html.escape(str(exc.detail or ''))}</p>"
-            "<p><a href='/console/login'>返回管理后台</a></p></body></html>"
-        )
+        if resolve_request_lang(request) == "en":
+            body = (
+                "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+                f"<title>{exc.status_code}</title></head>"
+                "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+                f"<h1>{exc.status_code}</h1><p>{html.escape(str(exc.detail or ''))}</p>"
+                "<p><a href='/console/login'>Back to console</a></p></body></html>"
+            )
+        else:
+            body = (
+                "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+                f"<title>{exc.status_code}</title></head>"
+                "<body style='font-family:sans-serif;padding:2rem;background:#f5f7fb;color:#1f2937'>"
+                f"<h1>{exc.status_code}</h1><p>{html.escape(str(exc.detail or ''))}</p>"
+                "<p><a href='/console/login'>返回管理后台</a></p></body></html>"
+            )
         return HTMLResponse(body, status_code=exc.status_code, headers=headers)
 
     @app.exception_handler(Exception)
@@ -430,7 +491,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             headers["X-Trace-ID"] = trace_id
         return JSONResponse(
             status_code=500,
-            content=error_envelope(ErrorCode.INTERNAL_ERROR, "服务器内部错误", rid),
+            content=error_envelope(ErrorCode.INTERNAL_ERROR, "服务器内部错误", rid, lang=resolve_request_lang(request)),
             headers=headers,
         )
 
@@ -477,8 +538,12 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             return user
         return resolve_session_user(db, s, request.cookies.get(s.session_cookie_name))
 
+    def _console_lang(request: Request) -> str:
+        return (normalize_lang(request.query_params.get("lang"))
+                or normalize_lang(request.cookies.get("aiis_console_lang")))
+
     def _ctx(request: Request, user: ConsoleUser, **extra) -> dict:
-        lang = normalize_lang(extra.pop("lang", request.query_params.get("lang")))
+        lang = normalize_lang(extra.pop("lang", _console_lang(request)))
         return {
             "request": request,
             "user": user,
@@ -495,7 +560,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         if not is_auditor(user):
             return None
         path = "/console/audit?error=" + quote(message)
-        if normalize_lang(request.query_params.get("lang")) == "en":
+        if _console_lang(request) == "en":
             path += "&lang=en"
         return RedirectResponse(path, status_code=303)
 
@@ -503,7 +568,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
         request: Request, *, error: str | None = None, status_code: int = 200,
         mfa: dict | None = None,
     ):
-        lang = normalize_lang(request.query_params.get("lang"))
+        lang = _console_lang(request)
         context = {
             "request": request, "error": error, "lang": lang,
             "t": make_translator(lang),
@@ -617,7 +682,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
     def console_login_page(request: Request, db: Session = Depends(get_db)):
         if _console_user(request, db) is not None:
             return RedirectResponse("/console/", status_code=303)
-        lang = normalize_lang(request.query_params.get("lang"))
+        lang = _console_lang(request)
         return templates.TemplateResponse(
             request=request, name="login.html",
             context={"request": request, "error": None, "lang": lang, "t": make_translator(lang)},
@@ -646,7 +711,7 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
                     "expires_in": expires_in,
                 },
             )
-        target = "/console/?lang=en" if normalize_lang(request.query_params.get("lang")) == "en" else "/console/"
+        target = "/console/?lang=en" if _console_lang(request) == "en" else "/console/"
         response = RedirectResponse(target, status_code=303)
         set_session_cookie(response, s, token)
         return response
@@ -680,9 +745,9 @@ def create_app(settings: Settings | None = None, adapter_factory=None) -> FastAP
             status = exc.status_code if exc.status_code in (401, 423, 429) else 400
             return _render_login(request, error=exc.message, status_code=status)
         if is_auditor(user):
-            target = "/console/audit?lang=en" if normalize_lang(request.query_params.get("lang")) == "en" else "/console/audit"
+            target = "/console/audit?lang=en" if _console_lang(request) == "en" else "/console/audit"
         else:
-            target = "/console/?lang=en" if normalize_lang(request.query_params.get("lang")) == "en" else "/console/"
+            target = "/console/?lang=en" if _console_lang(request) == "en" else "/console/"
         response = RedirectResponse(target, status_code=303)
         set_session_cookie(response, s, token)
         return response

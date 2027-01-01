@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v2.11.0); must match pyproject version with a v prefix"
+        description: "Release tag (e.g. v2.12.0); must match pyproject version with a v prefix"
         required: true
         type: string
 
@@ -80,7 +80,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt ruff cyclonedx-bom
+        run: pip install -r requirements-dev.txt ruff pytest-cov cyclonedx-bom bandit pip-audit
       - name: Install Helm
         uses: azure/setup-helm@v4
         with:
@@ -89,10 +89,35 @@ jobs:
         run: python -m compileall -q app tests scripts alembic
       - name: Lint (syntax and undefined names)
         run: ruff check app tests scripts
+      - name: Static security scan (Bandit)
+        run: bandit -q -r app -ll -s B314,B324
+      - name: Dependency vulnerability audit (pip-audit)
+        run: pip-audit -r requirements.txt --desc on
       - name: Migration chain guard
         run: python scripts/migration_guard.py check
       - name: Run test suite
-        run: pytest -q -rs
+        run: pytest -q -rs --cov=app --cov-report=term-missing --cov-fail-under=80
+      - name: Build release image
+        run: docker build -t aiis:release .
+      - name: Trivy image vulnerability scan (HIGH/CRITICAL, fixed only)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: aiis:release
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          vuln-type: os,library
+          exit-code: "1"
+      - name: Upload Trivy scan results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-trivy-results
+          path: trivy-results.sarif
+          if-no-files-found: ignore
       - name: Generate CycloneDX SBOM
         run: |
           mkdir -p sbom

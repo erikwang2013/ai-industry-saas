@@ -122,7 +122,9 @@ def test_runtime_override_effective_immediately_without_restart(tmp_path):
         assert blocked.json()["data"]["feature"] == "forms"
         assert blocked.headers.get("Retry-After") == "60"
         html_blocked = client.get("/f/demo/F1")
-        assert html_blocked.status_code == 503 and "托管表单与附件已关停" in html_blocked.text
+        assert html_blocked.status_code == 503 and "FEATURE_DISABLED" in html_blocked.text
+        zh_blocked = client.get("/f/demo/F1", headers={"Accept-Language": "zh"})
+        assert zh_blocked.status_code == 503 and "托管表单与附件已关停" in zh_blocked.text
         assert disabled_feature_for_request(settings, "GET", "/api/v1/forms/F1/schema") is not None
         assert is_feature_enabled(settings, "forms") is False
         with pytest.raises(AppError) as ei:
@@ -131,7 +133,8 @@ def test_runtime_override_effective_immediately_without_restart(tmp_path):
 
         # Other switches remain enabled; reset restores the env default.
         assert client.get("/admin/api/v1/packs").status_code == 200
-        reset = client.delete("/admin/api/v1/feature-switches/forms")
+        assert client.delete("/admin/api/v1/feature-switches/forms").status_code == 409
+        reset = client.delete("/admin/api/v1/feature-switches/forms?confirm=true")
         assert reset.status_code == 200, reset.text
         reset_data = reset.json()["data"]
         assert reset_data["effective"] is True and reset_data["override"] is None
@@ -170,7 +173,7 @@ def test_runtime_override_persists_across_app_restart_and_cache_refresh(tmp_path
         assert client2.get("/api/v1/forms/F1/schema").status_code == 503
 
         _login_api(client2)
-        reset = client2.delete("/admin/api/v1/feature-switches/forms")
+        reset = client2.delete("/admin/api/v1/feature-switches/forms?confirm=true")
         assert reset.status_code == 200, reset.text
         assert reset.json()["data"]["effective"] is False  # env default false
         assert client2.get("/healthz").json()["features"]["forms"] is False
@@ -211,7 +214,7 @@ def test_feature_switch_api_permissions_validation_and_audit(tmp_path):
             resp = admin.put(f"/admin/api/v1/feature-switches/{key}", json={"enabled": False})
             assert resp.status_code == 422, resp.text
             assert resp.json()["code"] == ErrorCode.VALIDATION_ERROR
-            resp = admin.delete(f"/admin/api/v1/feature-switches/{key}")
+            resp = admin.delete(f"/admin/api/v1/feature-switches/{key}?confirm=true")
             assert resp.status_code == 422
         for body in ({}, {"enabled": "maybe"}, {"enabled": "false"}, {"enabled": None},
                      {"enabled": False, "reason": 123}, {"enabled": False, "extra": 1}, []):
@@ -228,7 +231,7 @@ def test_feature_switch_api_permissions_validation_and_audit(tmp_path):
             json={"enabled": True, "reason": "reason-b"},
         )
         assert upd_again.status_code == 200, upd_again.text
-        reset = admin.delete("/admin/api/v1/feature-switches/forms")
+        reset = admin.delete("/admin/api/v1/feature-switches/forms?confirm=true")
         assert reset.status_code == 200, reset.text
 
         with app.state.session_factory() as db:
@@ -312,7 +315,10 @@ def test_console_switches_page_toggle_reset_and_permissions(tmp_path):
         )
         assert bad_value.status_code == 303 and "error=" in bad_value.headers["location"]
 
-        reset = admin.post("/console/switches/forms/reset", follow_redirects=False)
+        missing_confirm = admin.post("/console/switches/forms/reset", follow_redirects=False)
+        assert missing_confirm.status_code == 303 and "error=" in missing_confirm.headers["location"]
+        reset = admin.post("/console/switches/forms/reset", data={"confirm": "1"},
+                           follow_redirects=False)
         assert reset.status_code == 303
         assert reset.headers["location"].startswith("/console/switches?message=")
         page = admin.get("/console/switches")
@@ -378,7 +384,7 @@ def test_migration_0006_upgrade_downgrade_chain(tmp_path):
             "created_at", "updated_at"} <= columns
     assert "uq_runtime_feature_switch_key" in table_sql
     assert any(name.startswith("sqlite_autoindex_erik_runtime_feature_switch") for name in indexes)
-    assert version == ("0012",)
+    assert version == ("0015",)
 
     alembic("downgrade", "0005")
     con = sqlite3.connect(db_path)

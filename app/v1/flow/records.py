@@ -120,11 +120,13 @@ class RecordService:
                  table_refs: Mapping[str, Any] | None = None,
                  audit_table_ref: Any = None,
                  event_handler: Any = None,
-                 events: list | None = None):
+                 events: list | None = None,
+                 db: Any = None):
         self.adapter = adapter
         self.ctx = ctx
         self.tenant = tenant
         self.binding = binding
+        self.db = db
         self.state_machine = state_machine
         self.forms: dict[str, Any] = dict(forms or {})
         self.entities: dict[str, Any] = dict(entities or {})
@@ -242,6 +244,28 @@ class RecordService:
         except TypeError:  # pragma: no cover - non-dataclass test doubles
             return self.ctx
 
+    def _assert_record_unlocked(self, entity_key: str, record_id: Any) -> None:
+        db = getattr(self, "db", None)
+        tenant_id = getattr(self.ctx, "tenant_id", None)
+        if db is None or tenant_id is None or record_id is None:
+            return
+        from app.v1.flow.locks import assert_record_unlocked
+
+        assert_record_unlocked(db, tenant_id, str(entity_key), str(record_id))
+
+    def _legal_hold_active(self) -> bool:
+        db = getattr(self, "db", None)
+        tenant_id = getattr(self.ctx, "tenant_id", None)
+        if db is None or tenant_id is None:
+            return False
+        try:
+            from app.v1.retention_policy import tenant_legal_hold_active
+
+            return tenant_legal_hold_active(db, int(tenant_id))
+        except Exception:  # noqa: BLE001 - missing policy tables never block writes
+            logger.warning("legal hold lookup failed for tenant %s", tenant_id, exc_info=True)
+            return False
+
     @staticmethod
     def _fields_dict(record: Any) -> dict[str, Any]:
         if isinstance(record, Record):
@@ -286,7 +310,7 @@ class RecordService:
     async def _write_audit(self, *, action: str, entity_key: str, object_id: Any, actor: Any,
                            request_id: str | None, before: Any = None, after: Any = None,
                            result: str = "success", reason: str | None = None,
-                           idempotency_key: str | None = None) -> None:
+                           idempotency_key: str | None = None, strict: bool = False) -> None:
         if self.audit_table_ref is None:
             return
         if actor is None:
@@ -326,6 +350,8 @@ class RecordService:
                                              self.audit_table_ref, audit)
         except Exception:
             logger.warning("B12 audit write failed for %s.%s", entity_key, action, exc_info=True)
+            if strict:
+                raise
 
     async def _emit(self, name: str, payload: dict[str, Any]) -> None:
         event = {"name": name, **payload}
@@ -347,6 +373,7 @@ class RecordService:
         if hit:
             return cached
         denied = {"action": "update" if record_id else "create", "object_id": record_id, "before": None}
+        finished = False
         try:
             table_ref = self._resolve_table(entity_key)
             form_spec = self._resolve_form_for_submit(entity_key, form_key)
@@ -354,6 +381,7 @@ class RecordService:
             current_record: Any = None
             current_fields: dict[str, Any] | None = None
             if record_id is not None:
+                self._assert_record_unlocked(entity_key, record_id)
                 current_record = await self.adapter.get_record(ctx, table_ref, record_id)
                 current_fields = self._fields_dict(current_record)
                 denied["before"] = current_fields
@@ -379,9 +407,6 @@ class RecordService:
             record_dict = _record_dict(written)
             object_id = record_dict.get("record_id") or record_id
             denied["object_id"] = object_id
-            await self._write_audit(action=action_name, entity_key=entity_key, object_id=object_id,
-                                    actor=actor, request_id=request_id, before=before,
-                                    after=record_dict, idempotency_key=idempotency_key)
             state_status = record_dict.get("status")
             if state_status is None:
                 state_status = fields.get("status")
@@ -390,12 +415,18 @@ class RecordService:
                 roles=get_actor_roles(actor) if actor is not None else None,
             ) if (self.state_machine is not None and state_status is not None) else []
             result = {"record": record_dict, "allowed_actions": allowed, "fields": fields}
+            # Complete idempotency right after the platform write so a cancel during
+            # audit/emit can never cause a duplicate replay.
+            self._finish_idempotent(idempotency_key, result)
+            finished = True
+            await self._write_audit(action=action_name, entity_key=entity_key, object_id=object_id,
+                                    actor=actor, request_id=request_id, before=before,
+                                    after=record_dict, idempotency_key=idempotency_key)
             await self._emit(f"{entity_key}.{action_name}", {
                 "entity": entity_key, "action": action_name, "record_id": object_id,
                 "tenant_id": self.ctx.tenant_id, "before": before, "after": record_dict,
                 "actor": actor, "request_id": request_id or self.ctx.request_id,
             })
-            self._finish_idempotent(idempotency_key, result)
             return result
         except AppError as exc:
             await self._write_audit(action=denied["action"], entity_key=entity_key,
@@ -403,10 +434,12 @@ class RecordService:
                                     before=denied["before"], after=None, result="denied",
                                     reason=f"{exc.code}: {exc.message}",
                                     idempotency_key=idempotency_key)
-            self._release_idempotent(idempotency_key)
+            if not finished:
+                self._release_idempotent(idempotency_key)
             raise
         except BaseException:
-            self._release_idempotent(idempotency_key)
+            if not finished:
+                self._release_idempotent(idempotency_key)
             raise
 
     async def action(self, entity_key: str, record_id: str, action: str, payload: dict | None = None,
@@ -417,12 +450,14 @@ class RecordService:
         if hit:
             return cached
         denied = {"action": action, "object_id": record_id, "before": None}
+        finished = False
         try:
             if self.state_machine is None:
                 raise AppError(ErrorCode.INVALID_TRANSITION, "state machine is not configured", 409,
                                {"current_state": None, "action": action, "allowed_actions": []})
             table_ref = self._resolve_table(entity_key)
             ctx = self._ctx_for(request_id, idempotency_key)
+            self._assert_record_unlocked(entity_key, record_id)
             current_record = await self.adapter.get_record(ctx, table_ref, record_id)
             current_fields = self._fields_dict(current_record)
             denied["before"] = current_fields
@@ -444,22 +479,23 @@ class RecordService:
             record_dict = _record_dict(written)
             object_id = record_dict.get("record_id") or record_id
             denied["object_id"] = object_id
-            await self._write_audit(action=action, entity_key=entity_key, object_id=object_id,
-                                    actor=actor, request_id=request_id, before=current_fields,
-                                    after=record_dict, idempotency_key=idempotency_key)
             full_context = {**current_fields, **update_fields}
             if context:
                 full_context.update(context)
             roles = get_actor_roles(actor) if actor is not None else None
             allowed = self.state_machine.allowed_actions(new_state, context=full_context, roles=roles)
             result = {"record": record_dict, "allowed_actions": allowed, "fields": update_fields}
+            self._finish_idempotent(idempotency_key, result)
+            finished = True
+            await self._write_audit(action=action, entity_key=entity_key, object_id=object_id,
+                                    actor=actor, request_id=request_id, before=current_fields,
+                                    after=record_dict, idempotency_key=idempotency_key)
             await self._emit(f"{entity_key}.{action}", {
                 "entity": entity_key, "action": action, "record_id": object_id,
                 "tenant_id": self.ctx.tenant_id, "before": current_fields, "after": record_dict,
                 "from_state": current_state, "to_state": new_state, "actor": actor,
                 "request_id": request_id or self.ctx.request_id,
             })
-            self._finish_idempotent(idempotency_key, result)
             return result
         except AppError as exc:
             await self._write_audit(action=action, entity_key=entity_key,
@@ -467,10 +503,12 @@ class RecordService:
                                     before=denied["before"], after=None, result="denied",
                                     reason=f"{exc.code}: {exc.message}",
                                     idempotency_key=idempotency_key)
-            self._release_idempotent(idempotency_key)
+            if not finished:
+                self._release_idempotent(idempotency_key)
             raise
         except BaseException:
-            self._release_idempotent(idempotency_key)
+            if not finished:
+                self._release_idempotent(idempotency_key)
             raise
 
     async def logical_delete(self, entity_key: str, record_id: str, *, actor: dict | None = None,
@@ -481,14 +519,19 @@ class RecordService:
         if hit:
             return cached
         denied = {"action": "logical_delete", "object_id": record_id, "before": None}
+        finished = False
         try:
             if status not in ("cancelled", "voided"):
                 raise AppError(ErrorCode.VALIDATION_ERROR,
                                "status must be 'cancelled' or 'voided'", 422,
                                {"errors": {"status": "must be 'cancelled' or 'voided'"}})
             validate_binding(get_tenant_status(self.tenant), get_binding_status(self.binding))
+            if self._legal_hold_active():
+                raise AppError(ErrorCode.CONFLICT, "tenant is under legal hold; delete is blocked", 409,
+                               {"tenant_id": getattr(self.ctx, "tenant_id", None)})
             table_ref = self._resolve_table(entity_key)
             ctx = self._ctx_for(request_id, idempotency_key)
+            self._assert_record_unlocked(entity_key, record_id)
             current_record = await self.adapter.get_record(ctx, table_ref, record_id)
             current_fields = self._fields_dict(current_record)
             denied["before"] = current_fields
@@ -500,18 +543,19 @@ class RecordService:
             record_dict = _record_dict(written)
             object_id = record_dict.get("record_id") or record_id
             denied["object_id"] = object_id
+            result = {"record": record_dict, "allowed_actions": [], "fields": update_fields}
+            self._finish_idempotent(idempotency_key, result)
+            finished = True
             await self._write_audit(action="logical_delete", entity_key=entity_key,
                                     object_id=object_id, actor=actor, request_id=request_id,
                                     before=current_fields, after=record_dict, result="success",
                                     reason=reason, idempotency_key=idempotency_key)
-            result = {"record": record_dict, "allowed_actions": [], "fields": update_fields}
             await self._emit(f"{entity_key}.logical_delete", {
                 "entity": entity_key, "action": "logical_delete", "record_id": object_id,
                 "tenant_id": self.ctx.tenant_id, "before": current_fields, "after": record_dict,
                 "record_status": status, "actor": actor,
                 "request_id": request_id or self.ctx.request_id,
             })
-            self._finish_idempotent(idempotency_key, result)
             return result
         except AppError as exc:
             await self._write_audit(action="logical_delete", entity_key=entity_key,
@@ -519,9 +563,93 @@ class RecordService:
                                     before=denied["before"], after=None, result="denied",
                                     reason=f"{exc.code}: {exc.message}",
                                     idempotency_key=idempotency_key)
-            self._release_idempotent(idempotency_key)
+            if not finished:
+                self._release_idempotent(idempotency_key)
             raise
         except BaseException:
-            self._release_idempotent(idempotency_key)
+            if not finished:
+                self._release_idempotent(idempotency_key)
             raise
+    @staticmethod
+    def _is_super_actor(actor: Any) -> bool:
+        """Super permission check: only platform/super admins may hard-delete data."""
+        if actor is None:
+            return False
+        roles: set[str] = set()
+        if isinstance(actor, Mapping):
+            raw_roles = actor.get("roles") or []
+            if isinstance(raw_roles, str):
+                raw_roles = [raw_roles]
+            roles.update(str(r) for r in raw_roles if r)
+            if actor.get("role"):
+                roles.add(str(actor.get("role")))
+        else:
+            raw_roles = getattr(actor, "roles", None) or []
+            if isinstance(raw_roles, str):
+                raw_roles = [raw_roles]
+            roles.update(str(r) for r in raw_roles if r)
+            if getattr(actor, "role", None):
+                roles.add(str(actor.role))
+        return bool(roles & {"platform_admin", "super_admin", "superuser", "root"})
+
+    async def hard_delete(self, entity_key: str, record_id: str, *, actor: dict | None = None,
+                          request_id: str | None = None, confirm_text: str | None = None,
+                          reason: str | None = None,
+                          idempotency_key: str | None = None) -> dict:
+        """Permanently delete a record: super permission only, with typed double confirmation."""
+        hit, cached = self._begin_idempotent(idempotency_key)
+        if hit:
+            return cached
+        denied = {"action": "hard_delete", "object_id": record_id, "before": None}
+        finished = False
+        try:
+            if not self._is_super_actor(actor):
+                raise AppError(ErrorCode.FORBIDDEN,
+                               "仅超级权限（平台管理员）可执行硬删除，请使用软删除", 403)
+            if not confirm_text or str(confirm_text).strip() != str(record_id):
+                raise AppError(ErrorCode.CONFIRM_REQUIRED,
+                               "硬删除需要二次确认：confirm_text 必须与目标标识一致", 409,
+                               {"confirm_text": "must match target identifier"})
+            validate_binding(get_tenant_status(self.tenant), get_binding_status(self.binding))
+            if self._legal_hold_active():
+                raise AppError(ErrorCode.CONFLICT, "tenant is under legal hold; delete is blocked", 409,
+                               {"tenant_id": getattr(self.ctx, "tenant_id", None)})
+            table_ref = self._resolve_table(entity_key)
+            ctx = self._ctx_for(request_id, idempotency_key)
+            self._assert_record_unlocked(entity_key, record_id)
+            current_record = await self.adapter.get_record(ctx, table_ref, str(record_id))
+            current_fields = self._fields_dict(current_record)
+            denied["before"] = current_fields
+            await self.adapter.delete_record(ctx, table_ref, str(record_id))
+            record_dict = _record_dict(current_record)
+            object_id = record_dict.get("record_id") or record_id
+            denied["object_id"] = object_id
+            result = {"record_id": object_id, "deleted": True, "mode": "hard"}
+            self._finish_idempotent(idempotency_key, result)
+            finished = True
+            await self._write_audit(action="hard_delete", entity_key=entity_key,
+                                    object_id=object_id, actor=actor, request_id=request_id,
+                                    before=current_fields, after=None, result="success",
+                                    reason=reason, idempotency_key=idempotency_key, strict=True)
+            await self._emit(f"{entity_key}.hard_delete", {
+                "entity": entity_key, "action": "hard_delete", "record_id": object_id,
+                "tenant_id": self.ctx.tenant_id, "before": current_fields, "after": None,
+                "actor": actor, "reason": reason,
+                "request_id": request_id or self.ctx.request_id,
+            })
+            return result
+        except AppError as exc:
+            await self._write_audit(action="hard_delete", entity_key=entity_key,
+                                    object_id=denied["object_id"], actor=actor, request_id=request_id,
+                                    before=denied["before"], after=None, result="denied",
+                                    reason=f"{exc.code}: {exc.message}",
+                                    idempotency_key=idempotency_key)
+            if not finished:
+                self._release_idempotent(idempotency_key)
+            raise
+        except BaseException:
+            if not finished:
+                self._release_idempotent(idempotency_key)
+            raise
+
 _erik_seal = "MR0CCwAbFRoGUloRW1JAQkBEUhcAGxlSX1IaBgYCAUhdXRcAGxlcCgsI"

@@ -195,7 +195,7 @@ def test_values_schema_rejects_unsafe_or_invalid_values(mutate):
 
 def test_values_defaults_are_production_safe():
     values = _values()
-    assert values["replicaCount"] >= 2
+    assert values["replicaCount"] == 1
     assert values["image"]["repository"] == "ghcr.io/erikwang2013/ai-industry-saas"
     assert values["image"]["tag"] and values["image"]["digest"] == ""
     assert values["image"]["pullPolicy"] == "IfNotPresent"
@@ -272,16 +272,17 @@ def test_values_defaults_are_production_safe():
     assert values["database"]["builtin"]["enabled"] is False
     assert values["redis"]["builtin"]["enabled"] is False
     assert values["persistence"]["enabled"] is True
-    assert "ReadWriteMany" in values["persistence"]["accessModes"]
-    assert values["podDisruptionBudget"]["enabled"] is True
+    assert "ReadWriteOnce" in values["persistence"]["accessModes"]
+    assert values["podDisruptionBudget"]["enabled"] is False
     assert values["podDisruptionBudget"]["minAvailable"] >= 1
-    assert values["autoscaling"]["enabled"] is True
+    assert values["autoscaling"]["enabled"] is False
     assert values["autoscaling"]["minReplicas"] >= 2
     assert values["autoscaling"]["maxReplicas"] > values["autoscaling"]["minReplicas"]
     assert values["networkPolicy"]["enabled"] is True
     assert "ingress-nginx" in values["networkPolicy"]["ingressNamespaces"]
     assert "monitoring" in values["networkPolicy"]["monitoringNamespaces"]
     assert values["networkPolicy"]["dnsNamespace"] == "kube-system"
+    assert values["strategy"]["type"] == "Recreate"
 
 
 def test_templates_static_security_wiring_and_templating_balance():
@@ -381,9 +382,10 @@ def test_templates_static_security_wiring_and_templating_balance():
         assert marker in pg, marker
     redis = _template("redis.yaml")
     for marker in ("if .Values.redis.builtin.enabled", "kind: StatefulSet", "key: REDIS_PASSWORD",
-                   "--appendonly yes", "--requirepass", "runAsNonRoot: true",
+                   "appendonly yes", "requirepass", "REDISCLI_AUTH", "runAsNonRoot: true",
                    "readOnlyRootFilesystem: true", "allowPrivilegeEscalation: false"):
         assert marker in redis, marker
+    assert "--requirepass" not in redis and "redis-cli -a" not in redis
     dep_np = _template("networkpolicy-dependencies.yaml")
     assert "database.builtin.enabled" in dep_np and "redis.builtin.enabled" in dep_np
     assert "port: 5432" in dep_np and "port: 6379" in dep_np

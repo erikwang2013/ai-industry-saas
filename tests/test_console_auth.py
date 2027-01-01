@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.db import utcnow
 from app.main import create_app
-from app.models import ConsoleSession, ConsoleUser, RuntimeAuditLog
+from app.models import ConsoleSession, ConsoleUser, RuntimeAuditLog, Tenant
 from app.security import (
     MAX_FAILED_LOGIN_ATTEMPTS, hash_password, verify_password,
 )
@@ -207,3 +207,33 @@ def test_tenant_user_login_and_session(client, app):
     assert forbidden_create.json()["code"] == "FORBIDDEN"
     forbidden_validate = client.post("/admin/api/v1/packs/validate", json={"pack_dir": "/tmp/none"})
     assert forbidden_validate.status_code == 403
+
+
+def test_ambiguous_username_requires_tenant_code_and_records_failures(app, client):
+    with app.state.session_factory() as db:
+        t1 = Tenant(tenant_code="ta", name="A", platform="dingtalk", platform_tenant_key="corp-a")
+        t2 = Tenant(tenant_code="tb", name="B", platform="dingtalk", platform_tenant_key="corp-b")
+        db.add_all([t1, t2])
+        db.commit()
+        db.add_all([
+            ConsoleUser(tenant_id=t1.id, username="shared", name="A", role="tenant_owner",
+                        password_hash=hash_password("SharedPass1"), status="active"),
+            ConsoleUser(tenant_id=t2.id, username="shared", name="B", role="tenant_owner",
+                        password_hash=hash_password("SharedPass2"), status="active"),
+        ])
+        db.commit()
+    ambiguous = _login(client, "shared", "SharedPass1")
+    assert ambiguous.status_code == 400
+    assert "tenant code" in ambiguous.json()["message"]
+    zh = client.post("/admin/api/v1/auth/login", headers={"Accept-Language": "zh-CN,zh;q=0.9"},
+                     json={"username": "shared", "password": "SharedPass1"})
+    assert zh.status_code == 400 and "租户编码" in zh.json()["message"]
+    ok = client.post("/admin/api/v1/auth/login", json={
+        "username": "shared", "password": "SharedPass1", "tenant_code": "ta"})
+    assert ok.status_code == 200, ok.text
+    wrong = client.post("/admin/api/v1/auth/login", json={
+        "username": "shared", "password": "nope", "tenant_code": "ta"})
+    assert wrong.status_code == 401
+    with app.state.session_factory() as db:
+        user = db.query(ConsoleUser).filter_by(username="shared", tenant_id=1).one()
+        assert user.failed_attempts == 1

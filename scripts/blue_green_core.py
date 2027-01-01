@@ -165,7 +165,10 @@ def parse_metrics(text: str) -> dict[str, float]:
 
 
 def _summarize_metrics(metrics: dict[str, float]) -> tuple[dict[str, Any], float]:
-    errors = float(metrics.get("aiis_http_errors_total", 0.0))
+    if "aiis_http_server_errors_total" in metrics:
+        errors = float(metrics.get("aiis_http_server_errors_total", 0.0))
+    else:
+        errors = float(metrics.get("aiis_http_errors_total", 0.0))
     requests = float(metrics.get("aiis_http_requests_total", 0.0))
     if requests > 0:
         raw_rate = errors / requests
@@ -174,7 +177,8 @@ def _summarize_metrics(metrics: dict[str, float]) -> tuple[dict[str, Any], float
     summary = {
         "aiis_up": metrics.get("aiis_up"),
         "aiis_http_requests_total": requests,
-        "aiis_http_errors_total": errors,
+        "aiis_http_errors_total": metrics.get("aiis_http_errors_total", 0.0),
+        "aiis_http_server_errors_total": errors,
         "error_rate": round(raw_rate, 6),
     }
     return summary, raw_rate

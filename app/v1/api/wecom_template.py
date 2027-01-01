@@ -15,6 +15,7 @@ from app.errors import AppError, ErrorCode
 from app.v1.api.deps import ensure_tenant_access, get_current_user, get_db
 from app.v1.api.utils import api_ok, get_request_id
 from app.v1.wecom_template import WeComTemplateService, render_template_text
+from app import i18n as _i18n
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["wecom-template"])
 TAKEOVER_ROLES = ("platform_admin", "tenant_owner")
@@ -69,7 +70,7 @@ def export_wecom_template(
         content = render_template_text(template)
         headers = {"Content-Disposition": f'attachment; filename="{base_name}.txt"'}
         return Response(content=content, media_type="text/plain; charset=utf-8", headers=headers)
-    raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的导出格式: {format}（支持 json / txt）", 422)
+    raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的导出格式: {0}（支持 json / txt）', format), 422)
 
 
 @router.post("/tenants/{tenant_id}/wecom-template/validate")

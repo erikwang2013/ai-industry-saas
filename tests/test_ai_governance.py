@@ -91,7 +91,7 @@ def test_migration_0011_upgrade_and_downgrade(tmp_path):
             "created_by", "published_by", "published_at"} <= prompt_cols
     assert {"agent_code", "prompt_version_id", "prompt_version", "total",
             "passed", "failed", "case_results"} <= eval_cols
-    assert version == ("0012",)
+    assert version == ("0015",)
 
     alembic("downgrade", "0008")
     con = sqlite3.connect(db_path)
@@ -107,7 +107,7 @@ def test_migration_0011_upgrade_and_downgrade(tmp_path):
     alembic("upgrade", "head")
     con = sqlite3.connect(db_path)
     try:
-        assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0012",)
+        assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0015",)
     finally:
         con.close()
 
@@ -527,9 +527,16 @@ def test_governance_api_prompts_eval_feedback_usage_console_and_metrics(tmp_path
             assert svc_run["created_by"] == "admin"
         runs = admin.get("/admin/api/v1/ai-governance/eval-runs", params={"agent_code": "G1"}).json()["data"]
         assert runs["total"] == 2 and runs["items"][0]["passed"] == 2
-        deleted = admin.delete(f"/admin/api/v1/ai-governance/eval-cases/{c2_id}")
+        no_confirm = admin.delete(f"/admin/api/v1/ai-governance/eval-cases/{c2_id}")
+        assert no_confirm.status_code == 409 and no_confirm.json()["code"] == ErrorCode.CONFIRM_REQUIRED
+        wrong_text = admin.delete(f"/admin/api/v1/ai-governance/eval-cases/{c2_id}",
+                                  params={"confirm": "true", "confirm_text": "wrong"})
+        assert wrong_text.status_code == 409
+        deleted = admin.delete(f"/admin/api/v1/ai-governance/eval-cases/{c2_id}",
+                               params={"confirm": "true", "confirm_text": str(c2_id)})
         assert deleted.status_code == 200 and deleted.json()["data"]["deleted"] is True
-        assert admin.delete(f"/admin/api/v1/ai-governance/eval-cases/{c2_id}").status_code == 404
+        assert admin.delete(f"/admin/api/v1/ai-governance/eval-cases/{c2_id}",
+                            params={"confirm": "true", "confirm_text": str(c2_id)}).status_code == 404
 
         # ---- feedback persistence + aggregation ----
         with app.state.session_factory() as db:

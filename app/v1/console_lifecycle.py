@@ -16,12 +16,14 @@ from app.v1.api.deps import get_db, is_platform_admin
 from app.v1.api.utils import get_request_id
 from app.constants import ACTIVE_BINDING_STATUSES
 from app.errors import AppError, ErrorCode
+from app.security import as_utc
 from app.models import PackOperationRecord, PackRegistry, TenantPackBinding, TenantPackOverride
 from app.v1 import tenants as tenant_service
+from app import i18n as _i18n
 
 
 def _iso(dt):
-    return dt.isoformat() if dt else None
+    return as_utc(dt).isoformat() if dt else None
 
 
 def _op_dict(op: PackOperationRecord) -> dict:
@@ -218,12 +220,18 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
     @app.post("/console/tenants/{tenant_id}/preview", include_in_schema=False)
     async def console_tenant_preview(
         tenant_id: int, request: Request,
-        pack_id: str = Form(...), version: str = Form(...),
+        pack_choice: str = Form(""), pack_id: str = Form(""), version: str = Form(""),
         db: Session = Depends(get_db),
     ):
         user = console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
+        if pack_choice.strip():
+            if "@" not in pack_choice:
+                return _redirect(f"/console/tenants/{tenant_id}", "行业包与版本格式无效")
+            pack_id, version = pack_choice.split("@", 1)
+        if not pack_id.strip() or not version.strip():
+            return _redirect(f"/console/tenants/{tenant_id}", "请选择行业包与版本")
         try:
             _access_tenant(db, user, tenant_id, request=request)
         except AppError as exc:
@@ -422,7 +430,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
             elif step in _SWITCH_STEPS:
                 await getattr(service, _SWITCH_STEPS[step])(op_id, user.username)
             else:
-                raise AppError(ErrorCode.NOT_FOUND, f"未知步骤: {step}", 404)
+                raise AppError(ErrorCode.NOT_FOUND, _i18n.L('未知步骤: {0}', step), 404)
         except (AppError, PlatformError) as exc:
             return _redirect(f"/console/tenants/{tenant_id}", _fail(exc))
         return _redirect(f"/console/tenants/{tenant_id}")
@@ -493,7 +501,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
             elif action == "rollback":
                 await service.rollback(override_id, user.username)
             else:
-                raise AppError(ErrorCode.NOT_FOUND, f"未知动作: {action}", 404)
+                raise AppError(ErrorCode.NOT_FOUND, _i18n.L('未知动作: {0}', action), 404)
         except (AppError, PlatformError) as exc:
             return _redirect(f"/console/tenants/{row.tenant_id}", _fail(exc))
         return _redirect(f"/console/tenants/{row.tenant_id}")
@@ -546,7 +554,7 @@ def register_console_lifecycle_routes(app, *, templates, console_user, ctx) -> N
             elif action == "cleanup":
                 await service.cleanup(archive_id, user.username)
             else:
-                raise AppError(ErrorCode.NOT_FOUND, f"未知动作: {action}", 404)
+                raise AppError(ErrorCode.NOT_FOUND, _i18n.L('未知动作: {0}', action), 404)
         except (AppError, PlatformError) as exc:
             return _redirect(f"/console/tenants/{row.tenant_id}", _fail(exc))
         return _redirect(f"/console/tenants/{row.tenant_id}")

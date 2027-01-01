@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Body, Depends, Header, Request
+from fastapi import APIRouter, Body, Depends, Header, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -19,8 +19,10 @@ from app.constants import CAPABILITY_LEVELS, PACK_STATUSES, PLATFORMS
 from app.db import utcnow
 from app.constants import ADMIN_API_PREFIX
 from app.errors import AppError, ErrorCode
+from app.security import as_utc
 from app.models import PackOperationRecord, PackRegistry, PlatformCapability
 from app.v1 import tenants as tenant_service
+from app import i18n as _i18n
 
 router = APIRouter(prefix=ADMIN_API_PREFIX, tags=["admin"])
 
@@ -38,7 +40,7 @@ def _engine(request: Request, db: Session):
 
 
 def _iso(dt: datetime | None) -> str | None:
-    return dt.isoformat() if dt else None
+    return as_utc(dt).isoformat() if dt else None
 
 
 def serialize_pack(pack) -> dict:
@@ -77,7 +79,7 @@ def serialize_capability(cap: PlatformCapability) -> dict:
 def _get_pack_or_404(registry, pack_id: str, version: str):
     pack = registry.get_pack(pack_id, version)
     if pack is None:
-        raise AppError(ErrorCode.PACK_NOT_FOUND, f"行业包不存在: {pack_id}@{version}", 404)
+        raise AppError(ErrorCode.PACK_NOT_FOUND, _i18n.L('行业包不存在: {0}@{1}', pack_id, version), 404)
     return pack
 
 
@@ -133,6 +135,7 @@ def validate_pack(
         after={"pack_dir": body.pack_dir},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, result)
 
 
@@ -159,6 +162,7 @@ def publish_pack(
                "manifest_checksum": getattr(pack, "manifest_checksum", None)},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, serialize_pack(pack))
 
 
@@ -168,7 +172,7 @@ def list_packs(
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
     if status and status not in PACK_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的行业包状态: {status}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的行业包状态: {0}', status), 422)
     packs = _registry(db).list_packs(status=status)
     return api_ok(request, [serialize_pack(p) for p in packs])
 
@@ -199,6 +203,7 @@ def deprecate_pack(
         before={"status": previous_status}, after={"status": "deprecated"},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, serialize_pack(result))
 
 
@@ -301,6 +306,7 @@ async def preview_pack(
         after={"compatible": result.get("compatible") if isinstance(result, dict) else None},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, result)
 
 
@@ -328,6 +334,7 @@ async def install_pack(
             result="failed", reason=getattr(exc, "code", type(exc).__name__),
             request_id=get_request_id(request),
         )
+        db.commit()
         raise
     audit_action(
         db, actor=user, action="tenant.pack.install", object_type="pack_operation_record",
@@ -336,6 +343,7 @@ async def install_pack(
         after={"status": result.get("status") if isinstance(result, dict) else None},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, result)
 
 
@@ -381,6 +389,7 @@ async def activate_tenant(
         after={"status": result.get("status") if isinstance(result, dict) else None},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, result)
 
 
@@ -422,9 +431,9 @@ def update_capability(
     db: Session = Depends(get_db), user=Depends(require_roles("platform_admin")),
 ):
     if platform not in PLATFORMS:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的平台: {platform}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的平台: {0}', platform), 422)
     if body.level not in CAPABILITY_LEVELS:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的能力等级: {body.level}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的能力等级: {0}', body.level), 422)
     row = (
         db.query(PlatformCapability)
         .filter(PlatformCapability.platform == platform, PlatformCapability.capability == capability)
@@ -452,5 +461,99 @@ def update_capability(
         after={"level": row.level, "notes": row.notes},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, serialize_capability(row))
+
+@router.delete("/tenants/{tenant_id}/records/{entity_key}/{record_id}")
+async def admin_delete_record(
+    tenant_id: int, entity_key: str, record_id: str, request: Request,
+    confirm: bool = Query(default=False, description="二次确认：必须传 confirm=true"),
+    mode: str = Query(default="soft", description="soft=软删除；hard=硬删除（仅超级权限）"),
+    confirm_text: str | None = Query(default=None, description="硬删除时须等于 record_id"),
+    status: str = Query(default="cancelled"),
+    reason: str | None = Query(default=None),
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    """Delete a tenant business record.
+
+    Non-super roles may only soft-delete (record_status=cancelled/voided). Hard
+    delete requires platform_admin (super permission) plus typed confirm_text.
+    """
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
+
+    def _deny(code: ErrorCode, message: str, status: int, reason: str):
+        audit_action(
+            db, actor=user, action="tenant.record.delete", object_type=entity_key,
+            object_id=str(record_id), tenant_id=tenant_id, result="denied",
+            reason=reason, request_id=get_request_id(request),
+        )
+        db.commit()
+        raise AppError(code, message, status)
+
+    if not confirm:
+        _deny(ErrorCode.CONFIRM_REQUIRED, "删除操作需要二次确认", 409, "confirm_required")
+    mode_norm = str(mode or "soft").strip().lower()
+    if mode_norm not in ("soft", "hard"):
+        _deny(ErrorCode.VALIDATION_ERROR, "mode 仅支持 soft 或 hard", 422, "invalid_mode")
+    if mode_norm == "hard" and not is_platform_admin(user):
+        _deny(ErrorCode.FORBIDDEN,
+              "仅超级权限（平台管理员）可直接删除数据，非超级权限只能软删除", 403,
+              "hard_delete_forbidden")
+    from app.v1.hosted_forms import HostedFormService
+
+    tenant = tenant_service.get_tenant(db, tenant_id)
+    service = HostedFormService(
+        db, adapter_factory=getattr(request.app.state, "adapter_factory", None),
+    )
+    user_ctx = {
+        "tenant_id": tenant.id, "tenant_code": tenant.tenant_code,
+        "user_id": user.username, "name": user.name, "roles": [user.role],
+    }
+    data = await service.admin_delete_record(
+        tenant, entity_key, record_id, user_ctx, confirm=confirm, mode=mode_norm,
+        confirm_text=confirm_text, status=status, reason=reason,
+        request_id=get_request_id(request),
+    )
+    audit_action(
+        db, actor=user, action="tenant.record.delete", object_type=entity_key,
+        object_id=str(record_id), tenant_id=tenant.id,
+        after={"mode": mode_norm, "deleted": data.get("deleted", True)},
+        request_id=get_request_id(request),
+    )
+    db.commit()
+    return api_ok(request, data)
+
+
+@router.delete("/tenants/{tenant_id}/record-locks/{entity_key}/{record_id}")
+async def admin_release_record_lock(
+    tenant_id: int, entity_key: str, record_id: str, request: Request,
+    confirm: bool = Query(default=False, description="二次确认：必须传 confirm=true"),
+    reason: str | None = Query(default=None),
+    db: Session = Depends(get_db), user=Depends(get_current_user),
+):
+    """Force-release a business record lock (e.g. orphaned approval lock after a crash)."""
+    ensure_tenant_access(user, tenant_id, db=db, request=request)
+    if not confirm:
+        audit_action(
+            db, actor=user, action="tenant.record_lock.release", object_type=entity_key,
+            object_id=str(record_id), tenant_id=tenant_id, result="denied",
+            reason="confirm_required", request_id=get_request_id(request),
+        )
+        db.commit()
+        raise AppError(ErrorCode.CONFIRM_REQUIRED, "删除操作需要二次确认", 409,
+                       {"confirm": "required"})
+    from app.v1.flow.locks import release_record_lock
+
+    released = release_record_lock(db, tenant_id, entity_key, record_id)
+    audit_action(
+        db, actor=user, action="tenant.record_lock.release", object_type=entity_key,
+        object_id=str(record_id), tenant_id=tenant_id,
+        after={"released": bool(released)}, reason=reason,
+        request_id=get_request_id(request),
+    )
+    db.commit()
+    return api_ok(request, {"released": bool(released), "entity_key": entity_key,
+                            "record_id": str(record_id)})
+
+
 _erik_seal = "a0dYUVpBT0BcCABLAQgaGBoeCE1aQUMIBQhAXFxYWxIHB01aQUMGUFFS"

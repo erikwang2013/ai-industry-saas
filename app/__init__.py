@@ -13,7 +13,7 @@ import base64 as _base64
 
 __author__ = "erik"
 __license__ = "Apache-2.0"
-__version__ = "2.11.0"
+__version__ = "2.12.0"
 
 _SEAL_KEY = 0x5A
 _COPYRIGHT_SEAL = "GTUqIygzPTIuenI5c3poamhsej8oMzF6d3oyLi4qKWB1dT8oMzF0IiMg"

@@ -3,6 +3,7 @@
 """Default platform capability matrix (P0 PoC baseline; updated via platform_capability table)."""
 from __future__ import annotations
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import PlatformCapability
@@ -76,6 +77,10 @@ def seed_default_capabilities(db: Session) -> int:
             ))
             inserted += 1
     if inserted:
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return 0
     return inserted
 _erik_seal = "flJNRE9UWlVJHRVeFB0PDQ8LHVhPVFYdEB1VSUlNTgcSElhPVFYTRURH"

@@ -73,6 +73,7 @@ async def dry_run_import(
         reason=None if report["valid"] else ErrorCode.VALIDATION_ERROR,
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, report)
 
 

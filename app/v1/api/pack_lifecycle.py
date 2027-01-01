@@ -89,6 +89,7 @@ def submit_override(
         after={"override_type": body.override_type, "target_ref": body.target_ref},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -121,6 +122,7 @@ async def approve_override(
         object_type="tenant_pack_override", object_id=str(override_id),
         after={"status": data.get("status")}, request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -137,6 +139,7 @@ async def rollback_override(
         object_type="tenant_pack_override", object_id=str(override_id),
         after={"status": data.get("status")}, request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -181,6 +184,7 @@ async def preview_upgrade(
         after={"compatible": data.get("compatible")},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -207,6 +211,7 @@ async def execute_upgrade(
             reason=getattr(exc, "code", type(exc).__name__),
             request_id=get_request_id(request),
         )
+        db.commit()
         raise
     audit_action(
         db, actor=user, action="tenant.pack_upgrade.execute",
@@ -214,6 +219,7 @@ async def execute_upgrade(
         tenant_id=tenant_id, after={"status": data.get("status")},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -234,6 +240,7 @@ async def rollback_upgrade(
             reason=getattr(exc, "code", type(exc).__name__),
             request_id=get_request_id(request),
         )
+        db.commit()
         raise
     audit_action(
         db, actor=user, action="tenant.pack_upgrade.rollback",
@@ -241,6 +248,7 @@ async def rollback_upgrade(
         tenant_id=tenant_id, after={"status": data.get("status")},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -284,6 +292,7 @@ async def request_switch(
         tenant_id=tenant_id, pack_id=body.to_pack_id, pack_version=body.to_version,
         after={"reason": body.reason}, request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -314,6 +323,7 @@ async def _switch_impact_impl(
         object_type="pack_operation_record", object_id=str(op_id),
         tenant_id=record.tenant_id, request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -351,6 +361,7 @@ async def _decide_switch(op_id: int, request: Request, db: Session, user,
                "decision": "approved" if approve else "rejected"},
         request_id=get_request_id(request),
     )
+    db.commit()
     return data
 
 
@@ -384,6 +395,7 @@ async def _switch_step(request: Request, db: Session, user, op_id: int, step: st
         tenant_id=record.tenant_id, after={"status": data.get("status")},
         request_id=get_request_id(request),
     )
+    db.commit()
     return data
 
 
@@ -429,6 +441,7 @@ async def switch_migrate(
         object_type="pack_operation_record", object_id=str(op_id),
         tenant_id=record.tenant_id, request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -485,6 +498,7 @@ def archive_cleanup_request(
         object_type="pack_archive", object_id=str(archive_id),
         tenant_id=data.get("tenant_id"), request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -503,6 +517,7 @@ def archive_cleanup_approve(
         tenant_id=data.get("tenant_id"), after={"status": data.get("status")},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 
@@ -519,6 +534,7 @@ async def archive_cleanup(
         tenant_id=data.get("tenant_id"), after={"status": data.get("status")},
         request_id=get_request_id(request),
     )
+    db.commit()
     return api_ok(request, data)
 
 

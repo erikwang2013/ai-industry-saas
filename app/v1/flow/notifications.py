@@ -10,6 +10,7 @@ channel health alerts.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -23,9 +24,25 @@ from app.adapters.base import AdapterContext, PlatformAdapter, PlatformError, Re
 from app.config import get_settings
 from app.errors import AppError, ErrorCode
 from app.feature_switches import is_feature_enabled
+from app.security import as_utc
 from app.v1.flow.channels import resolve_channel_senders
+from app.v1.tenants import tenant_date_str, to_tenant_local
 
 logger = logging.getLogger(__name__)
+
+# Fallback single-process locks used when no DB dedupe guard is wired.
+_DEDUPE_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+def _dedupe_lock(key: str) -> asyncio.Lock:
+    lock = _DEDUPE_LOCKS.get(key)
+    if lock is None:
+        if len(_DEDUPE_LOCKS) > 4096:
+            _DEDUPE_LOCKS.pop(next(iter(_DEDUPE_LOCKS)), None)
+        lock = asyncio.Lock()
+        _DEDUPE_LOCKS[key] = lock
+    return lock
+
 
 TEMPLATE_KEYS = ("base_notification_template", "notification_template", "templates", "b8")
 OUTBOX_KEYS = ("base_notification_outbox", "notification_outbox", "outbox", "b9")
@@ -117,7 +134,7 @@ def _parse_dt(value: Any) -> datetime | None:
 
 
 def _iso(dt: datetime | None) -> str | None:
-    return dt.isoformat() if dt is not None else None
+    return as_utc(dt).isoformat() if dt is not None else None
 
 
 def _truthy(value: Any, default: bool = False) -> bool:
@@ -519,7 +536,7 @@ def _preference_channel(name: str, value: Any) -> str | None:
     if not text:
         return None
     if not _CHANNEL_NAME_RE.match(text):
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{name} 无效", 422,
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 无效', name), 422,
                        {"errors": {name: "invalid channel"}})
     return text
 
@@ -582,11 +599,13 @@ class NotificationService:
                  table_refs: Mapping[str, Any] | None = None, *,
                  tables: Mapping[str, Any] | None = None,
                  tenant: Any = None, binding: Any = None,
-                 channel_senders: Mapping[str, Any] | None = None):
+                 channel_senders: Mapping[str, Any] | None = None,
+                 dedupe_guard: Any = None):
         self.adapter = adapter
         self.ctx = ctx
         self.tenant = tenant
         self.binding = binding
+        self.dedupe_guard = dedupe_guard
         if channel_senders is None:
             try:
                 channel_senders = resolve_channel_senders(get_settings())
@@ -643,6 +662,12 @@ class NotificationService:
             cursor = page.next_cursor
             if cursor is None:
                 break
+        else:
+            if cursor is not None:
+                logger.warning(
+                    "list_all_capped table=%s pages=100 records=%d cursor=%s",
+                    getattr(ref, "key", None) or getattr(ref, "name", None), len(items), cursor,
+                )
         return items
 
     async def _list_filtered(self, ref: TableRef, filters: dict[str, Any]) -> list[Record]:
@@ -890,7 +915,8 @@ class NotificationService:
         )
         object_key = _object_key(object_value)
         notify_type_v = type or notify_type or "notify"
-        base_date = now_dt.strftime("%Y-%m-%d")
+        tz_name = getattr(self.tenant, "timezone", None)
+        base_date = tenant_date_str(now_dt, tz_name)
         base_dedupe = dedupe_key or f"{rule_node}:{object_key}:{base_date}:{notify_type_v}"
         rule_mandatory = bool(mandatory) or await self._rule_mandatory(rule_node)
 
@@ -911,9 +937,9 @@ class NotificationService:
             quiet = pref.get("quiet_hours")
             quiet_delayed = False
             if not is_mandatory and quiet:
-                qend = _quiet_end(quiet, effective)
+                qend = _quiet_end(quiet, to_tenant_local(effective, tz_name))
                 if qend is not None:
-                    effective = qend
+                    effective = qend.astimezone(timezone.utc)
                     quiet_delayed = True
             resolved.append({
                 "recipient_id": uid,
@@ -933,12 +959,30 @@ class NotificationService:
         for item in resolved:
             uid = item["recipient_id"]
             recipient_key = base_dedupe if len(resolved) == 1 else f"{base_dedupe}:{uid}"
-            existing = await self._find_outbox_by_dedupe(recipient_key)
-            if existing is not None:
-                skipped.append({"recipient_id": uid, "reason": "duplicate",
-                                "dedupe_key": recipient_key, "record_id": existing.id})
-                continue
-            payload_obj: dict[str, Any] = {
+            guard = getattr(self, "dedupe_guard", None)
+            claim_key = f"notify:{getattr(self.ctx, 'tenant_id', '')}:{recipient_key}"
+            lock = None
+            if guard is not None:
+                if not guard.claim(claim_key):
+                    existing = await self._find_outbox_by_dedupe(recipient_key)
+                    skipped.append({
+                        "recipient_id": uid, "reason": "duplicate" if existing else "in_progress",
+                        "dedupe_key": recipient_key,
+                        "record_id": existing.id if existing is not None else None,
+                    })
+                    continue
+            else:
+                lock = _dedupe_lock(claim_key)
+                await lock.acquire()
+            try:
+                existing = await self._find_outbox_by_dedupe(recipient_key)
+                if existing is not None:
+                    if guard is not None:
+                        guard.complete(claim_key, {"record_id": existing.id})
+                    skipped.append({"recipient_id": uid, "reason": "duplicate",
+                                    "dedupe_key": recipient_key, "record_id": existing.id})
+                    continue
+                payload_obj: dict[str, Any] = {
                 "title": rendered_title,
                 "body": rendered_body,
                 "variables": dict(variables or {}),
@@ -951,37 +995,46 @@ class NotificationService:
                 "channel": item["channel"],
                 "mandatory": item["mandatory"],
             }
-            if isinstance(payload, Mapping):
-                payload_obj.update(payload)
-            fields = {
-                "rule_id": rule_node,
-                "dedupe_key": recipient_key,
-                "recipient_type": item["recipient_type"],
-                "recipient_id": uid,
-                "channel": item["channel"],
-                "fallback_channel": item["fallback_channel"],
-                "template_code": tpl_code,
-                "payload_json": _json_dumps(payload_obj),
-                "status": "pending",
-                "retry_count": 0,
-                "next_retry_at": None,
-                "error": None,
-                "scheduled_at": item["scheduled_at"],
-                "sent_at": None,
-                "delivered_at": None,
-                "receipt_json": None,
-                "read_at": None,
-                "alert_flag": False,
-                "is_fallback": False,
-                "mandatory": item["mandatory"],
-            }
-            created = await self.adapter.create_record(self.ctx, outbox, fields)
-            obs_metrics.record_notification_enqueued(item["channel"])
-            record = _record_dict(created)
-            records.append(record)
-            item["dedupe_key"] = recipient_key
-            item["record_id"] = record.get("record_id")
-            item["outbox"] = record
+                if isinstance(payload, Mapping):
+                    payload_obj.update(payload)
+                fields = {
+                    "rule_id": rule_node,
+                    "dedupe_key": recipient_key,
+                    "recipient_type": item["recipient_type"],
+                    "recipient_id": uid,
+                    "channel": item["channel"],
+                    "fallback_channel": item["fallback_channel"],
+                    "template_code": tpl_code,
+                    "payload_json": _json_dumps(payload_obj),
+                    "status": "pending",
+                    "retry_count": 0,
+                    "next_retry_at": None,
+                    "error": None,
+                    "scheduled_at": item["scheduled_at"],
+                    "sent_at": None,
+                    "delivered_at": None,
+                    "receipt_json": None,
+                    "read_at": None,
+                    "alert_flag": False,
+                    "is_fallback": False,
+                    "mandatory": item["mandatory"],
+                }
+                created = await self.adapter.create_record(self.ctx, outbox, fields)
+                obs_metrics.record_notification_enqueued(item["channel"])
+                record = _record_dict(created)
+                if guard is not None:
+                    guard.complete(claim_key, {"record_id": record.get("record_id")})
+                records.append(record)
+                item["dedupe_key"] = recipient_key
+                item["record_id"] = record.get("record_id")
+                item["outbox"] = record
+            except BaseException:
+                if guard is not None:
+                    guard.release(claim_key)
+                raise
+            finally:
+                if lock is not None:
+                    lock.release()
 
         return {
             "recipients": resolved,
@@ -1044,7 +1097,7 @@ class NotificationService:
         status_norm = str(status).strip().lower() if status not in (None, "") else None
         if status_norm is not None and status_norm not in OUTBOX_STATUSES:
             raise AppError(
-                ErrorCode.VALIDATION_ERROR, f"无效的 outbox 状态: {status}", 422,
+                ErrorCode.VALIDATION_ERROR, _i18n.L('无效的 outbox 状态: {0}', status), 422,
                 {"errors": {"status": "invalid"}},
             )
         try:
@@ -1098,13 +1151,13 @@ class NotificationService:
         except PlatformError as exc:
             if exc.code == "NOT_FOUND" or exc.raw_status == 404:
                 raise AppError(
-                    ErrorCode.NOT_FOUND, f"通知 outbox 记录不存在: {ident}", 404,
+                    ErrorCode.NOT_FOUND, _i18n.L('通知 outbox 记录不存在: {0}', ident), 404,
                     {"record_id": ident},
                 ) from exc
             raise
         if record is None:
             raise AppError(
-                ErrorCode.NOT_FOUND, f"通知 outbox 记录不存在: {ident}", 404,
+                ErrorCode.NOT_FOUND, _i18n.L('通知 outbox 记录不存在: {0}', ident), 404,
                 {"record_id": ident},
             )
         return record
@@ -1121,7 +1174,7 @@ class NotificationService:
         if status != "failed":
             raise AppError(
                 ErrorCode.CONFLICT,
-                f"仅 failed 状态的 outbox 记录可重放，当前状态: {status or 'unknown'}",
+                _i18n.L('仅 failed 状态的 outbox 记录可重放，当前状态: {0}', status or 'unknown'),
                 409, {"record_id": str(record.id), "status": status},
             )
         before = {
@@ -1143,7 +1196,7 @@ class NotificationService:
             if exc.code in ("CONFLICT", "VERSION_CONFLICT") or exc.raw_status == 409:
                 raise AppError(
                     ErrorCode.CONFLICT,
-                    f"outbox 记录状态已变更，请刷新后重试: {record.id}", 409,
+                    _i18n.L('outbox 记录状态已变更，请刷新后重试: {0}', record.id), 409,
                     {"record_id": str(record.id)},
                 ) from exc
             raise
@@ -1780,8 +1833,11 @@ class NotificationService:
     async def build_daily_digest(self, now: Any = None) -> dict[str, Any]:
         outbox = self._require_outbox()
         now_dt = _now_aware(now)
-        date_str = now_dt.strftime("%Y-%m-%d")
-        digest_time = now_dt.replace(hour=8, minute=30, second=0, microsecond=0)
+        tz_name = getattr(self.tenant, "timezone", None)
+        date_str = tenant_date_str(now_dt, tz_name)
+        local_now = to_tenant_local(now_dt, tz_name)
+        digest_local = local_now.replace(hour=8, minute=30, second=0, microsecond=0)
+        digest_time = digest_local.astimezone(timezone.utc)
         records = await self._list_all(outbox)
         pending_by_user: dict[str, list[Record]] = {}
         for record in records:
@@ -1812,9 +1868,9 @@ class NotificationService:
             fallback_channel = pref.get("fallback_channel")
             scheduled_dt = digest_time
             if pref.get("quiet_hours"):
-                qend = _quiet_end(pref.get("quiet_hours"), digest_time)
+                qend = _quiet_end(pref.get("quiet_hours"), digest_local)
                 if qend is not None:
-                    scheduled_dt = qend
+                    scheduled_dt = qend.astimezone(timezone.utc)
             digest_items = []
             for record in items:
                 fields = record.fields or {}
@@ -1947,7 +2003,7 @@ class NotificationService:
 
     async def channel_health_alert(self, now: Any = None, threshold: int = 1) -> dict[str, Any]:
         now_dt = _now_aware(now)
-        date_str = now_dt.strftime("%Y-%m-%d")
+        date_str = tenant_date_str(now_dt, getattr(self.tenant, "timezone", None))
         unhealthy: dict[str, dict[str, Any]] = {}
         if self.outbox is not None:
             records = await self._list_all(self.outbox)
@@ -2046,6 +2102,7 @@ def _normalize_scheduled(value: Any, now_dt: datetime) -> datetime:
 
 # imported at bottom-free style to avoid unused warnings in some linters
 from app.adapters.base import QuerySpec  # noqa: E402
+from app import i18n as _i18n
 
 
 __all__ = [

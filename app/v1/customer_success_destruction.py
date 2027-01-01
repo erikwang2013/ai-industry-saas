@@ -18,12 +18,16 @@ from app.security import as_utc
 from app.v1.compliance import BackupService, DataRequestService
 from app.v1.customer_success import _error_text, _iso, build_lifecycle_state
 from app.v1.tenants import get_tenant
+from app import i18n as _i18n
 
 
 def _canonical_digest(payload: dict) -> str:
+    from app.config import get_settings
+
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
                       default=str)
-    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+    key = str(get_settings().secret_key or "").encode("utf-8")
+    return hmac.new(key, blob.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 class DestructionService:
@@ -88,6 +92,7 @@ class DestructionService:
                 "status": record.get("status"), "subject_ref": tenant.tenant_code,
             },
         )
+        self.db.commit()
         return {
             "tenant_id": tenant.id, "tenant_code": tenant.tenant_code,
             "lifecycle_status": "terminated", "reason": clean_reason,
@@ -113,6 +118,7 @@ class DestructionService:
             after={"request_record_id": request_record_id, "decision": decision,
                    "status": record.get("status")},
         )
+        self.db.commit()
         return {
             "tenant_id": tenant.id, "tenant_code": tenant.tenant_code,
             "decided_by": actor_name, "approved": bool(approve),
@@ -132,10 +138,15 @@ class DestructionService:
         record = await self._find_offboarding(tenant_id, request_record_id)
         if record.get("status") != "approved":
             raise AppError(ErrorCode.CONFLICT,
-                           f"数据请求状态为 {record.get('status')}，需先审批通过", 409)
+                           _i18n.L('数据请求状态为 {0}，需先审批通过', record.get('status')), 409)
         approver = record.get("approver_id")
         if approver and executor_name == approver:
             raise AppError(ErrorCode.VALIDATION_ERROR, "执行人不能与审批人相同", 422)
+        from app.v1.retention_policy import tenant_legal_hold_active
+
+        if tenant_legal_hold_active(self.db, tenant_id):
+            raise AppError(ErrorCode.CONFLICT,
+                           "tenant is under legal hold; destruction is blocked", 409)
         backup_info: dict = {"performed": False}
         if backup_first:
             try:
@@ -143,7 +154,7 @@ class DestructionService:
                     tenant_id, actor=executor_name, snapshot_type="pre_destruction_backup")
             except Exception as exc:
                 raise AppError(
-                    ErrorCode.CONFLICT, f"销毁前备份失败，已中止数据销毁: {_error_text(exc)}", 409,
+                    ErrorCode.CONFLICT, _i18n.L('销毁前备份失败，已中止数据销毁: {0}', _error_text(exc)), 409,
                 ) from exc
             backup_info = {
                 "performed": True, "snapshot_id": snap.get("snapshot_id"),
@@ -184,6 +195,7 @@ class DestructionService:
             reason=(reason or "").strip() or f"request:{request_record_id}",
             request_id=request_id,
         )
+        self.db.commit()
         return summary
 
 

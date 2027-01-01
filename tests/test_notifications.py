@@ -289,3 +289,33 @@ async def test_escalate_overdue_reminds_and_escalates():
     actions = [r.fields["action"] for r in records]
     assert actions.count("timeout_remind") == 1
     assert actions.count("timeout_escalate") == 1
+
+
+async def test_quiet_hours_and_daily_dedupe_use_tenant_timezone():
+    from types import SimpleNamespace
+
+    adapter, ctx, refs, svc = await _setup()
+    svc.tenant = SimpleNamespace(timezone="Asia/Shanghai")
+    await adapter.create_record(ctx, refs["base_notification_preference"], {
+        "user_id": "u010", "rule_node": "order_due", "subscribed": True,
+        "quiet_hours": "22:00-08:00", "preferred_channel": "card",
+    })
+    # 02:00 UTC == 10:00 local: outside quiet hours, not delayed.
+    morning_utc = datetime(2026, 3, 10, 2, 0, tzinfo=timezone.utc)
+    res = await svc.resolve_recipients("order_due", ["u010"], object_ref="OBJ-TZ",
+                                       now=morning_utc)
+    rec = res["recipients"][0]
+    assert rec["quiet_delayed"] is False
+    assert rec["scheduled_at"] == morning_utc.isoformat()
+    # 15:00 UTC == 23:00 local: inside quiet hours, delayed to 08:00 local = 00:00 UTC next day.
+    evening_utc = datetime(2026, 3, 10, 15, 0, tzinfo=timezone.utc)
+    res2 = await svc.resolve_recipients("order_due", ["u010"], object_ref="OBJ-TZ2",
+                                        now=evening_utc)
+    rec2 = res2["recipients"][0]
+    assert rec2["quiet_delayed"] is True
+    assert rec2["scheduled_at"] == "2026-03-11T00:00:00+00:00"
+    # 23:00 UTC is already 07:00 on 2026-03-11 in Asia/Shanghai: dedupe uses the local date.
+    late_utc = datetime(2026, 3, 10, 23, 0, tzinfo=timezone.utc)
+    res3 = await svc.resolve_recipients("order_due", ["u010"], object_ref="OBJ-TZ3",
+                                        now=late_utc, mandatory=True)
+    assert res3["records"][0]["dedupe_key"] == "order_due:OBJ-TZ3:2026-03-11:notify"

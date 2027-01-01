@@ -55,3 +55,8 @@ PY
 - 存活与启动探针改为 `/livez`（不访问数据库），就绪探针 `/healthz` 才检查数据库；数据库短暂不可用时 Pod 会被摘除就绪流量但不会被误重启。
 - 若控制台/API 报缺少表或列，检查是否跳过迁移：执行 `python scripts/migration_guard.py check` 与 `alembic upgrade head`，或查看迁移 Job 日志。
 - 事件循环中的同步备份/保留期清理已改为线程执行，限流 Redis 调用也移出事件循环；如仍出现全站卡顿，检查自建 adapter/平台网关的同步 I/O。
+
+## v2.12.0 补充检查
+
+- `/metrics` 新增 `aiis_db_ok`（部分 DB 查询失败为 0），`AiisDatabaseUnavailable` 同时检查该指标。
+- 启动时若迁移尚未完成会记录告警并等待就绪（readiness 仍为 503），不再因缺表直接 CrashLoop；确认 migrate Job 或 `alembic upgrade head` 已完成（含 0013/0014/0015）。

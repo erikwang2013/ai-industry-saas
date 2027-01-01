@@ -175,7 +175,7 @@ def test_change_password_rejects_wrong_current_and_weak_new(app, client):
     equal = client.post("/admin/api/v1/auth/change-password", json={
         "current_password": "AdminPass123", "new_password": "AdminPass123",
     })
-    assert "相同" in equal.json()["message"]
+    assert "differ" in equal.json()["message"]
 
     # unchanged and session still valid
     with app.state.session_factory() as db:
@@ -536,7 +536,7 @@ def test_soft_delete_and_last_platform_admin_protection(app, client):
             _login(target_client, "target1", "UserPass123")
             with app.state.session_factory() as db:
                 assert db.query(ConsoleSession).filter_by(user_id=target["id"]).count() == 1
-            deleted = admin2_client.delete(f"/admin/api/v1/console-users/{target['id']}")
+            deleted = admin2_client.delete(f"/admin/api/v1/console-users/{target['id']}?confirm=true")
             assert deleted.status_code == 200, deleted.text
             data = deleted.json()["data"]
             assert data == {
@@ -545,23 +545,24 @@ def test_soft_delete_and_last_platform_admin_protection(app, client):
             }
             assert target_client.get("/admin/api/v1/auth/me").status_code == 401
             _login(target_client, "target1", "UserPass123", expect=401)
-        again = admin2_client.delete(f"/admin/api/v1/console-users/{target['id']}")
+        again = admin2_client.delete(f"/admin/api/v1/console-users/{target['id']}?confirm=true")
         assert again.status_code == 200
         assert again.json()["data"]["revoked_sessions"] == 0
         with app.state.session_factory() as db:
             row = db.get(ConsoleUser, target["id"])
             assert row is not None and row.status == "disabled"
-        assert admin2_client.delete("/admin/api/v1/console-users/99999").status_code == 404
+        assert admin2_client.delete("/admin/api/v1/console-users/99999?confirm=true").status_code == 404
+        assert admin2_client.delete("/admin/api/v1/console-users/99999").status_code == 409
 
         # admin2 disables the other admin (allowed, admin2 remains active)
-        other_admin = admin2_client.delete(f"/admin/api/v1/console-users/{admin_id}")
+        other_admin = admin2_client.delete(f"/admin/api/v1/console-users/{admin_id}?confirm=true")
         assert other_admin.status_code == 200
         assert client.get("/admin/api/v1/auth/me").status_code == 401
         assert admin2_client.get("/admin/api/v1/auth/me").status_code == 200
 
         # last platform admin cannot be disabled/deleted/demoted (self)
         assert admin2_client.delete(
-            f"/admin/api/v1/console-users/{admin2['id']}",
+            f"/admin/api/v1/console-users/{admin2['id']}?confirm=true",
         ).status_code == 422
         assert admin2_client.put(
             f"/admin/api/v1/console-users/{admin2['id']}", json={"status": "disabled"},

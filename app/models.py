@@ -618,6 +618,13 @@ def _stamp_runtime_audit_chain(session, flush_context, instances) -> None:
             for tenant_id in tenant_ids:
                 lock_key = 0x41495300 + (int(tenant_id) if tenant_id is not None else 0)
                 session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key})
+        elif dialect_name == "sqlite":
+            # SQLite has no row locks: take the write lock before reading the chain
+            # tail so concurrent writers (web + scheduler/CLI) cannot fork the chain.
+            try:
+                session.execute(text("BEGIN IMMEDIATE"))
+            except Exception:  # noqa: BLE001 - already inside a transaction
+                pass
         for tenant_id in tenant_ids:
             query = session.query(RuntimeAuditLog).filter(RuntimeAuditLog.entry_hash.isnot(None))
             if tenant_id is None:
@@ -722,5 +729,47 @@ class AiFeedback(TimestampMixin, Base):
     note: Mapped[Optional[str]] = mapped_column(Text)
     actor_id: Mapped[Optional[str]] = mapped_column(String(128))
 
+
+class RecordLock(Base):
+    """Business-record lock held while e.g. an approval is pending (prevents edits/deletes)."""
+
+    __tablename__ = "erik_record_lock"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "entity_key", "record_id", name="uq_record_lock_target"),
+        Index("idx_record_lock_ref", "lock_type", "lock_ref"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("erik_tenants.id", ondelete="CASCADE"), nullable=False,
+    )
+    entity_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    record_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    lock_type: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)
+    lock_ref: Mapped[Optional[str]] = mapped_column(String(255))
+    locked_by: Mapped[Optional[str]] = mapped_column(String(128))
+    reason: Mapped[Optional[str]] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False,
+    )
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+
+
+
+class IdempotencyRecord(TimestampMixin, Base):
+    """Persistent hosted-form / approval idempotency claim and cached result."""
+
+    __tablename__ = "erik_idempotency_record"
+    __table_args__ = (
+        UniqueConstraint("key", name="uq_idempotency_record_key"),
+        Index("idx_idempotency_record_updated", "updated_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(512), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="in_flight", nullable=False)
+    result_json: Mapped[Optional[dict]] = mapped_column(JSON)
 
 _erik_seal = "IQ0SGxALBQoWQkoBS0JQUlBUQgcQCwlCT0IKFhYSEVhNTQcQCwlMGhsY"

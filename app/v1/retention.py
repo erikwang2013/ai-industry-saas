@@ -222,18 +222,19 @@ class RetentionService:
             if not rows:
                 break
             ids = [row.id for row in rows]
-            for row in rows:
-                if row.storage_path:
-                    try:
-                        Path(row.storage_path).unlink(missing_ok=True)
-                    except OSError as exc:  # noqa: BLE001 - row still bounded by criteria
-                        logger.warning("snapshot file unlink failed id=%s: %s", row.id, exc)
+            storage_paths = [row.storage_path for row in rows if row.storage_path]
             removed = (
                 self.db.query(PackSnapshot)
                 .filter(PackSnapshot.id.in_(ids), *criteria)
                 .delete(synchronize_session=False)
             )
             self.db.commit()
+            if removed == len(ids):
+                for storage_path in storage_paths:
+                    try:
+                        Path(storage_path).unlink(missing_ok=True)
+                    except OSError as exc:  # noqa: BLE001 - row already deleted
+                        logger.warning("snapshot file unlink failed path=%s: %s", storage_path, exc)
             deleted += removed
             batches += 1
             if len(rows) < self.batch_size:

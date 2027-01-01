@@ -9,6 +9,7 @@ from typing import Any
 from app.errors import AppError, ErrorCode
 from app.v1.pack.installer import _sha
 from app.v1.wecom_template_spec import as_text, norm_text
+from app import i18n as _i18n
 
 
 def parse_mapping(raw: Any) -> tuple[dict[str, Any], list[str]]:
@@ -29,7 +30,7 @@ def parse_mapping(raw: Any) -> tuple[dict[str, Any], list[str]]:
         try:
             data = json.loads(text, object_pairs_hook=_hook)
         except ValueError as exc:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"资源映射 JSON 解析失败: {exc}", 422) from exc
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('资源映射 JSON 解析失败: {0}', exc), 422) from exc
     elif isinstance(raw, dict):
         data = raw
     else:

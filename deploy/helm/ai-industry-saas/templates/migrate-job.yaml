@@ -6,15 +6,21 @@ metadata:
     {{- include "ai-industry-saas.labels" . | nindent 4 }}
     app.kubernetes.io/component: migrate
   annotations:
-    "helm.sh/hook": pre-install,pre-upgrade
+    # pre-install hooks run before the release's regular resources exist, so this
+    # job renders its own env from .Values and never references the ConfigMap/Secret
+    # objects. With the built-in PostgreSQL (created as a regular resource) the
+    # migration must run after the resources exist, so use post-install instead.
+    "helm.sh/hook": {{ if .Values.database.builtin.enabled }}post-install,pre-upgrade{{ else }}pre-install,pre-upgrade{{ end }}
     "helm.sh/hook-weight": "-5"
     "helm.sh/hook-delete-policy": before-hook-creation
 spec:
   backoffLimit: 5
+  activeDeadlineSeconds: 900
   template:
     metadata:
       labels:
-        {{- include "ai-industry-saas.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ include "ai-industry-saas.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: migrate
     spec:
       restartPolicy: Never
@@ -22,19 +28,53 @@ spec:
       automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.database.builtin.enabled }}
+      initContainers:
+        - name: wait-for-postgres
+          image: {{ include "ai-industry-saas.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-c"]
+          args:
+            - |
+              import socket, sys, time
+              host = "{{ include "ai-industry-saas.fullname" . }}-postgres"
+              for _ in range(120):
+                  try:
+                      socket.create_connection((host, 5432), timeout=2).close()
+                      sys.exit(0)
+                  except OSError:
+                      time.sleep(2)
+              sys.exit(1)
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- end }}
       containers:
         - name: migrate
           image: {{ include "ai-industry-saas.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["alembic", "upgrade", "head"]
-          envFrom:
-            - configMapRef:
-                name: {{ include "ai-industry-saas.configMapName" . }}
-            - secretRef:
-                name: {{ include "ai-industry-saas.secretName" . }}
           env:
-            - name: APP_ENV
-              value: "production"
+            {{- range $key, $value := .Values.config }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- if .Values.secret.create }}
+            {{- range $key, $value := .Values.secret.stringData }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- else }}
+            {{- range $key, $value := .Values.secret.stringData }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ai-industry-saas.secretName" $ }}
+                  key: {{ $key }}
+                  optional: true
+            {{- end }}
+            {{- end }}
             {{- if .Values.database.builtin.enabled }}
             - name: POSTGRES_USER
               value: {{ .Values.database.builtin.username | quote }}

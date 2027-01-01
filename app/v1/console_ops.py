@@ -26,6 +26,7 @@ from app.v1.flow.automation import list_tenant_automations, update_tenant_automa
 from app.v1.flow.channels import resolve_channel_senders
 from app.v1.flow.notifications import OUTBOX_STATUSES, NotificationService
 from app.v1.hosted_forms import HostedFormService
+from app import i18n as _i18n
 
 OUTBOX_LIMIT_DEFAULT = 50
 OUTBOX_LIMIT_MAX = 200
@@ -42,7 +43,7 @@ def _validate_limit(value, default: int, maximum: int) -> int:
     except (TypeError, ValueError):
         raise AppError(ErrorCode.VALIDATION_ERROR, "limit 必须是整数", 422) from None
     if limit < 1 or limit > maximum:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"limit 必须在 1..{maximum} 之间", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('limit 必须在 1..{0} 之间', maximum), 422)
     return limit
 
 
@@ -72,7 +73,7 @@ def _normalize_record_ids(values) -> list[str] | None:
         raise AppError(ErrorCode.VALIDATION_ERROR, "record_ids 不能为空", 422)
     if len(cleaned) > BATCH_REPLAY_MAX:
         raise AppError(
-            ErrorCode.VALIDATION_ERROR, f"record_ids 最多 {BATCH_REPLAY_MAX} 条", 422,
+            ErrorCode.VALIDATION_ERROR, _i18n.L('record_ids 最多 {0} 条', BATCH_REPLAY_MAX), 422,
         )
     return cleaned
 
@@ -111,7 +112,7 @@ class ConsoleOpsService:
     def _tenant(self, tenant_id: int) -> Tenant:
         tenant = self.db.get(Tenant, tenant_id)
         if tenant is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('租户不存在: {0}', tenant_id), 404)
         return tenant
 
     def _notification_service(self, tenant: Tenant, binding: TenantPackBinding,
@@ -125,8 +126,11 @@ class ConsoleOpsService:
             senders = resolve_channel_senders(self._current_settings())
         except Exception:
             senders = {}
+        from app.v1.flow.write_gate import DbIdempotencyGuard
+
         return NotificationService(
             adapter, actx, table_refs, tenant=tenant, binding=binding, channel_senders=senders,
+            dedupe_guard=DbIdempotencyGuard.for_session(self.db),
         )
 
     def _raise_platform(self, exc: PlatformError) -> None:
@@ -165,7 +169,7 @@ class ConsoleOpsService:
         offset_val = _validate_offset(offset)
         status_norm = (status or "").strip().lower() or None
         if status_norm is not None and status_norm not in OUTBOX_STATUSES:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的通知 outbox 状态: {status}", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的通知 outbox 状态: {0}', status), 422)
         binding = _active_binding(self.db, tenant_id)
         if binding is None:
             return {"available": False, "tenant_id": tenant_id, "items": [], "total": 0,
@@ -197,6 +201,7 @@ class ConsoleOpsService:
             tenant_id=tenant_id, before=before, after=after,
             reason=result.get("dedupe_key"), request_id=request_id,
         )
+        self.db.commit()
 
     def _notification_target(self, tenant_id: int, user, request_id: str | None,
                              require_binding: bool = False):

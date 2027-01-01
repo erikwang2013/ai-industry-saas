@@ -17,6 +17,7 @@ import ipaddress
 import logging
 import os
 import re
+import socket
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import quote, urlparse
@@ -37,6 +38,7 @@ from app.v1.agents.provider_catalog import (
 from app.v1.agents.providers import LLMProvider, get_llm_provider, resolve_secret_ref
 from app.v1.api.deps import get_db, is_platform_admin
 from app.v1.api.utils import get_request_id
+from app import i18n as _i18n
 
 logger = logging.getLogger("ai-industry-saas")
 
@@ -85,15 +87,30 @@ def _validate_base_url(value: Any, provider: str | None = None) -> str | None:
             hostname.endswith(".localhost") or hostname.endswith(".local"):
         if not allow_local or hostname != "localhost":
             raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 不允许指向本机或元数据地址", 422)
+    def _check_ip(addr: ipaddress._BaseAddress) -> None:
+        if addr.is_link_local or addr.is_multicast or addr.is_unspecified:
+            raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 不允许指向保留/链路本地地址", 422)
+        if (addr.is_private or addr.is_loopback) and not (allow_local and addr.is_loopback):
+            raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 不允许指向内网地址", 422)
+
     try:
         addr = ipaddress.ip_address(hostname.strip("[]"))
     except ValueError:
         addr = None
     if addr is not None:
-        if addr.is_link_local or addr.is_multicast or addr.is_unspecified:
-            raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 不允许指向保留/链路本地地址", 422)
-        if (addr.is_private or addr.is_loopback) and not (allow_local and addr.is_loopback):
-            raise AppError(ErrorCode.VALIDATION_ERROR, "base_url 不允许指向内网地址", 422)
+        _check_ip(addr)
+    else:
+        # Resolve hostnames too: a public-looking name may map to a private address.
+        try:
+            infos = socket.getaddrinfo(hostname, None)
+        except OSError:
+            infos = []
+        for info in infos:
+            raw_ip = str(info[4][0]).split("%", 1)[0]
+            try:
+                _check_ip(ipaddress.ip_address(raw_ip))
+            except ValueError:
+                continue
     return text.rstrip("/")
 
 
@@ -142,7 +159,7 @@ def _validate_enabled(value: Any) -> bool:
         return True
     if text in ("0", "false", "no", "off", ""):
         return False
-    raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的 enabled 值: {value}", 422)
+    raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的 enabled 值: {0}', value), 422)
 
 
 def _configured_fallback_key(settings: Any, canonical: str) -> str:
@@ -310,7 +327,7 @@ class LlmConfigService:
         unknown = set(payload) - allowed
         if unknown:
             raise AppError(ErrorCode.VALIDATION_ERROR,
-                           f"不支持的字段: {', '.join(sorted(unknown))}", 422)
+                           _i18n.L('不支持的字段: {0}', ', '.join(sorted(unknown))), 422)
         row = self.get_row()
         creating = row is None
         if creating:
@@ -323,7 +340,7 @@ class LlmConfigService:
             canonical = canonical_provider_name(payload["provider"])
             if canonical is None:
                 raise AppError(ErrorCode.VALIDATION_ERROR,
-                               f"不支持的大模型供应商: {payload['provider']}", 422)
+                               _i18n.L('不支持的大模型供应商: {0}', payload['provider']), 422)
             row.provider = canonical
         preset = get_provider_preset(row.provider)
 
@@ -378,6 +395,7 @@ class LlmConfigService:
             object_type="llm_config", object_id=str(row.id),
             before=before, after=self._audit_view(row), request_id=request_id,
         )
+        self.db.commit()
         return self.serialize(row, user=user)
 
     # -- runtime resolution -----------------------------------------------

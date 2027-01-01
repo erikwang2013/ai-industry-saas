@@ -38,8 +38,8 @@ def test_helm_lint_and_template_render_key_fields(tmp_path):
     docs = [doc for doc in yaml.safe_load_all(render.stdout) if doc]
     kinds = {doc["kind"] for doc in docs}
     assert {"Deployment", "Service", "Ingress", "ConfigMap", "ServiceAccount",
-            "PersistentVolumeClaim", "NetworkPolicy", "PodDisruptionBudget",
-            "HorizontalPodAutoscaler", "Job"} <= kinds
+            "PersistentVolumeClaim", "NetworkPolicy", "Job"} <= kinds
+    assert "HorizontalPodAutoscaler" not in kinds
     assert "Secret" not in kinds
     assert "StatefulSet" not in kinds
 
@@ -50,7 +50,7 @@ def test_helm_lint_and_template_render_key_fields(tmp_path):
     assert pod_spec["automountServiceAccountToken"] is False
     assert pod_spec["terminationGracePeriodSeconds"] == 30
     container = pod_spec["containers"][0]
-    assert container["image"] == "ghcr.io/erikwang2013/ai-industry-saas:2.11.0"
+    assert container["image"] == "ghcr.io/erikwang2013/ai-industry-saas:2.12.0"
     ctx = container["securityContext"]
     assert ctx["runAsNonRoot"] is True and ctx["readOnlyRootFilesystem"] is True
     assert ctx["allowPrivilegeEscalation"] is False and ctx["privileged"] is False
@@ -88,11 +88,8 @@ def test_helm_lint_and_template_render_key_fields(tmp_path):
 
     np = next(doc for doc in docs if doc["kind"] == "NetworkPolicy")
     assert set(np["spec"]["policyTypes"]) == {"Ingress", "Egress"}
-    pdb = next(doc for doc in docs if doc["kind"] == "PodDisruptionBudget")
-    assert pdb["spec"]["minAvailable"] >= 1
-    hpa = next(doc for doc in docs if doc["kind"] == "HorizontalPodAutoscaler")
-    assert hpa["spec"]["minReplicas"] >= 2 and hpa["spec"]["maxReplicas"] > hpa["spec"]["minReplicas"]
-    assert hpa["spec"]["scaleTargetRef"]["name"] == dep["metadata"]["name"]
+    assert dep["spec"]["replicas"] == 1
+    assert dep["spec"]["strategy"]["type"] == "Recreate"
 
     override_file = tmp_path / "override.yaml"
     override_file.write_text(yaml.safe_dump({
@@ -105,6 +102,9 @@ def test_helm_lint_and_template_render_key_fields(tmp_path):
         "secret": {"existingSecret": "external-secrets"},
         "database": {"builtin": {"enabled": True}},
         "redis": {"builtin": {"enabled": True}},
+        "replicaCount": 2,
+        "autoscaling": {"enabled": True},
+        "podDisruptionBudget": {"enabled": True},
         "ingress": {
             "hosts": [{
                 "host": "console.example.org",
@@ -128,6 +128,11 @@ def test_helm_lint_and_template_render_key_fields(tmp_path):
     assert ("NetworkPolicy", "ai-industry-saas-postgres") in names
     assert ("NetworkPolicy", "ai-industry-saas-redis") in names
     assert "Secret" not in {doc["kind"] for doc in docs}
+    hpa_doc = next(doc for doc in docs if doc["kind"] == "HorizontalPodAutoscaler")
+    assert hpa_doc["spec"]["minReplicas"] >= 2 and hpa_doc["spec"]["maxReplicas"] > hpa_doc["spec"]["minReplicas"]
+    assert hpa_doc["spec"]["scaleTargetRef"]["name"] == "ai-industry-saas"
+    pdb_doc = next(doc for doc in docs if doc["kind"] == "PodDisruptionBudget")
+    assert pdb_doc["spec"]["minAvailable"] >= 1
     dep = next(doc for doc in docs if doc["kind"] == "Deployment")
     container = dep["spec"]["template"]["spec"]["containers"][0]
     assert container["image"].endswith("@" + "sha256:" + "b" * 64)

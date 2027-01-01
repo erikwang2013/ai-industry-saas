@@ -25,11 +25,29 @@ from app.v1.billing_support import (
     validate_subscription_status,
 )
 from app.v1.tenants import get_tenant
+from app import i18n as _i18n
 
 __all__ = [
     "BillingService", "ensure_tenant_quota", "month_key", "parse_month", "record_usage_event",
     "reserve_usage_quota", "seed_default_plans",
 ]
+
+
+def _lock_tenant_row(db: Session, tenant_id: int) -> bool:
+    """Lock the tenant row for the rest of the transaction; False when missing.
+
+    PostgreSQL uses SELECT ... FOR UPDATE. SQLite ignores FOR UPDATE, so a no-op
+    UPDATE runs first to take the database write lock (serializing concurrent
+    quota checks with the usage SUM + INSERT that follow).
+    """
+    bind = db.get_bind()
+    dialect = getattr(getattr(bind, "dialect", None), "name", "")
+    if dialect == "sqlite":
+        db.query(Tenant).filter(Tenant.id == tenant_id).update(
+            {Tenant.status: Tenant.status}, synchronize_session=False,
+        )
+    row = db.query(Tenant).filter(Tenant.id == tenant_id).with_for_update().first()
+    return row is not None
 
 
 def _check_tenant_quota(
@@ -39,21 +57,39 @@ def _check_tenant_quota(
     metric_val = clean_metric(metric)
     if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 0:
         raise AppError(ErrorCode.VALIDATION_ERROR, "quantity 必须为非负整数", 422)
-    tenant_query = db.query(Tenant).filter(Tenant.id == tenant_id)
     if lock_row:
-        tenant_query = tenant_query.with_for_update()
-    if tenant_query.first() is None:
+        if not _lock_tenant_row(db, tenant_id):
+            raise AppError(ErrorCode.NOT_FOUND, "租户不存在", 404)
+    elif db.query(Tenant).filter(Tenant.id == tenant_id).first() is None:
         raise AppError(ErrorCode.NOT_FOUND, "租户不存在", 404)
     month = month_key(now or utcnow())
     used = used_quantity(db, tenant_id, month, metric_val)
     sub = db.query(TenantSubscription).filter(TenantSubscription.tenant_id == tenant_id).first()
     if sub is None:
-        # Tenants without a configured subscription stay unrestricted (fail open).
+        # No subscription yet: fall back to the trial plan limits instead of
+        # leaving the tenant unrestricted. Only an unseeded plan catalog stays open.
+        trial_plan = db.query(BillingPlan).filter(BillingPlan.code == "trial").first()
+        if trial_plan is None:
+            return {"allowed": True, "tenant_id": tenant_id, "metric": metric_val, "month": month,
+                    "used": used, "requested": quantity, "quota": None, "remaining": None,
+                    "overage": 0}
+        quota = resolve_quota(None, trial_plan, metric_val)
+        projected = used + quantity
+        if quota is not None and projected > quota:
+            raise AppError(
+                ErrorCode.QUOTA_EXCEEDED, _i18n.L('租户 {0} 配额已超出（{1}/{2}）', metric_val, projected, quota), 429,
+                details={"tenant_id": tenant_id, "metric": metric_val, "month": month,
+                         "used": used, "requested": quantity, "quota": quota,
+                         "overage": projected - quota, "status": "trial",
+                         "reason": "quota_exceeded"},
+            )
         return {"allowed": True, "tenant_id": tenant_id, "metric": metric_val, "month": month,
-                "used": used, "requested": quantity, "quota": None, "remaining": None, "overage": 0}
+                "used": used, "requested": quantity, "quota": quota,
+                "remaining": None if quota is None else max(0, quota - projected),
+                "overage": max(0, projected - quota) if quota is not None else 0}
     if sub.status in INACTIVE_SUBSCRIPTION_STATUSES:
         raise AppError(
-            ErrorCode.QUOTA_EXCEEDED, f"订阅状态为 {sub.status}，禁止继续使用 {metric_val}", 429,
+            ErrorCode.QUOTA_EXCEEDED, _i18n.L('订阅状态为 {0}，禁止继续使用 {1}', sub.status, metric_val), 429,
             details={"tenant_id": tenant_id, "metric": metric_val, "month": month, "used": used,
                      "requested": quantity, "quota": 0, "overage": quantity, "status": sub.status,
                      "reason": "subscription_inactive"},
@@ -63,7 +99,7 @@ def _check_tenant_quota(
     projected = used + quantity
     if quota is not None and projected > quota:
         raise AppError(
-            ErrorCode.QUOTA_EXCEEDED, f"租户 {metric_val} 配额已超出（{projected}/{quota}）", 429,
+            ErrorCode.QUOTA_EXCEEDED, _i18n.L('租户 {0} 配额已超出（{1}/{2}）', metric_val, projected, quota), 429,
             details={"tenant_id": tenant_id, "metric": metric_val, "month": month, "used": used,
                      "requested": quantity, "quota": quota, "overage": projected - quota,
                      "status": sub.status, "reason": "quota_exceeded"},
@@ -92,8 +128,7 @@ def reserve_usage_quota(
     metric_val = clean_metric(metric)
     cost_val = validate_cost(cost_usd)
     try:
-        lock_query = db.query(Tenant).filter(Tenant.id == tenant_id).with_for_update()
-        if lock_query.first() is None:
+        if not _lock_tenant_row(db, tenant_id):
             raise AppError(ErrorCode.NOT_FOUND, "租户不存在", 404)
         existing = (
             db.query(UsageEvent)
@@ -101,6 +136,8 @@ def reserve_usage_quota(
             .first()
         )
         if existing is not None:
+            # Release the tenant row lock taken above; the caller only needs the row identity.
+            db.rollback()
             return existing, False
         quota = _check_tenant_quota(db, tenant_id, metric_val, quantity, now=now)
         occurred = now or utcnow()
@@ -191,7 +228,7 @@ class BillingService:
     def _plan(self, code: str) -> BillingPlan:
         plan = self.db.query(BillingPlan).filter(BillingPlan.code == code).first()
         if plan is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"计费方案不存在: {code}", 404)
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('计费方案不存在: {0}', code), 404)
         return plan
 
     def _subscription(self, tenant_id: int) -> TenantSubscription | None:
@@ -206,7 +243,7 @@ class BillingService:
         self._require_platform_admin(user)
         status_norm = (status or "").strip().lower() or None
         if status_norm is not None and status_norm not in PLAN_STATUSES:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的方案状态: {status}", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的方案状态: {0}', status), 422)
         query = self.db.query(BillingPlan)
         if status_norm:
             query = query.filter(BillingPlan.status == status_norm)
@@ -223,7 +260,7 @@ class BillingService:
         limits = validate_limits(payload.get("limits", {}), field="limits")
         status = validate_plan_status(payload.get("status", "active"))
         if self.db.query(BillingPlan).filter(BillingPlan.code == code).first():
-            raise AppError(ErrorCode.CONFLICT, f"方案编码已存在: {code}", 409)
+            raise AppError(ErrorCode.CONFLICT, _i18n.L('方案编码已存在: {0}', code), 409)
         plan = BillingPlan(
             code=code, name=name, description=description, monthly_price_usd=price,
             limits=limits, status=status,
@@ -233,13 +270,14 @@ class BillingService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise AppError(ErrorCode.CONFLICT, f"方案编码已存在: {code}", 409)
+            raise AppError(ErrorCode.CONFLICT, _i18n.L('方案编码已存在: {0}', code), 409)
         self.db.refresh(plan)
         data = serialize_plan(plan)
         audit_action(
             self.db, actor=user, action="billing_plan.create", object_type="billing_plan",
             object_id=code, after=data, request_id=request_id,
         )
+        self.db.commit()
         return data
 
     def update_plan(self, user: ConsoleUser, code: str, payload: dict, *,
@@ -274,6 +312,7 @@ class BillingService:
             self.db, actor=user, action="billing_plan.update", object_type="billing_plan",
             object_id=plan.code, before=before, after=after, request_id=request_id,
         )
+        self.db.commit()
         return after
 
     def disable_plan(self, user: ConsoleUser, code: str, *, request_id: str | None = None) -> dict:
@@ -289,6 +328,7 @@ class BillingService:
             object_id=plan.code, before={"status": before["status"]}, after={"status": after["status"]},
             request_id=request_id,
         )
+        self.db.commit()
         return after
 
     # --- tenant subscriptions ----------------------------------------------
@@ -311,7 +351,7 @@ class BillingService:
             get_tenant(self.db, tenant_id)
         status_norm = (status or "").strip().lower() or None
         if status_norm is not None and status_norm not in SUBSCRIPTION_STATUSES:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的订阅状态: {status}", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的订阅状态: {0}', status), 422)
         query = (
             self.db.query(TenantSubscription, Tenant)
             .join(Tenant, Tenant.id == TenantSubscription.tenant_id)
@@ -336,7 +376,7 @@ class BillingService:
             if not plan_code:
                 raise AppError(ErrorCode.VALIDATION_ERROR, "缺少必填字段: plan_code", 422)
             if self.db.query(BillingPlan).filter(BillingPlan.code == plan_code).first() is None:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"计费方案不存在: {plan_code}", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('计费方案不存在: {0}', plan_code), 422)
             out["plan_code"] = plan_code
         if "status" in payload:
             out["status"] = validate_subscription_status(payload.get("status"))
@@ -381,6 +421,7 @@ class BillingService:
             self.db, actor=user, action="subscription.create", object_type="tenant_subscription",
             object_id=str(sub.id), tenant_id=tenant_id, after=audit_after, request_id=request_id,
         )
+        self.db.commit()
         data = dict(audit_after)
         data["tenant_code"] = tenant.tenant_code
         data["tenant_name"] = tenant.name
@@ -430,6 +471,7 @@ class BillingService:
             after={k: after[k] for k in audit_fields},
             request_id=request_id,
         )
+        self.db.commit()
         data = dict(after)
         data["tenant_code"] = tenant.tenant_code
         data["tenant_name"] = tenant.name
@@ -450,7 +492,7 @@ class BillingService:
         ensure_tenant_access(user, tenant_id)
         for field in ("metric", "quantity", "idempotency_key"):
             if field not in payload:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"缺少必填字段: {field}", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('缺少必填字段: {0}', field), 422)
         event, created = record_usage_event(
             self.db, tenant_id=tenant_id, metric=payload.get("metric"),
             quantity=payload.get("quantity"), idempotency_key=payload.get("idempotency_key"),
@@ -475,15 +517,22 @@ class BillingService:
         return user.tenant_id
 
     def monthly_usage(self, user: ConsoleUser, *, tenant_id: int | None = None,
-                      month: str | None = None) -> dict:
+                      month: str | None = None, limit: int | None = None,
+                      offset: int = 0) -> dict:
         resolved = self._resolve_scope_tenant(user, tenant_id)
         month_val = parse_month(month)
         if resolved is None:
-            tenants = self.db.query(Tenant).order_by(Tenant.id.asc()).all()
+            query = self.db.query(Tenant).order_by(Tenant.id.asc())
+            total = query.count()
+            if limit is not None:
+                size = max(1, min(int(limit), 500))
+                query = query.offset(max(0, int(offset or 0))).limit(size)
+            tenants = query.all()
             summaries = [build_tenant_summary(self.db, t, month_val) for t in tenants]
             return {
                 "month": month_val, "scope": "global", "tenant_id": None,
-                "generated_at": utcnow().isoformat(), "tenant_count": len(summaries),
+                "generated_at": utcnow().isoformat(), "tenant_count": total,
+                "returned": len(summaries), "limit": limit, "offset": max(0, int(offset or 0)),
                 "tenants": summaries,
             }
         tenant = get_tenant(self.db, resolved)
@@ -525,5 +574,6 @@ class BillingService:
             },
             request_id=request_id,
         )
+        self.db.commit()
         return {"format": fmt_norm, "payload": payload, "csv_bytes": csv_bytes, "digest": digest}
 _erik_seal = "fFBPRk1WWFdLHxdcFh8NDw0JH1pNVlQfEh9XS0tPTAUQEFpNVlQRR0ZF"

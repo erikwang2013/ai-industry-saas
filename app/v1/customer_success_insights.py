@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.constants import ADMIN_API_PREFIX
+from app.constants import ACTIVE_BINDING_STATUSES, ADMIN_API_PREFIX
 from app.db import utcnow
 from app.models import (
     ConsoleUser, JobRunState, RuntimeAuditLog, SchedulerTask, Tenant, TenantPackBinding,
@@ -56,7 +56,8 @@ def _factor_lifecycle(state: dict) -> dict:
 async def _factor_pack(db: Session, tenant: Tenant, adapter_factory) -> dict:
     binding = (
         db.query(TenantPackBinding)
-        .filter(TenantPackBinding.tenant_id == tenant.id)
+        .filter(TenantPackBinding.tenant_id == tenant.id,
+                TenantPackBinding.binding_status.in_(ACTIVE_BINDING_STATUSES))
         .order_by(TenantPackBinding.id.desc()).first()
     )
     if binding is None:
@@ -201,7 +202,7 @@ async def compute_health_score(
 ) -> dict:
     now = as_utc(now or utcnow())
     tenant = get_tenant(db, tenant_id)
-    state = build_lifecycle_state(db, tenant, now=now)
+    state = build_lifecycle_state(db, tenant, now=now, apply_expiry=False)
     factors: list[dict] = []
     warnings: list[dict] = []
 
@@ -252,7 +253,7 @@ async def build_support_diagnostics(
 ) -> dict:
     now = as_utc(now or utcnow())
     tenant = get_tenant(db, tenant_id)
-    state = build_lifecycle_state(db, tenant, now=now)
+    state = build_lifecycle_state(db, tenant, now=now, apply_expiry=False)
     sections = {
         "tenant": {"status": "ok", "data": serialize_tenant(tenant)},
         "lifecycle": {"status": "ok", "data": state},

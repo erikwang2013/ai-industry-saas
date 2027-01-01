@@ -16,6 +16,7 @@
 | --- | --- |
 | 数据库不可用 | [database-unavailable.md](database-unavailable.md) |
 | 备份/恢复失败 | [backup-restore-failure.md](backup-restore-failure.md) |
+| 容灾与降级（异地备份/PITR/降级开关） | [disaster-recovery.md](disaster-recovery.md) |
 | 平台限流与熔断 | [platform-rate-limit-circuit.md](platform-rate-limit-circuit.md) |
 | 通知大面积失败 | [notification-outage.md](notification-outage.md) |
 | 调度死信堆积 | [scheduler-dead-letter.md](scheduler-dead-letter.md) |

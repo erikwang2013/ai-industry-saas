@@ -36,9 +36,11 @@ if "get" in argv and "deployment" in argv and "json" in argv:
     idx = argv.index("deployment")
     name = argv[idx + 1]
     target = os.environ.get("FAKE_TARGET_DEPLOYMENT", "ai-industry-saas-green")
+    applied_marker = (log_path + ".applied") if log_path else None
     if name == target and os.environ.get("FAKE_TARGET_DEPLOY_EXISTS", "1") != "1":
-        print('Error from server (NotFound): deployments.apps "%s" not found' % name, file=sys.stderr)
-        sys.exit(1)
+        if not (applied_marker and os.path.exists(applied_marker)):
+            print('Error from server (NotFound): deployments.apps "%s" not found' % name, file=sys.stderr)
+            sys.exit(1)
     color = os.environ.get("FAKE_CURRENT_COLOR", "blue")
     doc = {{
         "apiVersion": "apps/v1",
@@ -65,7 +67,7 @@ if "get" in argv and "deployment" in argv and "json" in argv:
                 ]}},
             }},
         }},
-        "status": {{"replicas": 2}},
+        "status": {{"replicas": 2, "readyReplicas": int(os.environ.get("FAKE_TARGET_READY_REPLICAS", "2"))}},
     }}
     print(json.dumps(doc))
     sys.exit(0)
@@ -78,6 +80,8 @@ if "patch" in argv and "service" in argv:
     sys.exit(0)
 
 if "apply" in argv:
+    if log_path:
+        open(log_path + ".applied", "w", encoding="utf-8").write("1")
     print("deployment applied")
     sys.exit(0)
 if "set" in argv and "image" in argv:

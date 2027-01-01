@@ -11,13 +11,14 @@ from sqlalchemy.orm import Session
 from app.audit_chain import compute_audit_entry_hash, normalize_timestamp, row_chain_data
 from app.db import utcnow
 from app.models import RuntimeAuditLog
+from app.security import as_utc
 from app.v1.console_admin import _parse_bound
 
 MAX_BAD_ENTRIES = 50
 
 
 def _iso(value) -> str | None:
-    return value.isoformat() if value else None
+    return as_utc(value).isoformat() if value else None
 
 
 def _scope_query(db: Session, *, tenant_id: int | None, gte, lte, lte_exclusive: bool):

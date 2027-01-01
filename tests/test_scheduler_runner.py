@@ -226,14 +226,14 @@ async def test_cycle_skips_adapter_tasks_when_adapter_unavailable(session_factor
 
 async def test_cycle_skips_without_session_factory():
     stats = await scheduler_runner.run_scheduler_cycle(None, Settings())
-    assert stats["skipped"] == "scheduler_locked"
+    assert stats["skipped"] == "scheduler_unavailable"
     assert stats["tenants_processed"] == 0
     assert stats["errors"] == []
     assert set(stats) >= {"tenants_processed", "notifications", "automation",
                           "approvals", "drift", "errors", "skipped"}
 
     lazy_none = await scheduler_runner.run_scheduler_cycle(lambda: None, Settings())
-    assert lazy_none["skipped"] == "scheduler_locked"
+    assert lazy_none["skipped"] == "scheduler_unavailable"
 
 
 async def test_cycle_skips_when_global_lock_held(session_factory, monkeypatch):

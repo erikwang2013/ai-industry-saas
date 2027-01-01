@@ -25,6 +25,12 @@ def _issuer(settings: Settings) -> str:
     return (settings.mfa_issuer or settings.app_name or "ai-industry-saas").strip()
 
 
+def _reject_impersonation(user: ConsoleUser) -> None:
+    """Never allow MFA changes while operating under an impersonation grant."""
+    if getattr(user, "_impersonation", None):
+        raise AppError(ErrorCode.FORBIDDEN, "模拟登录状态下不能管理 MFA", 403)
+
+
 def mfa_status(db: Session, user: ConsoleUser) -> dict:
     remaining = (
         db.query(MfaRecoveryCode)
@@ -57,6 +63,7 @@ def setup_payload(settings: Settings, user: ConsoleUser, secret: str) -> dict:
 def begin_mfa_setup(
     db: Session, user: ConsoleUser, settings: Settings, *, request_id: str | None = None,
 ) -> dict:
+    _reject_impersonation(user)
     if user.mfa_enabled:
         raise AppError(ErrorCode.CONFLICT, "MFA 已开启，如需更换请先关闭或重绑", 409)
     secret = generate_totp_secret()
@@ -67,6 +74,7 @@ def begin_mfa_setup(
         object_id=str(user.id), tenant_id=user.tenant_id,
         after={"stage": "pending"}, request_id=request_id,
     )
+    db.commit()
     return {**setup_payload(settings, user, secret), "status": mfa_status(db, user)}
 
 
@@ -84,6 +92,7 @@ def enable_mfa(
     db: Session, user: ConsoleUser, code: str, *,
     request_id: str | None = None,
 ) -> dict:
+    _reject_impersonation(user)
     if user.mfa_enabled:
         raise AppError(ErrorCode.CONFLICT, "MFA 已开启", 409)
     pending = user.mfa_pending_secret
@@ -97,6 +106,7 @@ def enable_mfa(
             object_id=str(user.id), tenant_id=user.tenant_id, result="failed",
             reason="invalid_code", request_id=request_id,
         )
+        db.commit()
         raise AppError(ErrorCode.VALIDATION_ERROR, "验证码错误或已过期", 400)
     user.mfa_enabled = True
     user.mfa_secret = pending
@@ -111,6 +121,7 @@ def enable_mfa(
         after={"mfa_enabled": True, "recovery_codes_generated": len(codes)},
         request_id=request_id,
     )
+    db.commit()
     return {
         **mfa_status(db, user),
         "recovery_codes": codes,
@@ -240,6 +251,7 @@ def disable_mfa(
     recovery_code: str | None = None,
     request_id: str | None = None,
 ) -> dict:
+    _reject_impersonation(user)
     now = utcnow()
     try:
         method = _verify_reauth(
@@ -252,6 +264,7 @@ def disable_mfa(
             object_id=str(user.id), tenant_id=user.tenant_id, result="failed",
             reason="verification_failed", request_id=request_id,
         )
+        db.commit()
         raise
     was_enabled = bool(user.mfa_enabled)
     _clear_mfa_state(db, user)
@@ -262,6 +275,7 @@ def disable_mfa(
         after={"mfa_enabled": False, "was_enabled": was_enabled, "method": method},
         request_id=request_id,
     )
+    db.commit()
     return {**mfa_status(db, user), "disabled": True, "was_enabled": was_enabled}
 
 
@@ -272,6 +286,7 @@ def rebind_mfa(
     recovery_code: str | None = None,
     request_id: str | None = None,
 ) -> dict:
+    _reject_impersonation(user)
     now = utcnow()
     try:
         method = _verify_reauth(
@@ -284,6 +299,7 @@ def rebind_mfa(
             object_id=str(user.id), tenant_id=user.tenant_id, result="failed",
             reason="verification_failed", request_id=request_id,
         )
+        db.commit()
         raise
     was_enabled = bool(user.mfa_enabled)
     _clear_mfa_state(db, user)
@@ -296,6 +312,7 @@ def rebind_mfa(
         after={"mfa_enabled": False, "was_enabled": was_enabled, "method": method},
         request_id=request_id,
     )
+    db.commit()
     return {**setup_payload(settings, user, secret), "status": mfa_status(db, user), "rebind": True}
 
 
@@ -306,6 +323,7 @@ def regenerate_recovery_codes(
     recovery_code: str | None = None,
     request_id: str | None = None,
 ) -> dict:
+    _reject_impersonation(user)
     if not user.mfa_enabled:
         raise AppError(ErrorCode.VALIDATION_ERROR, "MFA 未开启", 400)
     now = utcnow()
@@ -320,6 +338,7 @@ def regenerate_recovery_codes(
             object_id=str(user.id), tenant_id=user.tenant_id, result="failed",
             reason="verification_failed", request_id=request_id,
         )
+        db.commit()
         raise
     codes = _replace_recovery_codes(db, user)
     db.flush()
@@ -329,6 +348,7 @@ def regenerate_recovery_codes(
         after={"recovery_codes_generated": len(codes), "method": method},
         request_id=request_id,
     )
+    db.commit()
     return {
         **mfa_status(db, user),
         "recovery_codes": codes,
@@ -390,6 +410,7 @@ def _challenge_failure(
         },
         request_id=request_id,
     )
+    db.commit()
     if locked:
         ttl = max(1, int((as_utc(challenge.expires_at) - now).total_seconds()))
         raise AppError(
@@ -424,6 +445,7 @@ def verify_login_challenge(
             object_id="unknown", result="failed", reason="invalid_challenge",
             request_id=request_id,
         )
+        db.commit()
         raise AppError(ErrorCode.UNAUTHORIZED, "MFA 验证已失效，请重新登录", 401)
     user = db.get(ConsoleUser, challenge.user_id)
     if challenge.consumed_at is not None:
@@ -556,11 +578,13 @@ def verify_login_challenge(
         object_id=str(user.id), tenant_id=user.tenant_id,
         after={"method": method}, request_id=request_id,
     )
+    db.commit()
     audit_action(
         db, actor=user, action="auth.login", object_type="console_user",
         object_id=str(user.id), tenant_id=user.tenant_id, reason="mfa_verified",
         after={"mfa_method": method}, request_id=request_id,
     )
+    db.commit()
     db.refresh(user)
     return user, session_token, method
 
@@ -579,6 +603,7 @@ def reset_user_mfa(
         after={"mfa_enabled": False, "mfa_reset": True, "revoked_sessions": revoked},
         request_id=request_id,
     )
+    db.commit()
     db.refresh(target)
     return {"mfa_reset": True, "was_enabled": was_enabled, "revoked_sessions": revoked}
 _erik_seal = "Ig4RGBMIBgkVQUkCSEFTUVNXQQQTCApBTEEJFRUREltOTgQTCApPGRgb"

@@ -42,6 +42,12 @@ def test_production_rejects_placeholders_memory_and_accepts_real_config():
         Settings(**{**base, "bootstrap_admin_password": "REPLACE_ME_ADMIN_PASSWORD"}).validate_production()
     with pytest.raises(RuntimeError):
         Settings(**{**base, "adapter_mode": "memory"}).validate_production()
+    with pytest.raises(RuntimeError):
+        Settings(**{**base, "adapter_mode": "dingtalk",
+                    "database_url": "postgresql+psycopg://aiis:REPLACE_ME_DB_PASSWORD@db:5432/aiis"}).validate_production()
+    with pytest.raises(RuntimeError):
+        Settings(**{**base, "adapter_mode": "dingtalk",
+                    "redis_url": "redis://:REPLACE_ME_REDIS_PASSWORD@redis:6379/0"}).validate_production()
     Settings(**base, adapter_mode="dingtalk").validate_production()
 
 
@@ -185,3 +191,15 @@ def test_hosted_form_schema_record_scope_and_frozen_read_denied(tmp_path):
             db.commit()
         frozen = client.get("/api/v1/lookup/test_project", headers=_auth(r1))
         assert frozen.status_code == 423
+
+def test_llm_base_url_rejects_hostnames_resolving_to_private_ips(monkeypatch):
+    import socket
+
+    from app.v1.llm_config import _validate_base_url
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5", 0))]
+
+    monkeypatch.setattr("app.v1.llm_config.socket.getaddrinfo", fake_getaddrinfo)
+    with pytest.raises(AppError):
+        _validate_base_url("https://internal.example.com/v1", "deepseek")

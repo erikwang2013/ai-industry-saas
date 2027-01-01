@@ -172,21 +172,96 @@ class _QuotaConfig:
     window_seconds: int
 
 
+class _RedisTokenBucket:
+    """Token bucket stored in Redis so every worker shares the same tenant quota."""
+
+    CONSUME_SCRIPT = """
+local key = KEYS[1]
+local rate = tonumber(ARGV[1])
+local capacity = tonumber(ARGV[2])
+local now = tonumber(ARGV[3])
+local ttl = tonumber(ARGV[4])
+local data = redis.call('HMGET', key, 'tokens', 'ts')
+local tokens = tonumber(data[1])
+local ts = tonumber(data[2])
+if tokens == nil or ts == nil then
+  tokens = capacity
+  ts = now
+end
+if now < ts then ts = now end
+local elapsed = now - ts
+if elapsed > 0 then
+  tokens = math.min(capacity, tokens + elapsed * rate)
+end
+local allowed = 0
+local retry = 0
+if tokens >= 1 then
+  tokens = tokens - 1
+  allowed = 1
+else
+  retry = math.ceil((1 - tokens) / rate)
+end
+redis.call('HSET', key, 'tokens', tostring(tokens), 'ts', tostring(now))
+redis.call('EXPIRE', key, ttl)
+return {allowed, retry}
+"""
+
+    REFUND_SCRIPT = """
+local key = KEYS[1]
+local capacity = tonumber(ARGV[1])
+local tokens = tonumber(redis.call('HGET', key, 'tokens'))
+if tokens ~= nil then
+  tokens = math.min(capacity, tokens + 1)
+  redis.call('HSET', key, 'tokens', tostring(tokens))
+end
+return 1
+"""
+
+    def __init__(self, client: Any, key: str, rate: float, capacity: int, clock) -> None:
+        self._client = client
+        self.key = key
+        self.rate = rate
+        self.capacity = capacity
+        self._clock = clock
+
+    def try_acquire(self) -> tuple[bool, int]:
+        now = float(self._clock())
+        ttl = max(60, int(math.ceil(self.capacity / max(self.rate, 1e-9))) * 2)
+        result = self._client.eval(
+            self.CONSUME_SCRIPT, 1, self.key,
+            float(self.rate), int(self.capacity), now, ttl,
+        )
+        allowed = int(result[0]) == 1
+        retry = 0 if allowed else max(1, int(result[1] or 0))
+        return allowed, retry
+
+    def refund(self) -> None:
+        try:
+            self._client.eval(self.REFUND_SCRIPT, 1, self.key, float(self.capacity))
+        except Exception:  # noqa: BLE001 - refund is best effort
+            logger.warning("redis token bucket refund failed", exc_info=True)
+
+
 class PlatformQuotaLimiter:
     """Per-tenant/platform token bucket plus per-platform global fixed-window quota.
 
     Settings provide defaults; ``platform_quota_overrides`` JSON can override
     ``tenant_rps``/``tenant_burst`` per ``"{platform}:{tenant}"`` or platform,
     and ``global_quota_per_minute``/``window_seconds`` per platform or ``"*"``.
+    When Redis is configured, tenant buckets live in Redis (shared across workers);
+    on Redis errors the limiter falls back to in-process buckets.
     """
 
     def __init__(self, settings: Any = None, *, redis_url: str | None = None,
-                 global_limiter: RateLimiter | None = None, clock=None) -> None:
+                 global_limiter: RateLimiter | None = None, clock=None,
+                 redis_client: Any = None) -> None:
         if settings is None:
             from app.config import get_settings
             settings = get_settings()
         self._settings = settings
-        self._clock = clock or time.monotonic
+        self._clock = clock
+        self._memory_clock = clock or time.monotonic
+        self._redis_clock = clock or time.time
         self._default_rps = self._num(getattr(settings, "platform_tenant_rate_limit_rps", 0.0), 0.0)
         self._default_burst = max(1, int(self._num(getattr(settings, "platform_tenant_rate_limit_burst", 10), 10)))
         self._default_global = max(0, int(self._num(
@@ -196,6 +271,16 @@ class PlatformQuotaLimiter:
         self._overrides = parse_quota_overrides(getattr(settings, "platform_quota_overrides", ""))
         self.redis_url = redis_url if redis_url is not None else str(getattr(settings, "redis_url", "") or "")
         self._global = global_limiter if global_limiter is not None else RateLimiter(self.redis_url)
+        self._redis = redis_client
+        if self._redis is None and self.redis_url:
+            try:
+                import redis  # type: ignore[import-not-found]
+                self._redis = redis.Redis.from_url(
+                    self.redis_url, socket_timeout=0.5, socket_connect_timeout=0.5,
+                )
+            except Exception:  # noqa: BLE001 - optional dependency / bad URL
+                logger.warning("redis unavailable for platform quota limiter; using memory", exc_info=True)
+                self._redis = None
         self._buckets: dict[tuple[str, str], _SyncTokenBucket] = {}
         self._lock = threading.Lock()
 
@@ -230,19 +315,40 @@ class PlatformQuotaLimiter:
         with self._lock:
             bucket = self._buckets.get(key)
             if bucket is None or bucket.rate != cfg.tenant_rps or bucket.capacity != cfg.tenant_burst:
-                bucket = _SyncTokenBucket(cfg.tenant_rps, cfg.tenant_burst, self._clock)
+                bucket = _SyncTokenBucket(cfg.tenant_rps, cfg.tenant_burst, self._memory_clock)
                 self._buckets[key] = bucket
                 if len(self._buckets) > 4096:
-                    self._buckets = {key: bucket}
+                    # Evict older buckets instead of wiping every tenant's bucket state.
+                    for stale_key in list(self._buckets)[:1024]:
+                        if stale_key != key:
+                            self._buckets.pop(stale_key, None)
             return bucket
+
+    def _redis_bucket(self, platform: str, tenant_id: Any,
+                      cfg: _QuotaConfig) -> _RedisTokenBucket:
+        tenant_key = f"{tenant_id}" if tenant_id is not None else "anonymous"
+        return _RedisTokenBucket(
+            self._redis, f"aiis:platform_quota:{platform}:{tenant_key}",
+            cfg.tenant_rps, cfg.tenant_burst, self._redis_clock,
+        )
 
     def check(self, platform: str, tenant_id: Any = None) -> RateLimitResult:
         platform_key = str(platform or "unknown")
         cfg = self._resolve(platform_key, tenant_id)
-        bucket: _SyncTokenBucket | None = None
+        bucket: Any = None
         if cfg.tenant_rps > 0:
-            bucket = self._bucket(platform_key, tenant_id, cfg)
-            allowed, retry_after = bucket.try_acquire()
+            if self._redis is not None:
+                bucket = self._redis_bucket(platform_key, tenant_id, cfg)
+                try:
+                    allowed, retry_after = bucket.try_acquire()
+                except Exception as exc:  # noqa: BLE001 - fallback to memory on outage
+                    logger.warning("redis token bucket error; fallback to memory: %s", exc)
+                    self._redis = None
+                    bucket = self._bucket(platform_key, tenant_id, cfg)
+                    allowed, retry_after = bucket.try_acquire()
+            else:
+                bucket = self._bucket(platform_key, tenant_id, cfg)
+                allowed, retry_after = bucket.try_acquire()
             if not allowed:
                 return RateLimitResult(False, retry_after, 0)
         if cfg.global_limit > 0:

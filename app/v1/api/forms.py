@@ -25,7 +25,7 @@ from app.constants import API_PREFIX
 from app.db import SessionLocal
 from app.errors import AppError, ErrorCode
 from app.v1.flow.records import IdempotencyGuard
-from app.v1.flow.write_gate import MAX_ATTACHMENT_BYTES
+from app.v1.flow.write_gate import DbIdempotencyGuard, MAX_ATTACHMENT_BYTES
 from app.v1.hosted_forms import HostedFormService, verify_form_token
 from app.v1.hosted_security import claim_form_nonce
 
@@ -43,7 +43,7 @@ def _service(request: Request, db: Session = Depends(get_db)) -> HostedFormServi
     state = request.app.state
     guard = getattr(state, "hosted_idempotency", None)
     if guard is None:
-        guard = IdempotencyGuard()
+        guard = DbIdempotencyGuard(getattr(state, "session_factory", None))
         state.hosted_idempotency = guard
     return HostedFormService(
         db,
@@ -53,6 +53,18 @@ def _service(request: Request, db: Session = Depends(get_db)) -> HostedFormServi
         idempotency=guard,
         public_base_url=settings.client_api_base_url,
     )
+
+
+def _idempotent_completed(service: HostedFormService, user: dict[str, Any],
+                          scope: str, idem: str | None) -> bool:
+    if not idem:
+        return False
+    guard = getattr(service, "idempotency", None)
+    if guard is None or not hasattr(guard, "is_completed"):
+        return False
+    user_id = user.get("user_id") or "anonymous"
+    scoped = f"{user.get('tenant_id')}:{user_id}:{scope}:{idem}"
+    return bool(guard.is_completed(scoped))
 
 
 def _api_token(request: Request, *, body_token: str | None = None,
@@ -95,6 +107,7 @@ def _hosted_audit(
     reason: str,
     after: dict[str, Any] | None = None,
     db: Session | None = None,
+    result: str = "denied",
 ) -> None:
     own = db is None
     if own:
@@ -111,11 +124,12 @@ def _hosted_audit(
             object_type=object_type,
             object_id=None if object_id is None else str(object_id),
             tenant_id=_int_or_none(tenant_id),
-            result="denied",
+            result=result,
             reason=reason,
             after=payload,
             request_id=get_request_id(request),
         )
+        db.commit()
     finally:
         if own:
             db.close()
@@ -226,6 +240,19 @@ class FormActionBody(BaseModel):
     record_id: str | None = None
     data: dict[str, Any] | None = None
     fields: dict[str, Any] | None = None
+    idempotency_key: str | None = None
+    nonce: str | None = None
+
+
+class FormDeleteBody(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    tenant_code: str | None = None
+    token: str | None = None
+    confirm: bool = False
+    mode: str = "soft"
+    confirm_text: str | None = None
+    status: str = "cancelled"
+    reason: str | None = None
     idempotency_key: str | None = None
     nonce: str | None = None
 
@@ -349,7 +376,8 @@ async def form_submit(
     fields = _body_fields(body)
     idem = _idempotency_key(request, body.idempotency_key)
     nonce = _form_nonce(request, body.nonce)
-    if nonce:
+    scope = f"{form_code}:{body.action}" if body.action else form_code
+    if nonce and not _idempotent_completed(service, user, scope, idem):
         claim_form_nonce(
             service.db, tenant_id=user.get("tenant_id"), tenant_code=code,
             user_id=user.get("user_id"), nonce=nonce, jti=user.get("jti"),
@@ -374,8 +402,9 @@ async def form_action(
     user = _api_user(request)
     code = _tenant_code(user, body.tenant_code, request=request)
     fields = _body_fields(body)
+    idem = _idempotency_key(request, body.idempotency_key)
     nonce = _form_nonce(request, body.nonce)
-    if nonce:
+    if nonce and not _idempotent_completed(service, user, f"{form_code}:{action}", idem):
         claim_form_nonce(
             service.db, tenant_id=user.get("tenant_id"), tenant_code=code,
             user_id=user.get("user_id"), nonce=nonce, jti=user.get("jti"),
@@ -384,7 +413,33 @@ async def form_action(
     result = await service.perform_action(
         code, form_code, action, body.record_id, fields, user,
         request_id=get_request_id(request),
-        idempotency_key=_idempotency_key(request, body.idempotency_key))
+        idempotency_key=idem)
+    return api_ok(request, result)
+
+
+@router.post(API_PREFIX + "/forms/{form_code}/records/{record_id}/delete")
+async def form_delete_record(
+    form_code: str, record_id: str, request: Request,
+    body: FormDeleteBody = Body(...),
+    service: HostedFormService = Depends(_service),
+):
+    """Delete a business record: soft delete by default; hard delete needs super role + confirm_text."""
+    user = _api_user(request, body_token=body.token)
+    code = _tenant_code(user, body.tenant_code, request=request)
+    idem = _idempotency_key(request, body.idempotency_key)
+    nonce = _form_nonce(request, body.nonce)
+    if nonce and not _idempotent_completed(service, user, f"delete:{form_code}", idem):
+        claim_form_nonce(
+            service.db, tenant_id=user.get("tenant_id"), tenant_code=code,
+            user_id=user.get("user_id"), nonce=nonce, jti=user.get("jti"),
+            request_id=get_request_id(request),
+        )
+    result = await service.delete_record(
+        code, form_code, record_id, user, confirm=body.confirm, mode=body.mode,
+        confirm_text=body.confirm_text, status=body.status, reason=body.reason,
+        request_id=get_request_id(request),
+        idempotency_key=idem,
+    )
     return api_ok(request, result)
 
 

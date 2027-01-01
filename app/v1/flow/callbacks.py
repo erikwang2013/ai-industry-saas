@@ -143,6 +143,11 @@ def _extract_binding_refs(binding: Any) -> dict[str, Any]:
             inner = snapshot.get(container_key)
             if isinstance(inner, Mapping):
                 out.update(inner)
+    if isinstance(binding, Mapping) and isinstance(snapshot, Mapping):
+        for container_key in ("table_refs", "tables", "refs"):
+            inner = snapshot.get(container_key)
+            if isinstance(inner, Mapping):
+                out.update(inner)
     return out
 
 
@@ -240,7 +245,10 @@ class CallbackService:
         if adapter is not None and actx is not None and any(k in refs for k in _APPROVAL_REF_KEYS):
             from app.v1.flow.approval import ApprovalService
 
-            return ApprovalService(adapter, actx, refs, notification=context.get("notification"))
+            return ApprovalService(
+                adapter, actx, refs, notification=context.get("notification"),
+                db=getattr(self, "db", None),
+            )
         return None
 
     def _notification_for(self, context: Mapping[str, Any]) -> Any:
@@ -256,7 +264,12 @@ class CallbackService:
         if adapter is not None and actx is not None and any(k in refs for k in _OUTBOX_REF_KEYS):
             from app.v1.flow.notifications import NotificationService
 
-            return NotificationService(adapter, actx, refs)
+            from app.v1.flow.write_gate import DbIdempotencyGuard
+
+            return NotificationService(
+                adapter, actx, refs,
+                dedupe_guard=DbIdempotencyGuard.for_session(getattr(self, "db", None)),
+            )
         return None
 
     # -- tenant resolution ------------------------------------------------
@@ -268,6 +281,22 @@ class CallbackService:
             if value is not None and str(value).strip() != "":
                 return str(value).strip()
         return None
+
+    def _resolve_binding_refs(self, tenant: Any, binding: Any) -> dict[str, Any]:
+        refs = _extract_binding_refs(binding)
+        if tenant is not None and binding is not None:
+            try:
+                from app.v1.hosted_forms import HostedFormService
+
+                computed = HostedFormService(
+                    self.db, adapter_factory=self.adapter_factory,
+                )._table_refs(tenant, binding)
+                if computed:
+                    return {**refs, **computed}
+            except Exception:  # noqa: BLE001 - fall back to snapshot refs
+                logger.warning("failed to resolve installed table refs for tenant %s",
+                               getattr(tenant, "id", None), exc_info=True)
+        return refs
 
     def _resolve_tenant(self, platform: str, event: CallbackEvent) -> tuple[Tenant | None, TenantPackBinding | None]:
         payload = event.payload or {}
@@ -310,6 +339,7 @@ class CallbackService:
                 after=dict(after) if after is not None else None,
                 result=result, reason=reason,
             )
+            self.db.commit()
         except Exception:
             try:
                 self.db.rollback()
@@ -506,6 +536,12 @@ class CallbackService:
         # SELF_APPROVAL_FORBIDDEN 422) propagate to the platform caller.
         if kind == "approval_callback":
             approval = self._approval_for(context)
+            if approval is None:
+                results.append({
+                    "handler": "approval_callback", "status": "failed",
+                    "error": "approval service unavailable for callback target",
+                })
+                primary_result = {"error": "approval service unavailable"}
             if approval is not None:
                 context["approval_service"] = approval
                 try:
@@ -654,7 +690,7 @@ class CallbackService:
             notification=self.notification_service, approval_service=self.approval_service,
             db=self.db,
             record_service=DefinitionRecordService(
-                adapter, adapter_ctx, tenant, binding, engine_defs, table_refs,
+                adapter, adapter_ctx, tenant, binding, engine_defs, table_refs, db=self.db,
             ),
         )
         self.automation_engine = engine
@@ -675,6 +711,11 @@ class CallbackService:
         existing = self.db.query(JobRunState).filter(
             JobRunState.platform_event_id == event_key
         ).first()
+        if existing is not None and existing.status == "failed":
+            # Platform is retrying a failed delivery: allow one fresh attempt.
+            self.db.delete(existing)
+            self.db.commit()
+            existing = None
         if existing is not None:
             summary = existing.payload_summary if isinstance(existing.payload_summary, Mapping) else {}
             return self._ack(
@@ -709,6 +750,10 @@ class CallbackService:
             existing = self.db.query(JobRunState).filter(
                 JobRunState.platform_event_id == event_key
             ).first()
+            if existing is not None and existing.status == "failed":
+                self.db.delete(existing)
+                self.db.commit()
+                existing = None
             if existing is not None:
                 summary = existing.payload_summary if isinstance(existing.payload_summary, Mapping) else {}
                 return self._ack(
@@ -759,7 +804,7 @@ class CallbackService:
 
         adapter = _resolve_adapter(platform, self.adapter_factory)
         adapter_ctx = AdapterContext(tenant_id=tenant_id, platform=platform)
-        table_refs = _extract_binding_refs(binding)
+        table_refs = self._resolve_binding_refs(tenant, binding)
         self.db.commit()
 
         try:

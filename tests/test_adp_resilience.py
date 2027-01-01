@@ -497,3 +497,75 @@ def test_platform_rate_limit_error_http_mapping(tmp_path):
     assert response.status_code == 429
     assert response.json()["code"] == "PLATFORM_RATE_LIMITED"
     assert response.headers["Retry-After"] == "7"
+
+
+def test_platform_tenant_buckets_share_state_via_redis(tmp_path):
+    from app.ratelimit import _RedisTokenBucket
+
+    class _FakeBucketRedis:
+        def __init__(self):
+            self.buckets: dict[str, tuple[float, float]] = {}
+
+        def eval(self, script, numkeys, key, *args):
+            assert numkeys == 1
+            if script == _RedisTokenBucket.CONSUME_SCRIPT:
+                rate, capacity, now = float(args[0]), int(args[1]), float(args[2])
+                tokens, ts = self.buckets.get(key, (float(capacity), now))
+                if now < ts:
+                    ts = now
+                tokens = min(capacity, tokens + max(0.0, now - ts) * rate)
+                if tokens >= 1:
+                    tokens -= 1
+                    allowed, retry = 1, 0
+                else:
+                    allowed, retry = 0, int(-(-(1 - tokens) // rate))
+                self.buckets[key] = (tokens, now)
+                return [allowed, retry]
+            if script == _RedisTokenBucket.REFUND_SCRIPT:
+                capacity = int(args[0])
+                tokens, ts = self.buckets.get(key, (float(capacity), 0.0))
+                self.buckets[key] = (min(capacity, tokens + 1), ts)
+                return 1
+            raise AssertionError("unexpected script")
+
+    now = {"t": 1000.0}
+    clock = lambda: now["t"]  # noqa: E731
+    fake = _FakeBucketRedis()
+    settings = _settings(tmp_path, platform_tenant_rate_limit_rps=1.0,
+                         platform_tenant_rate_limit_burst=2,
+                         platform_global_quota_per_minute=0)
+    a = PlatformQuotaLimiter(settings, redis_client=fake, clock=clock)
+    b = PlatformQuotaLimiter(settings, redis_client=fake, clock=clock)
+    assert a.check("dingtalk", 1).allowed
+    assert a.check("dingtalk", 1).allowed
+    # Shared state: the second limiter instance sees the exhausted bucket.
+    assert not b.check("dingtalk", 1).allowed
+    assert b.check("dingtalk", 2).allowed  # other tenant has its own bucket
+    now["t"] += 1.0
+    assert b.check("dingtalk", 1).allowed
+    assert any(k.startswith("aiis:platform_quota:dingtalk:1") for k in fake.buckets)
+
+    # Global quota denial refunds the tenant token in Redis as well.
+    refund_settings = _settings(tmp_path, platform_tenant_rate_limit_rps=1.0,
+                                platform_tenant_rate_limit_burst=5,
+                                platform_global_quota_per_minute=1,
+                                platform_quota_window_seconds=60)
+    fake2 = _FakeBucketRedis()
+    limiter = PlatformQuotaLimiter(refund_settings, redis_client=fake2, clock=clock)
+    assert limiter.check("feishu", 3).allowed      # tenant 4/5, global 1/1
+    assert not limiter.check("feishu", 3).allowed  # global deny -> refund tenant
+    tokens, _ = fake2.buckets["aiis:platform_quota:feishu:3"]
+    assert abs(tokens - 4.0) < 1e-6  # 5 - 1(consumed) - 1(consumed) + 1(refunded)
+
+    # Redis errors fall back to the in-process bucket.
+    class _Broken:
+        def eval(self, *args, **kwargs):
+            raise RuntimeError("redis down")
+
+    small = _settings(tmp_path, platform_tenant_rate_limit_rps=1.0,
+                      platform_tenant_rate_limit_burst=1,
+                      platform_global_quota_per_minute=0)
+    fallback = PlatformQuotaLimiter(small, redis_client=_Broken(), clock=clock)
+    assert fallback.check("wecom", 5).allowed
+    assert fallback._redis is None
+    assert not fallback.check("wecom", 5).allowed

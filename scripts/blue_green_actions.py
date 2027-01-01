@@ -93,6 +93,24 @@ def deploy_target(
     )
     evidence["rollout_timeout_seconds"] = rollout_seconds
     evidence["rollout"] = _output(proc)
+    # rollout status succeeds for a 0-replica target; verify a ready pod exists
+    # before any traffic is switched to it.
+    ready = kubectl.run(["get", "deployment", target_deploy, "-o", "json"], check=False)
+    if ready.returncode != 0:
+        raise KubectlError(f"cannot verify target deployment {target_deploy}: {_output(ready)}")
+    try:
+        doc = json.loads(ready.stdout)
+        desired = int((doc.get("spec") or {}).get("replicas", 1))
+        ready_replicas = int((doc.get("status") or {}).get("readyReplicas") or 0)
+    except (ValueError, TypeError, AttributeError):
+        desired, ready_replicas = 0, 0
+    evidence["desired_replicas"] = desired
+    evidence["ready_replicas"] = ready_replicas
+    if desired < 1 or ready_replicas < 1:
+        raise KubectlError(
+            f"target deployment {target_deploy} has no ready replicas "
+            f"(desired={desired}, ready={ready_replicas})"
+        )
     return evidence
 
 

@@ -212,3 +212,38 @@ async def test_maintenance_cycle_runs_control_plane_backup(tmp_path, monkeypatch
     result = await backup_runner.run_maintenance_cycle(None, settings)
     assert result["control_plane_backup"]["backend"] == "sqlite"
     assert Path(result["control_plane_backup"]["path"]).exists()
+
+
+async def test_control_plane_backup_offsite_hook(tmp_path, monkeypatch):
+    source = _sqlite_source(tmp_path)
+    backup_dir = tmp_path / "auto-backups"
+    offsite_dir = tmp_path / "offsite"
+    offsite_dir.mkdir()
+
+    async def fake_retention(*args, **kwargs):
+        return {"sessions": 0, "audit_logs": 0, "job_runs": 0, "batches": 0, "errors": []}
+
+    monkeypatch.setattr("app.v1.retention.run_retention_cycle", fake_retention)
+    settings = Settings(
+        database_url=f"sqlite:///{source}",
+        backup_enabled=False, retention_enabled=False,
+        control_plane_backup_enabled=True,
+        control_plane_backup_dir=str(backup_dir),
+        control_plane_backup_offsite_cmd=f'cp "$AIIS_BACKUP_FILE" "{offsite_dir}/"',
+    )
+    result = await backup_runner.run_maintenance_cycle(None, settings)
+    backup = result["control_plane_backup"]
+    assert backup["offsite"]["status"] == "succeeded"
+    assert (offsite_dir / Path(backup["path"]).name).exists()
+
+    failing = Settings(
+        database_url=f"sqlite:///{source}",
+        backup_enabled=False, retention_enabled=False,
+        control_plane_backup_enabled=True,
+        control_plane_backup_dir=str(backup_dir),
+        control_plane_backup_offsite_cmd="echo offsite down >&2; exit 3",
+    )
+    result2 = await backup_runner.run_maintenance_cycle(None, failing)
+    offsite = result2["control_plane_backup"]["offsite"]
+    assert offsite["status"] == "failed" and offsite["returncode"] == 3
+    assert "offsite down" in offsite["error"]

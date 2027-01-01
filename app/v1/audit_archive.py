@@ -26,6 +26,7 @@ from app.v1.audit_chain_verify import verify_audit_chain
 from app.v1.compliance_audit import (
     EXPORT_ORDERING, query_export_rows, rows_sha256, serialize_export_row, validate_limit,
 )
+from app import i18n as _i18n
 
 logger = logging.getLogger("ai-industry-saas")
 
@@ -54,7 +55,7 @@ def _write_exclusive(path: Path, data: bytes) -> None:
     try:
         fd = os.open(path, flags, 0o600)
     except FileExistsError:
-        raise AppError(ErrorCode.CONFLICT, f"归档文件已存在，拒绝覆盖: {path.name}", 409) from None
+        raise AppError(ErrorCode.CONFLICT, _i18n.L('归档文件已存在，拒绝覆盖: {0}', path.name), 409) from None
     try:
         os.write(fd, data)
         os.fsync(fd)
@@ -100,7 +101,7 @@ class AuditArchiveService:
             path.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise AppError(
-                ErrorCode.INTERNAL_ERROR, f"无法创建审计归档目录: {exc}", 500,
+                ErrorCode.INTERNAL_ERROR, _i18n.L('无法创建审计归档目录: {0}', exc), 500,
             ) from None
         return path
 
@@ -208,6 +209,7 @@ class AuditArchiveService:
             request_id=request_id,
             result="ok",
         )
+        self.db.commit()
         return row
 
     def archive_export(
@@ -294,10 +296,10 @@ class AuditArchiveService:
         if archive_type is not None and archive_type not in ARCHIVE_TYPES:
             raise AppError(
                 ErrorCode.VALIDATION_ERROR,
-                f"archive_type 必须是 {'/'.join(ARCHIVE_TYPES)}", 422,
+                _i18n.L('archive_type 必须是 {0}', '/'.join(ARCHIVE_TYPES)), 422,
             )
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > MAX_LIST_LIMIT:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"limit 必须在 1..{MAX_LIST_LIMIT} 之间", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('limit 必须在 1..{0} 之间', MAX_LIST_LIMIT), 422)
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise AppError(ErrorCode.VALIDATION_ERROR, "offset 必须 >= 0", 422)
         query = self.db.query(AuditArchive)
@@ -402,20 +404,22 @@ class AuditArchiveService:
         errors: list[dict[str, Any]] = []
         for row in rows:
             archive_id, tenant_id = row.archive_id, row.tenant_id
-            try:
-                Path(row.file_path).unlink(missing_ok=True)
-                if row.manifest_path:
-                    Path(row.manifest_path).unlink(missing_ok=True)
-            except OSError as exc:
-                errors.append({"archive_id": archive_id, "error": str(exc)})
-                continue
+            file_path, manifest_path = row.file_path, row.manifest_path
+            archive_type = row.archive_type
             self.db.delete(row)
             self.db.commit()
             removed_ids.append(archive_id)
+            try:
+                Path(file_path).unlink(missing_ok=True)
+                if manifest_path:
+                    Path(manifest_path).unlink(missing_ok=True)
+            except OSError as exc:
+                errors.append({"archive_id": archive_id, "error": str(exc)})
+                continue
             if archive_dir is not None:
                 self._append_manifest_index(archive_dir, {
                     "event": "archive.prune", "archive_id": archive_id,
-                    "archive_type": row.archive_type, "removed_at": normalize_timestamp(now_utc),
+                    "archive_type": archive_type, "removed_at": normalize_timestamp(now_utc),
                 })
         if removed_ids:
             write_runtime_audit(
@@ -434,6 +438,7 @@ class AuditArchiveService:
                 request_id=request_id,
                 result="ok",
             )
+            self.db.commit()
         return {
             "removed": len(removed_ids), "removed_ids": removed_ids, "errors": errors,
             "retention_days": days, "skipped": False,

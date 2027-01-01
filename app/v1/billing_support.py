@@ -21,6 +21,7 @@ from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import BillingPlan, Tenant, TenantSubscription, UsageEvent
 from app.security import as_utc
+from app import i18n as _i18n
 
 PLAN_CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,31}$")
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -60,15 +61,15 @@ def iso(dt: datetime | None) -> str | None:
 def clean_text(value: Any, *, field: str, max_len: int, required: bool) -> str | None:
     if value is None:
         if required:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"缺少必填字段: {field}", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('缺少必填字段: {0}', field), 422)
         return None
     if not isinstance(value, str):
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 必须为字符串", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须为字符串', field), 422)
     text = value.strip()
     if required and not text:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"缺少必填字段: {field}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('缺少必填字段: {0}', field), 422)
     if len(text) > max_len:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 长度不能超过 {max_len}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 长度不能超过 {1}', field, max_len), 422)
     return text or None
 
 
@@ -82,23 +83,23 @@ def validate_plan_code(value: Any) -> str:
 def validate_plan_status(value: Any) -> str:
     status = str(value or "").strip().lower()
     if status not in PLAN_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的方案状态: {value}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的方案状态: {0}', value), 422)
     return status
 
 
 def validate_subscription_status(value: Any) -> str:
     status = str(value or "").strip().lower()
     if status not in SUBSCRIPTION_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的订阅状态: {value}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的订阅状态: {0}', value), 422)
     return status
 
 
 def validate_price(value: Any, field: str = "monthly_price_usd") -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 必须为非负数字", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须为非负数字', field), 422)
     price = float(value)
     if not math.isfinite(price) or price < 0:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 必须为非负数字", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须为非负数字', field), 422)
     return round(price, 6)
 
 
@@ -112,16 +113,16 @@ def validate_limits(raw: Any, *, field: str = "limits") -> dict[str, int | None]
     if raw is None:
         return {}
     if not isinstance(raw, dict):
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 必须为 JSON 对象", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须为 JSON 对象', field), 422)
     cleaned: dict[str, int | None] = {}
     for key, value in raw.items():
         if key not in BILLING_METRICS:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 包含未知指标: {key}", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 包含未知指标: {1}', field, key), 422)
         if value is None:
             cleaned[key] = None
             continue
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"{field}.{key} 必须为非负整数或 null", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0}.{1} 必须为非负整数或 null', field, key), 422)
         cleaned[key] = value
     return cleaned
 
@@ -129,7 +130,7 @@ def validate_limits(raw: Any, *, field: str = "limits") -> dict[str, int | None]
 def clean_metric(value: Any) -> str:
     metric = str(value or "").strip()
     if metric not in BILLING_METRICS:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的计费指标: {value}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的计费指标: {0}', value), 422)
     return metric
 
 
@@ -158,7 +159,7 @@ def parse_datetime(value: Any, *, field: str) -> datetime | None:
     if isinstance(value, datetime):
         return as_utc(value)
     if not isinstance(value, str):
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 必须为 ISO 时间字符串", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须为 ISO 时间字符串', field), 422)
     text = value.strip()
     if not text:
         return None
@@ -166,12 +167,12 @@ def parse_datetime(value: Any, *, field: str) -> datetime | None:
         try:
             return datetime.strptime(text, "%Y-%m-%d").replace(tzinfo=timezone.utc)
         except ValueError:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 日期格式无效", 422) from None
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 日期格式无效', field), 422) from None
     normalized = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
     try:
         return as_utc(datetime.fromisoformat(normalized))
     except ValueError:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 时间格式无效", 422) from None
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 时间格式无效', field), 422) from None
 
 
 def serialize_plan(plan: BillingPlan) -> dict:
@@ -270,6 +271,10 @@ def build_tenant_summary(db: Session, tenant: Tenant, month: str, *,
         db.query(BillingPlan).filter(BillingPlan.code == sub.plan_code).first()
         if sub is not None else None
     )
+    quota_plan = plan
+    if sub is None:
+        # Mirrors the quota guard: tenants without a subscription use trial limits.
+        quota_plan = db.query(BillingPlan).filter(BillingPlan.code == "trial").first()
     rows = (
         db.query(
             UsageEvent.metric,
@@ -290,7 +295,7 @@ def build_tenant_summary(db: Session, tenant: Tenant, month: str, *,
     usage_cost = 0.0
     for metric in order:
         used, cost, count = by_metric.get(metric, (0, 0.0, 0))
-        quota = resolve_quota(sub, plan, metric)
+        quota = resolve_quota(sub, quota_plan, metric)
         metrics[metric] = {
             "metric": metric,
             "unit": METRIC_UNITS.get(metric, "units"),

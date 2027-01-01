@@ -13,12 +13,14 @@ import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlencode
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import ConsoleSession, ConsoleUser
+from app import i18n as _i18n
 
 PBKDF2_ALGORITHM = "pbkdf2_sha256"
 PBKDF2_ITERATIONS = 260_000
@@ -53,11 +55,11 @@ def validate_password_strength(password: str, *, current_password: str | None = 
     """Password rule: 8-128 chars, not blank, not all digits, different from current."""
     if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH:
         raise AppError(
-            ErrorCode.VALIDATION_ERROR, f"密码至少 {MIN_PASSWORD_LENGTH} 位", 422,
+            ErrorCode.VALIDATION_ERROR, _i18n.L('密码至少 {0} 位', MIN_PASSWORD_LENGTH), 422,
         )
     if len(password) > MAX_PASSWORD_LENGTH:
         raise AppError(
-            ErrorCode.VALIDATION_ERROR, f"密码不能超过 {MAX_PASSWORD_LENGTH} 位", 422,
+            ErrorCode.VALIDATION_ERROR, _i18n.L('密码不能超过 {0} 位', MAX_PASSWORD_LENGTH), 422,
         )
     if not password.strip():
         raise AppError(ErrorCode.VALIDATION_ERROR, "密码不能为空白字符", 422)
@@ -133,7 +135,12 @@ def ensure_bootstrap_admin(db: Session, settings: Settings) -> ConsoleUser | Non
         status="active",
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another replica created the bootstrap admin concurrently.
+        db.rollback()
+        return None
     db.refresh(user)
     return user
 

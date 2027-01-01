@@ -20,6 +20,8 @@
   .field label { font-size:13px; color:var(--ink); font-weight:500; }
   .field .req { color:var(--bad); margin-left:2px; }
   .field .hint { color:var(--muted); font-size:12px; }
+  .field.has-error input, .field.has-error select, .field.has-error textarea { border-color:var(--bad); }
+  .field .field-error { color:var(--bad); font-size:12px; }
   input, select, textarea { width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:9px 10px; font-size:16px; background:#fff; color:var(--ink); font-family:inherit; }
   textarea { min-height:88px; resize:vertical; }
   input[disabled], select[disabled], textarea[disabled] { background:#f3f4f6; color:#6b7280; }
@@ -119,11 +121,47 @@
       let value = raw;
       if (type === 'integer') value = parseInt(raw, 10);
       else if (type === 'decimal' || type === 'number') value = Number(raw);
-      else if (type === 'boolean') value = raw === 'true';
+      else if (type === 'boolean') { if (raw === '') return; value = raw === 'true'; }
       else if (type === 'attachment') { try { value = JSON.parse(raw); } catch (e) { value = raw; } }
       data[el.dataset.field] = value;
     });
     return data;
+  }
+  const FIELD_MSG_ZH = {
+    'is required': '必填',
+    'unknown field': '未知字段',
+    'field is read-only': '只读字段不可写',
+    'field key must be a string': '字段名无效',
+    'validation rule failed': '校验规则未通过',
+    'field validation failed': '字段校验失败'
+  };
+  function clearFieldErrors() {
+    form.querySelectorAll('.field.has-error').forEach(function (wrap) {
+      wrap.classList.remove('has-error');
+      const old = wrap.querySelector('.field-error');
+      if (old) old.remove();
+      wrap.querySelectorAll('[aria-invalid]').forEach(function (el) {
+        el.removeAttribute('aria-invalid');
+      });
+    });
+  }
+  function markFieldErrors(details) {
+    Object.keys(details || {}).forEach(function (key) {
+      const wrap = form.querySelector('[data-field-wrap="' + key.replace(/"/g, '\\"') + '"]');
+      if (!wrap) return;
+      wrap.classList.add('has-error');
+      const control = wrap.querySelector('[data-field]');
+      if (control) control.setAttribute('aria-invalid', 'true');
+      const hint = document.createElement('span');
+      hint.className = 'field-error';
+      hint.textContent = FIELD_MSG_ZH[details[key]] || String(details[key]);
+      wrap.appendChild(hint);
+    });
+  }
+  function fieldErrorText(details) {
+    return Object.keys(details || {}).map(function (key) {
+      return key + ': ' + (FIELD_MSG_ZH[details[key]] || details[key]);
+    }).join('; ');
   }
   async function call(url, payload) {
     const res = await fetch(url, {
@@ -134,9 +172,14 @@
     let body = null;
     try { body = await res.json(); } catch (e) {}
     if (!res.ok || !body || body.code !== 0) {
-      const detail = body && body.details && body.details.errors ? JSON.stringify(body.details.errors) : '';
+      const errors = (body && body.data && body.data.errors)
+        || (body && body.details && body.details.errors) || null;
+      clearFieldErrors();
+      if (errors) markFieldErrors(errors);
+      const detail = errors ? fieldErrorText(errors) : '';
       throw new Error(((body && body.message) || ('请求失败: ' + res.status)) + (detail ? ' ' + detail : ''));
     }
+    clearFieldErrors();
     return body.data;
   }
   form.addEventListener('submit', async function (ev) {
@@ -185,7 +228,8 @@
       fd.append('file', file);
       try {
         const res = await fetch(apiUrl('/api/v1/attachments'), {method: 'POST', headers: {'X-Form-Token': CFG.token}, body: fd});
-        const body = await res.json();
+        let body = null;
+        try { body = await res.json(); } catch (e) {}
         if (!res.ok || !body || body.code !== 0) throw new Error((body && body.message) || ('上传失败: ' + res.status));
         const target = form.querySelector('[data-field="' + field + '"]');
         if (target) target.value = JSON.stringify(body.data);

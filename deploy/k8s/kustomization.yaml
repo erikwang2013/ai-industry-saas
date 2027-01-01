@@ -7,9 +7,11 @@ resources:
   - namespace.yaml
   - serviceaccount.yaml
   - configmap.yaml
-  - secret.example.yaml
+  # secret.example.yaml is documentation only: create the real Secret with
+  # `kubectl create secret` (see README) so `apply -k` never overwrites it.
   - pvc.yaml
-  - migrate-job.yaml
+  # migrate-job.yaml is applied separately (see README "数据库迁移与回滚"):
+  # Jobs are immutable, so it must not be part of `apply -k` upgrades.
   - deployment.yaml
   - service.yaml
   - ingress.yaml
@@ -19,4 +21,4 @@ resources:
 
 images:
   - name: ghcr.io/erikwang2013/ai-industry-saas
-    newTag: 2.11.0
+    newTag: 2.12.0

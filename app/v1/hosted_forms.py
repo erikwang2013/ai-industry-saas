@@ -31,9 +31,10 @@ from app.adapters.registry import get_adapter
 from app.audit import audit_cross_tenant_denial
 from app.cache import JsonCache
 from app.client_urls import join_url, normalize_base_url
-from app.constants import API_PREFIX
+from app.constants import ACTIVE_BINDING_STATUSES, API_PREFIX
 from app.errors import AppError, ErrorCode
 from app.v1.flow.records import IdempotencyGuard, RecordService
+from app.v1.flow.locks import assert_record_unlocked
 from app.v1.flow.state_machine import StateMachine
 from app.v1.flow.write_gate import (
     MAX_ATTACHMENT_BYTES,
@@ -50,6 +51,8 @@ from app.models import (
     TenantPackBinding,
 )
 from app.v1.pack.registry import PackRegistryService
+from app.v1.tenants import to_tenant_local
+from app import i18n as _i18n
 
 logger = logging.getLogger(__name__)
 
@@ -283,11 +286,13 @@ def _eq_values(left: Any, right: Any) -> bool:
     return str(left) == str(right)
 
 
-def _match_filter(record: Mapping[str, Any], flt: Mapping[str, Any]) -> bool:
+def _match_filter(record: Mapping[str, Any], flt: Mapping[str, Any], *,
+                  today: date | None = None) -> bool:
     field = flt.get("field") or flt.get("key")
     op = str(flt.get("op") or flt.get("operator") or "eq").strip().lower()
     expected = flt.get("value")
     value = record.get(field) if field else None
+    today_str = (today or date.today()).isoformat()
     if op in ("eq", "==", "="):
         return _eq_values(value, expected)
     if op in ("neq", "ne", "!=", "<>"):
@@ -302,9 +307,9 @@ def _match_filter(record: Mapping[str, Any], flt: Mapping[str, Any]) -> bool:
     if op in ("not_null", "is_not_null"):
         return value is not None
     if op in ("lt_today", "before_today"):
-        return value is not None and str(value)[:10] < date.today().isoformat()
+        return value is not None and str(value)[:10] < today_str
     if op == "gt_today":
-        return value is not None and str(value)[:10] > date.today().isoformat()
+        return value is not None and str(value)[:10] > today_str
     if op == "contains":
         return expected is not None and str(expected) in str(value or "")
     if op in ("gt", ">", "after", "lt", "<", "before", "gte", ">=", "lte", "<="):
@@ -321,7 +326,8 @@ def _match_filter(record: Mapping[str, Any], flt: Mapping[str, Any]) -> bool:
             return left <= right
         except TypeError:
             return False
-    return True
+    raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的过滤操作符: {0}', op), 422,
+                   {"errors": {"op": str(op)}})
 
 
 def _normalize_group_by(raw: Any) -> list[str]:
@@ -429,7 +435,7 @@ class HostedFormService:
             raise AppError(ErrorCode.FORBIDDEN, "用户上下文缺少租户", 403)
         tenant = self.db.query(Tenant).filter(Tenant.tenant_code == str(code)).first()
         if tenant is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {code}", 404)
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('租户不存在: {0}', code), 404)
         if user.get("tenant_id") is not None:
             try:
                 token_tid = int(user["tenant_id"])
@@ -446,7 +452,8 @@ class HostedFormService:
                 )
                 raise AppError(ErrorCode.FORBIDDEN, "表单令牌与租户不匹配", 403)
         binding = (self.db.query(TenantPackBinding)
-                   .filter(TenantPackBinding.tenant_id == tenant.id)
+                   .filter(TenantPackBinding.tenant_id == tenant.id,
+                           TenantPackBinding.binding_status.in_(ACTIVE_BINDING_STATUSES))
                    .order_by(TenantPackBinding.id.desc()).first())
         if binding is None:
             raise AppError(ErrorCode.CONFLICT, "租户尚未绑定行业包", 409,
@@ -457,7 +464,7 @@ class HostedFormService:
                         PackRegistry.version == binding.pack_version).first())
         if pack is None:
             raise AppError(ErrorCode.PACK_NOT_FOUND,
-                           f"行业包不存在: {binding.pack_id}@{binding.pack_version}", 404)
+                           _i18n.L('行业包不存在: {0}@{1}', binding.pack_id, binding.pack_version), 404)
         adapter = self._adapter(tenant.platform)
         actx = AdapterContext(tenant_id=tenant.id, platform=tenant.platform,
                               request_id=request_id, idempotency_key=idempotency_key)
@@ -507,7 +514,7 @@ class HostedFormService:
                         return TableRef(table_id=str(table_id),
                                         name=str(info.get("name") or entity),
                                         key=str(info.get("key") or entity))
-        raise AppError(ErrorCode.NOT_FOUND, f"实体数据表不存在: {entity}", 404, {"entity": entity})
+        raise AppError(ErrorCode.NOT_FOUND, _i18n.L('实体数据表不存在: {0}', entity), 404, {"entity": entity})
 
     # -- definitions -----------------------------------------------------
     def _installed_definition(self, ctx: _Ctx, def_type: str, code: str) -> dict[str, Any] | None:
@@ -530,7 +537,7 @@ class HostedFormService:
         for form in _list_items(ctx.definitions.get("forms"), "forms"):
             if form.get("key") == form_code:
                 return dict(form)
-        raise AppError(ErrorCode.NOT_FOUND, f"表单不存在: {form_code}", 404, {"form_code": form_code})
+        raise AppError(ErrorCode.NOT_FOUND, _i18n.L('表单不存在: {0}', form_code), 404, {"form_code": form_code})
 
     def _role_defs(self, ctx: _Ctx) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
@@ -660,14 +667,15 @@ class HostedFormService:
             ctx.adapter, ctx.adapter_ctx, ctx.tenant, ctx.binding,
             state_machine=sm, forms=forms, tables=ctx.table_refs,
             audit_table_ref=ctx.table_refs.get("base_operation_log"),
-            idempotency=self.idempotency,
+            idempotency=self.idempotency, db=self.db,
         )
 
     @staticmethod
     def _scoped_idempotency(ctx: _Ctx, scope: str, key: str | None) -> str | None:
         if not key:
             return None
-        return f"{ctx.tenant.id}:{scope}:{key}"
+        user_id = ctx.user.get("user_id") or "anonymous"
+        return f"{ctx.tenant.id}:{user_id}:{scope}:{key}"
 
     async def _form_context(self, tenant_code: str | None, form_code: str,
                             user_ctx: Mapping[str, Any] | None, *, request_id: str | None = None,
@@ -678,7 +686,7 @@ class HostedFormService:
         self._require_roles(ctx, _form_roles(form))
         entity_key = form.get("entity")
         if not isinstance(entity_key, str) or not entity_key:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"表单 {form_code} 未配置实体", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('表单 {0} 未配置实体', form_code), 422)
         return ctx, form, entity_key
 
     # -- schema ----------------------------------------------------------
@@ -779,6 +787,75 @@ class HostedFormService:
         }
 
     # -- submit / action -------------------------------------------------
+    async def _enforce_record_scope(self, ctx: _Ctx, entity_key: str, record_id: str) -> None:
+        """Reject writes to records outside the caller's data_scope (same rule as get_schema)."""
+        table = await self._entity_table(ctx, entity_key)
+        raw = await self._call(ctx.adapter.get_record(ctx.adapter_ctx, table, str(record_id)))
+        if not self._apply_data_scope(ctx, [record_to_dict(raw)]):
+            raise AppError(ErrorCode.FORBIDDEN, "当前角色无权访问该记录", 403,
+                           {"record_id": str(record_id)})
+
+    async def _list_all_records(self, ctx: _Ctx, table: TableRef, *,
+                                filters: Mapping[str, Any] | None = None,
+                                page_size: int = 200, max_pages: int = 100) -> list[Any]:
+        items: list[Any] = []
+        cursor: str | None = None
+        for _ in range(max_pages):
+            page = await self._call(ctx.adapter.list_records(
+                ctx.adapter_ctx, table,
+                QuerySpec(filters=dict(filters or {}), limit=page_size, cursor=cursor),
+            ))
+            items.extend(page.items)
+            cursor = page.next_cursor
+            if cursor is None:
+                break
+        return items
+
+    async def authorize_business_record(self, ctx: _Ctx, entity_key: str, record_id: Any) -> dict[str, Any]:
+        """Verify role/form-claim/data-scope and record existence before approval submit."""
+        forms = [f for f in _list_items(ctx.definitions.get("forms"), "forms")
+                 if f.get("entity") == entity_key]
+        if not forms:
+            raise AppError(ErrorCode.FORBIDDEN, "当前角色无权访问该实体", 403,
+                           {"entity": entity_key, "roles": sorted(ctx.roles)})
+        allowed = False
+        for form in forms:
+            roles = _form_roles(form)
+            if not roles or "*" in roles or ctx.roles.intersection(roles):
+                allowed = True
+                break
+        if not allowed:
+            raise AppError(ErrorCode.FORBIDDEN, "当前角色无权访问该实体", 403,
+                           {"entity": entity_key, "roles": sorted(ctx.roles)})
+        claimed = ctx.user.get("form_code")
+        if claimed:
+            claimed_forms = [f for f in forms if f.get("key") == claimed]
+            if not claimed_forms:
+                raise AppError(ErrorCode.FORBIDDEN, "表单令牌与表单不匹配", 403,
+                               {"token_form_code": claimed, "form_code": entity_key})
+            self._require_roles(ctx, _form_roles(claimed_forms[0]))
+        table = await self._entity_table(ctx, entity_key)
+        raw = await self._call(ctx.adapter.get_record(ctx.adapter_ctx, table, str(record_id)))
+        record = record_to_dict(raw)
+        if not self._apply_data_scope(ctx, [record]):
+            raise AppError(ErrorCode.FORBIDDEN, "当前角色无权访问该记录", 403,
+                           {"record_id": str(record_id)})
+        return record
+
+    async def _enforce_business_scope(self, ctx: _Ctx, business_type: Any, business_id: Any) -> None:
+        """Apply data_scope to the business record an attachment belongs to, when it exists."""
+        entity_key = str(business_type or "")
+        if not entity_key or not self._entity_def(ctx, entity_key):
+            return
+        table = await self._entity_table(ctx, entity_key)
+        try:
+            raw = await ctx.adapter.get_record(ctx.adapter_ctx, table, str(business_id))
+        except PlatformError:
+            return
+        if not self._apply_data_scope(ctx, [record_to_dict(raw)]):
+            raise AppError(ErrorCode.FORBIDDEN, "当前角色无权访问该记录", 403,
+                           {"record_id": str(business_id)})
+
     async def submit(self, tenant_code: str | None, form_code: str, payload: Mapping[str, Any] | None,
                      user_ctx: Mapping[str, Any] | None, request_id: str | None = None,
                      idempotency_key: str | None = None, *, record_id: str | None = None,
@@ -793,6 +870,9 @@ class HostedFormService:
         if not isinstance(payload, Mapping):
             raise AppError(ErrorCode.VALIDATION_ERROR, "表单数据必须为对象", 422,
                            {"errors": {"_payload": "must be an object"}})
+        if record_id:
+            await self._enforce_record_scope(ctx, entity_key, str(record_id))
+            self._assert_unlocked(ctx, entity_key, str(record_id))
         entity_def = self._entity_def(ctx, entity_key)
         form_spec = self._build_form_spec(form, entity_def, form_code)
         sm = self._state_machine_for(ctx, entity_key)
@@ -821,6 +901,8 @@ class HostedFormService:
         if not isinstance(payload, Mapping):
             raise AppError(ErrorCode.VALIDATION_ERROR, "动作数据必须为对象", 422,
                            {"errors": {"_payload": "must be an object"}})
+        await self._enforce_record_scope(ctx, entity_key, str(record_id))
+        self._assert_unlocked(ctx, entity_key, str(record_id))
         entity_def = self._entity_def(ctx, entity_key)
         form_spec = self._build_form_spec(form, entity_def, form_code)
         sm = self._state_machine_for(ctx, entity_key)
@@ -848,6 +930,89 @@ class HostedFormService:
             tenant_code, form_code, user_ctx, request_id=request_id, idempotency_key=idempotency_key)
         return await self._do_action(ctx, form, entity_key, form_code, action, record_id, payload,
                                      request_id, idempotency_key)
+
+    # -- record deletion (soft by default, hard only for super permission) ----
+    def _assert_unlocked(self, ctx: _Ctx, entity_key: str, record_id: str) -> None:
+        assert_record_unlocked(self.db, ctx.tenant.id, entity_key, str(record_id))
+
+    def _delete_service(self, ctx: _Ctx) -> RecordService:
+        return RecordService(
+            ctx.adapter, ctx.adapter_ctx, ctx.tenant, ctx.binding,
+            tables=ctx.table_refs,
+            audit_table_ref=ctx.table_refs.get("base_operation_log"),
+            idempotency=self.idempotency, db=self.db,
+        )
+
+    async def _perform_delete(self, service: RecordService, ctx: _Ctx, entity_key: str,
+                              record_id: str, *, mode: str | None, confirm_text: str | None,
+                              status: str, reason: str | None, request_id: str | None,
+                              idempotency_key: str | None) -> dict:
+        mode_norm = str(mode or "soft").strip().lower()
+        try:
+            if mode_norm == "hard":
+                result = await service.hard_delete(
+                    entity_key, record_id, actor=self._actor(ctx), request_id=request_id,
+                    confirm_text=confirm_text, reason=reason, idempotency_key=idempotency_key,
+                )
+            elif mode_norm == "soft":
+                result = await service.logical_delete(
+                    entity_key, record_id, actor=self._actor(ctx), request_id=request_id,
+                    status=status or "cancelled", reason=reason,
+                    idempotency_key=idempotency_key,
+                )
+            else:
+                raise AppError(ErrorCode.VALIDATION_ERROR, "mode 仅支持 soft 或 hard", 422)
+        except PlatformError as exc:
+            raise _platform_to_app_error(exc) from exc
+        self.clear_dashboard_cache()
+        return result
+
+    async def delete_record(self, tenant_code: str | None, form_code: str, record_id: str,
+                            user_ctx: Mapping[str, Any] | None, *, confirm: bool = False,
+                            mode: str = "soft", confirm_text: str | None = None,
+                            status: str = "cancelled", reason: str | None = None,
+                            request_id: str | None = None,
+                            idempotency_key: str | None = None) -> dict[str, Any]:
+        """Delete a record via a hosted form token: soft by default; hard needs super role."""
+        if not confirm:
+            raise AppError(ErrorCode.CONFIRM_REQUIRED, "删除操作需要二次确认", 409,
+                           {"confirm": "required"})
+        ctx, form, entity_key = await self._form_context(
+            tenant_code, form_code, user_ctx, request_id=request_id,
+            idempotency_key=idempotency_key,
+        )
+        await self._enforce_record_scope(ctx, entity_key, str(record_id))
+        self._assert_unlocked(ctx, entity_key, str(record_id))
+        service = self._delete_service(ctx)
+        return await self._perform_delete(
+            service, ctx, entity_key, str(record_id), mode=mode, confirm_text=confirm_text,
+            status=status, reason=reason, request_id=request_id,
+            idempotency_key=self._scoped_idempotency(ctx, f"delete:{form_code}", idempotency_key),
+        )
+
+    async def admin_delete_record(self, tenant: Any, entity_key: str, record_id: str,
+                                  user_ctx: Mapping[str, Any] | None, *, confirm: bool = False,
+                                  mode: str = "soft", confirm_text: str | None = None,
+                                  status: str = "cancelled", reason: str | None = None,
+                                  request_id: str | None = None) -> dict[str, Any]:
+        """Console/admin record delete: non-super roles may only soft-delete."""
+        if not confirm:
+            raise AppError(ErrorCode.CONFIRM_REQUIRED, "删除操作需要二次确认", 409,
+                           {"confirm": "required"})
+        ctx = await self._resolve(getattr(tenant, "tenant_code", None), user_ctx,
+                                  request_id=request_id)
+        entity_key = str(entity_key or "").strip()
+        if not entity_key or entity_key.lower().startswith("base_") \
+                or not self._entity_def(ctx, entity_key):
+            raise AppError(ErrorCode.FORBIDDEN, "仅允许删除行业包业务实体记录", 403,
+                           {"entity_key": entity_key})
+        await self._entity_table(ctx, entity_key)
+        self._assert_unlocked(ctx, entity_key, str(record_id))
+        service = self._delete_service(ctx)
+        return await self._perform_delete(
+            service, ctx, entity_key, str(record_id), mode=mode, confirm_text=confirm_text,
+            status=status, reason=reason, request_id=request_id, idempotency_key=None,
+        )
 
     # -- attachments -----------------------------------------------------
     async def _audit(self, ctx: _Ctx, *, action: str, object_type: str, object_id: Any,
@@ -881,7 +1046,7 @@ class HostedFormService:
         forms = [f for f in _list_items(ctx.definitions.get("forms"), "forms")
                  if f.get("entity") == business_type]
         if not forms:
-            if not ctx.roles and uploader != str(ctx.user.get("user_id") or ""):
+            if not uploader or uploader != str(ctx.user.get("user_id") or ""):
                 raise AppError(ErrorCode.FORBIDDEN, "当前角色无权访问该附件", 403)
             return
         for form in forms:
@@ -912,7 +1077,7 @@ class HostedFormService:
         safe = _safe_filename(filename)
         ext = safe.rsplit(".", 1)[-1].lower() if "." in safe else ""
         if ext not in ALLOWED_ATTACHMENT_EXTENSIONS:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的附件类型: {ext or '无扩展名'}", 422,
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的附件类型: {0}', ext or '无扩展名'), 422,
                            {"errors": {"filename": "unsupported file type"},
                             "allowed_extensions": sorted(ALLOWED_ATTACHMENT_EXTENSIONS)})
         data = bytes(content_bytes or b"")
@@ -992,6 +1157,15 @@ class HostedFormService:
             raise AppError(ErrorCode.NOT_FOUND, "附件不存在或已失效", 404)
         uploader = str(fields.get("uploaded_by") or "")
         self._require_business_access(ctx, fields.get("business_type"), uploader=uploader)
+        claimed = ctx.user.get("form_code")
+        if claimed:
+            claimed_form = self._form_def(ctx, str(claimed))
+            if claimed_form.get("entity") != fields.get("business_type"):
+                raise AppError(ErrorCode.FORBIDDEN, "表单令牌与表单不匹配", 403,
+                               {"token_form_code": claimed,
+                                "business_type": fields.get("business_type")})
+            self._require_roles(ctx, _form_roles(claimed_form))
+        await self._enforce_business_scope(ctx, fields.get("business_type"), fields.get("business_id"))
         cloud = fields.get("cloud_link")
         if not isinstance(cloud, str) or not cloud:
             raise AppError(ErrorCode.NOT_FOUND, "附件文件不存在", 404)
@@ -1135,7 +1309,7 @@ class HostedFormService:
                               "label": item.get("label") or item.get("name") or code,
                               "sort": item.get("sort", idx + 1)})
         if definition is None and source == "definition":
-            raise AppError(ErrorCode.NOT_FOUND, f"字典不存在: {dict_code}", 404, {"dict_code": dict_code})
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('字典不存在: {0}', dict_code), 404, {"dict_code": dict_code})
         items.sort(key=lambda x: (x.get("sort") if isinstance(x.get("sort"), (int, float)) else 0, str(x.get("code"))))
         return {
             "dict_code": dict_code,
@@ -1149,11 +1323,11 @@ class HostedFormService:
                                 limit: int = 200, request_id: str | None = None) -> dict[str, Any]:
         ctx = await self._resolve(tenant_code, user_ctx, request_id=request_id)
         items: list[dict[str, Any]] = []
+        size = min(max(int(limit or 200), 1), 1000)
         try:
             table = await self._entity_table(ctx, "base_work_calendar")
-            size = min(max(int(limit or 200), 1), 1000)
-            page = await self._call(ctx.adapter.list_records(ctx.adapter_ctx, table, QuerySpec(limit=size)))
-            for rec in page.items:
+            records = await self._list_all_records(ctx, table)
+            for rec in records:
                 f = dict(rec.fields or {})
                 day = str(f.get("date") or "")
                 if start_date and day and day < str(start_date):
@@ -1171,6 +1345,7 @@ class HostedFormService:
             if exc.status_code != 404:
                 raise
         items.sort(key=lambda x: str(x.get("date") or ""))
+        items = items[:size]
         return {"tenant_code": ctx.tenant.tenant_code, "items": items, "count": len(items)}
 
     def _require_lookup_access(self, ctx: _Ctx, entity: str) -> None:
@@ -1268,11 +1443,11 @@ class HostedFormService:
         ctx = await self._resolve(tenant_code, user_ctx, request_id=request_id)
         if not entity or not isinstance(entity, str):
             raise AppError(ErrorCode.VALIDATION_ERROR, "缺少实体编码", 422)
-        table = await self._entity_table(ctx, entity)
         self._require_lookup_access(ctx, entity)
+        table = await self._entity_table(ctx, entity)
         size = max(1, min(int(limit or 20), 50))
-        page = await self._call(ctx.adapter.list_records(ctx.adapter_ctx, table, QuerySpec(limit=500)))
-        records = [record_to_dict(rec) for rec in page.items]
+        raw_records = await self._list_all_records(ctx, table)
+        records = [record_to_dict(rec) for rec in raw_records]
         if field and value is not None:
             records = [rec for rec in records if _eq_values(rec.get(field), value)]
         if query:
@@ -1309,8 +1484,12 @@ class HostedFormService:
         if isinstance(filters, Mapping):
             filters = [{"field": key, "op": "eq", "value": val} for key, val in filters.items()]
         if isinstance(filters, list):
+            today_local = to_tenant_local(
+                datetime.now(timezone.utc), getattr(ctx.tenant, "timezone", None),
+            ).date()
             records = [rec for rec in records
-                       if all(_match_filter(rec, flt) for flt in filters if isinstance(flt, Mapping))]
+                       if all(_match_filter(rec, flt, today=today_local)
+                              for flt in filters if isinstance(flt, Mapping))]
         records = self._apply_data_scope(ctx, records)
         aggregates = query.get("aggregates") or widget.get("aggregates")
         if not isinstance(aggregates, list) or not aggregates:
@@ -1438,7 +1617,7 @@ class HostedFormService:
                     dash = dict(item)
                     break
         if dash is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"看板不存在: {dashboard_code}", 404,
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('看板不存在: {0}', dashboard_code), 404,
                            {"dashboard": dashboard_code})
         allowed = dash.get("roles") or dash.get("qa_roles") or dash.get("allowed_roles")
         if allowed:

@@ -56,6 +56,9 @@ from app.adapters.base import (
     PlatformRateLimitError, QuerySpec, Record, RoleSpec, TableRef, TableSpec,
     ViewSpec, append_truncation_error, call_inspect_assets, inspect_limits,
 )
+from app.adapters.gateway_helpers import (
+    _field_spec_from_json, _first_value, _list_items, _put_indexed, _roles_snapshot,
+)
 from app.adapters.memory import MemoryAdapter
 from app.ratelimit import (
     AsyncTokenBucket, build_platform_circuit_breaker, get_platform_quota_limiter,
@@ -82,11 +85,6 @@ def _record_to_json(record: Record) -> dict[str, Any]:
             "version": record.version}
 
 
-def _field_spec_from_json(item: dict[str, Any]) -> FieldSpec:
-    return FieldSpec(
-        key=item["key"], label=item.get("name") or item.get("label") or item["key"],
-        type=item.get("type", "string"), required=bool(item.get("required", False)),
-        options=list(item.get("options") or []), meta=dict(item.get("meta") or {}))
 
 
 def _unwrap_data(payload: dict[str, Any]) -> dict[str, Any]:
@@ -94,20 +92,8 @@ def _unwrap_data(payload: dict[str, Any]) -> dict[str, Any]:
     return data if isinstance(data, dict) else payload
 
 
-def _first_value(item: dict[str, Any], *keys: str, default: Any = None) -> Any:
-    for key in keys:
-        value = item.get(key)
-        if value is not None:
-            return value
-    return default
 
 
-def _list_items(payload: dict[str, Any], *keys: str) -> list[dict[str, Any]]:
-    for key in keys:
-        value = payload.get(key)
-        if isinstance(value, list):
-            return [item for item in value if isinstance(item, dict)]
-    return []
 
 
 def _field_snapshot(item: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
@@ -159,41 +145,8 @@ def _put_link_asset(store: dict[str, Any], item: dict[str, Any], *,
     store[ident] = entry
 
 
-def _put_indexed(store: dict[str, dict[str, Any]], item: dict[str, Any],
-                 id_keys: tuple[str, ...], canonical_key: str) -> None:
-    ident = str(_first_value(item, *id_keys, default="") or "")
-    if not ident:
-        return
-    entry = dict(item)
-    entry.setdefault(canonical_key, ident)
-    entry["key"] = str(entry.get("key") or ident)
-    entry["name"] = str(entry.get("name") or entry["key"])
-    store[ident] = entry
 
 
-def _roles_snapshot(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    raw = payload.get("permissions")
-    if isinstance(raw, dict):
-        return {str(k): (dict(v) if isinstance(v, dict) else {"role": str(k)}) for k, v in raw.items()}
-    if raw is None:
-        raw = payload.get("roles")
-    if not isinstance(raw, list):
-        return {}
-    roles: dict[str, dict[str, Any]] = {}
-    for item in raw:
-        if not isinstance(item, dict):
-            continue
-        role_key = str(_first_value(item, "key", "role", "name", default="") or "")
-        if not role_key:
-            continue
-        perms, scope = item.get("permissions"), item.get("data_scope")
-        roles[role_key] = {
-            "role": role_key,
-            "name": str(item.get("name") or role_key),
-            "permissions": list(perms) if isinstance(perms, list) else [],
-            "data_scope": dict(scope) if isinstance(scope, dict) else {},
-        }
-    return roles
 
 
 class InMemoryFeishuGateway:
@@ -561,7 +514,7 @@ class HttpFeishuGateway:
 
     def __init__(self, app_id: Optional[str] = None, app_secret: Optional[str] = None, *,
                  app_token: str = DEFAULT_APP_TOKEN, base_url: Optional[str] = None,
-                 timeout: float = 10.0, max_retries: int = 3, backoff_base: float = 0.5,
+                 timeout: Optional[float] = None, max_retries: int = 3, backoff_base: float = 0.5,
                  transport: Optional[httpx.AsyncBaseTransport] = None,
                  client: Optional[httpx.AsyncClient] = None, settings: Any = None,
                  rate_limiter: Any = None, circuit_store: Any = None,
@@ -576,6 +529,8 @@ class HttpFeishuGateway:
             from app.config import get_settings
             _settings = get_settings()
         self._settings = _settings
+        if timeout is None:
+            self.timeout = float(getattr(_settings, "request_timeout_seconds", 10) or 10)
         self.base_url = (base_url or getattr(
             _settings, "feishu_api_base_url", "https://open.feishu.cn"
         ) or "https://open.feishu.cn").rstrip("/")

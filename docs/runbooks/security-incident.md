@@ -56,3 +56,8 @@ python -m app.cli db backup --output /secure/incident-$(date +%Y%m%dT%H%M%S).db
 - MFA 关闭/重绑/恢复码必须同时提供当前密码与 MFA 验证码/恢复码；TOTP 步骤会被消费，重复使用返回 400/401；登录挑战、恢复码与 MFA 步骤更新为原子条件更新。
 - 审计链写入使用 PostgreSQL advisory lock 并由 Alembic 0012 唯一索引 `uq_runtime_audit_tenant_chain_seq` 兜底；若校验发现重复序号，确认迁移已升级到 0012 并检查并发写入进程。
 - 生产环境会拒绝 `REPLACE_ME` 占位符与 memory 适配器；`/metrics` 已从公网 ingress 屏蔽且不再输出 tenant_id 标签。
+
+## v2.12.0 补充检查
+
+- 审批/记录锁相关滥用：管理员可经 `DELETE /admin/api/v1/tenants/{id}/record-locks/{entity_key}/{record_id}?confirm=true` 解锁并留下审计；审批提交现在校验实体角色/记录范围，审批并发决策返回 409。
+- 审计查看确认审批成功记录为 `result=ok`；硬删除/管理员删除拒绝路径现在也会写审计。

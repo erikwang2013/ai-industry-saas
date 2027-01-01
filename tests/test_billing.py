@@ -113,7 +113,7 @@ def test_migration_0007_upgrade_and_downgrade(tmp_path):
     assert "uq_subscription_tenant" in sub_sql
     assert "uq_usage_event_idempotency" in event_sql
     assert {"idx_usage_event_tenant_month", "idx_usage_event_occurred"} <= indexes
-    assert version == ("0012",)
+    assert version == ("0015",)
 
     alembic("downgrade", "0006")
     con = sqlite3.connect(db_path)
@@ -134,7 +134,7 @@ def test_migration_0007_upgrade_and_downgrade(tmp_path):
     finally:
         con.close()
     assert {"erik_billing_plan", "erik_tenant_subscription", "erik_usage_event"} <= tables
-    assert version == ("0012",)
+    assert version == ("0015",)
 
 
 def test_default_plans_seeded_and_plan_catalog_management(tmp_path):
@@ -186,7 +186,8 @@ def test_default_plans_seeded_and_plan_catalog_management(tmp_path):
         assert admin.put("/admin/api/v1/billing/plans/growth", json={}).status_code == 422
         assert admin.put("/admin/api/v1/billing/plans/missing", json={"name": "x"}).status_code == 404
 
-        disabled = admin.delete("/admin/api/v1/billing/plans/growth")
+        assert admin.delete("/admin/api/v1/billing/plans/growth").status_code == 409
+        disabled = admin.delete("/admin/api/v1/billing/plans/growth?confirm=true")
         assert disabled.status_code == 200, disabled.text
         assert disabled.json()["data"]["status"] == "disabled"
         active = admin.get("/admin/api/v1/billing/plans", params={"status": "active"}).json()["data"]
@@ -195,7 +196,7 @@ def test_default_plans_seeded_and_plan_catalog_management(tmp_path):
             "/admin/api/v1/billing/plans", params={"status": "disabled"},
         ).json()["data"]
         assert [p["code"] for p in disabled_list] == ["growth"]
-        assert admin.delete("/admin/api/v1/billing/plans/nope").status_code == 404
+        assert admin.delete("/admin/api/v1/billing/plans/nope?confirm=true").status_code == 404
         assert admin.get("/admin/api/v1/billing/plans", params={"status": "weird"}).status_code == 422
 
     with app.state.session_factory() as db:
@@ -543,7 +544,14 @@ def test_quota_exceeded_blocks_import_and_respects_status_and_overrides(tmp_path
             assert result_b["allowed"] is True and result_b["quota"] == 2
             assert result_b["remaining"] == 0
             no_sub = ensure_tenant_quota(db, c["id"], "platform_writes", quantity=100)
-            assert no_sub["allowed"] is True and no_sub["quota"] is None
+            # No subscription row: the trial plan limits apply (never unlimited).
+            assert no_sub["allowed"] is True and no_sub["quota"] == 1000
+            assert no_sub["remaining"] == 900
+            with pytest.raises(AppError) as trial_exceeded:
+                ensure_tenant_quota(db, c["id"], "platform_writes", quantity=1001)
+            assert trial_exceeded.value.code == ErrorCode.QUOTA_EXCEEDED
+            assert trial_exceeded.value.details["quota"] == 1000
+            assert trial_exceeded.value.details["reason"] == "quota_exceeded"
             with pytest.raises(AppError) as not_found:
                 ensure_tenant_quota(db, 99999, "platform_writes", 1)
             assert not_found.value.code == ErrorCode.NOT_FOUND

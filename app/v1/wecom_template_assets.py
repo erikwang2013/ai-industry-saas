@@ -14,6 +14,7 @@ from app.models import (
 from app.v1.pack.installer import _iso, _sha
 from app.v1.pack.manifest import json_safe
 from app.v1.wecom_template_spec import MANAGED_MARK
+from app import i18n as _i18n
 
 
 def plan_assets(template: dict[str, Any], normalized: dict[str, Any], pack) -> list[dict[str, Any]]:
@@ -43,7 +44,7 @@ def plan_assets(template: dict[str, Any], normalized: dict[str, Any], pack) -> l
             fkey = tpl_field["key"]
             fm = mapped_fields.get(fkey)
             if fm is None:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"字段映射缺失: {tkey}.{fkey}", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('字段映射缺失: {0}.{1}', tkey, fkey), 422)
             planned.append({
                 "asset_type": "field", "asset_key": f"{tkey}.{fkey}",
                 "platform_ref": {

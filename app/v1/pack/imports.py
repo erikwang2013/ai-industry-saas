@@ -25,6 +25,7 @@ from app.errors import AppError, ErrorCode
 from app.models import JobRunState, PackInstalledAsset, Tenant, TenantPackBinding
 from app.v1.pack.base_tables import BASE_TABLE_MAP
 from app.v1.pack.registry import PackRegistryService
+from app import i18n as _i18n
 
 MAX_IMPORT_ROWS = 1000
 BATCH_SIZE = 100
@@ -275,7 +276,7 @@ class ImportService:
     def _resolve(self, tenant_id: int) -> _Ctx:
         tenant = self.db.get(Tenant, tenant_id)
         if tenant is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('租户不存在: {0}', tenant_id), 404)
         binding = (
             self.db.query(TenantPackBinding)
             .filter(
@@ -294,7 +295,7 @@ class ImportService:
             )
         if binding.binding_status in ("frozen", "switching"):
             raise AppError(
-                ErrorCode.TENANT_FROZEN, f"行业包绑定状态为 {binding.binding_status}，写入已冻结", 423,
+                ErrorCode.TENANT_FROZEN, _i18n.L('行业包绑定状态为 {0}，写入已冻结', binding.binding_status), 423,
                 {"binding_status": binding.binding_status},
             )
         pack = PackRegistryService(self.db).get_pack(binding.pack_id, binding.pack_version)
@@ -400,7 +401,7 @@ class ImportService:
         emap = self._entity_map(ctx)
         ent = emap.get(entity)
         if ent is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"实体不存在: {entity}", 404, {"entity": entity})
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('实体不存在: {0}', entity), 404, {"entity": entity})
         return ent
 
     def _table_for(self, ctx: _Ctx, entity: str) -> TableRef:
@@ -411,7 +412,7 @@ class ImportService:
                 if ref is not None:
                     break
         if ref is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"实体数据表不存在: {entity}", 404, {"entity": entity})
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('实体数据表不存在: {0}', entity), 404, {"entity": entity})
         return ref
 
     # --- public read API ----------------------------------------------------
@@ -439,7 +440,7 @@ class ImportService:
             writer = csv.writer(buf, lineterminator="\n")
             writer.writerow(columns)
             return buf.getvalue()
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的模板格式: {fmt}", 422,
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的模板格式: {0}', fmt), 422,
                        {"errors": {"format": "must be json or csv"}})
 
     # --- validation ---------------------------------------------------------
@@ -474,17 +475,17 @@ class ImportService:
             raise AppError(ErrorCode.VALIDATION_ERROR, "导入数据不能为空", 422,
                            {"errors": {"rows": "must be a non-empty list of objects"}})
         if len(rows) > MAX_IMPORT_ROWS:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"单次导入最多 {MAX_IMPORT_ROWS} 行", 422,
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('单次导入最多 {0} 行', MAX_IMPORT_ROWS), 422,
                            {"errors": {"rows": f"max {MAX_IMPORT_ROWS} rows"}, "total": len(rows)})
         for idx, row in enumerate(rows, 1):
             if not isinstance(row, dict):
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"第 {idx} 行必须为对象", 422,
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('第 {0} 行必须为对象', idx), 422,
                                {"errors": {"rows": f"row {idx} must be an object"}, "row": idx})
 
         emap = self._entity_map(ctx)
         entity_def = emap.get(entity)
         if entity_def is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"实体不存在: {entity}", 404, {"entity": entity})
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('实体不存在: {0}', entity), 404, {"entity": entity})
         fields = {f["key"]: f for f in entity_def["fields"]}
         table = self._table_for(ctx, entity)
 
@@ -650,6 +651,7 @@ class ImportService:
             object_id=object_id, after=after, pack_id=ctx.pack_id, pack_version=ctx.pack_version,
             result=result, reason=reason,
         )
+        self.db.commit()
 
     async def _write_b12(self, ctx: _Ctx, *, job_id: int, entity: str, actor_id: str | None,
                          terminal: str, status: str, after: dict[str, Any],
@@ -909,7 +911,7 @@ class ImportService:
                 details["warnings"] = payload["warnings"]
             if isinstance(exc, AppError):
                 details = {**exc.details, **details}
-            raise AppError(code, f"导入失败: {message}", status, details) from exc
+            raise AppError(code, _i18n.L('导入失败: {0}', message), status, details) from exc
 
         summary = {
             "job_id": job_id, "status": "succeeded", "entity": entity,

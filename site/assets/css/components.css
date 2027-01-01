@@ -56,6 +56,7 @@
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .feature {
   position: relative;
+  min-width: 0;
   padding: 22px 20px 20px;
   border: 2px solid var(--line);
   border-radius: var(--radius);
@@ -70,8 +71,8 @@
   color: var(--cyan-deep);
   letter-spacing: 0.1em;
 }
-.feature h3 { font-size: 19px; margin: 6px 0 8px; }
-.feature p { font-size: 14px; color: var(--ink-soft); margin: 0; }
+.feature h3 { font-size: 19px; margin: 6px 0 8px; overflow-wrap: anywhere; }
+.feature p { font-size: 14px; color: var(--ink-soft); margin: 0; overflow-wrap: anywhere; }
 .feature .chips { margin-top: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .chips code {
@@ -192,6 +193,7 @@
 .expression img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
 .expression b { display: block; font-size: 11.5px; }
 .expression code { display: block; font-size: 9px; color: var(--cyan-deep); overflow: hidden; text-overflow: ellipsis; }
+.expression[aria-pressed="true"] code { color: var(--ink); }
 .expression:hover { transform: translateY(-3px); border-color: var(--line); background: var(--honey-soft); }
 .expression[aria-pressed="true"] { border-color: var(--line); background: var(--honey); box-shadow: 2px 2px 0 rgba(28,42,69,.18); }
 
@@ -201,6 +203,7 @@
 .quick-card--steps { background: var(--card); }
 .quick-card--term { background: var(--ink); color: #f8edda; }
 .quick-card--term p { color: #cdbfa7; }
+.quick-card pre { overflow-x: auto; max-width: 100%; }
 .quick-card h3 { font-size: 20px; }
 .steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 10px; }
 .steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-size: 14px; min-width: 0; }
@@ -349,8 +352,8 @@
 .donate-card figcaption { margin-top: 10px; }
 .donate-card figcaption b { display: block; font-size: 16px; }
 .donate-card figcaption span { font-size: 12px; color: var(--ink-soft); }
-.donate-card--wechat figcaption b { color: #128a2b; }
-.donate-card--alipay figcaption b { color: #1677ff; }
+.donate-card--wechat figcaption b { color: #0e6b22; }
+.donate-card--alipay figcaption b { color: var(--cyan-deep); }
 .donate-note { margin: 18px 0 0; text-align: center; font-size: 12px; color: var(--ink-soft); }
 
 /* 图片放大预览 */

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -406,6 +406,9 @@ def render_metrics(request: Any, db: Any) -> str:
         "# HELP aiis_http_errors_total Total HTTP responses with status >= 400",
         "# TYPE aiis_http_errors_total counter",
         f"aiis_http_errors_total {m.get('http_errors_total', 0)}",
+        "# HELP aiis_http_server_errors_total Total HTTP responses with status >= 500",
+        "# TYPE aiis_http_server_errors_total counter",
+        f"aiis_http_server_errors_total {m.get('http_server_errors_total', 0)}",
         "# HELP aiis_http_request_duration_seconds_sum Total HTTP request duration in seconds",
         "# TYPE aiis_http_request_duration_seconds_sum counter",
         f"aiis_http_request_duration_seconds_sum {m.get('http_request_duration_seconds_sum', 0.0):.6f}",
@@ -429,6 +432,8 @@ def render_metrics(request: Any, db: Any) -> str:
     queue_counts = {status: 0 for status in ("pending", "running", "succeeded", "failed", "dead")}
     queue_alert = 0
     queue_oldest_pending_age = 0.0
+    recent_failed_jobs = 0
+    db_ok = 1
     tenant_llm_rows: list[Any] = []
     try:
         lines += [
@@ -452,6 +457,12 @@ def render_metrics(request: Any, db: Any) -> str:
         job_alerts = int(
             db.query(func.count(JobRunState.id))
             .filter(JobRunState.alert_flag.is_(True))
+            .scalar() or 0
+        )
+        recent_cutoff = datetime.now(timezone.utc) - timedelta(days=1)
+        recent_failed_jobs = int(
+            db.query(func.count(JobRunState.id))
+            .filter(JobRunState.status == "failed", JobRunState.last_run_at >= recent_cutoff)
             .scalar() or 0
         )
         snapshot_total, snapshot_bytes = db.query(
@@ -491,9 +502,16 @@ def render_metrics(request: Any, db: Any) -> str:
             .all()
         )
     except Exception as exc:  # noqa: BLE001 - /metrics must stay available
+        db_ok = 0
         logger.warning("metrics db query failed: %s", type(exc).__name__)
 
     lines += [
+        "# HELP aiis_db_ok Database metrics render status (1 ok, 0 partial failure)",
+        "# TYPE aiis_db_ok gauge",
+        f"aiis_db_ok {db_ok}",
+        "# HELP aiis_job_run_state_recent_failed Failed job runs whose last attempt was within 24h",
+        "# TYPE aiis_job_run_state_recent_failed gauge",
+        f"aiis_job_run_state_recent_failed {recent_failed_jobs}",
         "# HELP aiis_job_run_state_total Job run states recorded by status",
         "# TYPE aiis_job_run_state_total gauge",
     ]

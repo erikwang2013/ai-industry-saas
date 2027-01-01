@@ -29,7 +29,12 @@ from app.adapters.base import (
     TableRef,
 )
 from app.errors import AppError, ErrorCode
+from app.security import as_utc
 from app.v1.flow.notifications import NotificationService
+from app.v1.flow.locks import (
+    acquire_record_lock, claim_lock_ref, record_locked_error, release_record_lock,
+    restore_lock_ref,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +136,7 @@ def _now_aware(value: Any = None) -> datetime:
 
 
 def _iso(dt: datetime | None) -> str | None:
-    return dt.isoformat() if dt is not None else None
+    return as_utc(dt).isoformat() if dt is not None else None
 
 
 def _json_load(value: Any, default: Any = None) -> Any:
@@ -225,9 +230,11 @@ class ApprovalService:
                  tables: Mapping[str, Any] | None = None,
                  notification: NotificationService | None = None,
                  notification_service: NotificationService | None = None,
-                 business_tables: Mapping[str, Any] | None = None):
+                 business_tables: Mapping[str, Any] | None = None,
+                 db: Any = None):
         self.adapter = adapter
         self.ctx = ctx
+        self.db = db
         raw: dict[str, TableRef] = {}
         for mapping in (table_refs, tables, business_tables):
             if mapping:
@@ -244,7 +251,12 @@ class ApprovalService:
         self.preference_table = self._resolve(B10_KEYS, "base_notification_preference")
         self.notification = notification or notification_service
         if self.notification is None and self.outbox_table is not None:
-            self.notification = NotificationService(adapter, ctx, self._canonical_refs())
+            from app.v1.flow.write_gate import DbIdempotencyGuard
+
+            self.notification = NotificationService(
+                adapter, ctx, self._canonical_refs(),
+                dedupe_guard=DbIdempotencyGuard.for_session(self.db),
+            )
 
     def _resolve(self, aliases: tuple[str, ...], canonical: str) -> TableRef | None:
         for key in aliases:
@@ -255,6 +267,40 @@ class ApprovalService:
 
     def _canonical_refs(self) -> dict[str, TableRef]:
         return {**self._raw_refs, **self._resolved}
+
+    def _release_record_lock(self, bt: str, bid: str) -> None:
+        if self.db is None or self.ctx is None or getattr(self.ctx, "tenant_id", None) is None:
+            return
+        try:
+            release_record_lock(self.db, self.ctx.tenant_id, bt, bid, lock_type="approval")
+        except Exception:  # noqa: BLE001 - lock release must not mask the outcome
+            logger.warning("failed to release record lock for %s/%s", bt, bid, exc_info=True)
+
+    def _claim_decision(self, bt: str, bid: str) -> str | None:
+        """Serialize concurrent approve/reject/transfer/withdraw on a locked record."""
+        if self.db is None or self.ctx is None or getattr(self.ctx, "tenant_id", None) is None:
+            return None
+        token = f"decision:{uuid4().hex}"
+        try:
+            claimed = claim_lock_ref(
+                self.db, self.ctx.tenant_id, bt, bid, lock_type="approval",
+                lock_ref=f"approval:{bt}:{bid}", new_ref=token,
+            )
+        except AppError:
+            raise
+        except Exception:  # noqa: BLE001 - missing lock table must not break approvals
+            logger.warning("record lock claim skipped for %s/%s", bt, bid, exc_info=True)
+            return None
+        return token if claimed else None
+
+    def _restore_decision(self, bt: str, bid: str, token: str | None) -> None:
+        if not token or self.db is None or self.ctx is None \
+                or getattr(self.ctx, "tenant_id", None) is None:
+            return
+        restore_lock_ref(
+            self.db, self.ctx.tenant_id, bt, bid, lock_type="approval",
+            original_ref=f"approval:{bt}:{bid}", claimed_ref=token,
+        )
 
     def _ctx_for(self, key: str | None = None) -> AdapterContext:
         if not key:
@@ -280,14 +326,29 @@ class ApprovalService:
             cursor = page.next_cursor
             if cursor is None:
                 break
+        else:
+            if cursor is not None:
+                logger.warning(
+                    "approval_list_all_capped table=%s pages=1000 records=%d",
+                    getattr(ref, "key", None) or getattr(ref, "name", None), len(items),
+                )
         return items
 
     async def _list_filtered(self, ref: TableRef, filters: dict[str, Any]) -> list[Record]:
-        try:
-            page = await self.adapter.list_records(self.ctx, ref, QuerySpec(filters=filters, limit=1000))
-            return list(page.items)
-        except Exception:
-            return []
+        items: list[Record] = []
+        cursor: str | None = None
+        for _ in range(100):
+            try:
+                page = await self.adapter.list_records(
+                    self.ctx, ref, QuerySpec(filters=filters, limit=200, cursor=cursor)
+                )
+            except Exception:
+                return items
+            items.extend(page.items)
+            cursor = page.next_cursor
+            if cursor is None:
+                break
+        return items
 
     async def _get_config(self, config_key: str) -> Any:
         if self.sys_config is None:
@@ -610,10 +671,15 @@ class ApprovalService:
         b11 = self._require_b11()
         bt = str(business_type)
         bid = str(business_id)
-        records = await self._list_filtered(b11, {"business_type": bt})
+        records = await self._list_filtered(b11, {"business_type": bt, "business_id": bid})
         matched = [r for r in records
                    if str((r.fields or {}).get("business_type")) == bt
                    and str((r.fields or {}).get("business_id")) == bid]
+        if not matched:
+            filtered = await self._list_filtered(b11, {"business_type": bt})
+            matched = [r for r in filtered
+                       if str((r.fields or {}).get("business_type")) == bt
+                       and str((r.fields or {}).get("business_id")) == bid]
         if not matched:
             matched = [r for r in await self._list_all(b11)
                        if str((r.fields or {}).get("business_type")) == bt
@@ -746,6 +812,30 @@ class ApprovalService:
                 return self._raw_refs[key]
         return None
 
+    async def _business_record_fields(self, business_type: str, business_id: str) -> dict[str, Any]:
+        """Server-side snapshot of the persisted business record used for route conditions."""
+        ref = self._business_ref(business_type)
+        if ref is None:
+            return {}
+        try:
+            rec = await self.adapter.get_record(self.ctx, ref, str(business_id))
+            return dict(rec.fields or {})
+        except Exception:
+            pass
+        try:
+            for rec in await self._list_all(ref):
+                fields = rec.fields or {}
+                if rec.id == business_id or any(
+                    str(fields.get(k)) == str(business_id)
+                    for k in ("id", "business_id", "record_id", "code", "key")
+                    if fields.get(k) is not None
+                ):
+                    return dict(fields)
+        except Exception:
+            logger.warning("failed to load business record for routing %s/%s",
+                           business_type, business_id, exc_info=True)
+        return {}
+
     async def _update_business_record(self, business_type: str, business_id: str,
                                       updates: Mapping[str, Any]) -> None:
         ref = self._business_ref(business_type)
@@ -818,7 +908,16 @@ class ApprovalService:
             raise AppError(ErrorCode.VALIDATION_ERROR, "fields must be a mapping", 422)
         ctx_data = dict(context or {})
         field_data = dict(fields or {})
-        route_context = {**field_data, **ctx_data, "business_type": bt, "business_id": bid}
+        server_fields = await self._business_record_fields(bt, bid)
+        # Route conditions must not be driven by caller-supplied values when the
+        # persisted record exists; request fields are only a legacy fallback.
+        route_context = {
+            **({} if server_fields else field_data),
+            **server_fields,
+            **ctx_data,
+            "business_type": bt,
+            "business_id": bid,
+        }
         route = await self.resolve_route(bt, route_context)
         approver = route.get("approver")
         if approver == submitter_id:
@@ -831,6 +930,17 @@ class ApprovalService:
                                {"submitter": submitter_id, "approver": approver})
         title = title or f"{bt} {bid}"
         now_dt = _now_aware(now)
+
+        lock_row = None
+        if self.db is not None and self.ctx is not None \
+                and getattr(self.ctx, "tenant_id", None) is not None:
+            lock_row, lock_acquired = acquire_record_lock(
+                self.db, self.ctx.tenant_id, bt, bid, lock_type="approval",
+                lock_ref=f"approval:{bt}:{bid}", locked_by=submitter_id,
+                reason=title[:500],
+            )
+            if not lock_acquired:
+                raise record_locked_error(lock_row)
 
         approval_id: str | None = None
         hosted = False
@@ -852,9 +962,10 @@ class ApprovalService:
             approval_id = str(approval_id)
         except Exception as exc:
             hosted = True
-            platform_error = f"{type(exc).__name__}: {exc}"
+            logger.warning("approval platform create failed, using hosted record: %s: %s",
+                           type(exc).__name__, exc)
+            platform_error = "platform approval create failed; hosted approval record used"
             approval_id = f"hosted-{uuid4().hex[:12]}"
-            logger.info("approval platform create failed, using hosted record: %s", platform_error)
 
         b11_fields = {
             "business_type": bt,
@@ -876,7 +987,12 @@ class ApprovalService:
             "hosted": hosted,
             "status": "pending",
         }
-        created = await self.adapter.create_record(self.ctx, b11, b11_fields)
+        try:
+            created = await self.adapter.create_record(self.ctx, b11, b11_fields)
+        except BaseException:
+            if lock_row is not None:
+                self._release_record_lock(bt, bid)
+            raise
         record_dict = _record_dict(created)
 
         await self._update_business_record(bt, bid, {
@@ -1038,15 +1154,21 @@ class ApprovalService:
                                {"target": target_id})
             await self._validate_transfer_rules(state, target_id)
 
-            record_fields = self._record_fields(
-                state, act, approver_id=target_id, original_approver_id=current_approver,
-                comment=comment, related_ids=related_ids, now_dt=now_dt, status="pending",
-            )
-            created = await self.adapter.create_record(self.ctx, b11, record_fields)
-            record_dict = _record_dict(created)
-            await self._update_business_record(bt, bid, {
-                "approval_status": "pending", "approver_id": target_id,
-            })
+            claim_token = self._claim_decision(bt, bid)
+            try:
+                record_fields = self._record_fields(
+                    state, act, approver_id=target_id, original_approver_id=current_approver,
+                    comment=comment, related_ids=related_ids, now_dt=now_dt, status="pending",
+                )
+                created = await self.adapter.create_record(self.ctx, b11, record_fields)
+                record_dict = _record_dict(created)
+                await self._update_business_record(bt, bid, {
+                    "approval_status": "pending", "approver_id": target_id,
+                })
+            except BaseException:
+                self._restore_decision(bt, bid, claim_token)
+                raise
+            self._restore_decision(bt, bid, claim_token)
             await self._safe_notify(
                 rule_node="approval_transfer", recipients=[target_id], now_dt=now_dt,
                 title=f"转交待审批: {state.get('title') or bid}",
@@ -1080,6 +1202,16 @@ class ApprovalService:
                                {"submitter": submitter_id, "approver": actor})
             if state["terminal"]:
                 if state.get("terminal_action") == act:
+                    allowed_actors = {
+                        str(v) for v in (
+                            current_approver, state.get("approver_id"), state.get("decided_by"),
+                        ) if v not in (None, "")
+                    }
+                    if actor not in allowed_actors:
+                        raise AppError(ErrorCode.FORBIDDEN,
+                                       "actor is not allowed to view this approval result", 403,
+                                       {"approver": actor})
+                    self._release_record_lock(bt, bid)
                     return self._terminal_result(state, idempotent=True)
                 raise AppError(ErrorCode.CONFLICT, f"approval already {state['status']}", 409,
                                {"status": state["status"]})
@@ -1090,18 +1222,24 @@ class ApprovalService:
                 raise AppError(ErrorCode.VALIDATION_ERROR, "reject requires a comment", 422,
                                {"errors": {"comment": "is required when rejecting"}})
             new_status = _TERMINAL_STATUS[act]
-            record_fields = self._record_fields(
-                state, act, approver_id=actor, original_approver_id=current_approver,
-                comment=comment, related_ids=related_ids, now_dt=now_dt, status=new_status,
-            )
-            created = await self.adapter.create_record(self.ctx, b11, record_fields)
-            record_dict = _record_dict(created)
-            await self._update_business_record(bt, bid, {
-                "approval_status": new_status,
-                "approver_id": actor,
-                "decided_at": _iso(now_dt),
-                "approval_comment": comment,
-            })
+            claim_token = self._claim_decision(bt, bid)
+            try:
+                record_fields = self._record_fields(
+                    state, act, approver_id=actor, original_approver_id=current_approver,
+                    comment=comment, related_ids=related_ids, now_dt=now_dt, status=new_status,
+                )
+                created = await self.adapter.create_record(self.ctx, b11, record_fields)
+                record_dict = _record_dict(created)
+                await self._update_business_record(bt, bid, {
+                    "approval_status": new_status,
+                    "approver_id": actor,
+                    "decided_at": _iso(now_dt),
+                    "approval_comment": comment,
+                })
+            except BaseException:
+                self._restore_decision(bt, bid, claim_token)
+                raise
+            self._release_record_lock(bt, bid)
             await self._safe_notify(
                 rule_node="approval_result",
                 recipients=[r for r in [submitter_id, actor] if r], now_dt=now_dt,
@@ -1136,30 +1274,37 @@ class ApprovalService:
                                {"submitter": submitter_id, "actor": actor})
             if state["terminal"]:
                 if state["status"] == "withdrawn":
+                    self._release_record_lock(bt, bid)
                     return self._terminal_result(state, idempotent=True)
                 raise AppError(ErrorCode.CONFLICT, f"approval already {state['status']}", 409,
                                {"status": state["status"]})
-            record_fields = self._record_fields(
-                state, "withdraw", approver_id=actor, original_approver_id=current_approver,
-                comment=comment, related_ids=related_ids, now_dt=now_dt, status="withdrawn",
-            )
-            created = await self.adapter.create_record(self.ctx, b11, record_fields)
-            record_dict = _record_dict(created)
-            if state.get("approval_id"):
-                ref = ApprovalRef(approval_id=str(state["approval_id"]),
-                                  business_type=bt, business_id=bid)
-                try:
-                    await self.adapter.cancel_approval(self.ctx, ref, reason=comment or "withdrawn")
-                except TypeError:
+            claim_token = self._claim_decision(bt, bid)
+            try:
+                record_fields = self._record_fields(
+                    state, "withdraw", approver_id=actor, original_approver_id=current_approver,
+                    comment=comment, related_ids=related_ids, now_dt=now_dt, status="withdrawn",
+                )
+                created = await self.adapter.create_record(self.ctx, b11, record_fields)
+                record_dict = _record_dict(created)
+                if state.get("approval_id"):
+                    ref = ApprovalRef(approval_id=str(state["approval_id"]),
+                                      business_type=bt, business_id=bid)
                     try:
-                        await self.adapter.cancel_approval(self.ctx, ref)
+                        await self.adapter.cancel_approval(self.ctx, ref, reason=comment or "withdrawn")
+                    except TypeError:
+                        try:
+                            await self.adapter.cancel_approval(self.ctx, ref)
+                        except Exception:
+                            logger.info("platform cancel_approval skipped for %s", state.get("approval_id"))
                     except Exception:
                         logger.info("platform cancel_approval skipped for %s", state.get("approval_id"))
-                except Exception:
-                    logger.info("platform cancel_approval skipped for %s", state.get("approval_id"))
-            await self._update_business_record(bt, bid, {
-                "approval_status": "withdrawn", "decided_at": _iso(now_dt),
-            })
+                await self._update_business_record(bt, bid, {
+                    "approval_status": "withdrawn", "decided_at": _iso(now_dt),
+                })
+            except BaseException:
+                self._restore_decision(bt, bid, claim_token)
+                raise
+            self._release_record_lock(bt, bid)
             if current_approver:
                 await self._safe_notify(
                     rule_node="approval_withdraw", recipients=[current_approver], now_dt=now_dt,

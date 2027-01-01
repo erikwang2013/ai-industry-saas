@@ -17,6 +17,7 @@ from app.audit import audit_cross_tenant_denial, write_runtime_audit
 from app.config import Settings
 from app.db import utcnow
 from app.errors import AppError, ErrorCode
+from app.security import as_utc
 from app.models import (
     ConsoleUser, PackSnapshot, RetentionRun, RuntimeAuditLog, Tenant, TenantRetentionPolicy,
 )
@@ -28,6 +29,7 @@ from app.v1.data_classification import mask_pii_text, mask_value
 from app.v1.retention_policy import (
     global_defaults, legal_hold_active, serialize_policy, serialize_retention_run,
 )
+from app import i18n as _i18n
 
 DEFAULT_EXPORT_LIMIT = 1000
 MAX_EXPORT_LIMIT = 5000
@@ -42,7 +44,7 @@ TENANT_ROLES = ("tenant_owner", "tenant_admin")
 
 
 def _iso(value) -> str | None:
-    return value.isoformat() if value else None
+    return as_utc(value).isoformat() if value else None
 
 
 def resolve_export_tenant(user: ConsoleUser, tenant_id: int | None, *,
@@ -92,7 +94,7 @@ def validate_limit(limit: int | None) -> int:
     if isinstance(limit, bool) or not isinstance(limit, int):
         raise AppError(ErrorCode.VALIDATION_ERROR, "limit 必须是整数", 422)
     if limit < 1 or limit > MAX_EXPORT_LIMIT:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"limit 必须在 1..{MAX_EXPORT_LIMIT} 之间", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('limit 必须在 1..{0} 之间', MAX_EXPORT_LIMIT), 422)
     return limit
 
 
@@ -214,6 +216,7 @@ def record_export_audit(
         request_id=request_id,
         result="ok",
     )
+    db.commit()
 
 
 def build_audit_export(

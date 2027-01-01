@@ -434,6 +434,7 @@ class OverrideService:
             after=self._serialize(row), pack_id=pack_id,
             pack_version=binding.pack_version, result="ok",
         )
+        self.db.commit()
         self.db.refresh(row)
         return self._serialize(row)
 
@@ -458,6 +459,7 @@ class OverrideService:
                 before=before, after={"status": "rejected", "approved_by": approver},
                 pack_id=row.pack_id, pack_version=pack_version, result="rejected", reason=comment or None,
             )
+            self.db.commit()
             self.db.refresh(row)
             return self._serialize(row)
         row.status = "approved"
@@ -468,6 +470,7 @@ class OverrideService:
             before=before, after={"status": "approved", "approved_by": approver},
             pack_id=row.pack_id, pack_version=pack_version, result="ok", reason=comment or None,
         )
+        self.db.commit()
         return await self.apply(override_id, actor=approver)
 
     # --- apply -------------------------------------------------------------
@@ -507,6 +510,7 @@ class OverrideService:
             after={"status": "effective", "version": row.version, "applied": applied},
             pack_id=row.pack_id, pack_version=binding.pack_version, result="ok",
         )
+        self.db.commit()
         self.db.refresh(row)
         return self._serialize(row)
 
@@ -931,6 +935,7 @@ class OverrideService:
             before={"status": "effective"}, after={"status": "rolled_back"},
             pack_id=row.pack_id, pack_version=binding.pack_version if binding else None, result="ok",
         )
+        self.db.commit()
         self.db.refresh(row)
         return self._serialize(row)
 

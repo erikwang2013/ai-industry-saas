@@ -19,6 +19,7 @@ from app.errors import AppError, ErrorCode
 from app.v1 import tenants as tenant_service
 from app.v1.api.deps import get_db, is_platform_admin
 from app.v1.api.utils import get_request_id
+from app import i18n as _i18n
 
 
 def parse_rows_text(text: str) -> list[dict]:
@@ -30,7 +31,7 @@ def parse_rows_text(text: str) -> list[dict]:
         try:
             data = json.loads(raw)
         except ValueError as exc:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"JSON 解析失败: {exc}", 422) from exc
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('JSON 解析失败: {0}', exc), 422) from exc
         if not isinstance(data, list) or not all(isinstance(item, dict) for item in data):
             raise AppError(ErrorCode.VALIDATION_ERROR, "JSON 内容必须为对象数组", 422)
         return data
@@ -40,7 +41,7 @@ def parse_rows_text(text: str) -> list[dict]:
     rows: list[dict] = []
     for line_no, row in enumerate(reader, 2):
         if None in row:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"CSV 第 {line_no} 行列数超过表头", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('CSV 第 {0} 行列数超过表头', line_no), 422)
         if all(v is None or not str(v).strip() for v in row.values()):
             continue
         rows.append({k: ("" if v is None else v) for k, v in row.items() if k is not None})

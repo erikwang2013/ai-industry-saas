@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 erik <erik@erik.xyz> - https://erik.xyz
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic HTML → MP4 renderer for the 9:16 promo (Chrome + Playwright + ffmpeg).
 
 The HTML exposes window.__seek(t) (pure render) and window.__ready.

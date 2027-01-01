@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.constants import ADMIN_API_PREFIX
 from app.v1.api.deps import get_current_user, get_db, require_roles
-from app.v1.api.utils import api_ok, get_request_id
+from app.v1.api.utils import api_ok, get_request_id, require_double_confirmation
 from app.v1.billing import BillingService
 
 router = APIRouter(prefix=f"{ADMIN_API_PREFIX}/billing", tags=["billing"])
@@ -105,6 +105,7 @@ def disable_plan(
     code: str, request: Request,
     db: Session = Depends(get_db), user=Depends(require_roles("platform_admin")),
 ):
+    require_double_confirmation(request)
     data = BillingService(db).disable_plan(user, code, request_id=get_request_id(request))
     return api_ok(request, data)
 
@@ -162,9 +163,12 @@ def record_usage_event(
 @router.get("/usage")
 def monthly_usage(
     request: Request, tenant_id: int | None = None, month: str | None = None,
+    limit: int | None = None, offset: int = 0,
     db: Session = Depends(get_db), user=Depends(get_current_user),
 ):
-    data = BillingService(db).monthly_usage(user, tenant_id=tenant_id, month=month)
+    data = BillingService(db).monthly_usage(
+        user, tenant_id=tenant_id, month=month, limit=limit, offset=offset,
+    )
     return api_ok(request, data)
 
 

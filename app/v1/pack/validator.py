@@ -49,6 +49,39 @@ def _as_list(doc: Any, key: str) -> Any:
     return doc
 
 
+def _valid_cron(expr: str) -> bool:
+    """Accept only standard 5-field cron expressions (minute hour dom month dow)."""
+    parts = str(expr or "").strip().split()
+    if len(parts) != 5:
+        return False
+    ranges = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
+    for field, (low, high) in zip(parts, ranges):
+        for part in field.split(","):
+            part = part.strip()
+            if not part:
+                return False
+            step = 1
+            if "/" in part:
+                part, _, step_text = part.partition("/")
+                if not step_text.isdigit() or int(step_text) <= 0:
+                    return False
+                step = int(step_text)
+            if part in ("*", "?"):
+                continue
+            if "-" in part:
+                start_text, _, end_text = part.partition("-")
+                if not (start_text.isdigit() and end_text.isdigit()):
+                    return False
+                start, end = int(start_text), int(end_text)
+            else:
+                if not part.isdigit():
+                    return False
+                start = end = int(part)
+            if start < low or end > high or start > end:
+                return False
+    return True
+
+
 def _empty_result(errors: list[dict], warnings: list[dict] | None = None) -> dict[str, Any]:
     return {
         "valid": False,
@@ -444,6 +477,13 @@ def validate_pack_dir(
         if akey in auto_keys:
             _err(errors, "DUPLICATE_KEY", f"{apath}.key", f"duplicate automation key: {akey}")
         auto_keys.add(akey)
+        trigger = auto.get("trigger")
+        if isinstance(trigger, dict):
+            for cron_field in ("cron", "schedule"):
+                cron_expr = trigger.get(cron_field)
+                if isinstance(cron_expr, str) and cron_expr.strip() and not _valid_cron(cron_expr):
+                    _err(errors, "AUTOMATION_INVALID", f"{apath}.trigger.{cron_field}",
+                         f"invalid cron expression: {cron_expr!r}")
 
     # --- agents ------------------------------------------------------------
     agents_raw = _as_list(files.get("agents"), "agents")

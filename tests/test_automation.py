@@ -10,6 +10,7 @@ from app.adapters.memory import MemoryAdapter
 from app.errors import AppError, ErrorCode
 from app.v1.flow.automation import (
     AutomationEngine,
+    DefinitionRecordService,
     assign_trigger_owner,
     decide_trigger_owner,
     normalize_definitions,
@@ -430,3 +431,128 @@ async def test_scan_due_approval_timeout_delegation_and_action_failure_counters(
     assert entry["status"] == "dead"
     assert entry["alert_flag"] is True
     assert "scan boom" in entry["error"]
+
+
+async def test_failed_action_compensates_prior_record_writes():
+    adapter, ctx, refs = await _env()
+    original = await adapter.create_record(ctx, refs["order"], {
+        "order_no": "SAGA-1", "note": "orig", "status": "open",
+    })
+    engine = AutomationEngine(table_refs=refs, max_retries=1)
+    defs = [{"key": "SAGA", "trigger_owner": "service",
+             "trigger": {"type": "event", "event": "order.saga"},
+             "actions": [
+                 {"type": "update_record", "entity": "order",
+                  "record_id": "$event.record_id", "fields": {"note": "changed"}},
+                 {"type": "transition_state", "entity": "order",
+                  "record_id": "$event.record_id", "action": "go", "to": "shipped"},
+                 {"type": "update_record", "entity": "no_such_entity",
+                  "record_id": "$event.record_id", "fields": {"note": "never"}},
+             ]}]
+    res = await engine.handle_event(
+        {"event_type": "order.saga", "event_id": "s1", "record_id": original.id,
+         "date": "2026-03-10"},
+        tenant={"id": 1}, definitions=defs, adapter=adapter, ctx=ctx,
+    )
+    assert res["dead"] == 1
+    actions = res["results"][0]["actions"]
+    assert [a.get("status") for a in actions if a.get("type") == "compensation"] == [
+        "reverted", "reverted",
+    ]
+    record = await adapter.get_record(ctx, refs["order"], original.id)
+    assert record.fields["note"] == "orig"
+    assert record.fields["status"] == "open"
+
+    # A created record is deleted again when a later action in the chain fails.
+    defs2 = [{"key": "SAGA2", "trigger_owner": "service",
+              "trigger": {"type": "event", "event": "order.saga2"},
+              "actions": [
+                  {"type": "create_record", "entity": "order",
+                   "fields": {"order_no": "$event.order_no", "status": "open"}},
+                  {"type": "update_record", "entity": "no_such_entity",
+                   "record_id": "$event.record_id", "fields": {"note": "never"}},
+              ]}]
+    res2 = await engine.handle_event(
+        {"event_type": "order.saga2", "event_id": "s2", "record_id": "R-NEW",
+         "date": "2026-03-10", "order_no": "SAGA-NEW"},
+        tenant={"id": 1}, definitions=defs2, adapter=adapter, ctx=ctx,
+    )
+    assert res2["dead"] == 1
+    page = await adapter.list_records(ctx, refs["order"], QuerySpec(limit=10))
+    assert [item.id for item in page.items] == [original.id]
+
+
+def test_cron_match_fails_closed_and_uses_standard_dom_dow_or():
+    from datetime import datetime, timezone
+
+    from app.v1.flow.automation import AutomationEngine
+
+    dt = datetime(2026, 3, 10, 9, 30, tzinfo=timezone.utc)  # Tuesday
+    assert AutomationEngine._cron_matches("0 9 * * *", dt) is False
+    assert AutomationEngine._cron_matches("30 9 * * *", dt) is True
+    assert AutomationEngine._cron_matches("*/15 * * * *", dt) is True
+    # Malformed or unsupported syntax must never mean "always due".
+    assert AutomationEngine._cron_matches("0 30 9 * * ?", dt) is False
+    assert AutomationEngine._cron_matches("30 9 * * MON-FRI", dt) is False
+    assert AutomationEngine._cron_matches("not a cron", dt) is False
+    # Standard cron: when both dom and dow are restricted, either may match.
+    assert AutomationEngine._cron_matches("30 9 10 * 1", dt) is True   # dom=10 matches
+    assert AutomationEngine._cron_matches("30 9 11 * 2", dt) is True   # dow=2 (Tue) matches
+    assert AutomationEngine._cron_matches("30 9 11 * 1", dt) is False
+
+
+async def test_create_record_with_definition_service_does_not_update_trigger_or_delete_it():
+    from types import SimpleNamespace
+
+    adapter, ctx, refs = await _env()
+    original = await adapter.create_record(ctx, refs["order"], {
+        "order_no": "ORIG-1", "note": "keep", "status": "open",
+    })
+    definitions = {
+        "entities": [{"key": "order", "fields": [
+            {"key": "order_no"}, {"key": "note"}, {"key": "status"},
+        ]}],
+        "forms": [{"key": "order", "entity": "order", "roles": [],
+                   "fields": ["order_no", "note", "status"]}],
+    }
+    tenant = SimpleNamespace(id=1, status="active")
+    binding = SimpleNamespace(pack_id="TEST", pack_version="1.0.0", binding_status="active")
+    record_service = DefinitionRecordService(
+        adapter, ctx, tenant, binding, definitions, refs, db=None,
+    )
+    engine = AutomationEngine(table_refs=refs, record_service=record_service, max_retries=1)
+    defs = [{"key": "CREATE-ONLY", "trigger_owner": "service",
+             "trigger": {"type": "event", "event": "order.created"},
+             "actions": [
+                 {"type": "create_record", "entity": "order",
+                  "fields": {"order_no": "NEW-1", "note": "created"}},
+             ]}]
+    res = await engine.handle_event(
+        {"event_type": "order.created", "event_id": "c1", "record_id": original.id,
+         "date": "2026-03-10"},
+        tenant={"id": 1}, definitions=defs, adapter=adapter, ctx=ctx,
+    )
+    assert res["executed"] == 1
+    page = await adapter.list_records(ctx, refs["order"], QuerySpec(limit=20))
+    assert len(page.items) == 2
+    untouched = await adapter.get_record(ctx, refs["order"], original.id)
+    assert untouched.fields["order_no"] == "ORIG-1" and untouched.fields["note"] == "keep"
+
+    # Failing second action must remove the newly created record, never the trigger record.
+    defs_fail = [{"key": "CREATE-FAIL", "trigger_owner": "service",
+                  "trigger": {"type": "event", "event": "order.created2"},
+                  "actions": [
+                      {"type": "create_record", "entity": "order",
+                       "fields": {"order_no": "NEW-2", "note": "temp"}},
+                      {"type": "update_record", "entity": "no_such_entity",
+                       "fields": {"note": "never"}},
+                  ]}]
+    res2 = await engine.handle_event(
+        {"event_type": "order.created2", "event_id": "c2", "record_id": original.id,
+         "date": "2026-03-10"},
+        tenant={"id": 1}, definitions=defs_fail, adapter=adapter, ctx=ctx,
+    )
+    assert res2["dead"] == 1
+    page = await adapter.list_records(ctx, refs["order"], QuerySpec(limit=20))
+    assert sorted(item.fields.get("order_no") for item in page.items) == ["NEW-1", "ORIG-1"]
+    assert (await adapter.get_record(ctx, refs["order"], original.id)).fields["order_no"] == "ORIG-1"

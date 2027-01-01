@@ -45,8 +45,8 @@ deploy/helm/ai-industry-saas/
 - Kubernetes >= 1.27，Helm 3
 - Ingress Controller（默认假设 `nginx`，`ingress.className` 可改）
 - 可选：`cert-manager`（默认注解 `cert-manager.io/cluster-issuer: letsencrypt-prod`）
-- 可选：`metrics-server`（HPA 需要；未安装可设 `autoscaling.enabled=false`）
-- 存储：`persistence.enabled=true` 默认申请 `ReadWriteMany` 10Gi PVC（多副本共享 `/app/data` 快照/备份）。请将 `persistence.storageClassName` 设为集群支持 RWX 的 StorageClass，或使用 `persistence.existingClaim`；单副本可改为 `ReadWriteOnce`；不需要持久化快照时设 `persistence.enabled=false`（回退 `emptyDir`）。
+- 可选：`metrics-server`（启用 HPA 时需要，默认 `autoscaling.enabled=false`）
+- 存储：默认单副本 + `ReadWriteOnce` 10Gi PVC + `Recreate` 策略 + 关闭 HPA/PDB，适配多数集群默认 StorageClass。若要启用多副本/`autoscaling.enabled=true`/`replicaCount>1`，请改用支持 `ReadWriteMany` 的 StorageClass（`persistence.accessModes: [ReadWriteMany]`）或提供 `persistence.existingClaim`，并相应启用 PDB/滚动更新；不需要持久化快照时设 `persistence.enabled=false`（回退 `emptyDir`）。
 
 ## 安装
 
@@ -93,7 +93,7 @@ deploy/helm/ai-industry-saas/
    # values-prod.yaml
    image:
      repository: ghcr.io/erikwang2013/ai-industry-saas
-     tag: "2.11.0"
+     tag: "2.12.0"
      digest: "sha256:<64-hex>"     # 设置后优先于 tag
    ingress:
      enabled: true
@@ -121,7 +121,7 @@ deploy/helm/ai-industry-saas/
 
 ## 外部托管 PostgreSQL/Redis 与内置依赖
 
-默认 `database.builtin.enabled=false`、`redis.builtin.enabled=false`：使用外部托管实例，由 Secret 中的 `DATABASE_URL` / `REDIS_URL` 配置。默认 egress 只放行同命名空间中带 `app.kubernetes.io/name=postgres|redis` 标签的 Pod 以及公网 HTTPS 443；外部托管数据库需在 `networkPolicy.extraEgress` 增加目标网段/端口放行规则（例如 `ipBlock` + TCP 5432/6379）。
+默认 `database.builtin.enabled=false`、`redis.builtin.enabled=false`：使用外部托管实例，由 Secret 中的 `DATABASE_URL` / `REDIS_URL` 配置。默认 egress 只放行同命名空间中带 `app.kubernetes.io/name=postgres|redis` 标签的 Pod 以及公网 HTTPS 443；**外部托管数据库（如 10.x 网段的 RDS/ElastiCache）必须显式放行**：设置 `networkPolicy.databaseCidr` / `networkPolicy.redisCidr`（例如 `10.20.0.0/16`）或使用 `networkPolicy.extraEgress` 自定义 `ipBlock` + TCP 5432/6379 规则，否则迁移 Job 与 API 无法连接。
 
 需要自包含演示/小规模部署时启用内置依赖：
 
@@ -138,16 +138,16 @@ helm upgrade --install ai-industry-saas deploy/helm/ai-industry-saas -n ai-indus
 
 | 值 | 默认 | 说明 |
 | --- | --- | --- |
-| `replicaCount` | `2` | `autoscaling.enabled=false` 时生效；HPA 开启时不写死 `replicas` |
+| `replicaCount` | `1` | `autoscaling.enabled=false` 时生效；HPA 开启时不写死 `replicas` |
 | `image.digest` | `""` | 设置 `sha256:<64 hex>` 后镜像使用 `repo@digest` |
 | `config` | 见 `values.yaml` | 非敏感环境变量（`APP_ENV=production`、`LOG_FORMAT=json`、`SCHEDULER_*`、`BACKUP_*`、`CONTROL_PLANE_BACKUP_*`、`RETENTION_*`、`RATE_LIMIT_*` 等） |
 | `secret.existingSecret` | `""` | 空则引用 `<fullname>-secrets`；与 `secret.create=true` 互斥 |
 | `probes.*` | startup/liveness `/livez`，readiness `/healthz` | 探针路径与参数可调 |
-| `persistence.*` | RWX 10Gi | `existingClaim` 可接已有 PVC |
+| `persistence.*` | RWO 10Gi | 多副本/HA 请使用 RWX StorageClass 或 `existingClaim` |
 | `networkPolicy.*` | 开启 | 入站命名空间白名单、DNS/PostgreSQL/Redis/HTTPS 出站开关与 `extraEgress` |
-| `podDisruptionBudget.minAvailable` | `1` | `policy/v1` |
-| `autoscaling.*` | 2-6 副本，CPU 70% / 内存 80% | `autoscaling/v2` |
-| `strategy` | RollingUpdate `maxUnavailable: 0` `maxSurge: 1` | 调度 Worker 进程内全局锁多副本安全 |
+| `podDisruptionBudget.minAvailable` | `1`（默认关闭） | 多副本时建议启用 `policy/v1` PDB |
+| `autoscaling.*` | 默认关闭；启用时 2-6 副本，CPU 70% | `autoscaling/v2`，需配套 RWX 共享存储 |
+| `strategy` | `Recreate` | RWO 卷单副本安全；RWX 多副本可改为 RollingUpdate `maxUnavailable: 0` `maxSurge: 1` |
 
 调度 Worker 运行在 API 进程内，多副本通过数据库全局锁 `scheduler:global` 与 `maintenance:global` 防重复，因此 HPA 扩容/多副本安全。日志输出到 stdout/stderr（JSON 行），指标 `/metrics` 已通过 Pod 注解供 Prometheus 抓取。
 
@@ -161,7 +161,7 @@ python scripts/migration_guard.py check
 kubectl -n ai-industry-saas exec deploy/ai-industry-saas -- \
   python -m app.cli db backup --output /app/data/control-plane-backups/pre-release.dump
 
-# 3. v2.11.0 起 pre-upgrade Job 自动执行 alembic upgrade head（含 0012）；
+# 3. v2.11.0 起 pre-upgrade Job 自动执行 alembic upgrade head（v2.12.0 迁移 head 0015：0013 记录锁 / 0014 账号唯一索引 / 0015 持久幂等）；
 #    如使用旧版本 Chart 或手动升级，可执行一次：
 kubectl -n ai-industry-saas exec deploy/ai-industry-saas -- alembic upgrade head
 
@@ -259,3 +259,10 @@ pytest -q tests/test_helm_and_release.py tests/test_helm_render.py \
 - 生产默认拒绝 `REPLACE_ME_*` 占位符与 `ADAPTER_MODE=memory`；ConfigMap 默认 `DB_AUTO_INIT=false`，由 `migrate-job.yaml` 在 pre-install/pre-upgrade 执行 `alembic upgrade head`。
 - 启动/存活探针使用 `/livez`，就绪探针使用 `/healthz`；Ingress 默认屏蔽 `/metrics` 外网访问。
 - `config.RATE_LIMIT_TRUST_FORWARDED_FOR=true` 与 `RATE_LIMIT_TRUSTED_PROXY_HOPS=1` 使 ingress 后按真实客户端 IP 限流。
+
+## v2.12.0 变更说明
+
+- 默认部署可在常见 RWO 默认 StorageClass 集群直接安装：`replicaCount=1`、`persistence.accessModes=[ReadWriteOnce]`、`strategy=Recreate`、`autoscaling.enabled=false`、`podDisruptionBudget.enabled=false`；启用多副本/HPA/PDB 时请改为 `ReadWriteMany` StorageClass 或 `existingClaim` 并调整策略。
+- `migrate-job.yaml` Pod 标签与依赖 NetworkPolicy 放行 `api` 与 `migrate`；应用启动在迁移未完成时告警并等待 readiness（不 CrashLoop）。
+- 内置 Redis 密码改为启动时写入 `/tmp/redis.conf`，不再出现在命令行参数；探针使用 `REDISCLI_AUTH` 环境变量。
+- NetworkPolicy 默认放行 SMTP 587/465 出站；新增 `config.CONTROL_PLANE_BACKUP_OFFSITE_CMD`；镜像 tag/Chart/appVersion 升至 `2.12.0`，迁移 head 到 `0015`。

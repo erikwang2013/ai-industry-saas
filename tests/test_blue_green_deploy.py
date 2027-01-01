@@ -161,8 +161,8 @@ def test_blue_green_clones_missing_target_deployment(tmp_path):
         proc = _bg_run(
             "--namespace", "test-ns", "--service", "ai-industry-saas",
             "--image", "ghcr.io/erikwang2013/ai-industry-saas", "--tag", "2.9.2",
-            "--replicas", "3", "--health-url", base, "--timeout", "5", "--interval", "0.05",
-            "--observe-seconds", "0", "--request-timeout", "2", "--kubectl", str(kubectl),
+            "--replicas", "3", "--health-url", base, "--service-url", base, "--timeout", "5", "--interval", "0.05",
+            "--observe-seconds", "0.05", "--request-timeout", "2", "--kubectl", str(kubectl),
             env={
                 "FAKE_KUBECTL_LOG": str(log),
                 "FAKE_TARGET_DEPLOY_EXISTS": "0",
@@ -202,8 +202,8 @@ def test_blue_green_health_failure_auto_rolls_back_with_evidence(tmp_path):
             "--namespace", "test-ns", "--service", "ai-industry-saas",
             "--image", "ghcr.io/erikwang2013/ai-industry-saas:2.9.1",
             "--rollback-image", "ghcr.io/erikwang2013/ai-industry-saas:2.9.0",
-            "--health-url", base, "--timeout", "0.25", "--interval", "0.05",
-            "--observe-seconds", "0", "--request-timeout", "0.5",
+            "--health-url", base, "--service-url", base, "--timeout", "0.25", "--interval", "0.05",
+            "--observe-seconds", "0.05", "--request-timeout", "0.5",
             "--kubectl", str(kubectl), "--report", str(report),
             env={
                 "FAKE_KUBECTL_LOG": str(log),
@@ -248,8 +248,8 @@ def test_blue_green_slow_startup_times_out_without_switching_traffic(tmp_path):
         proc = _bg_run(
             "--namespace", "test-ns", "--service", "ai-industry-saas",
             "--image", "ghcr.io/erikwang2013/ai-industry-saas:2.9.1",
-            "--health-url", base, "--timeout", "0.3", "--interval", "0.05",
-            "--observe-seconds", "0", "--request-timeout", "0.5",
+            "--health-url", base, "--service-url", base, "--timeout", "0.3", "--interval", "0.05",
+            "--observe-seconds", "0.05", "--request-timeout", "0.5",
             "--kubectl", str(kubectl),
             env={
                 "FAKE_KUBECTL_LOG": str(log),
@@ -290,8 +290,8 @@ def test_blue_green_retries_slow_startup_within_timeout(tmp_path):
         proc = _bg_run(
             "--namespace", "test-ns", "--service", "ai-industry-saas",
             "--image", "ghcr.io/erikwang2013/ai-industry-saas:2.9.1",
-            "--health-url", base, "--timeout", "3", "--interval", "0.03",
-            "--observe-seconds", "0", "--request-timeout", "1",
+            "--health-url", base, "--service-url", base, "--timeout", "3", "--interval", "0.03",
+            "--observe-seconds", "0.05", "--request-timeout", "1",
             "--kubectl", str(kubectl),
             env={
                 "FAKE_KUBECTL_LOG": str(log),
@@ -357,3 +357,32 @@ def test_blue_green_post_switch_error_rate_triggers_rollback(tmp_path):
         if "patch" in call["argv"] and "blue" in call["argv"][-1]
     )
     assert switch_index < rollback_index
+
+
+def test_blue_green_zero_ready_target_fails_before_switching_traffic(tmp_path):
+    kubectl, log = _fake_kubectl(tmp_path)
+    with _health_server() as (base, _state):
+        proc = _bg_run(
+            "--namespace", "test-ns", "--service", "ai-industry-saas",
+            "--image", "ghcr.io/erikwang2013/ai-industry-saas:2.9.1",
+            "--health-url", base, "--service-url", base, "--timeout", "1", "--interval", "0.05",
+            "--observe-seconds", "0.05", "--request-timeout", "0.5",
+            "--kubectl", str(kubectl),
+            env={
+                "FAKE_KUBECTL_LOG": str(log),
+                "FAKE_TARGET_DEPLOY_EXISTS": "1",
+                "FAKE_TARGET_DEPLOYMENT": "ai-industry-saas-green",
+                "FAKE_TARGET_READY_REPLICAS": "0",
+            },
+        )
+    assert proc.returncode != 0
+    data = json.loads(proc.stdout)
+    assert data["status"] in ("failed", "rolled_back")
+    assert data["failure_stage"] == "deploy"
+    assert data["traffic_switched"] is False
+    deploy_step = next(step for step in data["steps"] if step["name"] == "deploy")
+    assert deploy_step["ok"] is False
+    assert "no ready replicas" in deploy_step["error"]
+    calls = _kubectl_calls(log)
+    for patch in _patch_calls(calls):
+        assert json.loads(patch) == {"spec": {"selector": {"aiis.io/color": "blue"}}}

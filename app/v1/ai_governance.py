@@ -20,6 +20,7 @@ from app.db import utcnow
 from app.errors import AppError, ErrorCode
 from app.models import AiEvalCase, AiEvalRun, AiFeedback, PromptTemplate
 from app.v1.billing_support import iso, parse_month
+from app import i18n as _i18n
 
 logger = logging.getLogger(__name__)
 
@@ -44,9 +45,9 @@ def clean_agent_code(value: Any) -> str:
 def _clean_text(value: Any, field: str, *, max_len: int, required: bool = True) -> str:
     text = "" if value is None else str(value).strip()
     if required and not text:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 不能为空", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 不能为空', field), 422)
     if len(text) > max_len:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 超过最大长度 {max_len}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 超过最大长度 {1}', field, max_len), 422)
     return text
 
 
@@ -54,9 +55,9 @@ def _clean_string_list(value: Any, field: str, *, max_items: int = 100) -> list[
     if value is None:
         return []
     if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 必须是字符串数组", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须是字符串数组', field), 422)
     if len(value) > max_items:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"{field} 最多 {max_items} 项", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 最多 {1} 项', field, max_items), 422)
     return [item for item in value if item]
 
 
@@ -68,7 +69,7 @@ def _validate_expectations(raw: Any) -> dict[str, Any]:
     unknown = [key for key in raw if key not in EVAL_RULE_KEYS]
     if unknown:
         raise AppError(
-            ErrorCode.VALIDATION_ERROR, f"expectations 包含未知规则: {', '.join(unknown)}", 422,
+            ErrorCode.VALIDATION_ERROR, _i18n.L('expectations 包含未知规则: {0}', ', '.join(unknown)), 422,
             {"allowed": list(EVAL_RULE_KEYS)},
         )
     out: dict[str, Any] = {}
@@ -80,13 +81,13 @@ def _validate_expectations(raw: Any) -> dict[str, Any]:
     for key in ("citations_required", "no_citations"):
         if key in raw:
             if not isinstance(raw[key], bool):
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"{key} 必须是布尔值", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须是布尔值', key), 422)
             out[key] = raw[key]
     for key in ("min_length", "max_length"):
         if key in raw:
             value = raw[key]
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"{key} 必须是非负整数", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('{0} 必须是非负整数', key), 422)
             out[key] = value
     if "min_length" in out and "max_length" in out and out["min_length"] > out["max_length"]:
         raise AppError(ErrorCode.VALIDATION_ERROR, "min_length 不能大于 max_length", 422)
@@ -288,6 +289,7 @@ class AiGovernanceService:
             tenant_id=None, object_id=f"{code}:v{row.version_no}",
             after=serialize_prompt(row), request_id=request_id,
         )
+        self.db.commit()
         return serialize_prompt(row)
 
     def publish_prompt(
@@ -313,6 +315,7 @@ class AiGovernanceService:
             tenant_id=None, object_id=f"{code}:v{row.version_no}",
             before=before, after=serialize_prompt(row), request_id=request_id,
         )
+        self.db.commit()
         return serialize_prompt(row)
 
     def rollback_prompt(
@@ -340,6 +343,7 @@ class AiGovernanceService:
             tenant_id=None, object_id=f"{code}:v{row.version_no}",
             before=before, after=serialize_prompt(row), request_id=request_id,
         )
+        self.db.commit()
         return serialize_prompt(row)
 
     # --- eval cases / runs ----------------------------------------------
@@ -384,6 +388,7 @@ class AiGovernanceService:
             tenant_id=None, object_id=str(row.id), after=serialize_eval_case(row),
             request_id=request_id,
         )
+        self.db.commit()
         return serialize_eval_case(row)
 
     def delete_eval_case(
@@ -399,6 +404,7 @@ class AiGovernanceService:
             self.db, action="ai_eval_case.delete", object_type="ai_eval_case", actor=user,
             tenant_id=None, object_id=str(case_id), before=before, request_id=request_id,
         )
+        self.db.commit()
         return {"deleted": True, "id": case_id}
 
     def _store_eval_run(
@@ -427,6 +433,7 @@ class AiGovernanceService:
             )},
             request_id=request_id,
         )
+        self.db.commit()
         return data
 
     def _prompt_row_for_eval(
@@ -452,7 +459,7 @@ class AiGovernanceService:
         evaluated: list[dict[str, Any]] = []
         for index, item in enumerate(raw_results):
             if not isinstance(item, dict) or item.get("case_id") is None:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"results[{index}].case_id 不能为空", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('results[{0}].case_id 不能为空', index), 422)
             case = self.db.get(AiEvalCase, int(item["case_id"]))
             if case is None or case.agent_code != code:
                 raise AppError(ErrorCode.NOT_FOUND, "eval case not found", 404,

@@ -2,11 +2,11 @@
 # Production baseline: non-root, read-only root filesystem, probes, NetworkPolicy,
 # PodDisruptionBudget, HPA, TLS ingress, external managed PostgreSQL/Redis by default.
 
-replicaCount: 2
+replicaCount: 1
 
 image:
   repository: ghcr.io/erikwang2013/ai-industry-saas
-  tag: "2.11.0"
+  tag: "2.12.0"
   # Pin sha256:<64 hex> for immutable production releases; takes precedence over tag.
   digest: ""
   pullPolicy: IfNotPresent
@@ -97,6 +97,9 @@ config:
   SCHEDULER_ENABLED: "true"
   SCHEDULER_INTERVAL_SECONDS: "600"
   SCHEDULER_LOCK_TTL_SECONDS: "1800"
+  # Keep total connections (replicas x (pool+overflow)) below PostgreSQL max_connections.
+  DB_POOL_SIZE: "3"
+  DB_MAX_OVERFLOW: "5"
   BACKUP_ENABLED: "true"
   BACKUP_INTERVAL_SECONDS: "86400"
   BACKUP_RETENTION_DAYS: "30"
@@ -104,6 +107,8 @@ config:
   CONTROL_PLANE_BACKUP_ENABLED: "true"
   CONTROL_PLANE_BACKUP_DIR: "/app/data/control-plane-backups"
   CONTROL_PLANE_BACKUP_RETENTION_DAYS: "30"
+  # Optional offsite copy command run after each control-plane backup.
+  CONTROL_PLANE_BACKUP_OFFSITE_CMD: ""
   RETENTION_ENABLED: "true"
   AUDIT_LOG_RETENTION_DAYS: "180"
   JOB_RUN_RETENTION_DAYS: "90"
@@ -175,7 +180,7 @@ persistence:
   existingClaim: ""
   storageClassName: ""
   accessModes:
-    - ReadWriteMany
+    - ReadWriteOnce
   size: 10Gi
 
 probes:
@@ -216,18 +221,23 @@ networkPolicy:
   allowPostgres: true
   allowRedis: true
   allowHttpsEgress: true
+  # Managed PostgreSQL/Redis outside the cluster (e.g. RDS at 10.x) is blocked by
+  # the egress rules above; set these CIDRs to allow TCP 5432/6379 to those hosts.
+  databaseCidr: ""
+  redisCidr: ""
   extraEgress: []
 
 podDisruptionBudget:
-  enabled: true
+  enabled: false
   minAvailable: 1
 
 autoscaling:
-  enabled: true
+  enabled: false
   minReplicas: 2
   maxReplicas: 6
   targetCPUUtilizationPercentage: 70
-  targetMemoryUtilizationPercentage: 80
+  # Memory targets flap on small requests; set >0 only after calibrating requests/limits.
+  targetMemoryUtilizationPercentage: 0
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 60
@@ -239,7 +249,4 @@ tolerations: []
 affinity: {}
 
 strategy:
-  type: RollingUpdate
-  rollingUpdate:
-    maxUnavailable: 0
-    maxSurge: 1
+  type: Recreate

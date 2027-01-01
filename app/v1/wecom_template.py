@@ -109,6 +109,7 @@ class WeComTemplateService:
                 tenant_id=tenant_id if self.db.get(Tenant, tenant_id) else None, actor_id=actor_name,
                 result="failed", reason=exc.code, request_id=request_id, after={"message": exc.message},
             )
+            self.db.commit()
             raise
         now = utcnow()
         expires_at = now + timedelta(seconds=get_settings().confirm_token_ttl_seconds)
@@ -146,6 +147,7 @@ class WeComTemplateService:
                    "blockers": len(report["blockers"]), "warnings": len(report["warnings"]),
                    "coverage": report["coverage"]},
         )
+        self.db.commit()
         result = dict(report)
         result.update({
             "operation_id": op.id, "preview_operation_id": op.id,
@@ -197,6 +199,7 @@ class WeComTemplateService:
                 tenant_id=tenant_id if tenant_exists else None, actor_id=actor_name,
                 result="failed", reason=exc.code, request_id=request_id,
                 after={"message": exc.message, "pack_id": pack_id, "version": version})
+            self.db.commit()
             raise
         except Exception as exc:
             self.db.rollback()
@@ -207,6 +210,7 @@ class WeComTemplateService:
                 result="failed", reason=ErrorCode.INTERNAL_ERROR, request_id=request_id,
                 after={"message": "接管资源写入失败", "pack_id": pack_id, "version": version,
                        "cause": type(exc).__name__})
+            self.db.commit()
             raise AppError(ErrorCode.INTERNAL_ERROR, "接管资源写入失败，请重试", 500) from exc
 
     def _takeover(

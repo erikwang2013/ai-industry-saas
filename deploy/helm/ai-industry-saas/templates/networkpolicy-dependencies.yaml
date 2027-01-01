@@ -19,7 +19,12 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              {{- include "ai-industry-saas.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/name: {{ include "ai-industry-saas.name" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: ["api", "migrate"]
       ports:
         - protocol: TCP
           port: 5432
@@ -46,7 +51,12 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              {{- include "ai-industry-saas.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/name: {{ include "ai-industry-saas.name" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: ["api", "migrate"]
       ports:
         - protocol: TCP
           port: 6379

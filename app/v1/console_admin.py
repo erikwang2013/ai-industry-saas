@@ -28,12 +28,13 @@ from app.security import as_utc
 from app.v1.api.deps import (
     ensure_tenant_access, get_db, get_settings_from_app, is_auditor, is_platform_admin,
 )
-from app.v1.api.utils import get_request_id
+from app.v1.api.utils import get_request_id, is_confirm_true
 from app.v1.mfa import (
     begin_mfa_setup, disable_mfa, enable_mfa, mfa_status, rebind_mfa,
     regenerate_recovery_codes, setup_payload,
 )
 from app.v1.runtime_switches import RuntimeSwitchService
+from app import i18n as _i18n
 
 CREDENTIAL_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{1,63}$")
 SECRET_REF_RE = re.compile(r"^(env|vault|kms|secret):[A-Za-z0-9_./:-]{1,200}$")
@@ -55,7 +56,7 @@ AGENT_RUN_FIELDS = (
 
 
 def _iso(dt):
-    return dt.isoformat() if dt else None
+    return as_utc(dt).isoformat() if dt else None
 
 
 def _require_platform_admin(user) -> None:
@@ -99,7 +100,7 @@ def _validate_limit(value, default: int, maximum: int) -> int:
     except (TypeError, ValueError):
         raise AppError(ErrorCode.VALIDATION_ERROR, "limit 必须是整数", 422) from None
     if limit < 1 or limit > maximum:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"limit 必须在 1..{maximum} 之间", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('limit 必须在 1..{0} 之间', maximum), 422)
     return limit
 
 
@@ -128,7 +129,7 @@ def _parse_bound(value, *, is_end: bool) -> tuple[datetime | None, bool]:
         try:
             d = date.fromisoformat(text)
         except ValueError:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的日期格式: {value}", 422) from None
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的日期格式: {0}', value), 422) from None
         dt = datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
         if is_end:
             return dt + timedelta(days=1), True
@@ -137,7 +138,7 @@ def _parse_bound(value, *, is_end: bool) -> tuple[datetime | None, bool]:
         try:
             dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
         except ValueError:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的时间格式: {value}", 422) from None
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的时间格式: {0}', value), 422) from None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc), False
@@ -153,7 +154,7 @@ def _parse_bool(value) -> bool | None:
         return True
     if text in ("false", "0", "no"):
         return False
-    raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的布尔值: {value}", 422)
+    raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的布尔值: {0}', value), 422)
 
 
 def serialize_audit_log(row: RuntimeAuditLog) -> dict:
@@ -227,7 +228,7 @@ def serialize_agent_run(record) -> dict:
 def _validate_credential_fields(payload: dict) -> dict:
     platform = payload.get("platform")
     if not isinstance(platform, str) or platform not in PLATFORMS:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的平台: {platform}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的平台: {0}', platform), 422)
     credential_key = payload.get("credential_key")
     if not isinstance(credential_key, str) or not CREDENTIAL_KEY_RE.fullmatch(credential_key):
         raise AppError(
@@ -247,7 +248,7 @@ def _validate_credential_fields(payload: dict) -> dict:
     if status is None:
         status = "active"
     if status not in CREDENTIAL_STATUSES:
-        raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的凭据状态: {status}", 422)
+        raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的凭据状态: {0}', status), 422)
     return {
         "platform": platform,
         "credential_key": credential_key,
@@ -324,13 +325,13 @@ class ConsoleAdminService:
         query = self.db.query(PlatformCredential)
         if platform:
             if platform not in PLATFORMS:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"不支持的平台: {platform}", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的平台: {0}', platform), 422)
             query = query.filter(PlatformCredential.platform == platform)
         if tenant_id is not None:
             query = query.filter(PlatformCredential.tenant_id == tenant_id)
         if status:
             if status not in CREDENTIAL_STATUSES:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的凭据状态: {status}", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的凭据状态: {0}', status), 422)
             query = query.filter(PlatformCredential.status == status)
         rows = query.order_by(PlatformCredential.id.desc()).all()
         return [serialize_credential(r) for r in rows]
@@ -345,7 +346,7 @@ class ConsoleAdminService:
             except (TypeError, ValueError):
                 raise AppError(ErrorCode.VALIDATION_ERROR, "tenant_id 必须是整数", 422) from None
             if self.db.get(Tenant, tenant_id) is None:
-                raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+                raise AppError(ErrorCode.NOT_FOUND, _i18n.L('租户不存在: {0}', tenant_id), 404)
         duplicate = self.db.query(PlatformCredential).filter(
             PlatformCredential.platform == fields["platform"],
             PlatformCredential.credential_key == fields["credential_key"],
@@ -370,6 +371,7 @@ class ConsoleAdminService:
             tenant_id=row.tenant_id, after=serialize_credential(row),
             reason=f"{row.platform}:{row.credential_key}", request_id=request_id,
         )
+        self.db.commit()
         return serialize_credential(row)
 
     def update_credential(
@@ -382,7 +384,7 @@ class ConsoleAdminService:
         unknown = set(payload) - {"secret_ref", "scope", "status"}
         if unknown:
             raise AppError(
-                ErrorCode.VALIDATION_ERROR, f"不支持的字段: {', '.join(sorted(unknown))}", 422,
+                ErrorCode.VALIDATION_ERROR, _i18n.L('不支持的字段: {0}', ', '.join(sorted(unknown))), 422,
             )
         if not payload:
             raise AppError(ErrorCode.VALIDATION_ERROR, "至少提供一个更新字段", 422)
@@ -396,7 +398,7 @@ class ConsoleAdminService:
         if "scope" in payload and payload["scope"] is not None and not isinstance(payload["scope"], dict):
             raise AppError(ErrorCode.VALIDATION_ERROR, "scope 必须是 JSON 对象或 null", 422)
         if "status" in payload and payload["status"] not in CREDENTIAL_STATUSES:
-            raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的凭据状态: {payload['status']}", 422)
+            raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的凭据状态: {0}', payload['status']), 422)
         before = serialize_credential(row)
         if "secret_ref" in payload:
             row.secret_ref = payload["secret_ref"]
@@ -412,6 +414,7 @@ class ConsoleAdminService:
             tenant_id=row.tenant_id, before=before, after=serialize_credential(row),
             reason=f"{row.platform}:{row.credential_key}", request_id=request_id,
         )
+        self.db.commit()
         return serialize_credential(row)
 
     def delete_credential(self, credential_id: int, user, request_id: str | None = None) -> dict:
@@ -429,6 +432,7 @@ class ConsoleAdminService:
             object_type="platform_credential", object_id=str(credential_id),
             tenant_id=tenant_id, before=before, reason=reason, request_id=request_id,
         )
+        self.db.commit()
         return {"id": credential_id, "deleted": True}
 
     # ------------------------------------------------------------ jobs
@@ -445,7 +449,7 @@ class ConsoleAdminService:
         limit = _validate_limit(limit, 100, 200)
         if status:
             if status not in JOB_STATUSES:
-                raise AppError(ErrorCode.VALIDATION_ERROR, f"无效的任务状态: {status}", 422)
+                raise AppError(ErrorCode.VALIDATION_ERROR, _i18n.L('无效的任务状态: {0}', status), 422)
         else:
             status = None
         alert = _parse_bool(alert_flag)
@@ -478,7 +482,7 @@ class ConsoleAdminService:
         if job.status not in ("failed", "dead"):
             raise AppError(
                 ErrorCode.CONFLICT,
-                f"仅 failed/dead 状态的任务可重试，当前状态: {job.status}", 409,
+                _i18n.L('仅 failed/dead 状态的任务可重试，当前状态: {0}', job.status), 409,
             )
         before = {"status": job.status, "retries": job.retries, "alert_flag": bool(job.alert_flag)}
         job.status = "pending"
@@ -494,6 +498,7 @@ class ConsoleAdminService:
             object_id=str(job.id), tenant_id=job.tenant_id, before=before,
             after={"status": job.status}, reason=job.job_key, request_id=request_id,
         )
+        self.db.commit()
         return serialize_job(job)
 
     # ------------------------------------------------------------ agent runs
@@ -508,7 +513,7 @@ class ConsoleAdminService:
         limit = _validate_limit(limit, 50, 200)
         tenant = self.db.get(Tenant, tenant_id)
         if tenant is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('租户不存在: {0}', tenant_id), 404)
         binding = (
             self.db.query(TenantPackBinding)
             .filter(
@@ -590,7 +595,7 @@ class ConsoleAdminService:
         ensure_tenant_access(user, tenant_id, db=self.db, request_id=request_id)
         tenant = self.db.get(Tenant, tenant_id)
         if tenant is None:
-            raise AppError(ErrorCode.NOT_FOUND, f"租户不存在: {tenant_id}", 404)
+            raise AppError(ErrorCode.NOT_FOUND, _i18n.L('租户不存在: {0}', tenant_id), 404)
         binding = (
             self.db.query(TenantPackBinding)
             .filter(
@@ -737,12 +742,15 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
         return _redirect("/console/switches", message="功能开关已更新")
 
     @app.post("/console/switches/{key}/reset", include_in_schema=False)
-    def console_switch_reset(key: str, request: Request, db: Session = Depends(get_db)):
+    def console_switch_reset(key: str, request: Request, db: Session = Depends(get_db),
+                             confirm: str = Form("")):
         user = console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         if not is_platform_admin(user):
             return _redirect("/console/audit", "仅平台管理员可修改功能开关")
+        if not is_confirm_true(confirm):
+            return _redirect("/console/switches", "恢复默认需要二次确认（缺少 confirm 字段）")
         try:
             _switch_service(request, db).clear_override(
                 key, user, request_id=get_request_id(request),
@@ -881,12 +889,15 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
     @app.post("/console/credentials/{credential_id}/delete", include_in_schema=False)
     def console_credential_delete(
         credential_id: int, request: Request, db: Session = Depends(get_db),
+        confirm: str = Form(""),
     ):
         user = console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         if not is_platform_admin(user):
             return _redirect("/console/audit", "仅平台管理员可访问平台凭据")
+        if not is_confirm_true(confirm):
+            return _redirect("/console/credentials", "删除操作需要二次确认（缺少 confirm 字段）")
         try:
             _service(request, db).delete_credential(
                 credential_id, user, request_id=get_request_id(request),
@@ -1345,16 +1356,19 @@ def register_console_admin_routes(app, *, templates, console_user, ctx) -> None:
     @app.post("/console/users/{user_id}/disable", include_in_schema=False)
     def console_users_disable(
         user_id: int, request: Request, db: Session = Depends(get_db),
+        confirm: str = Form(""),
     ):
         user = console_user(request, db)
         if user is None:
             return RedirectResponse("/console/login", status_code=303)
         if not is_platform_admin(user):
             return _users_admin_denied(user)
+        if not is_confirm_true(confirm):
+            return _redirect("/console/users", "删除操作需要二次确认（缺少 confirm 字段）")
         from app.v1.api import console_admin as users_api
 
         try:
-            data = users_api.disable_console_user(
+            data = users_api._apply_disable_console_user(
                 user_id, request, db=db, user=user,
             )["data"]
         except AppError as exc:

@@ -413,11 +413,16 @@ def test_platform_credentials_crud_validation_and_audit(app, client):
         "/admin/api/v1/platform-credentials/99999", json={"status": "revoked"},
     ).status_code == 404
 
-    deleted = client.delete(f"/admin/api/v1/platform-credentials/{cid}")
+    assert client.delete(f"/admin/api/v1/platform-credentials/{cid}").status_code == 409
+    assert client.delete(f"/admin/api/v1/platform-credentials/{cid}?confirm=true").status_code == 409
+    deleted = client.delete(f"/admin/api/v1/platform-credentials/{cid}",
+                            params={"confirm": "true", "confirm_text": str(cid)})
     assert deleted.status_code == 200
     assert deleted.json()["data"]["deleted"] is True
-    assert client.delete(f"/admin/api/v1/platform-credentials/{cid}").status_code == 404
-    assert client.delete("/admin/api/v1/platform-credentials/99999").status_code == 404
+    assert client.delete(f"/admin/api/v1/platform-credentials/{cid}",
+                         params={"confirm": "true", "confirm_text": str(cid)}).status_code == 404
+    assert client.delete("/admin/api/v1/platform-credentials/99999",
+                         params={"confirm": "true", "confirm_text": "99999"}).status_code == 404
     listed_after = client.get("/admin/api/v1/platform-credentials").json()["data"]
     assert cid not in {c["id"] for c in listed_after}
     assert global_id in {c["id"] for c in listed_after}
@@ -898,7 +903,10 @@ def test_console_admin_pages_scoping_and_forms(app, client):
         bad_page = admin.get(bad.headers["location"])
         assert "禁止填写明文密钥" in bad_page.text
         assert "plain.key" not in bad_page.text
-        deleted = admin.post(f"/console/credentials/{cid}/delete", follow_redirects=False)
+        missing = admin.post(f"/console/credentials/{cid}/delete", follow_redirects=False)
+        assert missing.status_code == 303 and "error=" in missing.headers["location"]
+        deleted = admin.post(f"/console/credentials/{cid}/delete",
+                             data={"confirm": "1"}, follow_redirects=False)
         assert deleted.status_code == 303
         assert "corp.secret" not in admin.get("/console/credentials").text
 

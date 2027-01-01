@@ -28,7 +28,7 @@ def _int_or_none(value: Any) -> int | None:
 
 
 def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+    return as_utc(value).isoformat() if value else None
 
 
 def audit_token_rejected(
@@ -64,6 +64,7 @@ def audit_token_rejected(
         after=after,
         request_id=request_id,
     )
+    db.commit()
 
 
 def enforce_form_token_revocation(
@@ -164,6 +165,7 @@ def revoke_form_token(
         reason=reason,
         request_id=request_id,
     )
+    db.commit()
     return row, True
 
 
@@ -185,25 +187,28 @@ def serialize_revocation(row: HostedTokenRevocation) -> dict[str, Any]:
 def purge_expired_revocations(db: Session, *, now: datetime | None = None) -> int:
     # Revocations with a known token expiry are pruned after expiry; jti-only rows stay until cleaned.
     now = now or utcnow()
-    rows = db.query(HostedTokenRevocation).filter(HostedTokenRevocation.expires_at.isnot(None)).all()
-    stale = [row for row in rows if as_utc(row.expires_at) <= now]
-    for row in stale:
-        db.delete(row)
-    if stale:
+    deleted = (
+        db.query(HostedTokenRevocation)
+        .filter(HostedTokenRevocation.expires_at.isnot(None),
+                HostedTokenRevocation.expires_at <= now)
+        .delete(synchronize_session=False)
+    )
+    if deleted:
         db.commit()
-    return len(stale)
+    return int(deleted or 0)
 
 
 def purge_expired_nonces(db: Session, *, now: datetime | None = None) -> int:
     # Nonces expire after FORM_NONCE_TTL_SECONDS and are purged lazily on claim/list.
     now = now or utcnow()
-    rows = db.query(HostedFormNonce).all()
-    stale = [row for row in rows if as_utc(row.expires_at) <= now]
-    for row in stale:
-        db.delete(row)
-    if stale:
+    deleted = (
+        db.query(HostedFormNonce)
+        .filter(HostedFormNonce.expires_at <= now)
+        .delete(synchronize_session=False)
+    )
+    if deleted:
         db.commit()
-    return len(stale)
+    return int(deleted or 0)
 
 
 def list_revocations(db: Session, *, limit: int = 100) -> list[dict[str, Any]]:
@@ -263,6 +268,7 @@ def claim_form_nonce(
                    "user_id": str(user_id)},
             request_id=request_id,
         )
+        db.commit()
         raise AppError(ErrorCode.IDEMPOTENCY_CONFLICT, "检测到重复提交（nonce 已被使用）", 409,
                        {"nonce": "already_used"}) from None
 _erik_seal = "b0NcVV5FS0RYDARPBQweHB4aDEleRUcMAQxEWFhcXxYDA0leRUcCVFVW"

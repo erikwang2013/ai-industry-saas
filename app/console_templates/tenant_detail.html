@@ -55,17 +55,10 @@
     <div class="empty">当前平台暂无可用的已发布行业包。</div>
   {% else %}
     <form class="inline" method="post" action="/console/tenants/{{ tenant.id }}/preview">
-      <label class="field">行业包
-        <select name="pack_id" required>
+      <label class="field">行业包与版本
+        <select name="pack_choice" required>
           {% for p in packs %}
-          <option value="{{ p.pack_id }}">{{ p.name }}（{{ p.pack_id }}）</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="field">版本
-        <select name="version" required>
-          {% for p in packs %}
-          <option value="{{ p.version }}">{{ p.pack_id }}@{{ p.version }} · 表 {{ p.counts.tables }} / 角色 {{ p.counts.roles }} / 表单 {{ p.counts.forms }} / 自动化 {{ p.counts.automations }}</option>
+          <option value="{{ p.pack_id }}@{{ p.version }}">{{ p.name }}（{{ p.pack_id }}）{{ p.version }} · 表 {{ p.counts.tables }} / 角色 {{ p.counts.roles }} / 表单 {{ p.counts.forms }} / 自动化 {{ p.counts.automations }}</option>
           {% endfor %}
         </select>
       </label>
