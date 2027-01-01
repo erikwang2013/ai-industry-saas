@@ -311,13 +311,13 @@ async def test_dashboard_aggregation_perf_scope_and_lookup_limits(db, tmp_path):
     own_status = {row["status"]: row["cnt"] for row in own["widgets"][1]["data"]}
     assert sum(own_status.values()) == 1000
 
-    # lookup data scope + size clamp: service caps page size at 50 over a 500-row scan
+    # lookup data scope + size clamp: service paginates all records then caps page size at 50
     all_lookup = await service.lookup_entity("t1", "test_project", r1, limit=1000)
     assert all_lookup["limit"] == 50 and len(all_lookup["items"]) == 50
-    assert all_lookup["total"] == 500
+    assert all_lookup["total"] == 2000
     own_lookup = await service.lookup_entity("t1", "test_project", r2, limit=1000)
     assert own_lookup["limit"] == 50 and len(own_lookup["items"]) == 50
-    assert own_lookup["total"] == 250
+    assert own_lookup["total"] == 1000
     default_lookup = await service.lookup_entity("t1", "test_project", r1, limit=0)
     assert default_lookup["limit"] == 20 and len(default_lookup["items"]) == 20
     tiny_lookup = await service.lookup_entity("t1", "test_project", r1, limit=-5)

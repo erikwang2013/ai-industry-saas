@@ -123,9 +123,14 @@ def test_http_guards_return_503_and_healthz_exposes_switches(tmp_path):
             assert resp.headers.get("X-Request-ID")
 
         html = client.get("/f/demo/F1")
-        assert html.status_code == 503 and "托管表单与附件已关停" in html.text
+        assert html.status_code == 503 and "FEATURE_DISABLED" in html.text
         messages_html = client.get("/messages/demo")
-        assert messages_html.status_code == 503 and "托管表单与附件已关停" in messages_html.text
+        assert messages_html.status_code == 503 and "FEATURE_DISABLED" in messages_html.text
+        zh_headers = {"Accept-Language": "zh-CN,zh;q=0.9"}
+        html_zh = client.get("/f/demo/F1", headers=zh_headers)
+        assert html_zh.status_code == 503 and "托管表单与附件已关停" in html_zh.text
+        messages_zh = client.get("/messages/demo", headers=zh_headers)
+        assert messages_zh.status_code == 503 and "托管表单与附件已关停" in messages_zh.text
         admin = client.get("/admin/api/v1/packs")
         assert admin.status_code == 401  # read-only stays reachable; auth applies
         health = client.get("/healthz")
