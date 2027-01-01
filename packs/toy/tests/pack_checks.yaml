@@ -1,0 +1,152 @@
+expected_counts:
+  tables: 24
+  roles: 12
+  forms: 26
+  automations: 20
+  agents: 6
+  dashboards: 7
+required_entities:
+- toy_order
+- toy_design_task
+- toy_bom
+- toy_purchase_order
+- toy_iqc
+- toy_production_task
+- toy_outsourcing
+- toy_safety_test
+- toy_qc_record
+- toy_rework_record
+- toy_shipment
+- toy_complaint
+- toy_process_dict
+- toy_equipment
+- toy_notification_rule
+- base_operation_log
+- base_notification_outbox
+- base_agent_run
+- base_partner_master
+- base_work_calendar
+- base_approval_record
+- base_sys_config
+- base_data_request
+- base_notification_preference
+required_roles:
+- R1
+- R2
+- R3
+- R4
+- R5
+- R6
+- R7
+- R8
+- R9
+- R10
+- R11
+- R12
+required_forms:
+- F1
+- F2
+- F3
+- F4
+- F5
+- F6
+- F7
+- F8
+- F9
+- F10
+- F11
+- F12
+- F13
+- F14
+- F15
+- F16
+- F17
+- F18
+- F19
+- F20
+- F21
+- F22
+- F23
+- F24
+- F25
+- F26
+required_automations:
+- A1
+- A2
+- A3
+- A4
+- A5
+- A6
+- A7
+- A8
+- A9
+- A10
+- A11
+- A12
+- A13
+- A14
+- A15
+- A16
+- A17
+- A18
+- A19
+- A20
+required_agents:
+- G1
+- G2
+- G3
+- G4
+- G5
+- G6
+required_dashboards:
+- DB1
+- DB2
+- DB3
+- DB4
+- DB5
+- DB6
+- DB7
+required_poka_yoke:
+- PY1
+- PY2
+- PY3
+- PY4
+- PY5
+- PY6
+- PY7
+- PY8
+- PY9
+- PY10
+- PY11
+- PY12
+assertions:
+- id: TOY-A01
+  type: entity_field
+  entity: toy_order
+  field: order_no
+  required: true
+  unique: true
+- id: TOY-A02
+  type: entity_field
+  entity: toy_order
+  field: status
+  options:
+  - 设计评审中
+  - 采购中
+  - 生产中
+  - 待安规测试
+  - 待质检
+  - 待出货
+  - 已完成
+  - 已暂停
+  - 已终止
+- id: TOY-A03
+  type: state_initial
+  entity: toy_order
+  initial_state: 设计评审中
+- id: TOY-A04
+  type: form_validation
+  form: F1
+  entity: toy_order
+  requires_server_validation: true
+  required_contains: order_no

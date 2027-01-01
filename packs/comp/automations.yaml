@@ -1,0 +1,367 @@
+automations:
+- key: A1
+  name: 订单创建初始化
+  trigger:
+    type: event
+    event: comp_order.created
+    entity: comp_order
+  actions:
+  - type: create_record
+    entity: comp_spec_confirmation
+    fields:
+      confirm_status: 待确认
+    detail: 自动创建规格承认书记录
+  - type: update_record
+    entity: comp_order
+    fields:
+      status: 规格确认中
+    detail: 状态→规格确认中
+  notify_roles:
+  - R3
+  - R4
+  capabilities:
+  - automation.native
+  description: 创建订单后生成规格承认书并通知
+- key: A2
+  name: 规格承认超时扫描
+  trigger:
+    type: schedule
+    cron: 0 9 * * *
+    entity: comp_spec_confirmation
+  actions:
+  - type: scan_overdue
+    entity: comp_spec_confirmation
+    detail: 待确认超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 提醒生产经理与产品工程师
+  notify_roles:
+  - R4
+  - R3
+  capabilities:
+  - automation.native
+  description: 规格确认超时提醒
+- key: A3
+  name: 规格确认通过转采购
+  trigger:
+    type: event
+    event: comp_spec_confirmation.updated
+    entity: comp_spec_confirmation
+  actions:
+  - type: transition_state
+    entity: comp_order
+    action: spec_confirmed
+    detail: 规格确认中→采购中
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知采购员
+  notify_roles:
+  - R5
+  capabilities:
+  - automation.native
+  description: 规格确认通过后进入采购
+- key: A4
+  name: 物料清单确认通知
+  trigger:
+    type: event
+    event: comp_bom.created
+    entity: comp_bom
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知采购与生产
+  notify_roles:
+  - R5
+  - R4
+  capabilities:
+  - automation.native
+  description: BOM 创建通知
+- key: A5
+  name: 采购单创建通知
+  trigger:
+    type: event
+    event: comp_purchase_order.created
+    entity: comp_purchase_order
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知采购员与仓库
+  notify_roles:
+  - R5
+  - R6
+  capabilities:
+  - automation.native
+  description: 采购单创建通知
+- key: A6
+  name: 采购到货超期扫描
+  trigger:
+    type: schedule
+    cron: 0 8 * * *
+    entity: comp_purchase_order
+  actions:
+  - type: scan_overdue
+    entity: comp_purchase_order
+    detail: 交期临期与超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知生产经理与采购员
+  notify_roles:
+  - R4
+  - R5
+  capabilities:
+  - automation.native
+  description: 采购交期扫描
+- key: A7
+  name: 来料不合格通知
+  trigger:
+    type: event
+    event: comp_iqc.created
+    entity: comp_iqc
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 不合格通知生产/采购/质量
+  notify_roles:
+  - R4
+  - R5
+  - R7
+  capabilities:
+  - automation.native
+  description: 来料检验不合格通知
+- key: A8
+  name: 采购到齐开始生产
+  trigger:
+    type: event
+    event: comp_purchase_order.updated
+    entity: comp_purchase_order
+  actions:
+  - type: transition_state
+    entity: comp_order
+    action: start_production
+    detail: 采购中→生产中
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知生产经理
+  notify_roles:
+  - R4
+  capabilities:
+  - automation.native
+  description: 采购到齐进入生产中
+- key: A9
+  name: 工序超时扫描
+  trigger:
+    type: schedule
+    cron: '*/30 * * * *'
+    entity: comp_production_task
+  actions:
+  - type: scan_overdue
+    entity: comp_production_task
+    detail: 按 B15 厂历回写超时状态
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 超时提醒
+  notify_roles:
+  - R4
+  - R8
+  capabilities:
+  - automation.native
+  description: 生产任务超时扫描
+- key: A10
+  name: 设备校准到期提醒
+  trigger:
+    type: schedule
+    cron: 0 8 * * *
+    entity: comp_equipment
+  actions:
+  - type: scan_overdue
+    entity: comp_equipment
+    detail: 下次校准日期到期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 提醒设备负责人
+  notify_roles:
+  - R4
+  - R9
+  capabilities:
+  - automation.native
+  description: 设备校准到期提醒
+- key: A11
+  name: 外协发出通知
+  trigger:
+    type: event
+    event: comp_outsourcing.created
+    entity: comp_outsourcing
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知外协负责人
+  notify_roles:
+  - R9
+  - R4
+  capabilities:
+  - automation.native
+  description: 外协发出通知
+- key: A12
+  name: 外协回厂超期提醒
+  trigger:
+    type: schedule
+    cron: 0 9 * * *
+    entity: comp_outsourcing
+  actions:
+  - type: scan_overdue
+    entity: comp_outsourcing
+    detail: 计划回厂日期超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 超期提醒
+  notify_roles:
+  - R9
+  - R4
+  capabilities:
+  - automation.native
+  description: 外协回厂超期提醒
+- key: A13
+  name: 测试不合格通知
+  trigger:
+    type: event
+    event: comp_test_record.created
+    entity: comp_test_record
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 测试不合格通知
+  notify_roles:
+  - R4
+  - R7
+  capabilities:
+  - automation.native
+  description: 电性能测试不合格通知
+- key: A14
+  name: 质检合格转待出货
+  trigger:
+    type: event
+    event: comp_qc_record.updated
+    entity: comp_qc_record
+  actions:
+  - type: transition_state
+    entity: comp_order
+    action: qc_pass
+    detail: 待质检→待出货
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知销售
+  notify_roles:
+  - R2
+  capabilities:
+  - automation.native
+  description: 质检合格进入待出货
+- key: A15
+  name: 生产完工提交测试
+  trigger:
+    type: event
+    event: comp_production_task.updated
+    entity: comp_production_task
+  actions:
+  - type: transition_state
+    entity: comp_order
+    action: submit_test
+    detail: 生产中→待测试
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知测试工程师
+  notify_roles:
+  - R7
+  capabilities:
+  - automation.native
+  description: 生产完工提交电性能测试
+- key: A16
+  name: 测试合格转质检
+  trigger:
+    type: event
+    event: comp_test_record.updated
+    entity: comp_test_record
+  actions:
+  - type: transition_state
+    entity: comp_order
+    action: test_pass
+    detail: 待测试→待质检
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知质检
+  notify_roles:
+  - R7
+  capabilities:
+  - automation.native
+  description: 电性能测试合格转质检
+- key: A17
+  name: 出货签收完成
+  trigger:
+    type: event
+    event: comp_shipment.updated
+    entity: comp_shipment
+  actions:
+  - type: transition_state
+    entity: comp_order
+    action: delivery_confirm
+    detail: 待出货→已完成
+  - type: freeze_record
+    entity: comp_order
+    detail: 冻结关键数据
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知管理层与销售
+  notify_roles:
+  - R1
+  - R2
+  capabilities:
+  - automation.native
+  description: 客户签收后订单完成
+- key: A18
+  name: 客诉登记通知
+  trigger:
+    type: event
+    event: comp_complaint.created
+    entity: comp_complaint
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 客诉通知相关人
+  notify_roles:
+  - R1
+  - R2
+  - R7
+  capabilities:
+  - automation.native
+  description: 客诉登记通知
+- key: A19
+  name: 客诉超期提醒
+  trigger:
+    type: schedule
+    cron: 0 9 * * *
+    entity: comp_complaint
+  actions:
+  - type: scan_overdue
+    entity: comp_complaint
+    detail: 未关闭客诉超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知老板
+  notify_roles:
+  - R1
+  capabilities:
+  - automation.native
+  description: 客诉超期提醒
+- key: A20
+  name: 每日经营摘要
+  trigger:
+    type: schedule
+    cron: 0 8 * * *
+    entity: comp_order
+  actions:
+  - type: invoke_agent
+    agent: G1
+    detail: 每日 08:00 触发订单总控 Agent
+  notify_roles: []
+  capabilities:
+  - automation.native
+  description: 每日定时触发 G1 生成经营摘要

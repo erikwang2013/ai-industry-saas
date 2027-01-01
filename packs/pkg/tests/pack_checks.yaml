@@ -1,0 +1,149 @@
+expected_counts:
+  tables: 22
+  roles: 12
+  forms: 26
+  automations: 20
+  agents: 6
+  dashboards: 7
+required_entities:
+- pkg_order
+- pkg_design
+- pkg_bom
+- pkg_purchase_order
+- pkg_iqc
+- pkg_production_task
+- pkg_equipment
+- pkg_outsourcing
+- pkg_qc_record
+- pkg_rework_record
+- pkg_shipment
+- pkg_complaint
+- pkg_notification_rule
+- base_operation_log
+- base_notification_outbox
+- base_agent_run
+- base_partner_master
+- base_work_calendar
+- base_approval_record
+- base_sys_config
+- base_data_request
+- base_notification_preference
+required_roles:
+- R1
+- R2
+- R3
+- R4
+- R5
+- R6
+- R7
+- R8
+- R9
+- R10
+- R11
+- R12
+required_forms:
+- F1
+- F2
+- F3
+- F4
+- F5
+- F6
+- F7
+- F8
+- F9
+- F10
+- F11
+- F12
+- F13
+- F14
+- F15
+- F16
+- F17
+- F18
+- F19
+- F20
+- F21
+- F22
+- F23
+- F24
+- F25
+- F26
+required_automations:
+- A1
+- A2
+- A3
+- A4
+- A5
+- A6
+- A7
+- A8
+- A9
+- A10
+- A11
+- A12
+- A13
+- A14
+- A15
+- A16
+- A17
+- A18
+- A19
+- A20
+required_agents:
+- G1
+- G2
+- G3
+- G4
+- G5
+- G6
+required_dashboards:
+- DB1
+- DB2
+- DB3
+- DB4
+- DB5
+- DB6
+- DB7
+required_poka_yoke:
+- PY1
+- PY2
+- PY3
+- PY4
+- PY5
+- PY6
+- PY7
+- PY8
+- PY9
+- PY10
+- PY11
+- PY12
+assertions:
+- id: PKG-A01
+  type: entity_field
+  entity: pkg_order
+  field: order_no
+  required: true
+  unique: true
+- id: PKG-A02
+  type: entity_field
+  entity: pkg_order
+  field: status
+  options:
+  - 设计打样中
+  - 采购中
+  - 生产中
+  - 待质检
+  - 待出货
+  - 已完成
+  - 已暂停
+  - 已终止
+- id: PKG-A03
+  type: state_initial
+  entity: pkg_order
+  initial_state: 设计打样中
+- id: PKG-A04
+  type: form_validation
+  form: F1
+  entity: pkg_order
+  requires_server_validation: true
+  required_contains: order_no

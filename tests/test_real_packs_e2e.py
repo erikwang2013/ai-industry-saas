@@ -30,7 +30,7 @@ from app.v1.pack.upgrade import UpgradeService
 from app.v1.pack.validator import WRITE_TOOL_WHITELIST
 
 PACKS_DIR = Path(__file__).resolve().parents[1] / "packs"
-PACK_DIRS = ("mold", "text", "cons", "chgr", "light", "furn", "dsgn")
+PACK_DIRS = ("mold", "text", "cons", "chgr", "light", "furn", "dsgn", "hw", "comp", "craft", "toy", "pkg", "med", "garm")
 BASE_TABLE_KEY_SET = set(BASE_TABLE_KEYS)
 _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -127,7 +127,7 @@ async def test_all_seven_packs_validate_and_install_feishu(db):
         pack = repo.publish(str(pack_dir))
         assert pack.status == "published" and pack.pack_id == manifest["pack_id"]
         published[pack.pack_id] = pack
-    assert len(published) == 7
+    assert len(published) == len(PACK_DIRS)
 
     for sub in PACK_DIRS:
         manifest = manifest_of(sub)

@@ -1,0 +1,105 @@
+entity: garm_order
+main_object: order_no
+initial_state: 打样中
+states:
+- key: 打样中
+  label: 打样中
+  terminal: false
+- key: 待样衣确认
+  label: 待样衣确认
+  terminal: false
+- key: 备料中
+  label: 备料中
+  terminal: false
+- key: 生产中
+  label: 生产中
+  terminal: false
+- key: 待质检
+  label: 待质检
+  terminal: false
+- key: 待出货
+  label: 待出货
+  terminal: false
+- key: 已完成
+  label: 已完成
+  terminal: false
+- key: 已暂停
+  label: 已暂停
+  terminal: false
+- key: 已终止
+  label: 已终止
+  terminal: true
+guards:
+  not_frozen: frozen == false
+transitions:
+- from: 打样中
+  to: 待样衣确认
+  action: submit_sample
+  label: 样衣提交客户确认
+  roles:
+  - R3
+  guard: not_frozen
+- from: 待样衣确认
+  to: 备料中
+  action: confirm_sample
+  label: 样衣确认通过
+  roles:
+  - R2
+  - R3
+- from: 备料中
+  to: 生产中
+  action: start_production
+  label: 备料完成开始生产
+  roles:
+  - R4
+- from: 生产中
+  to: 待质检
+  action: submit_qc
+  label: 生产完工提交质检
+  roles:
+  - R4
+  - R7
+- from: 待质检
+  to: 待出货
+  action: qc_pass
+  label: 质检合格待出货
+  roles:
+  - R7
+- from: 待质检
+  to: 生产中
+  action: qc_reject
+  label: 质检不合格退回生产
+  roles:
+  - R7
+- from: 待出货
+  to: 已完成
+  action: delivery_confirm
+  label: 出货签收完成
+  roles:
+  - R2
+  - R10
+- from: 生产中
+  to: 已暂停
+  action: suspend_job
+  label: 暂停订单
+  roles:
+  - R1
+  - R2
+- from: 生产中
+  to: 已终止
+  action: terminate_job
+  label: 终止订单
+  roles:
+  - R1
+- from: 已暂停
+  to: 打样中
+  action: resume_job
+  label: 重开订单
+  roles:
+  - R1
+- from: 已完成
+  to: 打样中
+  action: reopen_job
+  label: 重开已完成订单
+  roles:
+  - R1

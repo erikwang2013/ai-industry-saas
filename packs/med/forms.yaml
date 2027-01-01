@@ -1,0 +1,562 @@
+forms:
+- key: F1
+  name: 订单登记
+  entity: med_order
+  roles:
+  - R2
+  requires_server_validation: true
+  fields:
+  - order_no
+  - customer
+  - product_name
+  - device_class
+  - registration_no
+  - quantity
+  - unit
+  - unit_price
+  - delivery_date
+  - project_manager
+  - notes
+  required:
+  - order_no
+  - customer
+  - product_name
+  - device_class
+  - quantity
+  - unit
+  - delivery_date
+  - project_manager
+- key: F2
+  name: 技术评审表
+  entity: med_tech_review
+  roles:
+  - R3
+  - R4
+  requires_server_validation: true
+  fields:
+  - review_no
+  - order_no
+  - review_type
+  - reviewer
+  - review_status
+  - review_date
+  - conclusion
+  - attachments
+  required:
+  - review_no
+  - order_no
+  - review_type
+  - reviewer
+  - review_status
+- key: F3
+  name: 技术评审确认
+  entity: med_tech_review
+  roles:
+  - R3
+  - R4
+  requires_server_validation: true
+  fields:
+  - review_no
+  - order_no
+  - review_status
+  - review_date
+  - conclusion
+  - attachments
+  required:
+  - review_status
+  action: review_passed
+- key: F4
+  name: BOM 维护
+  entity: med_bom
+  roles:
+  - R3
+  - R4
+  requires_server_validation: true
+  fields:
+  - order_no
+  - material_code
+  - material_name
+  - material_category
+  - spec
+  - quantity
+  - unit
+  - loss_rate
+  - supplier
+  - notes
+  required:
+  - order_no
+  - material_code
+  - material_name
+  - material_category
+  - quantity
+  - unit
+- key: F5
+  name: 采购下单
+  entity: med_purchase_order
+  roles:
+  - R5
+  requires_server_validation: true
+  fields:
+  - po_no
+  - order_no
+  - purchase_category
+  - buyer
+  - supplier
+  - material_name
+  - quantity
+  - unit
+  - order_date
+  - plan_delivery_date
+  - arrival_status
+  - supplier_qualification_no
+  - attachment
+  required:
+  - po_no
+  - order_no
+  - purchase_category
+  - buyer
+  - material_name
+  - quantity
+  - plan_delivery_date
+- key: F6
+  name: 采购到货登记
+  entity: med_purchase_order
+  roles:
+  - R5
+  - R6
+  requires_server_validation: true
+  fields:
+  - po_no
+  - order_no
+  - arrival_status
+  - plan_delivery_date
+  - attachment
+  required:
+  - arrival_status
+  action: start_production
+- key: F7
+  name: 来料检验
+  entity: med_iqc
+  roles:
+  - R6
+  requires_server_validation: true
+  fields:
+  - inspection_no
+  - purchase_order
+  - order_no
+  - batch_no
+  - sample_qty
+  - qualified_qty
+  - defect_qty
+  - result
+  - defect_desc
+  - inspector
+  - inspected_at
+  - attachments
+  required:
+  - purchase_order
+  - order_no
+  - batch_no
+  - sample_qty
+  - result
+  - inspector
+  - inspected_at
+- key: F8
+  name: 生产任务派工
+  entity: med_production_task
+  roles:
+  - R4
+  requires_server_validation: true
+  fields:
+  - task_no
+  - order_no
+  - process_code
+  - assignee
+  - equipment_no
+  - plan_qty
+  - plan_start
+  - plan_finish
+  required:
+  - order_no
+  - process_code
+  - assignee
+  - plan_qty
+  - plan_start
+  - plan_finish
+- key: F9
+  name: 工序报工
+  entity: med_production_task
+  roles:
+  - R4
+  - R8
+  requires_server_validation: true
+  fields:
+  - task_no
+  - order_no
+  - completed_qty
+  - defect_qty
+  - actual_start
+  - actual_finish
+  - status
+  - overdue_status
+  - exception_note
+  required:
+  - task_no
+  - status
+- key: F10
+  name: 设备台账维护
+  entity: med_equipment
+  roles:
+  - R4
+  - R9
+  requires_server_validation: true
+  fields:
+  - equipment_no
+  - equipment_type
+  - capacity_hours
+  - status
+  - next_maintenance_date
+  - owner
+  required:
+  - equipment_no
+  - equipment_type
+  - status
+- key: F11
+  name: 灭菌记录登记
+  entity: med_sterilization
+  roles:
+  - R7
+  - R9
+  requires_server_validation: true
+  fields:
+  - sterilization_no
+  - order_no
+  - task_no
+  - method
+  - batch_no
+  - operator
+  - started_at
+  - finished_at
+  - result
+  - report_attachment
+  - notes
+  required:
+  - sterilization_no
+  - order_no
+  - method
+  - batch_no
+  - operator
+  - started_at
+  - result
+- key: F12
+  name: 质检记录
+  entity: med_qc_record
+  roles:
+  - R7
+  requires_server_validation: true
+  fields:
+  - qc_no
+  - order_no
+  - task_no
+  - qc_type
+  - sample_qty
+  - qualified_qty
+  - defect_qty
+  - defect_type
+  - result
+  - disposition
+  - inspector
+  - inspected_at
+  - attachments
+  required:
+  - order_no
+  - qc_type
+  - sample_qty
+  - result
+  - inspector
+  - inspected_at
+- key: F13
+  name: 放行记录登记
+  entity: med_release_record
+  roles:
+  - R4
+  - R7
+  requires_server_validation: true
+  fields:
+  - release_no
+  - order_no
+  - sterilization_no
+  - qc_no
+  - release_status
+  - released_by
+  - released_at
+  - remarks
+  - attachments
+  required:
+  - release_no
+  - order_no
+  - release_status
+  - released_by
+- key: F14
+  name: 放行审核
+  entity: med_release_record
+  roles:
+  - R1
+  - R4
+  requires_server_validation: true
+  fields:
+  - release_no
+  - order_no
+  - release_status
+  - released_by
+  - released_at
+  - remarks
+  - attachments
+  required:
+  - release_status
+  action: release_approved
+- key: F15
+  name: 返工报废登记
+  entity: med_rework_record
+  roles:
+  - R4
+  - R7
+  requires_server_validation: true
+  fields:
+  - rework_no
+  - order_no
+  - source_type
+  - quantity
+  - reason
+  - responsibility
+  - plan_finish
+  - status
+  - cost
+  - owner
+  - attachment
+  required:
+  - order_no
+  - source_type
+  - quantity
+  - reason
+  - status
+- key: F16
+  name: 出货登记
+  entity: med_shipment
+  roles:
+  - R2
+  - R10
+  requires_server_validation: true
+  fields:
+  - shipment_no
+  - order_no
+  - quantity
+  - packages
+  - packing_list
+  - logistics_no
+  - ship_date
+  - sign_status
+  - release_no
+  required:
+  - order_no
+  - quantity
+- key: F17
+  name: 出货签收确认
+  entity: med_shipment
+  roles:
+  - R2
+  - R10
+  requires_server_validation: true
+  fields:
+  - shipment_no
+  - order_no
+  - sign_status
+  - signed_at
+  - receiver
+  - logistics_no
+  required:
+  - sign_status
+  action: delivery_confirm
+- key: F18
+  name: 客诉登记与处理关闭
+  entity: med_complaint
+  roles:
+  - R1
+  - R2
+  - R7
+  requires_server_validation: true
+  fields:
+  - complaint_no
+  - order_no
+  - customer
+  - complaint_type
+  - severity
+  - description
+  - measure
+  - recall_required
+  - status
+  - responsibility
+  - close_confirmed_by
+  - closed_at
+  - attachments
+  required:
+  - complaint_type
+  - severity
+  - description
+  - status
+- key: F19
+  name: 主数据维护页
+  entity: base_partner_master
+  roles:
+  - R11
+  requires_server_validation: true
+  fields:
+  - code
+  - name
+  - partner_type
+  - category
+  - contact
+  - contact_info
+  - enabled
+  - cooperation_stats
+  required:
+  - code
+  - name
+  - partner_type
+  - category
+- key: F20
+  name: 通知规则与模板配置页
+  entity: med_notification_rule
+  roles:
+  - R11
+  requires_server_validation: true
+  fields:
+  - rule_code
+  - trigger_node
+  - receiver_roles
+  - channels
+  - enabled
+  - template_code
+  - quiet_hours
+  - digest_strategy
+  - advance_days
+  - escalate_roles
+  - need_receipt
+  - fallback_channel
+  required:
+  - rule_code
+  - trigger_node
+  - receiver_roles
+  - channels
+  - template_code
+- key: F21
+  name: 系统参数、编码规则与审批路由配置页
+  entity: base_sys_config
+  roles:
+  - R11
+  requires_server_validation: true
+  fields:
+  - scope
+  - config_type
+  - param_key
+  - param_value
+  - description
+  - version
+  - updated_by
+  required:
+  - scope
+  - config_type
+  - param_key
+  - param_value
+- key: F22
+  name: 个人通知偏好设置
+  entity: base_notification_preference
+  roles: &id001
+  - R1
+  - R2
+  - R3
+  - R4
+  - R5
+  - R6
+  - R7
+  - R8
+  - R9
+  - R10
+  - R11
+  - R12
+  requires_server_validation: true
+  fields:
+  - user
+  - rule_node
+  - subscribed
+  - quiet_hours
+  - preferred_channel
+  - fallback_channel
+  - mandatory_locked
+  required:
+  - user
+  - rule_node
+- key: F23
+  name: 数据请求与销毁处理页
+  entity: base_data_request
+  roles:
+  - R11
+  - R1
+  requires_server_validation: true
+  fields:
+  - request_type
+  - target_object
+  - applicant
+  - process_steps
+  - approver
+  - completed_time
+  - deletion_proof
+  - result
+  required:
+  - request_type
+  - target_object
+  - applicant
+  - approver
+- key: F24
+  name: 归档导出与到期清理
+  entity: med_order
+  roles:
+  - R11
+  - R1
+  requires_server_validation: true
+  fields:
+  - order_no
+  - status
+  - frozen
+  - notes
+  required:
+  - order_no
+- key: F25
+  name: 站内消息中心（自建版）
+  entity: base_notification_outbox
+  roles: *id001
+  requires_server_validation: false
+  fields:
+  - recipient
+  - template_code
+  - content
+  - status
+  - scheduled_at
+  - sent_at
+  - read_status
+  - read_at
+  - object_ref
+  required:
+  - recipient
+- key: F26
+  name: 个人中心与账号安全（自建版）
+  entity: med_order
+  roles: *id001
+  requires_server_validation: true
+  fields:
+  - order_no
+  - status
+  - frozen
+  - notes
+  required:
+  - order_no

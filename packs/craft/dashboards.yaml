@@ -1,0 +1,346 @@
+dashboards:
+- key: DB1
+  name: 订单全流程总览
+  widgets:
+  - type: kpi
+    title: 在制订单数
+    entity: craft_order
+    query:
+      group_by: []
+      aggregates:
+      - field: order_no
+        op: count
+        alias: active_orders
+      filters:
+      - field: status
+        op: not_in
+        value:
+        - 已完成
+        - 已终止
+  - type: bar
+    title: 订单状态分布
+    entity: craft_order
+    query:
+      group_by:
+      - status
+      aggregates:
+      - field: order_no
+        op: count
+        alias: order_count
+      filters: []
+  - type: bar
+    title: 手作任务状态分布
+    entity: craft_production_task
+    query:
+      group_by:
+      - status
+      aggregates:
+      - field: task_no
+        op: count
+        alias: task_count
+      filters: []
+  - type: bar
+    title: 采购到货状态分布
+    entity: craft_purchase_order
+    query:
+      group_by:
+      - arrival_status
+      aggregates:
+      - field: po_no
+        op: count
+        alias: po_count
+      filters: []
+- key: DB2
+  name: 打样与手作生产进度
+  widgets:
+  - type: kpi
+    title: 打样单总数
+    entity: craft_sample
+    query:
+      group_by: []
+      aggregates:
+      - field: sample_no
+        op: count
+        alias: sample_count
+      filters: []
+  - type: pie
+    title: 样品状态分布
+    entity: craft_sample
+    query:
+      group_by:
+      - sample_status
+      aggregates:
+      - field: sample_no
+        op: count
+        alias: sample_count
+      filters: []
+  - type: kpi
+    title: 超时任务数
+    entity: craft_production_task
+    query:
+      group_by: []
+      aggregates:
+      - field: task_no
+        op: count
+        alias: overdue_tasks
+      filters:
+      - field: overdue_status
+        op: eq
+        value: 已超时
+  - type: bar
+    title: 手作艺人超时任务
+    entity: craft_production_task
+    query:
+      group_by:
+      - artisan
+      aggregates:
+      - field: task_no
+        op: count
+        alias: overdue_tasks
+      filters:
+      - field: overdue_status
+        op: eq
+        value: 已超时
+- key: DB3
+  name: 质量与返工
+  widgets:
+  - type: kpi
+    title: 质检不合格数
+    entity: craft_qc_record
+    query:
+      group_by: []
+      aggregates:
+      - field: qc_no
+        op: count
+        alias: failed_qc
+      filters:
+      - field: result
+        op: eq
+        value: 不合格
+  - type: pie
+    title: 质检结果分布
+    entity: craft_qc_record
+    query:
+      group_by:
+      - result
+      aggregates:
+      - field: qc_no
+        op: count
+        alias: qc_count
+      filters: []
+  - type: bar
+    title: 质检类型分布
+    entity: craft_qc_record
+    query:
+      group_by:
+      - qc_type
+      aggregates:
+      - field: qc_no
+        op: count
+        alias: qc_count
+      filters: []
+  - type: bar
+    title: 返工状态分布
+    entity: craft_rework_record
+    query:
+      group_by:
+      - status
+      aggregates:
+      - field: rework_no
+        op: count
+        alias: rework_count
+      filters: []
+- key: DB4
+  name: 采购与来料
+  widgets:
+  - type: kpi
+    title: 未到货采购单数
+    entity: craft_purchase_order
+    query:
+      group_by: []
+      aggregates:
+      - field: po_no
+        op: count
+        alias: pending_po
+      filters:
+      - field: arrival_status
+        op: in
+        value:
+        - 未到
+        - 部分到货
+  - type: pie
+    title: 采购到货状态分布
+    entity: craft_purchase_order
+    query:
+      group_by:
+      - arrival_status
+      aggregates:
+      - field: po_no
+        op: count
+        alias: po_count
+      filters: []
+  - type: bar
+    title: 来料检验结果分布
+    entity: craft_iqc
+    query:
+      group_by:
+      - result
+      aggregates:
+      - field: inspection_no
+        op: count
+        alias: inspection_count
+      filters: []
+  - type: table
+    title: 缺料订单清单
+    entity: craft_purchase_order
+    query:
+      group_by:
+      - order_no
+      - purchase_category
+      - arrival_status
+      aggregates:
+      - field: po_no
+        op: count
+        alias: po_count
+      filters:
+      - field: arrival_status
+        op: in
+        value:
+        - 未到
+        - 部分到货
+- key: DB5
+  name: 包装与出货
+  widgets:
+  - type: kpi
+    title: 包装记录数
+    entity: craft_packing
+    query:
+      group_by: []
+      aggregates:
+      - field: packing_no
+        op: count
+        alias: packing_count
+      filters: []
+  - type: pie
+    title: 包装类型分布
+    entity: craft_packing
+    query:
+      group_by:
+      - package_type
+      aggregates:
+      - field: packing_no
+        op: count
+        alias: packing_count
+      filters: []
+  - type: kpi
+    title: 出货单总数
+    entity: craft_shipment
+    query:
+      group_by: []
+      aggregates:
+      - field: shipment_no
+        op: count
+        alias: shipment_count
+      filters: []
+  - type: bar
+    title: 出货签收状态分布
+    entity: craft_shipment
+    query:
+      group_by:
+      - sign_status
+      aggregates:
+      - field: shipment_no
+        op: count
+        alias: shipment_count
+      filters: []
+- key: DB6
+  name: 客诉与成本
+  widgets:
+  - type: kpi
+    title: 客诉总数
+    entity: craft_complaint
+    query:
+      group_by: []
+      aggregates:
+      - field: complaint_no
+        op: count
+        alias: complaint_count
+      filters: []
+  - type: bar
+    title: 客诉类型分布
+    entity: craft_complaint
+    query:
+      group_by:
+      - complaint_type
+      aggregates:
+      - field: complaint_no
+        op: count
+        alias: complaint_count
+      filters: []
+  - type: pie
+    title: 客诉严重程度分布
+    entity: craft_complaint
+    query:
+      group_by:
+      - severity
+      aggregates:
+      - field: complaint_no
+        op: count
+        alias: complaint_count
+      filters: []
+  - type: kpi
+    title: 返工费用合计
+    entity: craft_rework_record
+    query:
+      group_by: []
+      aggregates:
+      - field: cost
+        op: sum
+        alias: rework_cost
+      filters: []
+- key: DB7
+  name: 工序效率
+  widgets:
+  - type: bar
+    title: 手作工序任务量
+    entity: craft_production_task
+    query:
+      group_by:
+      - process_code
+      aggregates:
+      - field: task_no
+        op: count
+        alias: task_count
+      filters: []
+  - type: bar
+    title: 工序完成数量
+    entity: craft_production_task
+    query:
+      group_by:
+      - process_code
+      aggregates:
+      - field: completed_qty
+        op: sum
+        alias: completed_total
+      filters: []
+  - type: bar
+    title: 任务超时状态分布
+    entity: craft_production_task
+    query:
+      group_by:
+      - overdue_status
+      aggregates:
+      - field: task_no
+        op: count
+        alias: task_count
+      filters: []
+  - type: kpi
+    title: 打样单总数
+    entity: craft_sample
+    query:
+      group_by: []
+      aggregates:
+      - field: sample_no
+        op: count
+        alias: sample_count
+      filters: []

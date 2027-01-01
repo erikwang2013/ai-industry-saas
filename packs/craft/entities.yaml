@@ -1,0 +1,1921 @@
+entities:
+- key: craft_order
+  name: D1
+  label: 定制订单主表
+  main_object: true
+  fields:
+  - key: order_no
+    label: 订单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: order_no
+  - key: customer
+    label: 客户
+    type: reference
+    required: true
+    unique: false
+    ref: base_partner_master
+    meta:
+      ref_field: code
+      partner_type: 客户
+  - key: product_name
+    label: 产品名称
+    type: string
+    required: true
+    unique: false
+  - key: craft_category
+    label: 手工品类别
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 木艺
+    - 陶艺
+    - 织绣
+    - 纸艺
+    - 金工
+    - 皮艺
+    - 其他
+    meta:
+      dict: craft_category
+  - key: customization_note
+    label: 定制要求
+    type: text
+    required: false
+    unique: false
+  - key: quantity
+    label: 数量
+    type: decimal
+    required: true
+    unique: false
+    meta:
+      min: 0
+      exclusive_min: true
+  - key: unit
+    label: 单位
+    type: string
+    required: true
+    unique: false
+  - key: unit_price
+    label: 单价
+    type: decimal
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: amount
+    label: 订单金额
+    type: computed
+    required: false
+    unique: false
+    meta:
+      note: 数量×单价
+  - key: delivery_date
+    label: 要求交期
+    type: date
+    required: true
+    unique: false
+  - key: owner
+    label: 负责人
+    type: user
+    required: true
+    unique: false
+  - key: status
+    label: 当前状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 需求确认中
+    - 打样中
+    - 待样品确认
+    - 备料中
+    - 手作生产中
+    - 待质检
+    - 待出货
+    - 已完成
+    - 已暂停
+    - 已终止
+    meta:
+      dict: order_status
+      default: 需求确认中
+  - key: frozen
+    label: 冻结状态
+    type: boolean
+    required: false
+    unique: false
+    meta:
+      default: false
+  - key: freeze_note
+    label: 解冻记录
+    type: text
+    required: false
+    unique: false
+  - key: ai_summary
+    label: AI 订单摘要
+    type: text
+    required: false
+    unique: false
+    meta:
+      ai_writable: true
+      ai_tool: update_ai_summary
+  - key: notes
+    label: 备注
+    type: text
+    required: false
+    unique: false
+- key: craft_sample
+  name: D2
+  label: 打样与样品确认表
+  main_object: false
+  fields:
+  - key: sample_no
+    label: 打样单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: sample_no
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: true
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: sample_round
+    label: 打样轮次
+    type: integer
+    required: false
+    unique: false
+    meta:
+      min: 1
+      default: 1
+  - key: design_attachment
+    label: 设计/样品附件
+    type: attachment
+    required: false
+    unique: false
+  - key: sample_status
+    label: 样品状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 草稿
+    - 已送客户确认
+    - 已确认
+    - 需修改
+    - 已驳回
+    meta:
+      dict: sample_status
+  - key: designer
+    label: 设计师
+    type: user
+    required: true
+    unique: false
+  - key: sent_at
+    label: 送样时间
+    type: datetime
+    required: false
+    unique: false
+  - key: confirmed_at
+    label: 客户确认时间
+    type: datetime
+    required: false
+    unique: false
+  - key: customer_feedback
+    label: 客户反馈
+    type: text
+    required: false
+    unique: false
+  - key: revision_note
+    label: 修改说明
+    type: text
+    required: false
+    unique: false
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: &id001
+    - 有效
+    - 取消
+    - 作废
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_material
+  name: D3
+  label: 材料清单表
+  main_object: false
+  fields:
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: true
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: material_code
+    label: 材料编码
+    type: string
+    required: true
+    unique: false
+  - key: material_name
+    label: 材料名称
+    type: string
+    required: true
+    unique: false
+  - key: material_category
+    label: 材料类别
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 木料
+    - 陶泥
+    - 玻璃
+    - 布料
+    - 线材
+    - 颜料
+    - 包材
+    - 其他
+    meta:
+      dict: material_category
+  - key: spec
+    label: 规格
+    type: string
+    required: false
+    unique: false
+  - key: quantity
+    label: 用量
+    type: decimal
+    required: true
+    unique: false
+    meta:
+      min: 0
+      exclusive_min: true
+  - key: unit
+    label: 单位
+    type: string
+    required: true
+    unique: false
+  - key: loss_rate
+    label: 损耗率（%）
+    type: decimal
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: supplier
+    label: 默认供应商
+    type: reference
+    required: false
+    unique: false
+    ref: base_partner_master
+    meta:
+      ref_field: code
+  - key: notes
+    label: 备注
+    type: text
+    required: false
+    unique: false
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: *id001
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_purchase_order
+  name: D4
+  label: 采购单表
+  main_object: false
+  fields:
+  - key: po_no
+    label: 采购单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: po_no
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: true
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: purchase_category
+    label: 采购分类
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 主材
+    - 辅料
+    - 包材
+    - 耗材
+    - 其他
+    meta:
+      dict: purchase_category
+  - key: buyer
+    label: 采购员
+    type: user
+    required: true
+    unique: false
+  - key: supplier
+    label: 供应商
+    type: reference
+    required: false
+    unique: false
+    ref: base_partner_master
+    meta:
+      ref_field: code
+  - key: material_name
+    label: 材料名称
+    type: string
+    required: true
+    unique: false
+  - key: quantity
+    label: 数量
+    type: decimal
+    required: true
+    unique: false
+    meta:
+      min: 0
+      exclusive_min: true
+  - key: unit
+    label: 单位
+    type: string
+    required: false
+    unique: false
+  - key: order_date
+    label: 下单日期
+    type: date
+    required: false
+    unique: false
+  - key: plan_delivery_date
+    label: 计划交期
+    type: date
+    required: true
+    unique: false
+  - key: arrival_status
+    label: 到货状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 未到
+    - 部分到货
+    - 已到齐
+    meta:
+      dict: arrival_status
+      default: 未到
+  - key: attachment
+    label: 采购单附件
+    type: attachment
+    required: false
+    unique: false
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: *id001
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_iqc
+  name: D5
+  label: 来料检验表
+  main_object: false
+  fields:
+  - key: inspection_no
+    label: 检验单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: inspection_no
+  - key: purchase_order
+    label: 采购单
+    type: reference
+    required: true
+    unique: false
+    ref: craft_purchase_order
+    meta:
+      ref_field: po_no
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: true
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: batch_no
+    label: 批次号
+    type: string
+    required: true
+    unique: false
+  - key: sample_qty
+    label: 抽检数量
+    type: integer
+    required: true
+    unique: false
+    meta:
+      min: 1
+  - key: qualified_qty
+    label: 合格数量
+    type: integer
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: defect_qty
+    label: 不良数量
+    type: integer
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: result
+    label: 检验结果
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 待检
+    - 合格
+    - 不合格
+    - 让步接收
+    meta:
+      dict: inspection_result
+  - key: defect_desc
+    label: 不良描述
+    type: text
+    required: false
+    unique: false
+  - key: inspector
+    label: 检验员
+    type: user
+    required: true
+    unique: false
+  - key: inspected_at
+    label: 检验时间
+    type: datetime
+    required: true
+    unique: false
+  - key: attachments
+    label: 检验报告附件
+    type: attachment
+    required: false
+    unique: false
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: *id001
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_production_task
+  name: D6
+  label: 手作任务表
+  main_object: false
+  fields:
+  - key: task_no
+    label: 任务单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: task_no
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: true
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: process_code
+    label: 手作工序
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 裁剪下料
+    - 成型
+    - 彩绘
+    - 组装
+    - 打磨修整
+    - 包装
+    meta:
+      dict: process_code
+  - key: artisan
+    label: 手作艺人
+    type: user
+    required: true
+    unique: false
+  - key: plan_qty
+    label: 计划数量
+    type: decimal
+    required: true
+    unique: false
+    meta:
+      min: 0
+      exclusive_min: true
+  - key: completed_qty
+    label: 完成数量
+    type: decimal
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: defect_qty
+    label: 不良数量
+    type: decimal
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: plan_start
+    label: 计划开始
+    type: datetime
+    required: true
+    unique: false
+  - key: plan_finish
+    label: 计划完成
+    type: datetime
+    required: true
+    unique: false
+  - key: actual_start
+    label: 实际开始
+    type: datetime
+    required: false
+    unique: false
+  - key: actual_finish
+    label: 实际完成
+    type: datetime
+    required: false
+    unique: false
+  - key: status
+    label: 任务状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 未开始
+    - 进行中
+    - 已完成
+    - 异常暂停
+    - 已取消
+    meta:
+      dict: task_status
+      default: 未开始
+  - key: overdue_status
+    label: 超时状态
+    type: enum
+    required: false
+    unique: false
+    options:
+    - 正常
+    - 临期
+    - 已超时
+    meta:
+      default: 正常
+  - key: exception_note
+    label: 异常说明
+    type: text
+    required: false
+    unique: false
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: *id001
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_qc_record
+  name: D7
+  label: 质检记录表
+  main_object: false
+  fields:
+  - key: qc_no
+    label: 质检单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: qc_no
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: true
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: task_no
+    label: 手作任务
+    type: reference
+    required: false
+    unique: false
+    ref: craft_production_task
+    meta:
+      ref_field: task_no
+  - key: qc_type
+    label: 质检类型
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 样品验收
+    - 过程巡检
+    - 成品检验
+    - 出货检验
+    meta:
+      dict: qc_type
+  - key: sample_qty
+    label: 抽检数量
+    type: integer
+    required: true
+    unique: false
+    meta:
+      min: 1
+  - key: qualified_qty
+    label: 合格数量
+    type: integer
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: defect_qty
+    label: 不良数量
+    type: integer
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: defect_type
+    label: 不良类型
+    type: enum
+    required: false
+    unique: false
+    options:
+    - 工艺缺陷
+    - 外观缺陷
+    - 尺寸超差
+    - 色差
+    - 包装不良
+    - 其他
+    meta:
+      dict: defect_type
+  - key: result
+    label: 质检结果
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 待检
+    - 合格
+    - 不合格
+    - 让步接收
+    meta:
+      dict: qc_result
+  - key: disposition
+    label: 处置方式
+    type: enum
+    required: false
+    unique: false
+    options:
+    - 返工
+    - 报废
+    - 让步接收
+    - 复检
+    meta:
+      dict: qc_disposition
+  - key: inspector
+    label: 检验员
+    type: user
+    required: true
+    unique: false
+  - key: inspected_at
+    label: 检验时间
+    type: datetime
+    required: true
+    unique: false
+  - key: attachments
+    label: 附件
+    type: attachment
+    required: false
+    unique: false
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: *id001
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_rework_record
+  name: D8
+  label: 返工重做记录表
+  main_object: false
+  fields:
+  - key: rework_no
+    label: 返工单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: rework_no
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: true
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: source_type
+    label: 来源类型
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 来料
+    - 过程
+    - 成品
+    - 外协
+    - 客诉
+    meta:
+      dict: rework_source
+  - key: quantity
+    label: 返工数量
+    type: decimal
+    required: true
+    unique: false
+    meta:
+      min: 0
+      exclusive_min: true
+  - key: reason
+    label: 返工原因
+    type: text
+    required: true
+    unique: false
+  - key: responsibility
+    label: 责任方
+    type: enum
+    required: false
+    unique: false
+    options:
+    - 供应商
+    - 外协方
+    - 公司内部
+    - 客户
+    meta:
+      dict: responsibility
+  - key: plan_finish
+    label: 计划完成
+    type: date
+    required: false
+    unique: false
+  - key: actual_finish
+    label: 实际完成
+    type: date
+    required: false
+    unique: false
+  - key: status
+    label: 返工状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 待处理
+    - 处理中
+    - 已完成
+    - 已取消
+    meta:
+      dict: rework_status
+  - key: cost
+    label: 返工费用
+    type: decimal
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: owner
+    label: 负责人
+    type: user
+    required: false
+    unique: false
+  - key: attachment
+    label: 附件
+    type: attachment
+    required: false
+    unique: false
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: *id001
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_packing
+  name: D9
+  label: 包装记录表
+  main_object: false
+  fields:
+  - key: packing_no
+    label: 包装单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: packing_no
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: true
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: quantity
+    label: 包装数量
+    type: decimal
+    required: true
+    unique: false
+    meta:
+      min: 0
+      exclusive_min: true
+  - key: package_type
+    label: 包装类型
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 礼盒
+    - 标准包装
+    - 简易散装
+    - 定制包装
+    meta:
+      dict: package_type
+  - key: packer
+    label: 包装人
+    type: user
+    required: true
+    unique: false
+  - key: packed_at
+    label: 包装时间
+    type: datetime
+    required: true
+    unique: false
+  - key: packing_list
+    label: 装箱清单
+    type: attachment
+    required: false
+    unique: false
+  - key: notes
+    label: 备注
+    type: text
+    required: false
+    unique: false
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: *id001
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_shipment
+  name: D10
+  label: 出货单表
+  main_object: false
+  fields:
+  - key: shipment_no
+    label: 出货单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: shipment_no
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: true
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: quantity
+    label: 出货数量
+    type: decimal
+    required: true
+    unique: false
+    meta:
+      min: 0
+      exclusive_min: true
+  - key: logistics_no
+    label: 物流单号
+    type: string
+    required: false
+    unique: false
+  - key: ship_date
+    label: 出货日期
+    type: date
+    required: false
+    unique: false
+  - key: sign_status
+    label: 签收状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 待签收
+    - 已签收
+    - 签收异常
+    meta:
+      dict: sign_status
+  - key: signed_at
+    label: 签收时间
+    type: datetime
+    required: false
+    unique: false
+  - key: receiver
+    label: 签收人
+    type: user
+    required: false
+    unique: false
+  - key: qc_no
+    label: 出货质检单
+    type: reference
+    required: false
+    unique: false
+    ref: craft_qc_record
+    meta:
+      ref_field: qc_no
+  - key: attachment
+    label: 附件
+    type: attachment
+    required: false
+    unique: false
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: *id001
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_complaint
+  name: D11
+  label: 客诉与售后表
+  main_object: false
+  fields:
+  - key: complaint_no
+    label: 客诉单号
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: complaint_no
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: false
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: customer
+    label: 客户
+    type: reference
+    required: false
+    unique: false
+    ref: base_partner_master
+    meta:
+      ref_field: code
+  - key: complaint_type
+    label: 客诉类型
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 质量
+    - 交期
+    - 数量
+    - 服务
+    - 其他
+    meta:
+      dict: complaint_type
+  - key: severity
+    label: 严重程度
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 一般
+    - 严重
+    - 致命
+    meta:
+      dict: severity
+  - key: description
+    label: 问题描述
+    type: text
+    required: true
+    unique: false
+  - key: measure
+    label: 处理措施
+    type: text
+    required: false
+    unique: false
+  - key: status
+    label: 客诉状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 待处理
+    - 处理中
+    - 已关闭
+    meta:
+      dict: complaint_status
+  - key: responsibility
+    label: 责任方
+    type: enum
+    required: false
+    unique: false
+    options:
+    - 供应商
+    - 外协方
+    - 公司内部
+    - 客户
+    meta:
+      dict: responsibility
+  - key: close_confirmed_by
+    label: 关闭确认人
+    type: user
+    required: false
+    unique: false
+  - key: closed_at
+    label: 关闭时间
+    type: datetime
+    required: false
+    unique: false
+  - key: attachments
+    label: 附件
+    type: attachment
+    required: false
+    unique: false
+  - key: ai_summary
+    label: AI 客诉摘要
+    type: text
+    required: false
+    unique: false
+    meta:
+      ai_writable: true
+      ai_tool: update_ai_summary
+  - key: record_status
+    label: 记录状态
+    type: enum
+    required: true
+    unique: false
+    options: *id001
+    meta:
+      dict: record_status
+      default: 有效
+- key: craft_process_dict
+  name: D12
+  label: 工序字典表
+  main_object: false
+  fields:
+  - key: process_code
+    label: 工序编码
+    type: string
+    required: true
+    unique: true
+  - key: process_name
+    label: 工序名称
+    type: string
+    required: true
+    unique: false
+  - key: standard_hours
+    label: 标准工时（小时）
+    type: decimal
+    required: false
+    unique: false
+    meta:
+      min: 0
+  - key: enabled
+    label: 启用状态
+    type: boolean
+    required: true
+    unique: false
+    meta:
+      default: true
+  - key: notes
+    label: 备注
+    type: text
+    required: false
+    unique: false
+- key: craft_notification_rule
+  name: D13
+  label: 通知规则表
+  main_object: false
+  fields:
+  - key: rule_code
+    label: 规则编码
+    type: string
+    required: true
+    unique: true
+  - key: trigger_node
+    label: 触发节点
+    type: string
+    required: true
+    unique: false
+  - key: receiver_roles
+    label: 接收角色
+    type: text
+    required: true
+    unique: false
+  - key: receiver_users
+    label: 接收人
+    type: text
+    required: false
+    unique: false
+  - key: channels
+    label: 通知通道
+    type: text
+    required: true
+    unique: false
+  - key: enabled
+    label: 是否启用
+    type: boolean
+    required: true
+    unique: false
+    meta:
+      default: true
+  - key: template_code
+    label: 通知模板
+    type: string
+    required: true
+    unique: false
+  - key: quiet_hours
+    label: 静默时段
+    type: string
+    required: false
+    unique: false
+    meta:
+      default: 20:00-08:00
+  - key: digest_strategy
+    label: 汇总策略
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 实时
+    - 每日汇总
+    meta:
+      default: 实时
+  - key: advance_days
+    label: 提前天数
+    type: integer
+    required: false
+    unique: false
+    meta:
+      default: 3
+  - key: threshold
+    label: 阈值
+    type: text
+    required: false
+    unique: false
+  - key: escalate_roles
+    label: 升级对象
+    type: text
+    required: false
+    unique: false
+  - key: escalate_hours
+    label: 升级时限
+    type: integer
+    required: false
+    unique: false
+    meta:
+      default: 48
+  - key: need_receipt
+    label: 是否需回执
+    type: boolean
+    required: false
+    unique: false
+    meta:
+      default: false
+  - key: fallback_channel
+    label: 降级通道
+    type: string
+    required: false
+    unique: false
+  - key: channel_alert
+    label: 通道故障告警
+    type: boolean
+    required: false
+    unique: false
+    meta:
+      default: true
+- key: base_operation_log
+  name: D14
+  label: 操作日志表（B12）
+  main_object: false
+  fields:
+  - key: object_type
+    label: 操作对象类型
+    type: string
+    required: true
+    unique: false
+  - key: object_id
+    label: 操作对象 ID
+    type: string
+    required: false
+    unique: false
+  - key: order_no
+    label: 订单号
+    type: reference
+    required: false
+    unique: false
+    ref: craft_order
+    meta:
+      ref_field: order_no
+  - key: business_no
+    label: 业务单号
+    type: string
+    required: false
+    unique: false
+  - key: platform
+    label: 平台标识
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 钉钉
+    - 企业微信
+    - 飞书
+    - 自建
+  - key: actor
+    label: 操作人
+    type: user
+    required: false
+    unique: false
+  - key: actor_type
+    label: 操作来源
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 人工
+    - 自动化
+    - AI Agent
+  - key: action
+    label: 动作
+    type: string
+    required: true
+    unique: false
+  - key: before_value
+    label: 变更前值
+    type: text
+    required: false
+    unique: false
+  - key: after_value
+    label: 变更后值
+    type: text
+    required: false
+    unique: false
+  - key: request_id
+    label: 请求 ID
+    type: string
+    required: false
+    unique: false
+  - key: approval_ref
+    label: 关联审批/业务单号
+    type: string
+    required: false
+    unique: false
+  - key: result
+    label: 结果
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 成功
+    - 拒绝
+    - 失败
+  - key: is_sensitive
+    label: 敏感操作标记
+    type: boolean
+    required: false
+    unique: false
+    meta:
+      default: false
+  - key: occurred_at
+    label: 操作时间
+    type: datetime
+    required: true
+    unique: false
+- key: base_notification_outbox
+  name: D15
+  label: 通知发件箱与发送记录（B9）
+  main_object: false
+  fields:
+  - key: rule_id
+    label: 规则 ID
+    type: reference
+    required: false
+    unique: false
+    ref: craft_notification_rule
+    meta:
+      ref_field: rule_code
+  - key: dedupe_key
+    label: 去重键
+    type: string
+    required: true
+    unique: true
+  - key: recipient
+    label: 接收人
+    type: user
+    required: true
+    unique: false
+  - key: channel
+    label: 通道
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 钉钉
+    - 企业微信
+    - 飞书
+    - 站内
+    - 邮件
+    - 短信
+  - key: fallback_channel
+    label: 降级通道
+    type: enum
+    required: false
+    unique: false
+    options:
+    - 钉钉
+    - 企业微信
+    - 飞书
+    - 站内
+    - 邮件
+    - 短信
+  - key: template_code
+    label: 模板编码
+    type: string
+    required: false
+    unique: false
+  - key: content
+    label: 内容摘要
+    type: text
+    required: false
+    unique: false
+  - key: status
+    label: 状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 待发
+    - 已发
+    - 送达
+    - 失败
+    meta:
+      default: 待发
+  - key: retry_count
+    label: 重试次数
+    type: integer
+    required: true
+    unique: false
+    meta:
+      default: 0
+  - key: error
+    label: 错误
+    type: text
+    required: false
+    unique: false
+  - key: scheduled_at
+    label: 计划发送时间
+    type: datetime
+    required: false
+    unique: false
+  - key: sent_at
+    label: 发送时间
+    type: datetime
+    required: false
+    unique: false
+  - key: delivered_at
+    label: 送达时间
+    type: datetime
+    required: false
+    unique: false
+  - key: receipt
+    label: 回执
+    type: text
+    required: false
+    unique: false
+  - key: read_status
+    label: 已读状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 未读
+    - 已读
+    meta:
+      default: 未读
+  - key: read_at
+    label: 已读时间
+    type: datetime
+    required: false
+    unique: false
+  - key: object_ref
+    label: 关联对象
+    type: string
+    required: false
+    unique: false
+- key: base_agent_run
+  name: D16
+  label: Agent 运行与报告（B13）
+  main_object: false
+  fields:
+  - key: agent_code
+    label: Agent 编码
+    type: string
+    required: true
+    unique: false
+  - key: trigger_type
+    label: 触发方式
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 定时
+    - 事件
+    - 问答
+  - key: trigger_source
+    label: 触发来源
+    type: string
+    required: false
+    unique: false
+  - key: model
+    label: 模型
+    type: string
+    required: false
+    unique: false
+  - key: input_summary
+    label: 输入摘要
+    type: text
+    required: false
+    unique: false
+  - key: output_json
+    label: 输出 JSON
+    type: text
+    required: false
+    unique: false
+  - key: report_type
+    label: 报告类型
+    type: enum
+    required: false
+    unique: false
+    options:
+    - 日报
+    - 周报
+    - 摘要
+    - 风险清单
+    - 问答
+  - key: status
+    label: 状态
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 运行中
+    - 成功
+    - 失败
+    - schema_failed
+  - key: error
+    label: 错误
+    type: text
+    required: false
+    unique: false
+  - key: token_usage
+    label: token 用量
+    type: integer
+    required: false
+    unique: false
+  - key: feedback
+    label: 人工反馈
+    type: enum
+    required: false
+    unique: false
+    options:
+    - 采纳
+    - 驳回
+    - 修正
+  - key: feedback_note
+    label: 修正备注
+    type: text
+    required: false
+    unique: false
+  - key: started_at
+    label: 开始时间
+    type: datetime
+    required: true
+    unique: false
+  - key: finished_at
+    label: 结束时间
+    type: datetime
+    required: false
+    unique: false
+  - key: object_ref
+    label: 关联对象
+    type: string
+    required: false
+    unique: false
+- key: base_partner_master
+  name: D17
+  label: 供应商/客户主数据（B17）
+  main_object: false
+  fields:
+  - key: code
+    label: 编码
+    type: string
+    required: true
+    unique: true
+    meta:
+      coding_rule: partner_no
+  - key: name
+    label: 名称
+    type: string
+    required: true
+    unique: false
+  - key: partner_type
+    label: 类型
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 供应商
+    - 客户
+    - 合作方
+  - key: category
+    label: 类别
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 供应商
+    - 客户
+    - 外协
+    - 其他
+  - key: contact
+    label: 联系人
+    type: string
+    required: false
+    unique: false
+  - key: contact_info
+    label: 联系方式
+    type: string
+    required: false
+    unique: false
+  - key: enabled
+    label: 启用状态
+    type: boolean
+    required: true
+    unique: false
+    meta:
+      default: true
+  - key: cooperation_stats
+    label: 历史合作统计
+    type: text
+    required: false
+    unique: false
+- key: base_work_calendar
+  name: D18
+  label: 工作日历/班次表（B15）
+  main_object: false
+  fields:
+  - key: work_date
+    label: 日期
+    type: date
+    required: true
+    unique: false
+  - key: is_workday
+    label: 是否工作日
+    type: boolean
+    required: true
+    unique: false
+  - key: day_type
+    label: 日期类型
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 工作日
+    - 节假日
+    - 休息日
+  - key: shift
+    label: 班次
+    type: string
+    required: false
+    unique: false
+  - key: shift_start
+    label: 班次开始时间
+    type: string
+    required: false
+    unique: false
+  - key: shift_end
+    label: 班次结束时间
+    type: string
+    required: false
+    unique: false
+  - key: available_hours
+    label: 每日可用工时
+    type: decimal
+    required: true
+    unique: false
+    meta:
+      min: 0
+  - key: exception_scope
+    label: 部门/设备例外
+    type: string
+    required: false
+    unique: false
+- key: base_approval_record
+  name: D19
+  label: 审批记录（B11）
+  main_object: false
+  fields:
+  - key: business_type
+    label: 业务类型
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 计划外变更
+    - 交期变更
+    - 责任判定
+    - 暂停/终止
+    - 其他
+  - key: business_id
+    label: 业务 ID
+    type: string
+    required: true
+    unique: false
+  - key: business_no
+    label: 业务单号
+    type: string
+    required: false
+    unique: false
+  - key: approver
+    label: 审批人
+    type: user
+    required: true
+    unique: false
+  - key: action
+    label: 动作
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 同意
+    - 驳回
+    - 转交
+    - 撤回
+    - 超时提醒
+  - key: opinion
+    label: 意见
+    type: text
+    required: false
+    unique: false
+  - key: original_approver
+    label: 原审批人
+    type: user
+    required: false
+    unique: false
+  - key: action_time
+    label: 时间
+    type: datetime
+    required: true
+    unique: false
+  - key: request_id
+    label: 请求 ID
+    type: string
+    required: false
+    unique: false
+  - key: related_ref
+    label: 关联业务记录
+    type: string
+    required: false
+    unique: false
+- key: base_sys_config
+  name: D20
+  label: 系统参数与编码规则（B14）
+  main_object: false
+  fields:
+  - key: scope
+    label: 作用域
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 租户
+    - 行业包
+    meta:
+      default: 行业包
+  - key: config_type
+    label: 配置类型
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 编码规则
+    - 审批路由
+    - 阈值
+    - 留存期限
+    - 通知默认
+    - 枚举字典
+    - 其他
+  - key: param_key
+    label: 参数键
+    type: string
+    required: true
+    unique: false
+    meta:
+      unique_with:
+      - scope
+      - param_key
+  - key: param_value
+    label: 参数值
+    type: text
+    required: true
+    unique: false
+  - key: description
+    label: 说明
+    type: text
+    required: false
+    unique: false
+  - key: version
+    label: 版本
+    type: integer
+    required: true
+    unique: false
+    meta:
+      default: 1
+  - key: updated_by
+    label: 更新人
+    type: user
+    required: false
+    unique: false
+  - key: updated_time
+    label: 更新时间
+    type: datetime
+    required: false
+    unique: false
+- key: base_data_request
+  name: D21
+  label: 数据请求与销毁记录（B16）
+  main_object: false
+  fields:
+  - key: request_type
+    label: 请求类型
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 数据主体访问
+    - 数据主体更正
+    - 数据主体删除
+    - 退租删除
+    - 到期清理
+  - key: target_object
+    label: 对象
+    type: text
+    required: true
+    unique: false
+  - key: applicant
+    label: 申请人
+    type: user
+    required: true
+    unique: false
+  - key: process_steps
+    label: 处理步骤
+    type: text
+    required: false
+    unique: false
+  - key: approver
+    label: 审批人
+    type: user
+    required: true
+    unique: false
+  - key: completed_time
+    label: 完成时间
+    type: datetime
+    required: false
+    unique: false
+  - key: deletion_proof
+    label: 删除证明附件
+    type: attachment
+    required: false
+    unique: false
+  - key: result
+    label: 结果
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 待处理
+    - 处理中
+    - 已完成
+    - 已驳回
+    meta:
+      default: 待处理
+- key: base_notification_preference
+  name: D22
+  label: 用户通知偏好（B10）
+  main_object: false
+  fields:
+  - key: user
+    label: 用户
+    type: user
+    required: true
+    unique: false
+  - key: rule_node
+    label: 规则/节点
+    type: string
+    required: true
+    unique: false
+  - key: subscribed
+    label: 是否订阅
+    type: boolean
+    required: true
+    unique: false
+    meta:
+      default: true
+  - key: quiet_hours
+    label: 免打扰时段
+    type: string
+    required: false
+    unique: false
+    meta:
+      default: 20:00-08:00
+  - key: preferred_channel
+    label: 首选通道
+    type: enum
+    required: true
+    unique: false
+    options:
+    - 钉钉
+    - 企业微信
+    - 飞书
+    - 站内
+    - 邮件
+    - 短信
+  - key: fallback_channel
+    label: 降级通道
+    type: enum
+    required: false
+    unique: false
+    options:
+    - 钉钉
+    - 企业微信
+    - 飞书
+    - 站内
+    - 邮件
+    - 短信
+  - key: mandatory_locked
+    label: 必达锁定
+    type: boolean
+    required: false
+    unique: false
+    meta:
+      computed: true
+      default: false

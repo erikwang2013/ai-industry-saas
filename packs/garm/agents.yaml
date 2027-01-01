@@ -1,0 +1,183 @@
+agents:
+- key: G1
+  name: 订单总控 Agent
+  triggers:
+  - schedule
+  - qa
+  qa_roles:
+  - R1
+  - R12
+  read_entities:
+  - garm_order
+  - garm_sample
+  - garm_production_task
+  - garm_qc_record
+  - garm_outsourcing
+  - garm_packing
+  - garm_shipment
+  - garm_complaint
+  - base_work_calendar
+  write_tools:
+  - update_ai_summary
+  - create_outbox_notification
+  output_schema: &id001
+    type: object
+    properties:
+      summary:
+        type: string
+      items:
+        type: array
+        items:
+          type: object
+          properties:
+            ref:
+              type: string
+            reason:
+              type: string
+            level:
+              type: string
+              enum:
+              - 高
+              - 中
+              - 低
+          required:
+          - ref
+          - reason
+          additionalProperties: false
+      citations:
+        type: array
+        items:
+          type: object
+          properties:
+            entity:
+              type: string
+            record_id:
+              type: string
+            note:
+              type: string
+          required:
+          - entity
+          - record_id
+          additionalProperties: false
+      notifications:
+        type: array
+        items:
+          type: object
+    required:
+    - summary
+    additionalProperties: false
+  prompt_file: prompts/G1.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G2
+  name: 打样与生产进度 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R3
+  - R4
+  - R8
+  read_entities:
+  - garm_sample
+  - garm_production_task
+  - garm_order
+  - base_work_calendar
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G2.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G3
+  name: 质量与返工 Agent
+  triggers:
+  - event
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R7
+  read_entities:
+  - garm_qc_record
+  - garm_rework_record
+  - garm_order
+  - garm_production_task
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G3.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G4
+  name: 采购与来料 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R5
+  - R6
+  read_entities:
+  - garm_purchase_order
+  - garm_iqc
+  - garm_bom
+  - garm_order
+  - base_partner_master
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G4.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G5
+  name: 外协与包装出货 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R9
+  - R10
+  read_entities:
+  - garm_outsourcing
+  - garm_packing
+  - garm_shipment
+  - garm_order
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G5.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G6
+  name: 客诉与售后 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R2
+  - R7
+  read_entities:
+  - garm_complaint
+  - garm_rework_record
+  - garm_order
+  write_tools:
+  - update_ai_summary
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G6.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30

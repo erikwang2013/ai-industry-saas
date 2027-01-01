@@ -28,7 +28,7 @@ from app.v1.pack.manifest import platform_table_name
 from app.v1.pack.registry import PackRegistryService
 
 PACKS_DIR = Path(__file__).resolve().parents[1] / "packs"
-PACK_DIRS = ("mold", "text", "cons", "chgr", "light", "furn", "dsgn")
+PACK_DIRS = ("mold", "text", "cons", "chgr", "light", "furn", "dsgn", "hw", "comp", "craft", "toy", "pkg", "med", "garm")
 BASE_TABLE_KEY_SET = set(BASE_TABLE_KEYS)
 E2E_PACK_SUB = "dsgn"
 E2E_PACK_ID = "DSGN"

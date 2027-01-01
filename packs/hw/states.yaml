@@ -1,0 +1,96 @@
+entity: hw_job
+main_object: job_no
+initial_state: 图纸评审中
+states:
+- key: 图纸评审中
+  label: 图纸评审中
+  terminal: false
+- key: 采购中
+  label: 采购中
+  terminal: false
+- key: 生产中
+  label: 生产中
+  terminal: false
+- key: 待质检
+  label: 待质检
+  terminal: false
+- key: 待出货
+  label: 待出货
+  terminal: false
+- key: 已完成
+  label: 已完成
+  terminal: false
+- key: 已暂停
+  label: 已暂停
+  terminal: false
+- key: 已终止
+  label: 已终止
+  terminal: true
+guards:
+  not_frozen: frozen == false
+transitions:
+- from: 图纸评审中
+  to: 采购中
+  action: drawing_approved
+  label: 图纸评审通过
+  roles:
+  - R3
+  - R4
+  guard: not_frozen
+- from: 采购中
+  to: 生产中
+  action: start_production
+  label: 采购齐套开始生产
+  roles:
+  - R4
+- from: 生产中
+  to: 待质检
+  action: submit_qc
+  label: 生产完工提交质检
+  roles:
+  - R4
+  - R7
+- from: 待质检
+  to: 待出货
+  action: qc_pass
+  label: 质检合格待出货
+  roles:
+  - R7
+- from: 待质检
+  to: 生产中
+  action: qc_reject
+  label: 质检不合格退回生产
+  roles:
+  - R7
+- from: 待出货
+  to: 已完成
+  action: delivery_confirm
+  label: 出货签收完成
+  roles:
+  - R2
+  - R10
+- from: 生产中
+  to: 已暂停
+  action: suspend_job
+  label: 暂停加工单
+  roles:
+  - R1
+  - R2
+- from: 生产中
+  to: 已终止
+  action: terminate_job
+  label: 终止加工单
+  roles:
+  - R1
+- from: 已暂停
+  to: 图纸评审中
+  action: resume_job
+  label: 恢复重开加工单
+  roles:
+  - R1
+- from: 已完成
+  to: 图纸评审中
+  action: reopen_job
+  label: 重开已完成加工单
+  roles:
+  - R1

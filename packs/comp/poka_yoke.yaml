@@ -1,0 +1,73 @@
+poka_yoke:
+- key: PY1
+  name: 编码录入
+  entity: comp_order
+  rule: 订单号按 B14 编码规则生成（前缀+流水位数+校验位），生成字段只读不可手改；外部编码做格式与唯一性双重校验；重复即拦截并指向原记录
+  action: block
+  message: 编码不符合 B14 规则或已存在，请核对订单号后重试
+- key: PY2
+  name: 主数据选择
+  entity: comp_order
+  rule: 客户/供应商、类别、状态等一律从启用状态的主数据或统一枚举选择，不允许自由文本；停用项不可新选、历史记录正常显示
+  action: block
+  message: 请从启用状态的主数据/字典项中选择，不支持自由文本或停用项
+- key: PY3
+  name: 必填与附件
+  entity: comp_production_task
+  rule: 必填项由表单/服务层强制；关键动作缺附件/照片不可提交；上传前校验类型白名单、大小与张数
+  action: block
+  message: 缺少必填项或必需附件，请补充后重试
+- key: PY4
+  name: 数值范围
+  entity: comp_production_task
+  rule: 数量必须 >0；累计数量不得超过上游单据数量；负值与超限即拦截
+  action: block
+  message: 数量超出允许范围，请检查数值后重试
+- key: PY5
+  name: 日期逻辑
+  entity: comp_production_task
+  rule: 计划完成不早于计划开始、实际完成不早于实际开始、交期不早于下单日期；时区统一 Asia/Shanghai
+  action: block
+  message: 日期逻辑不合法，请修改后提交
+- key: PY6
+  name: 状态机闸门
+  entity: comp_order
+  rule: 所有状态迁移按 states.yaml 状态机校验，非法迁移拒绝并返回当前允许动作；禁止绕过表单直接改状态字段
+  action: block
+  message: 当前状态不允许该操作，请查看当前可执行动作
+- key: PY7
+  name: 防重提交与并发
+  entity: comp_order
+  rule: 卡片/表单提交按钮防连点，写回用幂等键，重复触发返回原结果不重复建单；关键表乐观锁防并发覆盖
+  action: block
+  message: 检测到重复提交或并发修改，请刷新后重试
+- key: PY8
+  name: 审批防呆
+  entity: comp_order
+  rule: 禁止提交人审批本人申请；审批人按 B14 路由自动确定不可手改；驳回必填意见；自批/越权尝试记审计
+  action: block
+  message: 不能审批本人提交的申请或当前无审批权限，请按路由转交
+- key: PY9
+  name: 关键/不可逆操作
+  entity: comp_order
+  rule: 暂停/终止/重开/更正、归档清理、数据销毁须二次确认 + 原因必填 + 审批；取消/作废一律逻辑删除并留变更前值
+  action: block
+  message: 该操作不可逆，请二次确认并填写原因后按流程提交审批
+- key: PY10
+  name: 通知规则
+  entity: comp_order
+  rule: 通知规则保存前校验接收角色/人存在且启用、模板变量齐全、通道已配置；去重键防重复打扰；必达通知不可关闭
+  action: block
+  message: 通知配置不完整（接收角色/人、模板变量或通道缺失），请补全后重试
+- key: PY11
+  name: 权限隔离与数据范围
+  entity: comp_production_task
+  rule: 角色权限与数据范围按记录实时校验；服务层工具网关强制角色/字段校验；越权一律拒绝并写审计
+  action: block
+  message: 当前角色无权执行该操作或查看该数据，已记录审计
+- key: PY12
+  name: AI Agent 与审计
+  entity: comp_order
+  rule: Agent 读写一律经统一工具网关，写工具白名单、无 SQL，只写 AI 专属字段；人类决策无写作工具；所有写操作写操作日志（B12）仅追加
+  action: warn
+  message: Agent 输出未通过校验或尝试写入非白名单字段，已跳过写回并告警管理员

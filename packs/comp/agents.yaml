@@ -1,0 +1,182 @@
+agents:
+- key: G1
+  name: 订单总控 Agent
+  triggers:
+  - schedule
+  - qa
+  qa_roles:
+  - R1
+  - R12
+  read_entities:
+  - comp_order
+  - comp_spec_confirmation
+  - comp_production_task
+  - comp_test_record
+  - comp_qc_record
+  - comp_shipment
+  - comp_complaint
+  - base_work_calendar
+  write_tools:
+  - update_ai_summary
+  - create_outbox_notification
+  output_schema: &id001
+    type: object
+    properties:
+      summary:
+        type: string
+      items:
+        type: array
+        items:
+          type: object
+          properties:
+            ref:
+              type: string
+            reason:
+              type: string
+            level:
+              type: string
+              enum:
+              - 高
+              - 中
+              - 低
+          required:
+          - ref
+          - reason
+          additionalProperties: false
+      citations:
+        type: array
+        items:
+          type: object
+          properties:
+            entity:
+              type: string
+            record_id:
+              type: string
+            note:
+              type: string
+          required:
+          - entity
+          - record_id
+          additionalProperties: false
+      notifications:
+        type: array
+        items:
+          type: object
+    required:
+    - summary
+    additionalProperties: false
+  prompt_file: prompts/G1.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G2
+  name: 生产与测试进度 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R8
+  read_entities:
+  - comp_production_task
+  - comp_test_record
+  - comp_equipment
+  - comp_order
+  - base_work_calendar
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G2.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G3
+  name: 质量与返工 Agent
+  triggers:
+  - event
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R7
+  read_entities:
+  - comp_qc_record
+  - comp_test_record
+  - comp_rework_record
+  - comp_order
+  - comp_production_task
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G3.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G4
+  name: 采购与来料 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R5
+  - R6
+  read_entities:
+  - comp_purchase_order
+  - comp_iqc
+  - comp_bom
+  - comp_order
+  - base_partner_master
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G4.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G5
+  name: 外协与出货 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R9
+  - R10
+  read_entities:
+  - comp_outsourcing
+  - comp_shipment
+  - comp_order
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G5.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G6
+  name: 客诉与成本 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R2
+  - R7
+  read_entities:
+  - comp_complaint
+  - comp_rework_record
+  - comp_order
+  write_tools:
+  - update_ai_summary
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G6.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30

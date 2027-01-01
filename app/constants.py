@@ -29,7 +29,7 @@ CONSOLE_ROLES = ("platform_admin", "tenant_owner", "tenant_admin", "auditor")
 TRIGGER_OWNERS = ("platform", "service")
 
 # Industry pack display order (MOLD is intentionally listed last).
-PACK_DISPLAY_ORDER = ("TEXT", "CONS", "CHGR", "LIGHT", "FURN", "DSGN", "MOLD")
+PACK_DISPLAY_ORDER = ("TEXT", "CONS", "CHGR", "LIGHT", "FURN", "DSGN", "HW", "COMP", "CRAFT", "TOY", "PKG", "MED", "GARM", "MOLD")
 
 # Versioned HTTP API prefixes (all JSON APIs; /healthz, /metrics, /console and hosted HTML pages stay unversioned).
 API_VERSION = "v1"

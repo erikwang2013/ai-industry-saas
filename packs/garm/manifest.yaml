@@ -1,0 +1,54 @@
+pack_id: GARM
+name: 服装行业包
+version: 1.0.0
+core_version: '>=1.0 <2.0'
+main_object:
+  key: order_no
+  label: 订单号
+  entity: garm_order
+counts:
+  tables: 22
+  roles: 12
+  forms: 26
+  automations: 20
+  agents: 6
+  dashboards: 7
+platforms:
+  dingtalk:
+    min_api: v1
+    capabilities_required:
+    - table.create
+    - form.view
+    - robot.card
+    - approval
+    - dashboard
+  feishu:
+    min_api: v1
+    capabilities_required:
+    - bitable.create
+    - form.view
+    - card.message
+    - approval
+    - dashboard
+  wecom:
+    min_api: v1
+    capabilities_required:
+    - smart_sheet.manage
+    - app_message
+    - approval
+  fallback_allow:
+  - automation.native
+  - form.callback
+  - dashboard.native
+  - table.create
+entrypoints:
+  entities: entities.yaml
+  states: states.yaml
+  roles: roles.yaml
+  forms: forms.yaml
+  automations: automations.yaml
+  agents: agents.yaml
+  dashboards: dashboards.yaml
+  dictionaries: dictionaries.yaml
+  coding_rules: coding_rules.yaml
+  poka_yoke: poka_yoke.yaml

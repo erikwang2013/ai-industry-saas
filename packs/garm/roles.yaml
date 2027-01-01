@@ -1,0 +1,121 @@
+roles:
+- key: R1
+  name: 老板/总经理
+  archetype: management
+  entry: 仪表盘、AI 问答、风险日报、审批中心
+  permissions:
+  - dashboard.view_all
+  - qa.ask
+  - approval.decide
+  - audit.view
+  - archive.cleanup.approve
+  data_scope:
+    type: all
+  readonly: false
+- key: R2
+  name: 销售/客户经理
+  archetype: business_admin
+  entry: 订单视图、订单卡片、出货与客诉
+  permissions: &id001
+  - dashboard.view_dept
+  - approval.decide
+  - plan.manage
+  - change.approve
+  - form.submit
+  data_scope:
+    type: own
+  readonly: false
+- key: R3
+  name: 设计师/打版师
+  archetype: operator
+  entry: 打样单登记与确认、面辅料清单维护
+  permissions: &id002
+  - form.submit
+  - my.task.view
+  - notification.receive
+  data_scope:
+    type: all
+  readonly: false
+- key: R4
+  name: 生产经理
+  archetype: business_admin
+  entry: 生产任务派工、外协、返工处理
+  permissions: *id001
+  data_scope:
+    type: all
+  readonly: false
+- key: R5
+  name: 采购员
+  archetype: operator
+  entry: 采购下单、到货登记
+  permissions: *id002
+  data_scope:
+    type: all
+  readonly: false
+- key: R6
+  name: 仓管/来料检验员
+  archetype: operator
+  entry: 采购到货登记、来料检验
+  permissions: *id002
+  data_scope:
+    type: all
+  readonly: false
+- key: R7
+  name: 质检员
+  archetype: operator
+  entry: 质检记录、外协验收、返工登记、客诉
+  permissions: *id002
+  data_scope:
+    type: all
+  readonly: false
+- key: R8
+  name: 车缝工/操作工
+  archetype: operator
+  entry: 工序报工卡片
+  permissions: *id002
+  data_scope:
+    type: own
+  readonly: false
+- key: R9
+  name: 外协负责人
+  archetype: operator
+  entry: 外协发出、外协回厂验收
+  permissions: *id002
+  data_scope:
+    type: own
+  readonly: false
+- key: R10
+  name: 包装出货员
+  archetype: operator
+  entry: 包装记录、出货登记、签收确认
+  permissions: *id002
+  data_scope:
+    type: all
+  readonly: false
+- key: R11
+  name: 系统管理员
+  archetype: system_admin
+  entry: 主数据、系统参数、通知规则、数据请求、归档清理
+  permissions:
+  - master_data.manage
+  - sys_config.manage
+  - notification_rule.manage
+  - permission.manage
+  - import.run
+  - audit.view
+  - data_request.process
+  - archive.cleanup
+  - archive.unfreeze
+  data_scope:
+    type: all
+  readonly: false
+- key: R12
+  name: 只读观察者
+  archetype: readonly
+  entry: 全局只读视图与看板
+  permissions:
+  - dashboard.view
+  - notification.receive
+  data_scope:
+    type: all
+  readonly: true

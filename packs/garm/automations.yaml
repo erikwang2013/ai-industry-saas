@@ -1,0 +1,363 @@
+automations:
+- key: A1
+  name: 订单创建初始化
+  trigger:
+    type: event
+    event: garm_order.created
+    entity: garm_order
+  actions:
+  - type: create_record
+    entity: garm_sample
+    fields:
+      sample_status: 草稿
+    detail: 自动创建打样记录
+  - type: update_record
+    entity: garm_order
+    fields:
+      status: 打样中
+    detail: 状态→打样中
+  notify_roles:
+  - R3
+  - R4
+  capabilities:
+  - automation.native
+  description: 创建订单后生成打样记录并通知
+- key: A2
+  name: 打样单创建通知
+  trigger:
+    type: event
+    event: garm_sample.created
+    entity: garm_sample
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知打版师
+  notify_roles:
+  - R3
+  capabilities:
+  - automation.native
+  description: 打样单创建通知
+- key: A3
+  name: 打样超时提醒
+  trigger:
+    type: schedule
+    cron: 0 9 * * *
+    entity: garm_sample
+  actions:
+  - type: scan_overdue
+    entity: garm_sample
+    detail: 样衣确认超时扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 提醒打版师与生产经理
+  notify_roles:
+  - R4
+  - R3
+  capabilities:
+  - automation.native
+  description: 打样确认超时提醒
+- key: A4
+  name: 样衣提交客户确认
+  trigger:
+    type: event
+    event: garm_sample.updated
+    entity: garm_sample
+  actions:
+  - type: transition_state
+    entity: garm_order
+    action: submit_sample
+    detail: 打样中→待样衣确认
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知销售
+  notify_roles:
+  - R2
+  capabilities:
+  - automation.native
+  description: 样衣提交客户确认
+- key: A5
+  name: 样衣确认通过进入备料
+  trigger:
+    type: event
+    event: garm_sample.updated
+    entity: garm_sample
+  actions:
+  - type: transition_state
+    entity: garm_order
+    action: confirm_sample
+    detail: 待样衣确认→备料中
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知生产经理
+  notify_roles:
+  - R4
+  capabilities:
+  - automation.native
+  description: 样衣确认通过进入备料
+- key: A6
+  name: 采购单创建通知
+  trigger:
+    type: event
+    event: garm_purchase_order.created
+    entity: garm_purchase_order
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知采购员与仓库
+  notify_roles:
+  - R5
+  - R6
+  capabilities:
+  - automation.native
+  description: 采购单创建通知
+- key: A7
+  name: 采购到货超期扫描
+  trigger:
+    type: schedule
+    cron: 0 8 * * *
+    entity: garm_purchase_order
+  actions:
+  - type: scan_overdue
+    entity: garm_purchase_order
+    detail: 交期临期与超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知生产经理与采购员
+  notify_roles:
+  - R4
+  - R5
+  capabilities:
+  - automation.native
+  description: 采购交期扫描
+- key: A8
+  name: 备料完成开始生产
+  trigger:
+    type: event
+    event: garm_purchase_order.updated
+    entity: garm_purchase_order
+  actions:
+  - type: transition_state
+    entity: garm_order
+    action: start_production
+    detail: 备料中→生产中
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知生产经理
+  notify_roles:
+  - R4
+  capabilities:
+  - automation.native
+  description: 备料完成开始生产
+- key: A9
+  name: 工序超时提醒
+  trigger:
+    type: schedule
+    cron: '*/30 * * * *'
+    entity: garm_production_task
+  actions:
+  - type: scan_overdue
+    entity: garm_production_task
+    detail: 按 B15 厂历回写超时状态
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 超时提醒
+  notify_roles:
+  - R4
+  - R8
+  capabilities:
+  - automation.native
+  description: 生产任务超时提醒
+- key: A10
+  name: 外协发出通知
+  trigger:
+    type: event
+    event: garm_outsourcing.created
+    entity: garm_outsourcing
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知外协负责人
+  notify_roles:
+  - R9
+  - R4
+  capabilities:
+  - automation.native
+  description: 外协发出通知
+- key: A11
+  name: 生产完工提交质检
+  trigger:
+    type: event
+    event: garm_production_task.updated
+    entity: garm_production_task
+  actions:
+  - type: transition_state
+    entity: garm_order
+    action: submit_qc
+    detail: 生产中→待质检
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知质检员
+  notify_roles:
+  - R7
+  capabilities:
+  - automation.native
+  description: 生产完工提交质检
+- key: A12
+  name: 质检不合格通知
+  trigger:
+    type: event
+    event: garm_qc_record.created
+    entity: garm_qc_record
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 质检不合格通知
+  notify_roles:
+  - R4
+  - R7
+  capabilities:
+  - automation.native
+  description: 质检不合格通知
+- key: A13
+  name: 质检合格转待出货
+  trigger:
+    type: event
+    event: garm_qc_record.updated
+    entity: garm_qc_record
+  actions:
+  - type: transition_state
+    entity: garm_order
+    action: qc_pass
+    detail: 待质检→待出货
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知销售
+  notify_roles:
+  - R2
+  capabilities:
+  - automation.native
+  description: 质检合格转待出货
+- key: A14
+  name: 包装完成通知
+  trigger:
+    type: event
+    event: garm_packing.created
+    entity: garm_packing
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知销售与包装出货员
+  notify_roles:
+  - R2
+  - R10
+  capabilities:
+  - automation.native
+  description: 包装完成通知
+- key: A15
+  name: 出货签收完成
+  trigger:
+    type: event
+    event: garm_shipment.updated
+    entity: garm_shipment
+  actions:
+  - type: transition_state
+    entity: garm_order
+    action: delivery_confirm
+    detail: 待出货→已完成
+  - type: freeze_record
+    entity: garm_order
+    detail: 冻结关键数据
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知管理层与销售
+  notify_roles:
+  - R1
+  - R2
+  capabilities:
+  - automation.native
+  description: 客户签收后订单完成
+- key: A16
+  name: 返工超期提醒
+  trigger:
+    type: schedule
+    cron: 0 9 * * *
+    entity: garm_rework_record
+  actions:
+  - type: scan_overdue
+    entity: garm_rework_record
+    detail: 返工计划完成超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知生产经理
+  notify_roles:
+  - R4
+  capabilities:
+  - automation.native
+  description: 返工超期提醒
+- key: A17
+  name: 客诉登记通知
+  trigger:
+    type: event
+    event: garm_complaint.created
+    entity: garm_complaint
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 客诉通知相关人
+  notify_roles:
+  - R1
+  - R2
+  - R7
+  capabilities:
+  - automation.native
+  description: 客诉登记通知
+- key: A18
+  name: 客诉超期提醒
+  trigger:
+    type: schedule
+    cron: 0 9 * * *
+    entity: garm_complaint
+  actions:
+  - type: scan_overdue
+    entity: garm_complaint
+    detail: 未关闭客诉超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知老板
+  notify_roles:
+  - R1
+  capabilities:
+  - automation.native
+  description: 客诉超期提醒
+- key: A19
+  name: 暂停终止生效与审计
+  trigger:
+    type: event
+    event: garm_order.updated
+    entity: garm_order
+  actions:
+  - type: write_audit_log
+    entity: base_operation_log
+    detail: 暂停/终止/重开生效写入审计
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知管理层
+  notify_roles:
+  - R1
+  capabilities:
+  - automation.native
+  description: 订单暂停/终止生效通知
+- key: A20
+  name: 每日经营摘要
+  trigger:
+    type: schedule
+    cron: 0 8 * * *
+    entity: garm_order
+  actions:
+  - type: invoke_agent
+    agent: G1
+    detail: 每日 08:00 触发订单总控 Agent
+  notify_roles: []
+  capabilities:
+  - automation.native
+  description: 每日定时触发 G1 生成经营摘要

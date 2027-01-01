@@ -1,0 +1,365 @@
+automations:
+- key: A1
+  name: 加工单创建初始化
+  trigger:
+    type: event
+    event: hw_job.created
+    entity: hw_job
+  actions:
+  - type: create_record
+    entity: hw_drawing_review
+    fields:
+      review_status: 待评审
+    detail: 自动创建图纸工艺评审记录
+  - type: update_record
+    entity: hw_job
+    fields:
+      status: 图纸评审中
+    detail: 状态→图纸评审中
+  notify_roles:
+  - R3
+  - R4
+  capabilities:
+  - automation.native
+  description: 创建加工单后生成图纸工艺评审记录并通知工艺/生产
+- key: A2
+  name: 图纸评审超时扫描
+  trigger:
+    type: schedule
+    cron: 0 9 * * *
+    entity: hw_drawing_review
+  actions:
+  - type: scan_overdue
+    entity: hw_drawing_review
+    detail: 待评审超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 提醒生产经理与工艺工程师
+  notify_roles:
+  - R4
+  - R3
+  capabilities:
+  - automation.native
+  description: 扫描待评审超期记录并提醒
+- key: A3
+  name: 图纸评审通过转采购
+  trigger:
+    type: event
+    event: hw_drawing_review.updated
+    entity: hw_drawing_review
+  actions:
+  - type: transition_state
+    entity: hw_job
+    action: drawing_approved
+    detail: 图纸评审中→采购中
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知采购员
+  notify_roles:
+  - R5
+  capabilities:
+  - automation.native
+  description: 评审通过后加工单进入采购中并通知采购员
+- key: A4
+  name: 物料清单确认通知
+  trigger:
+    type: event
+    event: hw_bom.created
+    entity: hw_bom
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知采购与生产
+  notify_roles:
+  - R5
+  - R4
+  capabilities:
+  - automation.native
+  description: 物料清单创建后通知采购员与生产经理
+- key: A5
+  name: 采购单创建通知
+  trigger:
+    type: event
+    event: hw_purchase_order.created
+    entity: hw_purchase_order
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知采购员与仓库
+  notify_roles:
+  - R5
+  - R6
+  capabilities:
+  - automation.native
+  description: 采购单创建后通知采购员与仓库
+- key: A6
+  name: 采购到货超期扫描
+  trigger:
+    type: schedule
+    cron: 0 8 * * *
+    entity: hw_purchase_order
+  actions:
+  - type: scan_overdue
+    entity: hw_purchase_order
+    detail: 交期前 3 天提醒、超期告警
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知生产经理与采购员
+  notify_roles:
+  - R4
+  - R5
+  capabilities:
+  - automation.native
+  description: 采购交期临期与超期扫描
+- key: A7
+  name: 来料不合格通知
+  trigger:
+    type: event
+    event: hw_incoming_inspection.created
+    entity: hw_incoming_inspection
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 不合格通知生产/采购/质检
+  notify_roles:
+  - R4
+  - R5
+  - R7
+  capabilities:
+  - automation.native
+  description: 来料检验不合格时通知相关角色
+- key: A8
+  name: 采购到齐开始生产
+  trigger:
+    type: event
+    event: hw_purchase_order.updated
+    entity: hw_purchase_order
+  actions:
+  - type: transition_state
+    entity: hw_job
+    action: start_production
+    detail: 采购中→生产中
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知生产经理
+  notify_roles:
+  - R4
+  capabilities:
+  - automation.native
+  description: 采购到齐后加工单进入生产中
+- key: A9
+  name: 工序超时扫描
+  trigger:
+    type: schedule
+    cron: '*/30 * * * *'
+    entity: hw_production_task
+  actions:
+  - type: scan_overdue
+    entity: hw_production_task
+    detail: 按 B15 厂历回写超时状态
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 超时提醒
+  notify_roles:
+  - R4
+  - R8
+  capabilities:
+  - automation.native
+  description: 生产任务超时扫描与提醒
+- key: A10
+  name: 设备保养到期提醒
+  trigger:
+    type: schedule
+    cron: 0 8 * * *
+    entity: hw_equipment
+  actions:
+  - type: scan_overdue
+    entity: hw_equipment
+    detail: 下次保养日期到期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 提醒设备负责人
+  notify_roles:
+  - R4
+  capabilities:
+  - automation.native
+  description: 设备保养到期提醒
+- key: A11
+  name: 外协发出通知
+  trigger:
+    type: event
+    event: hw_outsourcing.created
+    entity: hw_outsourcing
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知外协负责人与生产经理
+  notify_roles:
+  - R9
+  - R4
+  capabilities:
+  - automation.native
+  description: 外协发出后通知负责人
+- key: A12
+  name: 外协回厂超期提醒
+  trigger:
+    type: schedule
+    cron: 0 9 * * *
+    entity: hw_outsourcing
+  actions:
+  - type: scan_overdue
+    entity: hw_outsourcing
+    detail: 计划回厂日期超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 超期提醒
+  notify_roles:
+  - R9
+  - R4
+  capabilities:
+  - automation.native
+  description: 外协回厂超期提醒
+- key: A13
+  name: 质检不合格通知
+  trigger:
+    type: event
+    event: hw_qc_record.created
+    entity: hw_qc_record
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 不合格通知生产经理与质检
+  notify_roles:
+  - R4
+  - R7
+  capabilities:
+  - automation.native
+  description: 质检不合格通知
+- key: A14
+  name: 质检合格转待出货
+  trigger:
+    type: event
+    event: hw_qc_record.updated
+    entity: hw_qc_record
+  actions:
+  - type: transition_state
+    entity: hw_job
+    action: qc_pass
+    detail: 待质检→待出货
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知项目经理
+  notify_roles:
+  - R2
+  capabilities:
+  - automation.native
+  description: 质检合格后进入待出货
+- key: A15
+  name: 生产完工提交质检
+  trigger:
+    type: event
+    event: hw_production_task.updated
+    entity: hw_production_task
+  actions:
+  - type: transition_state
+    entity: hw_job
+    action: submit_qc
+    detail: 生产中→待质检
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知质检员
+  notify_roles:
+  - R7
+  capabilities:
+  - automation.native
+  description: 生产任务完工后提交质检
+- key: A16
+  name: 出货签收完成
+  trigger:
+    type: event
+    event: hw_shipment.updated
+    entity: hw_shipment
+  actions:
+  - type: transition_state
+    entity: hw_job
+    action: delivery_confirm
+    detail: 待出货→已完成
+  - type: freeze_record
+    entity: hw_job
+    detail: 冻结关键数据
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知管理层与项目经理
+  notify_roles:
+  - R1
+  - R2
+  capabilities:
+  - automation.native
+  description: 客户签收后加工单完成并冻结
+- key: A17
+  name: 客诉登记通知
+  trigger:
+    type: event
+    event: hw_complaint.created
+    entity: hw_complaint
+  actions:
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 客诉通知相关人
+  notify_roles:
+  - R1
+  - R2
+  - R7
+  capabilities:
+  - automation.native
+  description: 客诉登记通知
+- key: A18
+  name: 客诉超期提醒
+  trigger:
+    type: schedule
+    cron: 0 9 * * *
+    entity: hw_complaint
+  actions:
+  - type: scan_overdue
+    entity: hw_complaint
+    detail: 未关闭客诉超期扫描
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知老板
+  notify_roles:
+  - R1
+  capabilities:
+  - automation.native
+  description: 客诉超期提醒
+- key: A19
+  name: 暂停终止生效与审计
+  trigger:
+    type: event
+    event: hw_job.updated
+    entity: hw_job
+  actions:
+  - type: write_audit_log
+    entity: base_operation_log
+    detail: 暂停/终止/重开生效写入审计
+  - type: create_outbox_notification
+    entity: base_notification_outbox
+    detail: 通知管理层
+  notify_roles:
+  - R1
+  capabilities:
+  - automation.native
+  description: 暂停/终止/重开生效通知并写审计
+- key: A20
+  name: 每日经营摘要
+  trigger:
+    type: schedule
+    cron: 0 8 * * *
+    entity: hw_job
+  actions:
+  - type: invoke_agent
+    agent: G1
+    detail: 每日 08:00 触发加工单总控 Agent
+  notify_roles: []
+  capabilities:
+  - automation.native
+  description: 每日定时触发 G1 生成经营摘要

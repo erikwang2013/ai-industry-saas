@@ -1,0 +1,184 @@
+agents:
+- key: G1
+  name: 订单总控 Agent
+  triggers:
+  - schedule
+  - qa
+  qa_roles:
+  - R1
+  - R12
+  read_entities:
+  - med_order
+  - med_tech_review
+  - med_production_task
+  - med_sterilization
+  - med_qc_record
+  - med_release_record
+  - med_shipment
+  - med_complaint
+  - base_work_calendar
+  write_tools:
+  - update_ai_summary
+  - create_outbox_notification
+  output_schema: &id001
+    type: object
+    properties:
+      summary:
+        type: string
+      items:
+        type: array
+        items:
+          type: object
+          properties:
+            ref:
+              type: string
+            reason:
+              type: string
+            level:
+              type: string
+              enum:
+              - 高
+              - 中
+              - 低
+          required:
+          - ref
+          - reason
+          additionalProperties: false
+      citations:
+        type: array
+        items:
+          type: object
+          properties:
+            entity:
+              type: string
+            record_id:
+              type: string
+            note:
+              type: string
+          required:
+          - entity
+          - record_id
+          additionalProperties: false
+      notifications:
+        type: array
+        items:
+          type: object
+    required:
+    - summary
+    additionalProperties: false
+  prompt_file: prompts/G1.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G2
+  name: 生产与灭菌进度 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R8
+  - R9
+  read_entities:
+  - med_production_task
+  - med_sterilization
+  - med_equipment
+  - med_order
+  - base_work_calendar
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G2.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G3
+  name: 质量与放行 Agent
+  triggers:
+  - event
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R7
+  read_entities:
+  - med_qc_record
+  - med_sterilization
+  - med_release_record
+  - med_rework_record
+  - med_order
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G3.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G4
+  name: 采购与来料 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R5
+  - R6
+  read_entities:
+  - med_purchase_order
+  - med_iqc
+  - med_bom
+  - med_order
+  - base_partner_master
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G4.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G5
+  name: 放行与交付 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R4
+  - R10
+  read_entities:
+  - med_release_record
+  - med_shipment
+  - med_order
+  write_tools:
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G5.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30
+- key: G6
+  name: 客诉与不良事件 Agent
+  triggers:
+  - schedule
+  qa_roles:
+  - R1
+  - R2
+  - R7
+  read_entities:
+  - med_complaint
+  - med_rework_record
+  - med_sterilization
+  - med_order
+  write_tools:
+  - update_ai_summary
+  - create_outbox_notification
+  output_schema: *id001
+  prompt_file: prompts/G6.md
+  prompt_version: 1.0.0
+  limits:
+    max_tool_rounds: 8
+    timeout_seconds: 30

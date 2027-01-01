@@ -1,0 +1,301 @@
+dictionaries:
+- code: job_status
+  label: 加工单主状态
+  items:
+  - code: 图纸评审中
+    label: 图纸评审中
+  - code: 采购中
+    label: 采购中
+  - code: 生产中
+    label: 生产中
+  - code: 待质检
+    label: 待质检
+  - code: 待出货
+    label: 待出货
+  - code: 已完成
+    label: 已完成
+  - code: 已暂停
+    label: 已暂停
+  - code: 已终止
+    label: 已终止
+- code: surface_treatment
+  label: 表面处理
+  items:
+  - code: 无
+    label: 无
+  - code: 电镀
+    label: 电镀
+  - code: 喷涂
+    label: 喷涂
+  - code: 阳极氧化
+    label: 阳极氧化
+  - code: 发黑
+    label: 发黑
+  - code: 喷粉
+    label: 喷粉
+  - code: 其他
+    label: 其他
+- code: review_status
+  label: 图纸评审状态
+  items:
+  - code: 待评审
+    label: 待评审
+  - code: 已通过
+    label: 已通过
+  - code: 已驳回
+    label: 已驳回
+- code: material_category
+  label: 物料类别
+  items:
+  - code: 原材料
+    label: 原材料
+  - code: 标准件
+    label: 标准件
+  - code: 辅料配件
+    label: 辅料配件
+  - code: 包材
+    label: 包材
+  - code: 耗材
+    label: 耗材
+  - code: 其他
+    label: 其他
+- code: purchase_category
+  label: 采购分类
+  items:
+  - code: 原材料
+    label: 原材料
+  - code: 标准件
+    label: 标准件
+  - code: 辅料配件
+    label: 辅料配件
+  - code: 包材
+    label: 包材
+  - code: 耗材
+    label: 耗材
+- code: arrival_status
+  label: 采购到货状态
+  items:
+  - code: 未到
+    label: 未到
+  - code: 部分到货
+    label: 部分到货
+  - code: 已到齐
+    label: 已到齐
+- code: inspection_result
+  label: 来料检验结果
+  items:
+  - code: 待检
+    label: 待检
+  - code: 合格
+    label: 合格
+  - code: 不合格
+    label: 不合格
+  - code: 让步接收
+    label: 让步接收
+- code: process_code
+  label: 加工工序
+  items:
+  - code: 下料
+    label: 下料
+  - code: 冲压
+    label: 冲压
+  - code: CNC加工
+    label: CNC加工
+  - code: 车削
+    label: 车削
+  - code: 焊接
+    label: 焊接
+  - code: 打磨
+    label: 打磨
+  - code: 表面处理
+    label: 表面处理
+  - code: 组装
+    label: 组装
+- code: task_status
+  label: 生产任务状态
+  items:
+  - code: 未开始
+    label: 未开始
+  - code: 进行中
+    label: 进行中
+  - code: 已完成
+    label: 已完成
+  - code: 异常暂停
+    label: 异常暂停
+  - code: 已取消
+    label: 已取消
+- code: equipment_type
+  label: 设备类型
+  items:
+  - code: CNC加工中心
+    label: CNC加工中心
+  - code: 车床
+    label: 车床
+  - code: 铣床
+    label: 铣床
+  - code: 冲床
+    label: 冲床
+  - code: 焊机
+    label: 焊机
+  - code: 打磨设备
+    label: 打磨设备
+  - code: 其他
+    label: 其他
+- code: equipment_status
+  label: 设备状态
+  items:
+  - code: 空闲
+    label: 空闲
+  - code: 运行中
+    label: 运行中
+  - code: 保养维修
+    label: 保养维修
+  - code: 停用
+    label: 停用
+- code: outsource_type
+  label: 外协类型
+  items:
+  - code: 电镀
+    label: 电镀
+  - code: 喷涂
+    label: 喷涂
+  - code: 阳极氧化
+    label: 阳极氧化
+  - code: 发黑
+    label: 发黑
+  - code: 热处理
+    label: 热处理
+  - code: 其他
+    label: 其他
+- code: qc_result
+  label: 质检结果
+  items:
+  - code: 待检
+    label: 待检
+  - code: 合格
+    label: 合格
+  - code: 不合格
+    label: 不合格
+  - code: 让步接收
+    label: 让步接收
+- code: qc_type
+  label: 质检类型
+  items:
+  - code: 首件检验
+    label: 首件检验
+  - code: 巡检
+    label: 巡检
+  - code: 成品检验
+    label: 成品检验
+  - code: 出货检验
+    label: 出货检验
+- code: defect_type
+  label: 不良类型
+  items:
+  - code: 尺寸超差
+    label: 尺寸超差
+  - code: 外观缺陷
+    label: 外观缺陷
+  - code: 划伤
+    label: 划伤
+  - code: 螺纹缺陷
+    label: 螺纹缺陷
+  - code: 焊接缺陷
+    label: 焊接缺陷
+  - code: 涂层不良
+    label: 涂层不良
+  - code: 其他
+    label: 其他
+- code: qc_disposition
+  label: 质检处置
+  items:
+  - code: 返工
+    label: 返工
+  - code: 报废
+    label: 报废
+  - code: 让步接收
+    label: 让步接收
+  - code: 复检
+    label: 复检
+- code: rework_source
+  label: 返工来源
+  items:
+  - code: 来料
+    label: 来料
+  - code: 过程
+    label: 过程
+  - code: 成品
+    label: 成品
+  - code: 外协
+    label: 外协
+  - code: 客诉
+    label: 客诉
+- code: responsibility
+  label: 责任方
+  items:
+  - code: 供应商
+    label: 供应商
+  - code: 外协方
+    label: 外协方
+  - code: 公司内部
+    label: 公司内部
+  - code: 客户
+    label: 客户
+- code: rework_status
+  label: 返工状态
+  items:
+  - code: 待处理
+    label: 待处理
+  - code: 处理中
+    label: 处理中
+  - code: 已完成
+    label: 已完成
+  - code: 已取消
+    label: 已取消
+- code: sign_status
+  label: 出货签收状态
+  items:
+  - code: 待签收
+    label: 待签收
+  - code: 已签收
+    label: 已签收
+  - code: 签收异常
+    label: 签收异常
+- code: complaint_type
+  label: 客诉类型
+  items:
+  - code: 质量
+    label: 质量
+  - code: 交期
+    label: 交期
+  - code: 数量
+    label: 数量
+  - code: 其他
+    label: 其他
+- code: severity
+  label: 严重程度
+  items:
+  - code: 一般
+    label: 一般
+  - code: 严重
+    label: 严重
+  - code: 致命
+    label: 致命
+- code: complaint_status
+  label: 客诉状态
+  items:
+  - code: 待处理
+    label: 待处理
+  - code: 处理中
+    label: 处理中
+  - code: 已关闭
+    label: 已关闭
+- code: record_status
+  label: 记录状态
+  items:
+  - code: 有效
+    label: 有效
+  - code: 取消
+    label: 取消
+  - code: 作废
+    label: 作废

@@ -8,7 +8,7 @@
 
 ## Introduction
 
-This project is a **collaborative management solution with a runnable service implementation (v2.11.0)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 7 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
+This project is a **collaborative management solution with a runnable service implementation (v2.11.0)** for multiple industries, including the blueprint and development-grade detailed design, plus the FastAPI service, 14 industry pack definitions, mainstream international/Chinese LLM providers and DingTalk / Feishu / WeCom adapters, built on a **Universal Base + Industry Packs** architecture:
 
 - **Universal Base**: tenants and organizations, roles and permissions, audit, notifications, approvals, Agent tool gateway and runtime, pack engine, universal tables B1-B20, admin Console, plus **admin industry onboarding** and **controlled industry switch/upgrade**.
 - **Industry Packs**: declaratively define the industry's main object, tables, state machine flows, roles, forms, automations, Agents, dashboards, dictionaries/coding and poka-yoke rules. A tenant chooses an industry once during onboarding; the system previews, validates and applies it automatically. Later industry switches or pack upgrades follow controlled flows (freeze → snapshot/archive → install → verify → activate → audit).
@@ -28,9 +28,11 @@ Universal Base (platform-agnostic, single source)
   ├─ Pack engine IP1-IP12 + admin onboarding INIT1-INIT9 + controlled switch/upgrade SW1-SW10
   └─ Tool gateway S1-S10 / notification & approval framework / dashboard & AI Q&A framework / technical baseline T1-T18 / security & compliance SEC1-SEC19
         │ Loads industry packs (manifest / version / checksum / signature)
-Industry Packs (plug-in, 7 initial packs)
+Industry Packs (plug-in, 14 initial packs)
   ├─ 01 Textile TEXT   ├─ 02 3C CONS        ├─ 03 Charger CHGR
-  ├─ 04 Lighting LIGHT ├─ 05 Furniture FURN ├─ 06 Design DSGN     └─ 07 Mold MOLD
+  ├─ 04 Lighting LIGHT ├─ 05 Furniture FURN ├─ 06 Design DSGN
+  ├─ 07 Hardware Mfg HW ├─ 08 Components COMP ├─ 09 Handicraft CRAFT ├─ 10 Toy Mfg TOY
+  ├─ 11 Packaging PKG  ├─ 12 Medical DEV MED ├─ 13 Garment GARM  └─ 14 Mold MOLD
   └─ Each pack: entity dictionary D / state machine / roles R / forms F / automations A / Agents G / dashboards DB / poka-yoke PY
         │ Same adapter contract S9
 Platform Adapter Layer
@@ -61,11 +63,18 @@ Platform Adapter Layer
 | 04 | Lighting | LIGHT | Order No. (order_no) / Product Model | [`docs/行业包/05-照明灯具行业包.md`](docs/行业包/05-照明灯具行业包.md) |
 | 05 | Furniture | FURN | Order No. (order_no) | [`docs/行业包/06-家具行业包.md`](docs/行业包/06-家具行业包.md) |
 | 06 | Design | DSGN | Project No. (project_no) | [`docs/行业包/07-设计行业包.md`](docs/行业包/07-设计行业包.md) |
+| 08 | Hardware Manufacturing | HW | Job No. (job_no) | [`docs/行业包/08-五金加工制造行业包.md`](docs/行业包/08-五金加工制造行业包.md) |
+| 09 | Components | COMP | Order No. (order_no) | [`docs/行业包/09-元器件行业包.md`](docs/行业包/09-元器件行业包.md) |
+| 10 | Handicraft | CRAFT | Order No. (order_no) | [`docs/行业包/10-手工品行业包.md`](docs/行业包/10-手工品行业包.md) |
+| 11 | Toy Manufacturing | TOY | Order No. (order_no) | [`docs/行业包/11-玩具制造行业包.md`](docs/行业包/11-玩具制造行业包.md) |
+| 12 | Packaging | PKG | Order No. (order_no) | [`docs/行业包/12-包装行业包.md`](docs/行业包/12-包装行业包.md) |
+| 13 | Medical Device | MED | Order No. (order_no) | [`docs/行业包/13-医疗器械行业包.md`](docs/行业包/13-医疗器械行业包.md) |
+| 14 | Garment | GARM | Order No. (order_no) | [`docs/行业包/14-服装行业包.md`](docs/行业包/14-服装行业包.md) |
 | 07 | Mold | MOLD | Mold No. (mold_no) | [`docs/行业包/01-模具行业包.md`](docs/行业包/01-模具行业包.md) |
 
 Every industry pack follows the same detailed template: positioning, end-to-end flow and state machine, entity dictionary (D series, universal support mapped to B tables), roles and entry points (R series), forms and cards (F series), automation triggers (A series), AI Agents (G series), dashboards and AI Q&A (DB series), coding rules/dictionaries/sample data, poka-yoke rules (PY series), onboarding & acceptance checklist, industry default parameters and decisions, phase-two extensions and repository rollout differences.
 
-All 7 pack definitions have landed under `packs/{text,cons,chgr,light,furn,dsgn,mold}/` (manifest + definition YAML + prompts + seed + tests) and pass validation, MemoryAdapter capability profiles and real-pack E2E (Feishu profile installs, MOLD→TEXT switch/rollback, DSGN upgrade/rollback, three-adapter in-memory gateway installs and drift).
+All 14 pack definitions have landed under `packs/{text,cons,chgr,light,furn,dsgn,hw,comp,craft,toy,pkg,med,garm,mold}/` (manifest + definition YAML + prompts + seed + tests) and pass validation, MemoryAdapter capability profiles and real-pack E2E (Feishu profile installs, MOLD→TEXT switch/rollback, DSGN upgrade/rollback, three-adapter in-memory gateway installs and drift).
 
 ## Core Capabilities
 
@@ -134,7 +143,7 @@ Configuration priority (highest first):
 
 ## Applicable Industries
 
-Seven initial industry packs, each independently enabled:
+Fourteen initial industry packs, each independently enabled:
 
 1. **Textile**: weaving/dyeing/finishing; fabric/order as main keys; sampling-purchase-weaving-dyeing-fabric inspection-shipping
 2. **3C**: consumer electronics/accessories/smart hardware manufacturing; work order as main key; NPI-BOM-purchase-IQC-SMT/assembly-test-shipping-ECN/traceability
@@ -143,8 +152,15 @@ Seven initial industry packs, each independently enabled:
 5. **Furniture**: custom/panel/solid-wood/upholstered furniture; order as main key; measurement-splitting-cutting/edge-banding/drilling-finishing/assembly-packing-delivery/installation
 6. **Design**: brand/graphic/industrial/spatial/UI design services; project as main key; lead-proposal-contract-kickoff-design review-delivery/acceptance-payment
 7. **Mold**: injection/die-cast/stamping/blow molding mold manufacturing; mold number as main key; design-purchase-machining-outsourcing-delivery end-to-end
+8. **Hardware Manufacturing**: stamping/CNC/welding/surface-treatment outsourcing; job number as main key; drawing review-purchase-production-qc-shipping
+9. **Components**: resistors/capacitors/inductors/connectors manufacturing; order as main key; spec confirmation-purchase-production-electrical testing-qc-shipping
+10. **Handicraft**: wood/ceramic/textile handicraft customization; order as main key; requirement confirmation-sampling-material preparation-handmaking-qc-packing-shipping
+11. **Toy Manufacturing**: plush/plastic/electronic/educational toys; order as main key; design review-purchase-production-safety testing-qc-shipping-recall
+12. **Packaging**: corrugated cartons/color boxes/bags/labels; order as main key; design proofing-purchase-printing/die-cutting/gluing-qc-shipping
+13. **Medical Device**: medical device manufacturing; order as main key; tech review-purchase-production-sterilization-qc-release-shipping-adverse events
+14. **Garment**: garment sampling and manufacturing; order as main key; sample confirmation-fabric/trim purchase-cutting/sewing/finishing-qc-packing/shipping
 
-More industries can be added via the pack spec (hardware, packaging, medical devices, apparel, etc.).
+More industries can be added via the pack spec.
 
 ## Request Lifecycle
 
@@ -235,13 +251,20 @@ ai-industry-saas/
 │   │   ├── wecom_template*.py    # WeCom smart-sheet template generation/import validation/takeover services
 │   │   └── api/messages.py / api/approvals.py  # Hosted message center/notification preferences/read and approval query/action APIs
 │   └── console_templates/        # Jinja2 pages (Console + console_llm + tenant_wecom_template + hosted_messages + hosted form/dashboard/Q&A pages)
-├── packs/                        # 7 industry packs (uniform layout: manifest + definition YAML + prompts + tests)
+├── packs/                        # 14 industry packs (uniform layout: manifest + definition YAML + prompts + tests)
 │   ├── text/                     # TEXT textile pack (31 / 16 / 32 / 24 / 8 / 9 / 24)
 │   ├── cons/                     # CONS 3C pack (35 / 17 / 30 / 26 / 9 / 10 / 28)
 │   ├── chgr/                     # CHGR charger pack (32 / 18 / 32 / 27 / 9 / 11 / 26)
 │   ├── light/                    # LIGHT lighting pack (29 / 17 / 30 / 26 / 9 / 10 / 28)
 │   ├── furn/                     # FURN furniture pack (31 / 18 / 32 / 27 / 9 / 11 / 28)
 │   ├── dsgn/                     # DSGN design pack (26 / 14 / 29 / 25 / 9 / 10 / 26)
+│   ├── hw/                       # HW hardware manufacturing pack (23 / 12 / 26 / 20 / 6 / 7 / 12)
+│   ├── comp/                     # COMP components pack (24 / 12 / 26 / 20 / 6 / 7 / 12)
+│   ├── craft/                    # CRAFT handicraft pack (22 / 12 / 26 / 20 / 6 / 7 / 12)
+│   ├── toy/                      # TOY toy manufacturing pack (24 / 12 / 26 / 20 / 6 / 7 / 12)
+│   ├── pkg/                      # PKG packaging pack (22 / 12 / 26 / 20 / 6 / 7 / 12)
+│   ├── med/                      # MED medical device pack (23 / 12 / 26 / 20 / 6 / 7 / 12)
+│   ├── garm/                     # GARM garment pack (22 / 12 / 26 / 20 / 6 / 7 / 12)
 │   └── mold/                     # MOLD mold pack (25 tables / 14 roles / 26 forms / 22 automations / 8 Agents / 9 dashboards / 24 poka-yoke)
 ├── alembic/                      # Alembic environment and control-plane migrations (0001 initial + 0002 pack_archive + 0003 llm_config + 0004 erik_ table prefix + 0005 scheduler_task_queue + 0006 runtime_feature_switches + 0007 billing + 0008 security + 0009 mfa + 0010 compliance + 0011 ai_governance)
 ├── install.sh                    # One-click installer (local SQLite / Docker Compose; generates secure .env, migrates and starts)
@@ -524,7 +547,7 @@ Twelve expressions (`assets/pet/zh/expressions/*.svg`, English version under `as
 ## Documentation
 
 - [`docs/通用底座-项目规划与功能拆分.md`](docs/通用底座-项目规划与功能拆分.md): complete universal base plan (meta-model, B1-B20, pack spec & mechanisms, admin onboarding, controlled switch & upgrade, multi-platform adaptation, tool gateway S1-S10, acceptance checklist, phase-two extensions, poka-yoke GP1-GP15)
-- `docs/行业包/02-纺织行业包.md`, `03-3C行业包.md`, `04-充电器行业包.md`, `05-照明灯具行业包.md`, `06-家具行业包.md`, `07-设计行业包.md`, `01-模具行业包.md`: full configuration for the 7 initial industry packs (mold listed last)
+- `docs/行业包/02-纺织行业包.md`, `03-3C行业包.md`, `04-充电器行业包.md`, `05-照明灯具行业包.md`, `06-家具行业包.md`, `07-设计行业包.md`, `08-五金加工制造行业包.md`, `09-元器件行业包.md`, `10-手工品行业包.md`, `11-玩具制造行业包.md`, `12-包装行业包.md`, `13-医疗器械行业包.md`, `14-服装行业包.md`, `01-模具行业包.md`: full configuration for the 14 industry packs (mold listed last)
 - [`docs/详细功能设计/`](docs/详细功能设计/): development-grade detailed design in 5 documents:
   - [`00-总体架构与平台适配.md`](docs/详细功能设计/00-总体架构与平台适配.md): service architecture, control/data plane boundary, adapter contracts, three-platform capability matrix & fallbacks, field mapping, request and event chains
   - [`01-数据模型与运行态存储.md`](docs/详细功能设计/01-数据模型与运行态存储.md): control-plane runtime table schema, data-plane table conventions, platform resource mapping, consistency and reconciliation
