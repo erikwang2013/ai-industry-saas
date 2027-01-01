@@ -58,7 +58,7 @@ def _run_offsite_hook(settings, backup_result: dict[str, Any] | None) -> dict[st
     }
     try:
         proc = subprocess.run(
-            cmd, shell=True, env=env, capture_output=True, text=True, timeout=600,
+            cmd, shell=True, env=env, capture_output=True, text=True, timeout=600,  # nosec B602 - operator-configured trusted command
         )
     except Exception as exc:  # noqa: BLE001 - offsite failure must not hide local backup
         _record_offsite_failure()
